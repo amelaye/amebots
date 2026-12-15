@@ -153,6 +153,11 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-15 — **Frontière** (administratrice) : un bot reste dans le territoire et fait demi-tour s'il en atteint
   la frontière ; dehors malgré tout, il est ramené à son dernier point intérieur, et l'incident est noté (vérifié
   dans le moteur). Précisé ensuite : la frontière est la zone de travail du bot (ci-dessus).
+- 2026-12-15 — **Modèle propre à un bot** (administratrice) : réglage facultatif `amebots_ollama_modele_<surnom>`
+  (sans accents ni espaces : `le_chef`, `galene`…) qui passe avant le gabarit de la fiche. Vérification bot par bot
+  (`/api/tags`, au démarrage puis toutes les 5 minutes tant qu'il en manque) : un modèle absent ne fait taire que
+  ses bots, avec une erreur qui les nomme ; `/amebots status` montre le modèle de chacun. Nom de modèle validé
+  (lettres, chiffres, `._:/-`, 100 caractères) ; réglage invalide → gabarit, et erreur au chargement.
 - 2026-12-15 — **J4** : choix et constats. (1) Journal de décisions dans le mod storage, en anneau de
   `amebots_journal_entrees` (100) par bot (même contrainte d'écriture qu'au J3) ; en dev, le mod de dev l'exporte
   (`tools/server.sh journal`). `/amebots journal` réservé à l'administratrice : il contient les prompts complets.

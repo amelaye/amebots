@@ -1,17 +1,20 @@
 # AmeBots — commandes de développement (détail : docs/TOOLING.md).
-.PHONY: help check lint bots skins skins-check fake-check test itest deps server-start server-stop server-restart server-status \
+.PHONY: help check lint bots i18n skins skins-check fake-check test itest deps server-start server-stop server-restart server-status \
 	server-logs say admin fake-ollama clean
 
 help:            ## liste des commandes
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*## /	/'
 
-check: lint bots skins-check fake-check test ## sans moteur : lint, fiches, peaux, autotest du faux Ollama, tests simulés
+check: lint bots i18n skins-check fake-check test ## sans moteur : lint, fiches, traductions, peaux, faux Ollama, tests simulés
 
 lint:            ## luacheck (ou syntaxe LuaJIT si absent)
 	@./tools/lint.sh
 
 bots:            ## fiches des bots et configuration Claude Code (hook, bloc commun, outils, compétences)
 	@python3 -I tools/check_bots.py
+
+i18n:            ## messages fixes traduits (locale/amebots.en.tr à jour) ; sans --check : met à jour le modèle
+	@python3 -I tools/i18n.py --check
 
 skins:           ## (re)dessine les peaux (textures/) et leurs aperçus (tests/_tmp/peaux/planches.png)
 	@python3 -I tools/make_skins.py

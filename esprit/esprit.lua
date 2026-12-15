@@ -2,7 +2,9 @@
 -- journal. Appelé seulement sur événement (fin ou échec de tâche, résultat d'une consultation, inactivité ; le chat
 -- arrive au jalon J5). Une décision par appel ; décision invalide : UNE réparation, puis « attendre ». Une pause, un
 -- arrêt ou une quarantaine vident la file du bot, et une réponse arrivée après est ignorée.
--- Jalon J4 : « dire » est journalisé mais PAS publié dans le chat (dialogue, filtres et budgets : jalon J5).
+-- Jalon J5 : « dire » est publié par dialogue.lua (nettoyage, filtre « jamais humain », budgets) ; une décision
+-- déclenchée par l'administratrice ou un joueur de confiance garde son contexte (meta : interlocuteur, statut,
+-- langue) jusqu'à la réponse, et le bot dit sa phrase de repli si le modèle échoue.
 local mp = amebots.modpath
 local decision = dofile(mp .. "/esprit/decision.lua")
 local file_mod = dofile(mp .. "/esprit/file.lua")
@@ -56,9 +58,22 @@ function M.outils(fiche)
 	return t
 end
 
-function M.declencher(nom, priorite, evenement)
-	if not ollama.pret() or not amebots.etat.actif(amebots.e, nom) then return false end
-	file_mod.ajouter(f, nom, priorite, evenement, maintenant())
+-- Ce bot peut-il réfléchir ? (son modèle est présent dans Ollama)
+local function pense(nom) return ollama.modele_pret(amebots.cfg.modeles[nom]) end
+
+-- Modèle d'un bot, pour /amebots status.
+function M.modele_texte(nom)
+	local m = amebots.cfg.modeles[nom] or ""
+	if m == "" then return "sans modèle" end
+	return (ollama.etat == "pret" and not ollama.presents[m]) and (m .. " (absent d'Ollama)") or m
+end
+
+-- meta (facultatif) : { interlocuteur, statut, langue, ligne, parole_seule } — parole_seule : bot en pause qui ne
+-- fait que répondre (obéissance à un arrêt demandé dans le chat), aucune action.
+function M.declencher(nom, priorite, evenement, meta)
+	if not pense(nom) or not amebots.presence.entite.objet(nom) then return false end
+	if not (meta and meta.parole_seule) and not amebots.etat.actif(amebots.e, nom) then return false end
+	file_mod.ajouter(f, nom, priorite, evenement, maintenant(), meta)
 	return true
 end
 
@@ -103,10 +118,36 @@ end
 
 local ENCHAINES_MAX = 3 -- décisions de suite sans tâche ni attente (consultations, refus)
 
--- Exécute une décision validée.
-function M.executer(nom, d, entree)
+-- Contexte de parole d'une décision : réponse à un humain, à un bot, ou parole spontanée.
+local function contexte(meta)
+	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then
+		return { origine = "humain", interlocuteur = meta.interlocuteur, langue = meta.langue }
+	end
+	if meta.statut == "BOT" then return { origine = "bot", interlocuteur = meta.interlocuteur } end
+	return { origine = "initiative" }
+end
+
+-- Publie la phrase d'une décision (ou la phrase de repli) et le note au journal.
+local function dire(nom, texte_dit, a, meta, entree)
+	if texte_dit == "" then return end
+	local ok, s, filtre = amebots.dialogue.parler(nom, texte_dit, a, contexte(meta))
+	entree[ok and "parole" or "parole_retenue"] = s
+	if filtre then entree.filtre = "jamais humain" end
+end
+
+-- Repli (fiche) quand le modèle n'a rien donné de valide à un humain qui attend une réponse.
+local function repli(nom, meta, entree)
+	if meta.statut ~= "ADMIN" and meta.statut ~= "CONFIANCE" then return end
+	local fiche = amebots.fiches.par_nom[nom]
+	dire(nom, (meta.langue == "en" and fiche.repli_en or fiche.repli) or "", "", meta, entree)
+end
+
+-- Exécute une décision validée : la phrase d'abord, puis l'action.
+function M.executer(nom, d, entree, meta)
+	meta = meta or {}
 	local e = b(nom)
 	memoire.ajouter(nom, d.memoire)
+	dire(nom, d.dire, d.a, meta, entree)
 	local outil = d.action.outil
 	local def = M.outils(amebots.fiches.par_nom[nom]).defs[outil]
 	local gen = e.generation
@@ -117,7 +158,7 @@ function M.executer(nom, d, entree)
 			.. (raison and (" (" .. texte(raison) .. ")") or "")
 		noter_recent(nom, fin)
 		M.declencher(nom, 3, fin)
-	end)
+	end, { meta = meta })
 	entree.resultat = (r.ok and "" or "refus : ") .. texte(r.resume)
 	amebots.journal.completer(nom, entree)
 	noter_recent(nom, outil .. " → " .. entree.resultat)
@@ -151,23 +192,29 @@ local ATTENDRE = { pensee = "décision invalide deux fois", dire = "", a = "", m
 	action = { outil = "attendre", args = { secondes = 60 } } }
 
 local function envoyer(a)
-	local nom = a.bot
+	local nom, meta = a.bot, a.meta or {}
 	local fiche = amebots.fiches.par_nom[nom]
 	local outils = M.outils(fiche)
 	local etat = etat_texte(nom)
 	local sys = prompt.systeme(fiche, outils, table.concat(a.evenements, " ") .. " " .. etat)
-	local usr = prompt.utilisateur(etat, memoire.selectionner(memoire.liste(nom), a.evenements[1], os.time(), 6),
-		a.evenements)
+	local evenements = a.evenements
+	if meta.parole_seule then
+		evenements = { evenements[1] .. " (Tu es en pause : seul « dire » compte ; action : attendre.)" }
+	end
+	local usr = prompt.utilisateur(etat, amebots.consignes.pour(nom),
+		memoire.selectionner(memoire.liste(nom), a.evenements[1], os.time(), 6),
+		amebots.dialogue.conversation_texte(meta.ligne), evenements)
 	local schema = decision.schema(outils.liste)
-	local modele = fiche.modele == "grand" and amebots.cfg.modele_grand or amebots.cfg.modele_petit
+	local modele = amebots.cfg.modeles[nom]
 	local gen = b(nom).generation
 	local entree = amebots.journal.noter(nom, { t = os.time(), priorite = a.priorite, evenements = a.evenements,
-		modele = modele, taille_systeme = #sys, taille_utilisateur = #usr, systeme = sys, utilisateur = usr })
+		modele = modele, taille_systeme = #sys, taille_utilisateur = #usr, systeme = sys, utilisateur = usr,
+		interlocuteur = meta.interlocuteur, statut = meta.statut, parole_seule = meta.parole_seule })
 
-	local function reponse(ok, contenu, meta, repare)
+	local function reponse(ok, contenu, info, repare) -- info : durées et compteurs d'Ollama
 		file_mod.terminee(f)
-		entree.duree, entree.tokens_prompt, entree.tokens_sortie = meta.duree, meta.tokens_prompt, meta.tokens_sortie
-		if b(nom).generation ~= gen or not amebots.etat.actif(amebots.e, nom) then
+		entree.duree, entree.tokens_prompt, entree.tokens_sortie = info.duree, info.tokens_prompt, info.tokens_sortie
+		if b(nom).generation ~= gen or not (meta.parole_seule or amebots.etat.actif(amebots.e, nom)) then
 			entree.resultat = "réponse ignorée : pause, arrêt ou quarantaine depuis l'envoi"
 			return amebots.journal.completer(nom, entree)
 		end
@@ -175,11 +222,12 @@ local function envoyer(a)
 			entree.erreur = contenu
 			local e = b(nom) -- l'événement est perdu : une réflexion d'inactivité le remplace dans une minute
 			e.prochaine = math.min(e.prochaine, maintenant() + 60)
+			repli(nom, meta, entree)
 			return amebots.journal.completer(nom, entree)
 		end
 		entree[repare and "sortie_reparee" or "sortie"] = prompt.couper(contenu, 2000)
 		local d, err
-		if meta.fin == "length" then
+		if info.fin == "length" then
 			err = "réponse tronquée (trop longue)"
 		else
 			d, err = decision.valider(contenu, outils.defs, core.parse_json)
@@ -194,33 +242,37 @@ local function envoyer(a)
 					function(ok2, c2, m2) reponse(ok2, c2, m2, true) end)
 			end
 			d = ATTENDRE
+			repli(nom, meta, entree)
 		end
 		entree.decision = d
-		M.executer(nom, d, entree)
+		if meta.parole_seule then -- bot en pause : il répond, il n'agit pas
+			if d ~= ATTENDRE then dire(nom, d.dire, d.a, meta, entree) end
+			entree.resultat = "parole seule (en pause)"
+			return amebots.journal.completer(nom, entree)
+		end
+		M.executer(nom, d, entree, meta)
 	end
 
 	ollama.appeler(modele, sys, usr, schema, function(ok, c, m) reponse(ok, c, m, false) end)
 end
 
--- Chaque seconde (boucle.lua) : réflexions d'inactivité, puis envoi de ce que la file permet. Ollama absent ou sans
--- les bons modèles : nouvelle vérification toutes les 5 minutes (l'administratrice peut l'installer après coup).
+-- Chaque seconde (boucle.lua) : réflexions d'inactivité, puis envoi de ce que la file permet. Ollama absent, ou un
+-- modèle manquant : nouvelle vérification toutes les 5 minutes (l'administratrice peut l'installer après coup).
 local prochaine_verification = 0
 
 function M.pas()
 	local t = maintenant()
-	if not ollama.pret() then
-		if ollama.etat ~= "inconnu" and t >= prochaine_verification then
-			prochaine_verification = t + 300
-			ollama.verifier_modeles()
-		end
-		return
+	if ollama.etat ~= "inconnu" and (not ollama.pret() or ollama.incomplet) and t >= prochaine_verification then
+		prochaine_verification = t + 300
+		ollama.verifier_modeles()
 	end
+	if not ollama.pret() then return end
 	local cfg = amebots.cfg
 	if cfg.actif_sans_joueur or #core.get_connected_players() > 0 then
 		for _, fiche in ipairs(amebots.fiches.liste) do
 			local nom, e = fiche.nom, b(fiche.nom)
 			if t >= e.prochaine and not e.occupe and not f.attente[nom] and not amebots.deplacement.en_cours[nom]
-					and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom) then
+					and pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom) then
 				e.prochaine = t + cfg.reflexion_inactif
 				file_mod.ajouter(f, nom, 4, "Rien de prévu depuis un moment. Que fais-tu ?", t)
 			end

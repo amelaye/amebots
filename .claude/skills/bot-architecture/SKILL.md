@@ -19,7 +19,7 @@ haut niveau, un souvenir. Tout ce qui touche au monde est du Lua déterministe e
 | Où vit le caractère ? | fiche `bots/personas/` |
 | Où vit une décision d'autorité (stop, pause, occupé) ? | `admin.lua` / `dialogue.lua`, déterministe, **avant** la file |
 | Où vit la détection d'un comportement anormal ? | `disjoncteur.lua` (refus répétés → quarantaine) et `sentinelle.lua` (modification sans jeton) — jamais dans `garde.lua` ni dans le modèle |
-| Où vit le choix du modèle d'un bot ? | champ `modele:` de sa fiche (grand / petit) → réglage du gabarit |
+| Où vit le choix du modèle d'un bot ? | `amebots_ollama_modele_<surnom>` s'il est réglé, sinon champ `modele:` de sa fiche (grand / petit) → réglage du gabarit ; calculé une fois au chargement (`config.modeles` → `amebots.cfg.modeles`) |
 
 ## Flux d'un événement
 1. **Source** : chat (`dialogue.lua`), bus des bots, fin/échec de tâche (`corps/taches.lua`), commande reçue

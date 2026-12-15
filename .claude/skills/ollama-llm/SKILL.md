@@ -74,7 +74,10 @@ Xeon E3-1270 v6 4c/8t, 64 Go DDR4-2400, HDD, **sans GPU**, processeur partagé a
 - Génération limitée par la bande passante mémoire : ~4–6 tokens/s (7–8 B Q4), ~10–14 (3–4 B) ; lecture du prompt
   quelques dizaines (7–8 B) à une centaine (3–4 B) de tokens/s. **Ordres de grandeur à mesurer**, jamais à promettre.
 - Gabarit par personnage (champ `modele:` de la fiche) : `grand` (Archi, Inge) → `amebots_ollama_modele_grand` ;
-  `petit` (le Chef, Pioche, Galène, Sillon, Treuil) → `amebots_ollama_modele_petit`. La requête prend le modèle du gabarit du bot.
+  `petit` (le Chef, Pioche, Galène, Sillon, Treuil) → `amebots_ollama_modele_petit`. Réglage facultatif
+  `amebots_ollama_modele_<surnom>` (archi, inge, treuil, le_chef, pioche, galene, sillon) : modèle propre au bot, avant
+  son gabarit (`config.modeles` → `amebots.cfg.modeles[nom]`). Vérification par bot : un modèle absent ne fait taire
+  que les bots qui l'utilisent.
 - `num_thread` = `amebots_ollama_threads` (3) dans `options` : un cœur reste à Luanti.
 - `keep_alive: -1` : les deux modèles restent chargés (le HDD rend un rechargement très lent).
 - Cache : côté serveur `OLLAMA_NUM_PARALLEL=7` (un emplacement par bot) ; côté mod, une requête à la fois et un

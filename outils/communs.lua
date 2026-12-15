@@ -1,8 +1,9 @@
 -- Outils communs disponibles (docs/OUTILS.md §4). Jalon J4 : attendre, aller, rentrer, inventaire, observer ; les
 -- autres arrivent avec leur jalon. Seuls les outils écrits ici entrent dans l'énumération du schéma et dans le
 -- catalogue du prompt : le modèle ne peut demander que ce qui existe.
--- Chaque outil : args (définitions, esprit/decision.lua), ligne (catalogue), executer(bot, args, fini) -> résultat
+-- Chaque outil : args (définitions, esprit/decision.lua), ligne (catalogue), executer(bot, args, fini, ctx) -> résultat
 -- { ok, resume, duree = "instant" | "tache" | "attente" } ; une tâche appelle fini(ok, resume) à la fin.
+-- ctx.meta : contexte du déclencheur (statut de qui a parlé) — noter_consigne n'obéit qu'à l'administratrice.
 local M = {}
 local S = core.get_translator("amebots")
 
@@ -32,7 +33,7 @@ function M.lieu(bot, cible)
 	return nil, S("lieu inconnu : @1", cible)
 end
 
-M.liste = { "attendre", "aller", "rentrer", "inventaire", "observer" }
+M.liste = { "attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation" }
 
 M.defs = {
 	attendre = {
@@ -98,6 +99,31 @@ M.defs = {
 			end
 			table.sort(t)
 			return { ok = true, resume = table.concat(t, " ; "), duree = "instant" }
+		end,
+	},
+	noter_consigne = {
+		args = { texte = { type = "string", max = 200, requis = true } },
+		ligne = "noter_consigne(texte) — retenir pour toujours une consigne que la Reine vient de te donner",
+		executer = function(bot, args, _, ctx)
+			local meta = ctx and ctx.meta or {}
+			if meta.statut ~= "ADMIN" then
+				return { ok = false, resume = "seulement quand la Reine elle-même te donne une consigne", duree = "instant" }
+			end
+			local id, err = amebots.consignes.ajouter(bot, args.texte, meta.interlocuteur)
+			if not id then return { ok = false, resume = texte(err), duree = "instant" } end
+			return { ok = true, resume = ("consigne n° %d notée"):format(id), duree = "instant" }
+		end,
+	},
+	demander_validation = {
+		args = { sujet = { type = "string", max = 80, requis = true }, details = { type = "string", max = 300 },
+			lieu = { type = "lieu" } },
+		ligne = "demander_validation(sujet, details, lieu) — demander l'accord de la Reine (grand chantier, grande zone)",
+		executer = function(bot, args)
+			local lieu = type(args.lieu) == "table" and core.pos_to_string(args.lieu) or args.lieu
+			local id, err = amebots.validations.demander(bot, args.sujet, args.details or "", lieu)
+			if not id then return { ok = false, resume = texte(err), duree = "instant" } end
+			return { ok = true, resume = ("demande n° %d envoyée à la Reine ; en attendant, fais autre chose"):format(id),
+				duree = "instant" }
 		end,
 	},
 }

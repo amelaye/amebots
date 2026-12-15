@@ -1,7 +1,7 @@
 -- Client Ollama (docs/SPEC.md §5 ; skill ollama-llm) : POST /api/chat, stream false, sortie contrainte par le schéma,
 -- asynchrone (un appel réseau ne bloque jamais le serveur), délai borné, pas de nouvelle tentative en boucle : après
 -- une erreur, les appels sont suspendus 30 s, puis 1, 2, 4 min… jusqu'à 5 min. Au démarrage, /api/tags vérifie que
--- les modèles des deux gabarits sont présents ; sinon l'Esprit reste éteint (les corps et les commandes marchent).
+-- le modèle de chaque bot est présent ; un bot sans le sien ne réfléchit pas (les corps et les commandes marchent).
 local M = { etat = "inconnu" } -- "inconnu" | "pret" | "indisponible"
 local http
 
@@ -31,43 +31,73 @@ local function reussite() suspension, suspendu_jusqua = 0, 0 end
 -- Pour les tests et l'admin : lever la suspension.
 function M.reinitialiser() reussite() end
 
--- Les modèles des deux gabarits sont-ils présents ? (asynchrone, au démarrage)
+-- Modèles présents dans Ollama (/api/tags) : M.presents[nom] = true.
+M.presents = {}
+M.incomplet = false -- un bot au moins n'a pas son modèle : nouvelle vérification toutes les 5 minutes
+local constat -- dernier constat journalisé : pas de message répété à chaque vérification
+
+-- Le modèle de ce bot est-il utilisable ?
+function M.modele_pret(modele) return M.pret() and modele ~= nil and modele ~= "" and M.presents[modele] == true end
+
+-- Les modèles des bots (amebots.cfg.modeles : réglage propre au bot, sinon son gabarit) sont-ils présents ?
+-- Asynchrone : au démarrage, puis toutes les 5 minutes tant qu'il en manque (esprit.pas). Un bot dont le modèle
+-- manque ne réfléchit pas ; les autres, si.
 function M.verifier_modeles()
 	if not http then return end
 	local cfg = amebots.cfg
-	if cfg.modele_grand == "" and cfg.modele_petit == "" then
-		if M.etat ~= "indisponible" then
+	local requis, sans = {}, {}
+	for _, f in ipairs(amebots.fiches.liste) do
+		local m = cfg.modeles[f.nom] or ""
+		if m == "" then
+			sans[#sans + 1] = f.surnom
+		else
+			requis[m] = requis[m] or {}
+			table.insert(requis[m], f.surnom)
+		end
+	end
+	if next(requis) == nil then
+		if constat ~= "aucun" then
 			core.log("warning", "[amebots] modèles d'Ollama non réglés (amebots_ollama_modele_grand / _petit) : "
 				.. "Esprit éteint, les corps et les commandes marchent")
 		end
-		M.etat = "indisponible"
+		constat, M.etat = "aucun", "indisponible"
 		return
 	end
-	local avant = M.etat
 	http.fetch({ url = cfg.ollama_url .. "/api/tags", method = "GET", timeout = 10 }, function(res)
 		local ok, data = pcall(core.parse_json, res.data or "")
+		local joignable = res.succeeded and res.code == 200 and ok and type(data) == "table"
 		local presents = {}
-		if res.succeeded and res.code == 200 and ok and type(data) == "table" then
-			for _, m in ipairs(data.models or {}) do presents[m.name or ""] = true end
+		for _, m in ipairs(joignable and data.models or {}) do
+			if type(m) == "table" and type(m.name) == "string" then presents[m.name] = true end
 		end
-		local manquants = {}
-		for _, m in ipairs({ cfg.modele_grand, cfg.modele_petit }) do
-			if m == "" or not presents[m] then manquants[#manquants + 1] = m == "" and "(non réglé)" or m end
+		local prets, manquants = {}, {}
+		for m, qui in pairs(requis) do
+			table.sort(qui, function(a, b) return amebots.normaliser(a) < amebots.normaliser(b) end)
+			local ligne = ("%s (%s)"):format(m, table.concat(qui, ", "))
+			if presents[m] then prets[#prets + 1] = ligne else manquants[#manquants + 1] = ligne end
 		end
-		local nouveau = (not res.succeeded or res.code ~= 200 or #manquants > 0) and "indisponible" or "pret"
-		if nouveau == avant then M.etat = nouveau; return end -- pas de message répété toutes les 5 minutes
-		if not res.succeeded or res.code ~= 200 then
-			M.etat = "indisponible"
+		table.sort(prets)
+		table.sort(manquants)
+		M.presents = presents
+		M.etat = (joignable and #prets > 0) and "pret" or "indisponible"
+		M.incomplet = not joignable or #manquants > 0 or #sans > 0
+		local nouveau = joignable and (table.concat(manquants, ";") .. "|" .. table.concat(sans, ";")) or "injoignable"
+		if nouveau == constat then return end
+		constat = nouveau
+		if not joignable then
 			core.log("error", ("[amebots] Ollama injoignable à %s (code %s) : Esprit éteint"):format(cfg.ollama_url,
 				tostring(res.code)))
-		elseif #manquants > 0 then
-			M.etat = "indisponible"
-			core.log("error", "[amebots] modèle(s) absent(s) d'Ollama : " .. table.concat(manquants, ", ")
-				.. " (réglages amebots_ollama_modele_grand / _petit, puis ollama pull) : Esprit éteint")
-		else
-			M.etat = "pret"
-			core.log("action", ("[amebots] Ollama prêt (%s, %s)"):format(cfg.modele_grand, cfg.modele_petit))
+			return
 		end
+		if #manquants > 0 then
+			core.log("error", "[amebots] modèle(s) absent(s) d'Ollama : " .. table.concat(manquants, ", ")
+				.. " : ces bots ne réfléchissent pas (ollama pull, ou réglage amebots_ollama_modele_…)")
+		end
+		if #sans > 0 then
+			core.log("warning", "[amebots] aucun modèle réglé pour : " .. table.concat(sans, ", ")
+				.. " (ils ne réfléchissent pas)")
+		end
+		if #prets > 0 then core.log("action", "[amebots] Ollama prêt : " .. table.concat(prets, ", ")) end
 	end)
 end
 

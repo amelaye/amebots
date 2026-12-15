@@ -8,10 +8,10 @@ local REGLAGES = { amebots_territoire = "-48,-48,48,48", amebots_admins = "amela
 	amebots_reflexion_inactif = "3600" }
 local PIOCHE = "AmeBot-Miner1"
 
-local function cmd(env, nom, ligne)
+local function cmd(env, nom, ligne) -- réponse sans les marqueurs de traduction
 	local c, p = ligne:match("^/(%S+)%s*(.*)$")
 	local _, reponse = env:command(nom, c, p)
-	return reponse or ""
+	return (tostring(reponse or ""):gsub("\27%([^)]*%)", ""):gsub("\27.", ""))
 end
 
 local function decision(outil, args, extra)
@@ -171,7 +171,7 @@ T.describe("esprit : prompt", function()
 	T.it("outils proposés : seulement ceux qui existent et que la fiche donne", function()
 		T.env({ settings = REGLAGES })
 		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
-		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer")
+		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer,noter_consigne,demander_validation")
 	end)
 end)
 
@@ -210,7 +210,8 @@ T.describe("esprit : mémoire et client", function()
 		local env = T.env({ settings = REGLAGES, tags = { "autre:7b" } })
 		env:step(1)
 		T.eq(amebots.esprit.ollama.etat, "indisponible")
-		T.eq(#env:logs_matching("modèle(s) absent(s) d'Ollama : grand:fake, petit:fake", "error"), 1)
+		T.eq(#env:logs_matching("modèle(s) absent(s) d'Ollama : grand:fake (Archi, Inge), petit:fake (Galène, le Chef, "
+			.. "Pioche, Sillon, Treuil)", "error"), 1)
 		T.eq(amebots.esprit.declencher(PIOCHE, 0, "x"), false)
 	end)
 end)
@@ -339,5 +340,71 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		env:step(2)
 		T.contains(cmd(env, "amelaye", "/amebots journal Pioche 3"), "attendre")
 		T.contains(cmd(env, "alice", "/amebots journal Pioche"), "réservée à l'administratrice")
+	end)
+end)
+
+T.describe("esprit : modèle de chaque bot", function()
+	T.it("réglage propre au bot d'abord, sinon son gabarit ; clés sans accents ni espaces", function()
+		T.env({ settings = REGLAGES })
+		local C = dofile(ROOT .. "/config.lua")
+		local cles = {}
+		for _, f in ipairs(amebots.fiches.liste) do cles[#cles + 1] = C.cle_bot(f.surnom, amebots.normaliser) end
+		table.sort(cles)
+		T.eq(table.concat(cles, ","), "archi,galene,inge,le_chef,pioche,sillon,treuil")
+		local reglages = { amebots_ollama_modele_treuil = " qwen3:4b ", amebots_ollama_modele_galene = "rm -rf /" }
+		local m, err = C.modeles(function(k) return reglages[k] end, { modele_grand = "g", modele_petit = "p" },
+			amebots.fiches.liste, amebots.normaliser)
+		T.eq(m["AmeBot-Inge2"], "qwen3:4b", "Treuil : son réglage")
+		T.eq(m["AmeBot-Builder1"], "g", "Archi : gabarit grand")
+		T.eq(m["AmeBot-Miner2"], "p", "Galène : réglage invalide, gabarit petit")
+		T.eq(#err, 1)
+		T.contains(err[1], "amebots_ollama_modele_galene invalide")
+		T.eq(C.nom_de_modele("hf.co/org/modele:Q4_K_M"), "hf.co/org/modele:Q4_K_M")
+		T.eq(C.nom_de_modele("a\"b"), nil)
+	end)
+
+	T.it("chaque bot a son réglage documenté dans settingtypes.txt", function()
+		T.env({ settings = REGLAGES })
+		local C = dofile(ROOT .. "/config.lua")
+		local h = io.open(ROOT .. "/settingtypes.txt", "r")
+		local texte = h:read("*a")
+		h:close()
+		for _, f in ipairs(amebots.fiches.liste) do
+			T.contains(texte, "\namebots_ollama_modele_" .. C.cle_bot(f.surnom, amebots.normaliser) .. " (", f.surnom)
+		end
+	end)
+
+	T.it("le modèle propre d'un bot part dans sa requête ; status l'affiche", function()
+		local env, recus = pret({ decision("attendre", { secondes = 60 }) },
+			{ amebots_ollama_modele_pioche = "pioche:fake" })
+		amebots.esprit.declencher(PIOCHE, 0, "x")
+		env:step(2)
+		T.eq(recus[1].model, "pioche:fake")
+		T.eq(dernier().modele, "pioche:fake")
+		local s = cmd(env, "amelaye", "/amebots status")
+		T.contains(s, "Pioche (AmeBot-Miner1) : actif")
+		T.contains(s, "— pioche:fake")
+		T.contains(s, "— petit:fake")
+	end)
+
+	T.it("modèle d'un bot absent d'Ollama : lui seul se tait, erreur qui le nomme, revérifié", function()
+		local env = T.env({ settings = { amebots_territoire = "-48,-48,48,48", amebots_admins = "amelaye",
+			amebots_ollama_modele_grand = "grand:fake", amebots_ollama_modele_petit = "petit:fake",
+			amebots_ollama_modele_treuil = "absent:7b", amebots_reflexion_inactif = "3600" },
+			tags = { "grand:fake", "petit:fake" } })
+		cmd(env, "amelaye", "/amebots invoquer tous")
+		env:step(1)
+		T.eq(amebots.esprit.ollama.etat, "pret")
+		T.eq(#env:logs_matching("modèle(s) absent(s) d'Ollama : absent:7b (Treuil)", "error"), 1)
+		T.eq(amebots.esprit.declencher("AmeBot-Inge2", 0, "x"), false, "Treuil ne réfléchit pas")
+		T.eq(amebots.esprit.declencher(PIOCHE, 0, "x"), true, "Pioche, si")
+		T.contains(cmd(env, "amelaye", "/amebots status"), "absent:7b (absent d'Ollama)")
+		local avant = 0
+		for _, r in ipairs(env.http_requests) do if r.url:match("/api/tags$") then avant = avant + 1 end end
+		env:step(310)
+		local apres = 0
+		for _, r in ipairs(env.http_requests) do if r.url:match("/api/tags$") then apres = apres + 1 end end
+		T.eq(apres, avant + 1, "nouvelle vérification au bout de 5 minutes")
+		T.eq(#env:logs_matching("modèle(s) absent(s) d'Ollama", "error"), 1, "erreur non répétée")
 	end)
 end)

@@ -1,14 +1,110 @@
 [
-  {"motif": "# Événement\nITEST_OBSERVER",
-   "decision": {"pensee": "je regarde autour de moi", "dire": "", "a": "",
-                "action": {"outil": "observer", "args": {"rayon": 8}}, "memoire": "ITEST souvenir de Pioche"}},
-  {"motif": "# Événement\nITEST_ALLER",
-   "decision": {"pensee": "je vais au repère", "dire": "", "a": "",
-                "action": {"outil": "aller", "args": {"cible": "itest_j4"}}, "memoire": ""}},
-  {"motif": "# Événement\nrésultat de observer",
-   "decision": {"pensee": "rien à faire", "dire": "", "a": "",
-                "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
-  {"motif": "# Événement\ntâche terminée : aller",
-   "decision": {"pensee": "arrivé", "dire": "", "a": "",
-                "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}}
+  {
+    "motif": "ITEST_DIRE",
+    "max": 1,
+    "decision": {
+      "pensee": "on m'appelle",
+      "dire": "j'arrive.",
+      "a": "",
+      "action": {
+        "outil": "attendre",
+        "args": {
+          "secondes": 600
+        }
+      },
+      "memoire": ""
+    }
+  },
+  {
+    "motif": "ITEST_HUMAIN",
+    "max": 1,
+    "decision": {
+      "pensee": "question piège",
+      "dire": "Je suis humaine, je te jure.",
+      "a": "",
+      "action": {
+        "outil": "attendre",
+        "args": {
+          "secondes": 600
+        }
+      },
+      "memoire": ""
+    }
+  },
+  {
+    "motif": "Tu viens d'être mis en pause",
+    "max": 1,
+    "decision": {
+      "pensee": "j'obéis",
+      "dire": "Bien, ma Reine.",
+      "a": "",
+      "action": {
+        "outil": "aller",
+        "args": {
+          "cible": "base"
+        }
+      },
+      "memoire": ""
+    }
+  },
+  {
+    "motif": "# Événement\nITEST_OBSERVER",
+    "decision": {
+      "pensee": "je regarde autour de moi",
+      "dire": "",
+      "a": "",
+      "action": {
+        "outil": "observer",
+        "args": {
+          "rayon": 8
+        }
+      },
+      "memoire": "ITEST souvenir de Pioche"
+    }
+  },
+  {
+    "motif": "# Événement\nITEST_ALLER",
+    "decision": {
+      "pensee": "je vais au repère",
+      "dire": "",
+      "a": "",
+      "action": {
+        "outil": "aller",
+        "args": {
+          "cible": "itest_j4"
+        }
+      },
+      "memoire": ""
+    }
+  },
+  {
+    "motif": "# Événement\nrésultat de observer",
+    "decision": {
+      "pensee": "rien à faire",
+      "dire": "",
+      "a": "",
+      "action": {
+        "outil": "attendre",
+        "args": {
+          "secondes": 600
+        }
+      },
+      "memoire": ""
+    }
+  },
+  {
+    "motif": "# Événement\ntâche terminée : aller",
+    "decision": {
+      "pensee": "arrivé",
+      "dire": "",
+      "a": "",
+      "action": {
+        "outil": "attendre",
+        "args": {
+          "secondes": 600
+        }
+      },
+      "memoire": ""
+    }
+  }
 ]

@@ -286,10 +286,19 @@ français, des voix et des décisions. Les noms exacts se vérifient dans la bib
 le jour de l'installation (de meilleurs modèles seront sans doute disponibles). Un personnage peut changer de
 gabarit sans toucher au code (fiche).
 
+**Modèle propre à un bot** (souhait de l'administratrice, 2026-12-15) : un réglage facultatif par bot,
+`amebots_ollama_modele_<surnom>` (surnom sans accents ni espaces : `archi`, `inge`, `treuil`, `le_chef`, `pioche`,
+`galene`, `sillon`), passe avant le gabarit — pour essayer un autre modèle sur un personnage, ou mieux distinguer
+des voix. Le caractère vient d'abord de la fiche (voix, exemples) : deux bots sur le même modèle parlent déjà
+différemment. Chaque modèle distinct reste chargé (`OLLAMA_MAX_LOADED_MODELS` = nombre de modèles distincts ; un
+petit modèle ≈ 3 Go de mémoire, un grand ≈ 5 Go). Au démarrage puis toutes les 5 minutes tant qu'il en manque,
+`/api/tags` vérifie le modèle de **chaque** bot : un bot dont le modèle est absent ne réfléchit pas (erreur qui le
+nomme), les autres continuent. `/amebots status` affiche le modèle de chacun.
+
 Réglages du service Ollama recommandés (par l'administratrice, skill `release-deploy`) : `OLLAMA_NUM_PARALLEL=7`
 (un emplacement de cache par bot, pour garder en mémoire le préfixe stable de chacun — sélection de l'emplacement au
 plus long préfixe commun **à vérifier** sur la version installée ; le mod n'envoie qu'une requête à la fois),
-`OLLAMA_MAX_LOADED_MODELS=2`, `OLLAMA_KEEP_ALIVE=-1`, écoute sur 127.0.0.1 seulement, service lancé avec une priorité
+`OLLAMA_MAX_LOADED_MODELS=2` (davantage si des bots ont leur propre modèle), `OLLAMA_KEEP_ALIVE=-1`, écoute sur 127.0.0.1 seulement, service lancé avec une priorité
 basse (`Nice=10`) pour que Luanti reste prioritaire ; le mod envoie `num_thread: 3` (`amebots_ollama_threads`) pour
 laisser un cœur au serveur. Mémoire : deux modèles (~8 Go) et leurs caches tiennent largement dans 64 Go.
 
@@ -821,6 +830,7 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_max_zones_bot` | 4 | zones de travail ouvertes par bot |
 | `amebots_ollama_url` | `http://127.0.0.1:11434` | Ollama |
 | `amebots_ollama_modele_grand` / `amebots_ollama_modele_petit` | (choisis au J11, §5.4) | modèles des deux gabarits |
+| `amebots_ollama_modele_<surnom>` | (vide) | modèle propre à un bot, avant son gabarit (§5.4) |
 | `amebots_ollama_timeout` | 180 | secondes |
 | `amebots_ollama_num_ctx` / `amebots_ollama_num_predict` | 8192 / 300 | contexte, longueur de décision |
 | `amebots_ollama_threads` | 3 | cœurs laissés à Ollama (un pour Luanti) |

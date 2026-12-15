@@ -1,6 +1,7 @@
 -- Commandes de l'administratrice et des joueurs de confiance (docs/SPEC.md §9.2) : déterministes, jamais soumises au
 -- modèle, jamais annulables par lui. Jalon J2 : status, invoquer, renvoyer, pause, reprendre, stop, incidents,
--- signaler, privs sync, et la commande courte /stop <bot|tous>.
+-- signaler, privs sync, et la commande courte /stop <bot|tous>. J3 : zones, repères, annulations. J4 : journal.
+-- J5 : ordre, rappel, consignes, oublie, validations.
 local autorite = dofile(amebots.modpath .. "/autorite.lua")
 
 local M = {}
@@ -68,7 +69,8 @@ function sous.status(_, _, args)
 	for _, f in ipairs(liste) do
 		local b = amebots.e.bots[f.nom]
 		local ou = b and b.present and b.pos and core.pos_to_string(b.pos) or ""
-		lignes[#lignes + 1] = ("%s (%s) : %s %s"):format(f.surnom, f.nom, etat_texte(f.nom), ou)
+		lignes[#lignes + 1] = ("%s (%s) : %s %s — %s"):format(f.surnom, f.nom, etat_texte(f.nom), ou,
+			amebots.esprit.modele_texte(f.nom))
 	end
 	lignes[#lignes + 1] = amebots.esprit.etat()
 	return true, table.concat(lignes, "\n")
@@ -264,11 +266,93 @@ function sous.journal(_, _, args)
 	return true, table.concat(lignes, "\n")
 end
 
+-- Message prioritaire, sans passer par le chat public (SPEC §9.2) : même chemin qu'une interpellation.
+function sous.ordre(nom, statut, args)
+	local qui, texte = args:match("^(%S+)%s+(.+)$")
+	local liste = qui and cibles(qui)
+	if not liste then return false, S("Usage : /amebots ordre <bot|tous> <texte>") end
+	local n = amebots.dialogue.ordre(nom, statut, liste, texte)
+	return true, S("Ordre transmis à @1 bot(s).", n)
+end
+
+-- Annule la tâche en cours et ramène le bot à la base (SPEC §9.2).
+function sous.rappel(nom, _, args)
+	local f = amebots.trouver(args)
+	if not f then return false, S("Usage : /amebots rappel <bot>") end
+	amebots.esprit.vider(f.nom)
+	amebots.deplacement.annuler(f.nom)
+	amebots.presence.retour_base(f.nom)
+	core.log("action", ("[amebots] %s : rappel à la base par %s"):format(f.nom, nom))
+	return true, S("@1 est rappelé à la base.", f.surnom)
+end
+
+-- Consignes permanentes (SPEC §9.5) : consigne <bot|tous> <texte> | consigne retirer <id> ; consignes [bot].
+function sous.consigne(nom, _, args)
+	local a, b = args:match("^(%S+)%s+(.+)$")
+	if a == "retirer" then
+		if amebots.consignes.retirer(tonumber(b) or -1) then return true, S("Consigne @1 retirée.", b) end
+		return false, S("Consigne inconnue : @1", nettoyer(b, 20))
+	end
+	local cible = a and (amebots.normaliser(a) == "tous" and "tous" or (amebots.trouver(a) or {}).nom)
+	if not cible then return false, S("Usage : /amebots consigne <bot|tous> <texte> | consigne retirer <id>") end
+	local id, err = amebots.consignes.ajouter(cible, b, nom)
+	if not id then return false, err end
+	return true, S("Consigne n° @1 notée.", id)
+end
+
+function sous.consignes(_, _, args)
+	local bot
+	if args ~= "" then
+		local f = amebots.trouver(args)
+		if not f then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+		bot = f.nom
+	end
+	local t = {}
+	for _, c in ipairs(amebots.consignes.liste(bot)) do
+		t[#t + 1] = ("%d [%s] %s (%s)"):format(c.id, c.cible, c.texte, c.par)
+	end
+	return true, #t > 0 and table.concat(t, "\n") or S("Aucune consigne.")
+end
+
+function sous.oublie(nom, _, args)
+	local f = amebots.trouver(args)
+	if not f then return false, S("Usage : /amebots oublie <bot>") end
+	amebots.esprit.memoire.oublier(f.nom)
+	core.log("action", ("[amebots] %s : souvenirs effacés par %s"):format(f.nom, nom))
+	return true, S("Souvenirs de @1 effacés (les consignes restent).", f.surnom)
+end
+
+-- Demandes de validation (SPEC §9.6).
+function sous.validations()
+	local t = {}
+	for _, v in ipairs(amebots.validations.en_attente()) do
+		local f = amebots.fiches.par_nom[v.bot]
+		t[#t + 1] = ("%d %s : %s — %s%s"):format(v.id, f and f.surnom or v.bot, v.sujet, v.details,
+			v.lieu and (" (" .. v.lieu .. ")") or "")
+	end
+	return true, #t > 0 and table.concat(t, "\n") or S("Aucune demande en attente.")
+end
+
+local function decider(nom, args, ok)
+	local id, raison = args:match("^(%d+)%s*(.-)$")
+	local v = id and amebots.validations.decider(tonumber(id), ok, nettoyer(raison, 200), nom)
+	if not v then return false, S("Demande inconnue ou déjà traitée : @1", nettoyer(args, 20)) end
+	return true, ok and S("Demande @1 acceptée.", id) or S("Demande @1 refusée.", id)
+end
+
+function sous.valider(nom, _, args) return decider(nom, args, true) end
+function sous.refuser(nom, _, args) return decider(nom, args, false) end
+
 local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous> | pause <bot|tous> | "
 	.. "reprendre <bot|tous> | stop | incidents [bot] | signaler <bot> [raison] | privs sync <bot> | "
 	.. "zone ouvrir <bot> <type> <x,y,z> <x,y,z> [invités] | zone liste [bot] | zone fermer <id> | "
 	.. "repere <nom> <x,y,z> | repere retirer <nom> | repere liste | annuler <bot> <minutes> | "
-	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre]")
+	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
+	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | oublie <bot> | validations | "
+	.. "valider <id> | refuser <id> [raison]")
+
+-- Pause d'un bot (aussi par les mots-clés d'arrêt du chat, dialogue.lua).
+M.pauser = pause_un
 
 function M.init()
 	core.register_chatcommand("amebots", {

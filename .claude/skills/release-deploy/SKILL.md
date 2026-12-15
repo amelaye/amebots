@@ -37,7 +37,7 @@ Machine : Xeon E3-1270 v6 (4c/8t), 64 Go, HDD, sans GPU ; Ollama partage le proc
    [Service]
    Environment="OLLAMA_HOST=127.0.0.1:11434"
    Environment="OLLAMA_NUM_PARALLEL=7"        # un emplacement de cache par bot (une requête à la fois côté mod)
-   Environment="OLLAMA_MAX_LOADED_MODELS=2"   # les deux gabarits restent chargés
+   Environment="OLLAMA_MAX_LOADED_MODELS=2"   # les deux gabarits restent chargés (+1 par modèle propre à un bot)
    Environment="OLLAMA_KEEP_ALIVE=-1"         # jamais déchargés (rechargement lent depuis le HDD)
    Nice=10                                    # Luanti reste prioritaire
    IOSchedulingClass=idle
@@ -52,6 +52,8 @@ Machine : Xeon E3-1270 v6 (4c/8t), 64 Go, HDD, sans GPU ; Ollama partage le proc
    max_forceloaded_blocks = 32         # les bots maintiennent leur bloc et leur chantier chargés
    amebots_ollama_modele_grand = …     # Archi, Inge
    amebots_ollama_modele_petit = …     # le Chef, Pioche, Galène, Sillon, Treuil
+   # facultatif, un bot précis : amebots_ollama_modele_treuil = …  (archi, inge, treuil, le_chef, pioche, galene,
+   # sillon) ; ce modèle doit aussi être téléchargé (ollama pull) ; /amebots status montre le modèle de chacun
    amebots_admins = amelaye
    amebots_joueurs_confiance = Luffy0805,tanavit,turrican,Eolink   # casse exacte
    amebots_territoire = -5216,6709,-5017,6908                     # carré d'essai (étape 5), puis -5637,6228,-4596,7389

@@ -36,6 +36,37 @@ function M.point(s)
 	return t and { x = t[1], y = t[2], z = t[3] } or nil
 end
 
+-- Nom d'un modèle d'Ollama (réglage de l'administratrice) : « qwen3:4b », « hf.co/org/modele:Q4_K_M »… ; "" si vide,
+-- nil s'il est invalide.
+function M.nom_de_modele(s)
+	s = (s or ""):match("^%s*(.-)%s*$")
+	if s == "" then return "" end
+	if #s <= 100 and s:match("^[%w][%w%._:/%-]*$") then return s end
+	return nil
+end
+
+-- Clé du réglage propre à un bot : son surnom sans accents ni espaces (« le Chef » -> le_chef, « Galène » -> galene).
+function M.cle_bot(surnom, normaliser)
+	return (normaliser(surnom):gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""))
+end
+
+-- Modèle de chaque bot : amebots_ollama_modele_<clé> s'il est réglé (choix de l'administratrice, pour un bot
+-- précis), sinon celui de son gabarit (champ modele: de la fiche). Renvoie { [nom] = modèle ou "" }, erreurs.
+function M.modeles(get, cfg, fiches, normaliser)
+	local t, erreurs = {}, {}
+	for _, f in ipairs(fiches) do
+		local cle = "amebots_ollama_modele_" .. M.cle_bot(f.surnom, normaliser)
+		local propre = M.nom_de_modele(get(cle))
+		if not propre then erreurs[#erreurs + 1] = cle .. " invalide : modèle du gabarit utilisé" end
+		if propre and propre ~= "" then
+			t[f.nom] = propre
+		else
+			t[f.nom] = f.modele == "grand" and cfg.modele_grand or cfg.modele_petit
+		end
+	end
+	return t, erreurs
+end
+
 local function borne(v, min, max) return math.max(min, math.min(max, v)) end
 
 local function booleen(s, defaut)
@@ -54,6 +85,14 @@ function M.lire(get)
 	local base = M.point(base_brute)
 	if base_brute and base_brute ~= "" and not base then
 		erreurs[#erreurs + 1] = "amebots_base invalide (x,y,z attendu) : centre du territoire utilisé"
+	end
+	local modeles = {}
+	for _, gabarit in ipairs({ "grand", "petit" }) do
+		modeles[gabarit] = M.nom_de_modele(get("amebots_ollama_modele_" .. gabarit))
+		if not modeles[gabarit] then
+			erreurs[#erreurs + 1] = "amebots_ollama_modele_" .. gabarit .. " invalide : gabarit sans modèle"
+			modeles[gabarit] = ""
+		end
 	end
 	local admins = get("amebots_admins")
 	local confiance = get("amebots_joueurs_confiance")
@@ -77,8 +116,8 @@ function M.lire(get)
 		annulation_jours = borne(tonumber(get("amebots_annulation_jours")) or 30, 1, 365),
 		territoire_areas = booleen(get("amebots_territoire_areas"), true),
 		ollama_url = (get("amebots_ollama_url") or "http://127.0.0.1:11434"):gsub("/+$", ""),
-		modele_grand = get("amebots_ollama_modele_grand") or "",
-		modele_petit = get("amebots_ollama_modele_petit") or "",
+		modele_grand = modeles.grand,
+		modele_petit = modeles.petit,
 		ollama_timeout = borne(tonumber(get("amebots_ollama_timeout")) or 180, 3, 600),
 		ollama_num_ctx = math.floor(borne(tonumber(get("amebots_ollama_num_ctx")) or 8192, 2048, 32768)),
 		ollama_num_predict = math.floor(borne(tonumber(get("amebots_ollama_num_predict")) or 300, 50, 2000)),
@@ -89,6 +128,9 @@ function M.lire(get)
 		lag_max = borne(tonumber(get("amebots_lag_max")) or 0.5, 0.1, 5),
 		reflexion_inactif = borne(tonumber(get("amebots_reflexion_inactif")) or 300, 30, 3600),
 		actif_sans_joueur = booleen(get("amebots_actif_sans_joueur"), true),
+		max_messages_bots_minute = borne(tonumber(get("amebots_max_messages_bots_minute")) or 6, 1, 60),
+		max_echanges_entre_bots = borne(tonumber(get("amebots_max_echanges_entre_bots")) or 4, 0, 20),
+		longueur_max_message = math.floor(borne(tonumber(get("amebots_longueur_max_message")) or 240, 40, 400)),
 		journal_entrees = math.floor(borne(tonumber(get("amebots_journal_entrees")) or 100, 10, 1000)),
 	}, erreurs
 end

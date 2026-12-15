@@ -60,6 +60,16 @@ amebots_ollama_url (Adresse d'Ollama) string http://127.0.0.1:11434
 amebots_ollama_modele_grand (Modèle grand) string
 amebots_ollama_modele_petit (Modèle petit) string
 
+# Facultatif : un modèle précis pour un bot (ex. qwen3:4b), qui passe avant celui de son gabarit. Vide : son gabarit.
+# Chaque modèle différent reste chargé dans Ollama (OLLAMA_MAX_LOADED_MODELS = nombre de modèles distincts).
+amebots_ollama_modele_archi (Modèle d'Archi) string
+amebots_ollama_modele_inge (Modèle d'Inge) string
+amebots_ollama_modele_treuil (Modèle de Treuil) string
+amebots_ollama_modele_le_chef (Modèle du Chef) string
+amebots_ollama_modele_pioche (Modèle de Pioche) string
+amebots_ollama_modele_galene (Modèle de Galène) string
+amebots_ollama_modele_sillon (Modèle de Sillon) string
+
 # Délai maximal d'une réponse d'Ollama (secondes ; un modèle de 8 B sur processeur peut dépasser la minute).
 amebots_ollama_timeout (Délai d'Ollama) int 180 3 600
 
@@ -84,3 +94,13 @@ amebots_actif_sans_joueur (Actifs sans joueur) bool true
 
 # Entrées du journal de décisions gardées par bot.
 amebots_journal_entrees (Journal de décisions) int 100 10 1000
+
+# Dialogue (docs/SPEC.md §6.3, §6.4). Phrases des bots par minute pour tout le serveur (hors réponses à
+# l'administratrice et aux joueurs de confiance, hors phrases « occupé »).
+amebots_max_messages_bots_minute (Phrases des bots par minute) int 6 1 60
+
+# Longueur d'un fil de conversation entre deux bots avant qu'il soit clos 5 minutes (anti-boucle).
+amebots_max_echanges_entre_bots (Échanges entre bots) int 4 0 20
+
+# Longueur maximale d'une phrase de bot (caractères).
+amebots_longueur_max_message (Longueur d'une phrase) int 240 40 400

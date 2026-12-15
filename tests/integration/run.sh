@@ -45,6 +45,8 @@ amebots_admins = itest_admin
 amebots_joueurs_confiance = itest_confiance
 amebots_ollama_modele_grand = amebots-grand:fake
 amebots_ollama_modele_petit = amebots-petit:fake
+# modèle propre à un bot (passe avant son gabarit)
+amebots_ollama_modele_treuil = amebots-treuil:fake
 # délai court (faux Ollama muet 6 s) ; pas de réflexion d'inactivité pendant le test ; pas de plafond gênant
 amebots_ollama_timeout = 3
 amebots_reflexion_inactif = 3600
@@ -52,6 +54,7 @@ amebots_max_appels_minute = 60
 EOF
 
 python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 6 \
+	--modeles amebots-grand:fake,amebots-petit:fake,amebots-treuil:fake \
 	--slow-delay 2 --script "$ROOT/tests/integration/fake_script.json" \
 	> "$WORK/fake_ollama.out" 2>&1 &
 OLLAMA_PID=$!

@@ -2,7 +2,7 @@
 -- Les modules arrivent jalon par jalon (docs/PLAN.md). Une seule globale : amebots.
 
 amebots = {
-	version = "0.4.0-dev",
+	version = "0.5.0-dev",
 	modpath = core.get_modpath("amebots"),
 	stockage = core.get_mod_storage(),
 }
@@ -10,7 +10,9 @@ local mp = amebots.modpath
 
 -- Réglages
 local erreurs
-amebots.cfg, erreurs = dofile(mp .. "/config.lua").lire(function(k) return core.settings:get(k) end)
+local config = dofile(mp .. "/config.lua")
+local function reglage(k) return core.settings:get(k) end
+amebots.cfg, erreurs = config.lire(reglage)
 for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
 
 -- Fiches des personnages (données, jamais exécutées)
@@ -25,6 +27,9 @@ amebots.fiches, erreurs = fiches.charger(mp .. "/bots/personas", function(d) ret
 	end)
 for _, err in ipairs(erreurs) do core.log("error", "[amebots] fiche refusée : " .. err) end
 amebots.normaliser = fiches.normaliser
+-- Modèle d'Ollama de chaque bot : son réglage propre s'il existe, sinon celui de son gabarit
+amebots.cfg.modeles, erreurs = config.modeles(reglage, amebots.cfg, amebots.fiches.liste, fiches.normaliser)
+for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
 function amebots.trouver(texte) return fiches.trouver(amebots.fiches, texte) end
 
 -- Autorité : le statut vient du nom authentifié, jamais du contenu d'un message (docs/SPEC.md §9.1)
@@ -65,7 +70,15 @@ amebots.journal = dofile(mp .. "/journal.lua")
 amebots.esprit = dofile(mp .. "/esprit/esprit.lua")
 amebots.esprit.init(core.request_http_api and core.request_http_api())
 
-dofile(mp .. "/admin.lua").init()
+-- Dialogue (jalon J5) : chat entendu, autorité avant le modèle, parole publique, consignes, validations.
+amebots.consignes = dofile(mp .. "/consignes.lua")
+amebots.validations = dofile(mp .. "/validations.lua")
+amebots.validations.init()
+amebots.dialogue = dofile(mp .. "/dialogue.lua")
+amebots.dialogue.init()
+
+amebots.admin = dofile(mp .. "/admin.lua")
+amebots.admin.init()
 dofile(mp .. "/boucle.lua")
 
 -- Invocation au démarrage (amebots_invoques_au_demarrage : vide en production, « tous » en dev) : au premier pas,

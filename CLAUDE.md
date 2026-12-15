@@ -36,8 +36,9 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
 
 - Production : **Luanti 5.15.1**, serveur Linux, `/home/minetest/luanti5_15_1/mods/` (non accessible depuis le poste).
   **Ollama** tourne sur la même machine (`http://127.0.0.1:11434`) : Xeon E3-1270 v6 4c/8t, 64 Go, HDD, **sans GPU**,
-  processeur partagé avec Luanti. Deux gabarits de modèle (grand 7–8 B, petit 3–4 B) choisis par personnage ;
-  modèles exacts fixés au jalon J11 (`docs/SPEC.md` §5.4).
+  processeur partagé avec Luanti. Deux gabarits de modèle (grand 7–8 B, petit 3–4 B) choisis par personnage,
+  et un réglage facultatif par bot (`amebots_ollama_modele_<surnom>`) qui passe avant ; modèles exacts fixés au
+  jalon J11 (`docs/SPEC.md` §5.4).
 - Développement : **headless** sur le poste (serveur sans client, faux Ollama), moteur 5.15.1 de préférence.
 - Jeu : minetest_game. Dépendances prévues : `default`, `player_api`, `fakelib`. Facultatives : `areas`, `protector`,
   `advtrains` (+ `advtrains_interlocking`, `advtrains_luaautomation`), `technic`, `techage`, `mesecons`, `digilines`,

@@ -33,7 +33,14 @@ def main():
     check(all(type((r.get("options") or {}).get(k)) is int
               for r in chat for k in ("num_ctx", "num_predict", "num_thread")),
           "options entières écrites en entiers")
-    check(all(r["model"] in ("amebots-grand:fake", "amebots-petit:fake") for r in chat), "modèles des deux gabarits")
+    check(all(r["model"] in ("amebots-grand:fake", "amebots-petit:fake", "amebots-treuil:fake") for r in chat),
+          "modèles des gabarits et modèle propre à Treuil")
+    def systeme(r):
+        return "".join(m["content"] for m in r["messages"] if m["role"] == "system")
+    treuil = [r for r in chat if r["model"] == "amebots-treuil:fake"]
+    check(len(treuil) > 0 and all("Tu es Treuil (AmeBot-Inge2)" in systeme(r) for r in treuil)
+          and not any("Tu es Treuil" in systeme(r) for r in chat if r["model"] != "amebots-treuil:fake"),
+          f"modèle propre à Treuil : ses {len(treuil)} requête(s), et seulement les siennes")
     sysm = [m["content"] for r in chat for m in r["messages"] if m["role"] == "system"]
     usrm = [m["content"] for r in chat for m in r["messages"] if m["role"] == "user"]
     check(all(s.startswith("# Règles communes") and "\n# Toi\n" in s and "\n# Tes outils" in s for s in sysm),
@@ -43,9 +50,14 @@ def main():
     check(0 < taille < 12000, f"prompt système le plus long : {taille} caractères (< 12000)")
     check(any("ERREUR dans ta réponse précédente" in u for u in usrm), "réparation envoyée après une décision invalide")
     enums = {tuple(r["format"]["properties"]["action"]["properties"]["outil"]["enum"]) for r in chat}
-    check(enums == {("attendre", "aller", "rentrer", "inventaire", "observer")}, f"outils proposés : {sorted(enums)}")
+    check(enums == {("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")}, f"outils proposés : {sorted(enums)}")
     check(not any(re.search(r"anneau|\bring\b|goops|c[ée]leste", x, re.I) for x in sysm + usrm),
           "aucune allusion à l'anneau de vol")
+    check(not any(x in u for u in usrm for x in ("donne-moi du fer", "where is the iron", "chez alice")),
+          "le texte d'un joueur ordinaire n'est jamais envoyé au modèle")
+    check(any("[CONFIANCE] itest_confiance te parle" in u for u in usrm), "message du joueur de confiance transmis")
+    check(any("# Consignes de la Reine" in u and "ITEST_CONSIGNE" in u for u in usrm),
+          "consigne de l'administratrice dans le prompt")
     check("ITEST souvenir" not in journal and "je regarde autour" not in journal,
           "rien du modèle dans le journal du serveur")
     sys.exit(1 if echecs else 0)

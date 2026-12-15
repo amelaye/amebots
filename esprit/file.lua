@@ -12,12 +12,14 @@ function M.nouvelle()
 	return { attente = {}, en_vol = 0, appels = {} }
 end
 
-function M.ajouter(f, bot, priorite, evenement, t)
+-- meta (facultatif) : contexte de l'événement (qui parle, statut, langue) ; celui du plus prioritaire est gardé.
+function M.ajouter(f, bot, priorite, evenement, t, meta)
 	local a = f.attente[bot]
 	if not a then
-		f.attente[bot] = { bot = bot, priorite = priorite, evenements = { evenement }, t = t }
+		f.attente[bot] = { bot = bot, priorite = priorite, evenements = { evenement }, t = t, meta = meta }
 		return
 	end
+	if meta and (not a.meta or priorite <= a.priorite) then a.meta = meta end
 	a.priorite = math.min(a.priorite, priorite)
 	if a.evenements[1] ~= evenement then table.insert(a.evenements, 1, evenement) end -- pas de doublon
 	while #a.evenements > MAX_EVENEMENTS do table.remove(a.evenements) end
