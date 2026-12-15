@@ -1,0 +1,24 @@
+# AmeBots — réglages (docs/SPEC.md §14). Seuls les réglages utilisés par le code sont listés ; les autres arrivent
+# avec leur jalon.
+
+# Interrupteur général : false = le mod se charge sans rien faire.
+amebots_actif (Actif) bool true
+
+# Bots invoqués au démarrage : noms ou surnoms séparés par des virgules, ou « tous ». Vide en production.
+amebots_invoques_au_demarrage (Bots invoqués au démarrage) string
+
+# Administratrices (autorité absolue, en plus du privilège server). Noms exacts.
+amebots_admins (Administratrices) string amelaye
+
+# Joueurs de confiance : les bots leur obéissent dans les garde-fous. Noms exacts, casse comprise.
+amebots_joueurs_confiance (Joueurs de confiance) string Luffy0805,tanavit,turrican,Eolink
+
+# Territoire des AmeBots x1,z1,x2,z2, toute la hauteur. Mise en service : carré d'essai -5216,6709,-5017,6908.
+# Invalide : aucun bot n'est invoqué.
+amebots_territoire (Territoire) string -5637,6228,-4596,7389
+
+# Base où les bots apparaissent (x,y,z). Vide : centre du territoire, au sol.
+amebots_base (Base) string
+
+# Nombre maximal de blocs gardés chargés (forceload transitoire) par l'ensemble des bots.
+amebots_max_blocs_forces (Blocs gardés chargés) int 15 1 64

@@ -1,0 +1,97 @@
+#!/bin/sh
+# Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
+# Usage : tests/integration/run.sh  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
+# Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
+# Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
+# Code de sortie : nombre de contrôles en échec (0 = OK).
+set -u
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+WORK="$ROOT/tests/_tmp/itest"
+OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498}
+SRV=$("$ROOT/tools/luanti_bin.sh") || exit 1
+[ -d "$ROOT/.deps/games/minetest" ] || { echo "dépendances absentes : make deps"; exit 1; }
+
+[ -d "$WORK" ] && rm -r "$WORK"
+W="$WORK/user/worlds/itest"
+mkdir -p "$WORK/user/games" "$W/worldmods"
+ln -s "$ROOT/.deps/games/minetest" "$WORK/user/games/minetest"
+ln -s "$ROOT" "$W/worldmods/amebots"
+ln -s "$ROOT/tests/integration/amebots_itest" "$W/worldmods/amebots_itest"
+for m in "$ROOT"/.deps/mods/*; do
+	[ -d "$m" ] && ln -s "$m" "$W/worldmods/$(basename "$m")"
+done
+cat > "$W/world.mt" <<EOF
+gameid = minetest
+backend = sqlite3
+player_backend = sqlite3
+auth_backend = sqlite3
+mod_storage_backend = sqlite3
+EOF
+cat > "$WORK/luanti.conf" <<EOF
+port = 30997
+bind_address = 127.0.0.1
+server_announce = false
+mg_name = flat
+name = itest_admin
+enable_damage = true
+default_privs = interact, shout
+secure.http_mods = amebots
+amebots_ollama_url = http://127.0.0.1:$OLLAMA_PORT
+amebots_territoire = -48,-48,48,48
+amebots_admins = itest_admin
+amebots_joueurs_confiance = itest_confiance
+EOF
+
+python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 3 \
+	> "$WORK/fake_ollama.out" 2>&1 &
+OLLAMA_PID=$!
+trap 'kill $OLLAMA_PID 2>/dev/null' EXIT INT TERM
+i=0
+until curl -s -m 1 "http://127.0.0.1:$OLLAMA_PORT/health" >/dev/null 2>&1; do
+	i=$((i + 1)); [ $i -gt 20 ] && { echo "faux Ollama indisponible"; exit 1; }
+	sleep 0.25
+done
+
+echo "== moteur : $($SRV --version 2>/dev/null | head -1)"
+# garde-fou : le mod de test arrête le serveur lui-même ; au-delà de 300 s, on l'arrête
+# shellcheck disable=SC2086
+MINETEST_USER_PATH="$WORK/user" LUANTI_USER_PATH="$WORK/user" $SRV --world "$W" --config "$WORK/luanti.conf" \
+	--logfile "$WORK/server.log" >"$WORK/server.out" 2>&1 &
+SRV_PID=$!
+# (sortie détournée : sinon le `sleep` orphelin garde ouvert un éventuel pipe, ex. `make itest | tail`)
+( sleep 300; kill -TERM $SRV_PID 2>/dev/null ) >/dev/null 2>&1 &
+GUARD=$!
+wait $SRV_PID
+pkill -P $GUARD 2>/dev/null
+kill $GUARD 2>/dev/null
+
+LOG="$WORK/server.log"
+fails=0
+grep -a "\[amebots_itest\]" "$LOG" | sed 's/^.*\[amebots_itest\] /  /'
+grep -aq "\[amebots_itest\] FIN : 0 échec" "$LOG" || fails=$((fails + 1))
+grep -aq "\[amebots_itest\] CORRIGÉ" "$LOG" && { echo "  → un bug connu est corrigé : mettre le test à jour"; fails=$((fails + 1)); }
+
+# Erreurs Lua ou erreurs journalisées par amebots. Exclues : le mod de test (déjà compté) et ERROR[CurlFetch], que le
+# moteur journalise lui-même pour chaque échec HTTP (les erreurs provoquées exprès sont vérifiées par amebots_itest).
+errors=$(grep -a "ERROR\[" "$LOG" | grep -v "amebots_itest\|ERROR\[CurlFetch\]" \
+	| grep "amebots\|attempt to\|stack traceback")
+if [ -n "$errors" ]; then
+	echo "  ÉCHEC erreur journalisée par amebots ou le moteur :"
+	echo "$errors" | head -10 | sed 's/^/    /'
+	fails=$((fails + 1))
+fi
+
+# Contrôles côté faux Ollama. Jusqu'au jalon J4 (client Ollama), aucune requête attendue.
+python3 -I - "$WORK/fake_ollama.jsonl" <<'EOF' || fails=$((fails + 1))
+import json, sys
+try:
+    reqs = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
+except FileNotFoundError:
+    reqs = []
+ok = len(reqs) == 0
+print(("  OK " if ok else "  ÉCHEC ") + f"{len(reqs)} requête(s) reçue(s), 0 attendue avant le jalon J4 (faux Ollama)")
+sys.exit(0 if ok else 1)
+EOF
+
+if [ "$fails" -eq 0 ]; then echo "INTÉGRATION : OK (journaux dans $WORK)"; else echo "INTÉGRATION : ÉCHEC (journaux dans $WORK)"; fi
+exit "$fails"

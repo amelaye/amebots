@@ -1,0 +1,12 @@
+# Dépendances locales (jeu, mods, moteur) : tools/fetch_deps.sh
+.deps/
+# Serveur de développement headless : tools/server.sh
+.run/
+# Tests (mondes jetables, journaux, rendus)
+tests/_tmp/
+# Archives de livraison : make dist
+dist/
+# Python
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,60 @@
+# AmeBots — commandes de développement (détail : docs/TOOLING.md).
+.PHONY: help check lint bots skins skins-check fake-check test itest deps server-start server-stop server-restart server-status \
+	server-logs say admin fake-ollama clean
+
+help:            ## liste des commandes
+	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*## /	/'
+
+check: lint bots skins-check fake-check test ## sans moteur : lint, fiches, peaux, autotest du faux Ollama, tests simulés
+
+lint:            ## luacheck (ou syntaxe LuaJIT si absent)
+	@./tools/lint.sh
+
+bots:            ## fiches des bots et configuration Claude Code (hook, bloc commun, outils, compétences)
+	@python3 -I tools/check_bots.py
+
+skins:           ## (re)dessine les peaux (textures/) et leurs aperçus (tests/_tmp/peaux/planches.png)
+	@python3 -I tools/make_skins.py
+
+skins-check:     ## contrôle les peaux livrées (visage blanc uni, zones de peau, couleur du métier)
+	@python3 -I tools/make_skins.py --check
+
+fake-check:      ## autotest du faux Ollama (contrat de l'API, mots magiques, script)
+	@python3 -I tests/fake_ollama_check.py
+
+test:            ## tests simulés (LuaJIT + mock de l'API) ; un seul fichier : luajit tests/run.lua load
+	@luajit tests/run.lua
+
+itest:           ## test d'intégration dans un VRAI serveur Luanti headless (faux Ollama, monde jetable)
+	@./tests/integration/run.sh
+
+deps:            ## prépare .deps/ (jeu, socle de mods, moteur) — voir tools/fetch_deps.sh
+	@./tools/fetch_deps.sh
+
+server-start:    ## démarre le serveur de dev headless (.run/, 127.0.0.1:30002, faux Ollama)
+	@./tools/server.sh start
+
+server-stop:     ## arrête le serveur de dev
+	@./tools/server.sh stop
+
+server-restart:  ## redémarre le serveur de dev (recharge le code du mod)
+	@./tools/server.sh restart
+
+server-status:   ## état du serveur de dev et du faux Ollama
+	@./tools/server.sh status
+
+server-logs:     ## dernières lignes du journal du serveur de dev
+	@./tools/server.sh logs
+
+say:             ## un joueur parle : make say P=alice M="Archi, tu construis quoi ?"
+	@./tools/server.sh say "$(P)" "$(M)"
+
+admin:           ## commande /amebots en tant qu'administratrice : make admin C="pause tous"
+	@./tools/server.sh admin "$(C)"
+
+fake-ollama:     ## lance le faux Ollama seul au premier plan (port 11435)
+	@mkdir -p tests/_tmp
+	@python3 -I tools/fake_ollama.py --port 11435 --log tests/_tmp/fake_ollama.jsonl
+
+clean:           ## supprime les fichiers temporaires de test (jamais .run/ ni .deps/)
+	@rm -r dist tests/_tmp 2>/dev/null || true

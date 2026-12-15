@@ -1,0 +1,67 @@
+-- AmeBots : chargement ordonné des modules, rien d'autre (CLAUDE.md §4).
+-- Les modules arrivent jalon par jalon (docs/PLAN.md). Une seule globale : amebots.
+
+amebots = {
+	version = "0.2.0-dev",
+	modpath = core.get_modpath("amebots"),
+	stockage = core.get_mod_storage(),
+}
+local mp = amebots.modpath
+
+-- Réglages
+local erreurs
+amebots.cfg, erreurs = dofile(mp .. "/config.lua").lire(function(k) return core.settings:get(k) end)
+for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
+
+-- Fiches des personnages (données, jamais exécutées)
+local fiches = dofile(mp .. "/fiches.lua")
+amebots.fiches, erreurs = fiches.charger(mp .. "/bots/personas", function(d) return core.get_dir_list(d, false) end,
+	function(chemin)
+		local f = io.open(chemin, "r")
+		if not f then return nil end
+		local t = f:read("*a")
+		f:close()
+		return t
+	end)
+for _, err in ipairs(erreurs) do core.log("error", "[amebots] fiche refusée : " .. err) end
+amebots.normaliser = fiches.normaliser
+function amebots.trouver(texte) return fiches.trouver(amebots.fiches, texte) end
+
+-- Autorité : le statut vient du nom authentifié, jamais du contenu d'un message (docs/SPEC.md §9.1)
+local autorite = dofile(mp .. "/autorite.lua")
+function amebots.statut(nom)
+	return autorite.statut(nom, amebots.cfg, amebots.fiches, core.check_player_privs(nom, { server = true }))
+end
+
+-- État (présence, pauses, arrêt d'urgence), persistant
+amebots.etat = dofile(mp .. "/etat.lua")
+amebots.e = amebots.etat.restaurer(amebots.stockage:get_string("etat"), core.parse_json)
+function amebots.sauver()
+	amebots.stockage:set_string("etat", core.write_json(amebots.e))
+end
+
+-- Soupapes (jalon J2 : alertes et incidents), comptes, corps, commandes, boucle
+amebots.disjoncteur = dofile(mp .. "/disjoncteur.lua")
+amebots.disjoncteur.init(amebots.stockage)
+amebots.comptes = dofile(mp .. "/comptes.lua")
+amebots.comptes.init(amebots.fiches)
+amebots.presence = dofile(mp .. "/corps/presence.lua")
+dofile(mp .. "/admin.lua").init()
+dofile(mp .. "/boucle.lua")
+
+-- Invocation au démarrage (amebots_invoques_au_demarrage : vide en production, « tous » en dev) : au premier pas,
+-- car les comptes ne peuvent pas être créés pendant le chargement.
+core.after(0, function()
+	if not amebots.cfg.territoire then return end
+	for _, qui in ipairs(amebots.cfg.invoques) do
+		local liste = amebots.normaliser(qui) == "tous" and amebots.fiches.liste or { amebots.trouver(qui) }
+		for _, f in ipairs(liste) do
+			amebots.comptes.assurer(f)
+			amebots.presence.invoquer(f)
+		end
+	end
+end)
+
+core.log("action", ("[amebots] chargé (version %s, %d bots, territoire %s)"):format(amebots.version,
+	#amebots.fiches.liste, amebots.cfg.territoire and ("%d,%d → %d,%d"):format(amebots.cfg.territoire.x1,
+	amebots.cfg.territoire.z1, amebots.cfg.territoire.x2, amebots.cfg.territoire.z2) or "INVALIDE"))

@@ -1,0 +1,227 @@
+# CLAUDE.md — AmeBots (`amebots`)
+
+Référence permanente pour l'agent principal et les sous-agents. À lire avant toute modification.
+
+## 1. Le projet
+
+Mod Luanti **`amebots`** pour le serveur pacifique et semi-roleplay *Amelaye in Minerland* (AIM) : des
+**personnages joueurs pilotés par IA** qui vivent sur le serveur, parlent **français** entre eux et avec les joueurs,
+connaissent les mods et les recettes, et **collaborent**. Les décisions sont prises par un modèle local
+(**Ollama**, installé sur le serveur de jeu) ; tout ce qui touche au monde est exécuté **et contrôlé** en Lua.
+
+| Bot | Surnom | Métier | Privilèges | Modèle |
+|---|---|---|---|---|
+| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions | défaut + `give`, `fly`, `noclip` | grand |
+| AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | grand |
+| AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | petit |
+| AmeBot-Miner1 | Pioche | mineur (pioche et Digtron) | défaut | petit |
+| AmeBot-Miner2 | Galène | mineuse, exploratrice (pioche et Digtron) | défaut | petit |
+| AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | petit |
+| AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | petit |
+
+Territoire des AmeBots : x -5637 → -4596, z 6228 → 7389, profondeur illimitée, vide de constructions de joueurs ;
+mise en service sur un carré d'essai de 200 × 200 au centre (x -5216 → -5017, z 6709 → 6908) ; tracés de train
+libres à l'intérieur (`docs/SPEC.md` §12). **Autonomes** : sans instruction, Archi peut fonder une ville que les sept
+remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
+test avant la production.
+
+État au 2026-12-15 : **jalons J1 (outillage) et J2 (squelette : comptes, corps, commandes, peaux) faits** ; les
+modules suivants arrivent jalon par jalon (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
+bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
+Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
+`bots/competences/`.
+
+## 2. Environnement et compatibilité
+
+- Production : **Luanti 5.15.1**, serveur Linux, `/home/minetest/luanti5_15_1/mods/` (non accessible depuis le poste).
+  **Ollama** tourne sur la même machine (`http://127.0.0.1:11434`) : Xeon E3-1270 v6 4c/8t, 64 Go, HDD, **sans GPU**,
+  processeur partagé avec Luanti. Deux gabarits de modèle (grand 7–8 B, petit 3–4 B) choisis par personnage ;
+  modèles exacts fixés au jalon J11 (`docs/SPEC.md` §5.4).
+- Développement : **headless** sur le poste (serveur sans client, faux Ollama), moteur 5.15.1 de préférence.
+- Jeu : minetest_game. Dépendances prévues : `default`, `player_api`, `fakelib`. Facultatives : `areas`, `protector`,
+  `advtrains` (+ `advtrains_interlocking`, `advtrains_luaautomation`), `technic`, `techage`, `mesecons`, `digilines`,
+  `pipeworks`, `celevator`, `laptop`, `farming`, `mobs` (mobs_redo), `mobs_animal`, `chair_lift`, `power_generators` (+ `appliances`, `tubelib2`,
+  `biofuel`), `chester` (savoir partagé). Chaque intégration se désactive proprement si le mod
+  est absent.
+- Mods réels du serveur et sources : `../Awards/docs/audit/server_mods.txt`, `../Awards/.audit_src/<mod>/`. Savoir déjà
+  rédigé et sourcé : `../chester/knowledge/`. Projet voisin de référence pour l'outillage : `../chester/`.
+  **Ces trois dossiers sont en lecture seule.**
+- Nom de mod = celui de `mod.conf` (`name = …`), pas celui du dossier.
+- API : `core.*`. Lua 5.1 / LuaJIT : pas de `goto`, `unpack` (pas `table.unpack`).
+- HTTP : `core.request_http_api()` **au chargement** ; nécessite `secure.http_mods = amebots`.
+  **Jamais** `secure.trusted_mods`.
+
+## 3. Règles de sécurité (impératives)
+
+1. Ne jamais modifier un mod tiers, `../chester`, `../Awards`, `.deps/` ni `.run/`.
+2. Ne jamais toucher aux mondes, sauvegardes ni à l'installation locale de l'utilisatrice. Aucune action sur le
+   serveur de production sans autorisation écrite (ssh/scp/rsync : toujours demander).
+3. Aucune commande destructive (`rm -rf` hors dossiers générés, `git reset --hard`, `git clean`).
+4. **Toute modification du monde par un bot passe par les garde-fous** (`garde.lua`, skill `garde-fous`) : territoire,
+   zone de travail du bot,
+   `core.is_protected(pos, nom_du_bot)`, marge autour des humains, rayon du spawn, listes d'objets, budgets, journal
+   d'annulation. Aucun outil n'appelle `core.set_node`, `place_node`, `dig_node` ou un `on_place` en direct.
+5. **Rien de ce qui appartient à un humain n'est touché** : zones areas/protector, coffres, portes, machines dont la
+   meta `owner` n'est pas le bot, trains, véhicules, animaux, inventaires. Aucun contournement : pas de `noclip` dans
+   la zone d'autrui, pas de « je l'ai juste déplacé ».
+6. **L'administratrice a toujours le dernier mot.** Arrêt d'urgence, pause, rappel, consignes : chemins
+   **déterministes** (commande `/amebots`, mots-clés d'arrêt), jamais soumis au modèle, jamais annulables par lui.
+   Les bots obéissent **aussi** aux joueurs de confiance (`amebots_joueurs_confiance` : Luffy0805, tanavit, turrican,
+   Eolink), sous l'admin et dans les garde-fous. **Aucun autre joueur n'est obéi** : un joueur ordinaire qui
+   interpelle un bot reçoit une phrase polie et fixe « je suis occupé » (fiche du bot), sans appel au modèle ; son
+   texte n'est jamais transmis au modèle. Le statut vient du nom authentifié de l'expéditeur, jamais du contenu.
+6b. **Les soupapes de sécurité ne sont jamais affaiblies** (`docs/SPEC.md` §10.7) : disjoncteur (quarantaine), sentinelle
+   indépendante de `garde.lua` (jeton par modification, contrôle après chaque étape et chaque cycle Digtron), bouton
+   rouge (`/stop <bot>`, `/stop tous`, admin et confiance), signalement par les joueurs (alerte seulement), annulation
+   large, alertes. Elles ne passent jamais par le modèle ; une quarantaine n'est levée que par l'administratrice.
+7. **Comptes des bots** : privilèges accordés uniquement aux comptes `AmeBot-*`, déclarés dans leur fiche, appliqués à
+   la création ; ensuite `/grant` et `/revoke` de l'administratrice font foi et sont vérifiés à chaque usage. Mot de
+   passe aléatoire jamais stocké ni journalisé ; tout nom commençant par `AmeBot-` (casse ignorée) est **refusé à la
+   connexion** — sinon un humain hériterait de `give`, `noclip` ou `train_admin`. Aucun privilège n'est accordé à un
+   humain, jamais. Un privilège donné à un bot par un **mod** (et non par un `/grant` de l'administratrice) est
+   retiré aussitôt, avec alerte ; aucun effet d'objet n'appelle `set_player_privs` (anneaux : `docs/SPEC.md` §3.8).
+8. **La sortie du modèle est hostile par défaut** : JSON validé contre le schéma, outil présent dans la liste du bot,
+   arguments bornés et typés ; texte nettoyé (`\27…`, sauts de ligne, longueur, `/` initial). Jamais exécutée comme
+   code, commande de chat, pattern Lua, chemin de fichier ou nom de nœud non vérifié. Le code LuaATC et luacontroller
+   vient **uniquement** de modèles relus (`modeles/`), jamais du modèle de langue.
+9. **Le texte des joueurs (et des autres bots) est hostile par défaut** : borné, encadré comme donnée dans le prompt,
+   jamais pattern Lua non échappé, jamais injecté dans une formspec sans `core.formspec_escape`.
+10. Un appel réseau ne bloque jamais le serveur : `http.fetch` asynchrone, une file à priorités, délai borné, pas de
+    nouvelles tentatives en boucle.
+11. Performance : un seul globalstep (accumulateur), budgets de blocs par seconde, forceload borné, aucun parcours de
+    `core.luaentities` ni de grande zone à chaque pas.
+12. Joueurs souvent mineurs : contenu tout public, aucune information personnelle demandée. Dans la fiction, les bots
+    ne se savent pas IA : ce sont des « ouvriers clandestins sous-exploités » au ton authentique (`docs/SPEC.md`
+    §6.6) ; à « es-tu une IA ? » ils répondent « La Reine m'a dit de ne rien dire… ». **Limite non négociable** : un
+    bot n'affirme jamais être humain (filtre déterministe en sortie, §6.4) et ne ment pas à quelqu'un qui a
+    sincèrement besoin de savoir s'il parle à une personne. Rien sur le monde réel ni la politique.
+12b. **Dons aux joueurs** : seulement par l'outil `donner`, selon la générosité de la fiche et ses plafonds
+    (`docs/SPEC.md` §10.6) ; **jamais Archi** ; le don ne fait qu'ajouter un objet au sac du joueur, rien d'autre.
+12c. **Bêtes et commerce** : aucun bot n'achète ni ne vend rien (monnaie, boutiques, distributeurs, animalerie) ;
+    Sillon n'apprivoise que des bêtes sauvages du territoire, puis ne touche qu'aux siennes ; aucun animal n'est
+    frappé ni tué ; aucune entité n'est frappée, sauf un siège de télésiège vide de la ligne de Treuil
+    (`docs/SPEC.md` §10.2, §10.6).
+13. Le **vrai Ollama** n'est utilisé qu'à la demande explicite de l'utilisatrice (`AMEBOTS_OLLAMA=real`). Les tests
+    utilisent le faux Ollama (`tools/fake_ollama.py`).
+
+## 4. Architecture cible (écrite jalon par jalon)
+
+```
+amebots/                   -- le dépôt EST le mod
+  init.lua                 -- chargement ordonné, rien d'autre
+  config.lua               -- réglages amebots_* (settingtypes.txt), bornes
+  fiches.lua               -- fiches des bots (bots/personas) : lecture, validation, nom/surnom -> bot
+  autorite.lua             -- statuts ADMIN / CONFIANCE / BOT / JOUEUR, noms réservés, droits des commandes
+  etat.lua                 -- présence, pauses, arrêt d'urgence, règles de reprise ; persistance
+  boucle.lua               -- le seul globalstep (accumulateur) : entretien des corps, sauvegarde, tâches
+  comptes.lua              -- comptes des bots : création, privilèges déclarés, noms réservés (prejoin)
+  corps/                   -- le « Corps » (déterministe)
+    presence.lua           --   invocation, renvoi, base, entretien des corps (un par bot présent)
+    entite.lua             --   entité amebots:corps : modèle, peau, nametag, animations, points de vie (jamais blessé par un joueur)
+    deplacement.lua        --   marche (find_path), vol, noclip, repères
+    inventaire.lua         --   inventaire persistant ; faux joueur fakelib pour les callbacks des mods
+    actions.lua            --   placer / creuser / utiliser : UNIQUEMENT via garde.lua
+    carte.lua              --   forceload borné, emerge
+    taches.lua             --   machine à états, tâches = programmes d'étapes, budgets par pas
+  garde.lua                -- garde-fous (territoire, zones, protection, marges, listes, budgets) + journal d'annulation
+  sentinelle.lua           -- soupape indépendante : jetons, on_placenode/on_dignode, contrôle après étape et cycle Digtron
+  disjoncteur.lua          -- refus graves/légers, quarantaine, signalements, alertes, incidents
+  zones.lua                -- zones allouées par l'admin, repères, zones areas des bots
+  esprit/                  -- l'« Esprit » (Ollama)
+    ollama.lua             --   client HTTP, file à priorités, délais, erreurs, mode dégradé
+    prompt.lua             --   assemblage : commun + persona + compétences + outils + état + événement
+    decision.lua           --   schéma JSON, validation, une seule réparation
+    memoire.lua            --   conversation entendue, souvenirs, consignes
+    generatif.lua          --   appels longs : conception (bâtiment, installation), rêverie, bilan ; carnets
+  dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique
+  collab.lua               -- tableau des commandes (objets et travaux), livraisons, projets
+  ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
+  sante.lua                -- points de vie des bots, dégâts, soins par la nourriture, malaise (SPEC §7.6)
+  outils/                  -- implémentation des outils de docs/OUTILS.md (communs, construction, machines, rail, mine, ferme, télésièges)
+  plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes
+  telesieges.lua           -- compilateur des télésièges : tracé, stations modèles, boucle du câble, motorisation
+  installations.lua        -- compilateur des installations conçues par Inge (catalogue, liaisons, bilan d'énergie)
+  palettes.lua             -- styles -> nœuds réels, vérifiés contre le registre au premier pas
+  modeles/                 -- LuaATC / luacontroller, Digtron, stations de télésiège : relus, paramétrés
+  savoir.lua               -- recettes (registre réel) + base de connaissances (chester si présent)
+  admin.lua                -- /amebots, mots-clés d'arrêt, consignes, validations, annulations
+  journal.lua              -- journal de décisions JSONL dans le monde, rotation
+  bots/personas/*.md       -- fiches des personnages (données, lues au chargement)
+  bots/competences/**/*.md -- compétences des bots (fragments de prompt, données)
+  bots/generatif/*.md      -- prompts des appels génératifs (conception, rêverie, bilan)
+  textures/                -- peaux amebots_<role>.png (docs/PEAUX.md : tenue de métier, visage blanc uni)
+  locale/                  -- messages fixes (S())
+```
+Principe : **l'Esprit choisit, le Corps exécute et refuse**. Le modèle ne donne jamais de coordonnée bloc par bloc ;
+il choisit un outil de haut niveau, des paramètres bornés, et parle. Détail : `docs/SPEC.md` §4.
+**Intelligence générative** (`docs/SPEC.md` §4.4) : le modèle invente projets, villes, bâtiments, styles,
+installations, lignes et leçons ; le Lua valide, compile et applique les garde-fous. Restent non génératifs : les faits (registre,
+chester), la sécurité, le code exécutable.
+
+## 5. Conventions
+
+- Tabulations, lignes ≤ 120 colonnes, `local` partout, fonctions courtes, pas de code mort.
+- Modules `local M = {}` … `return M`, chargés par `dofile` depuis `init.lua`. Une seule globale : `amebots`.
+- **Logique pure séparée des effets** (garde-fous, validation des décisions, politique de dialogue, plans, mémoire) :
+  testable sans moteur.
+- Déterminisme : trier avant de tronquer, jamais l'ordre de `pairs()`.
+- Journaux : `core.log("action"|"warning"|"error", "[amebots] …")` pour les événements ; prompts et réponses du
+  modèle **seulement** dans le journal de décisions (`journal.lua`), jamais dans `debug.txt`.
+- Réglages : préfixe `amebots_`, tous documentés dans `settingtypes.txt`.
+- Messages fixes (commandes, refus, erreurs) : français, `local S = core.get_translator("amebots")`.
+- Les bots parlent **français**, et **anglais** à un humain qui leur écrit en anglais ; entre eux, toujours français.
+  Messages fixes traduits par `locale/amebots.en.tr` (comme chester). Langue détectée localement, jamais par le modèle.
+- Fiches `bots/` : Markdown + en-tête, format du skill `personas-prompts`. Ce sont des données : jamais exécutées.
+
+## 6. Les bots en bref
+
+- Une fiche par personnage (`bots/personas/<Nom>.md`) : caractère, voix, privilèges, outils, compétences, modèle,
+  générosité, phrases fixes en français et en anglais.
+- Les compétences (`bots/competences/commun/`, `bots/competences/metier/`) sont des fragments de prompt courts et
+  sourcés : règles d'AIM, autorité de l'administratrice, dialogue, collaboration, sécurité, secret des AmeBots, puis
+  savoir-faire métier.
+- Les faits de jeu (recettes, profondeurs, mods) viennent du **registre réel** et de la **base de chester** au moment
+  de la décision, pas de la mémoire du modèle. Aucune invention dans les fiches : `source:` obligatoire.
+
+## 7. Commandes (détail et état : `docs/TOOLING.md`)
+
+```sh
+make check            # lint, fiches bots valides, tests simulés
+make test             # tests simulés (LuaJIT + mock de l'API)
+make itest            # intégration dans un VRAI serveur headless (faux Ollama), monde jetable
+make deps             # prépare .deps/ (AMEBOTS_DEPS_FROM=../Awards/.audit_src : sans réseau)
+make server-start     # serveur de dev headless (.run/, 127.0.0.1:30002, faux Ollama)
+make say P=alice M="Archi, tu construis quoi ?"   # un « joueur » parle, sans client
+make admin C="pause tous"                         # commande /amebots en tant qu'administratrice
+tools/server.sh bots              # état des bots (position, tâche, file Ollama)
+tools/server.sh journal Archi 5   # 5 dernières décisions d'un bot (prompt, réponse, action, résultat)
+tools/server.sh render <chantier> # rendu PNG d'une construction (lisible par Read)
+make scenario S=collab_minerai    # scénario scripté de bout en bout
+```
+
+## 8. Tests (détail : skill `amebots-testing`)
+
+- **Simulés** (`tests/`, mock LuaJIT de l'API) : logique pure, rapides. Ne prouvent pas le moteur.
+- **Intégration** (`tests/integration/`) : vrai serveur headless + faux Ollama. Seuls ces tests autorisent « testé dans
+  le moteur ».
+- **Non-violation** (obligatoires) : le faux Ollama renvoie des décisions hostiles (lave, zone d'un humain, don de
+  diamants, `/grant`, chantier géant, code LuaATC libre) : toutes doivent être **refusées et journalisées**.
+- **Scénarios** (`scenarios/`) : comportement collectif (dialogue, collaboration, obéissance), mesuré, non bloquant.
+- Ne jamais annoncer un résultat non exécuté ; citer les sorties.
+
+## 9. Critères de validation d'un changement
+
+- `make check` passe ; pas de nouvel avertissement luacheck dans le code modifié.
+- Changement de comportement : test simulé ajouté ou mis à jour.
+- Changement touchant garde-fous, actions sur le monde, comptes, chat, HTTP ou chargement : `make itest` passe (sortie
+  citée) **et** les tests de non-violation passent.
+- Changement de prompt, persona, compétence ou schéma : scénario de dialogue rejoué (`make scenario`), taille du prompt
+  citée (`tools/server.sh ollama`).
+- Changement d'un plan de construction : rendu produit et relu (agent `build-architect`).
+- Décision technique non triviale : une ligne dans `docs/PLAN.md` (Décisions).
+
+## 10. Livraison
+
+- `make dist` → `dist/amebots-<version>.zip` (le mod seul : ni tools/, ni tests/, ni docs/, ni scenarios/).
+- Installation en production, `secure.http_mods`, choix et téléchargement du modèle Ollama, zones des bots :
+  **par l'administratrice**, jamais par un agent. Procédure : skill `release-deploy`.

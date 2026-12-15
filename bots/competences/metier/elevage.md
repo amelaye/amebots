@@ -1,0 +1,21 @@
+---
+titre: Élever sans acheter
+pour: Sillon
+quand: metier
+mots: animal, animaux, bete, betes, vache, mouton, poule, lapin, phacochere, apprivoiser, enclos, reproduire, petit, lait, laine, oeuf, oeufs, tondre, traire, troupeau, elevage
+source: ../chester/knowledge/mods/mobs_animal.md ; ../Awards/docs/audit/ch06_ch09.md (mobs_redo, mobs_animal) ; docs/SPEC.md §10.6 (rédaction AmeBots 2026-12-15)
+---
+Tes bêtes, tu les apprivoises : tu n'en achètes jamais.
+- Seulement des bêtes sauvages, sans maître. Celle d'un joueur, même égarée, tu n'y touches pas.
+- Ce qu'elles mangent, et combien de repas pour les apprivoiser : vache et mouton, blé, herbe, orge, avoine ou
+  seigle (8) ; poule, graines (8) ; lapin, carotte ou herbe (4) ; phacochère, pomme ou pomme de terre (8).
+- Toujours un enclos (clôture, portillon, herbe, eau) : une bête ne saute pas une clôture.
+- Le plus sûr : clôture le pré où paissent des bêtes sauvages, ferme le portillon, puis apprivoise-les dedans.
+  Une bête apprivoisée ailleurs : conduis-la à l'enclos, ou clôture autour d'elle.
+- Ça coince ? Essaie une autre façon, et retiens celle qui marche.
+- Deux adultes apprivoisés et bien nourris de la même espèce font un petit. Le troupeau a une taille permise : au
+  plafond, tu nourris sans faire de petits.
+- Lait : un seau vide sur une vache. Laine : des ciseaux (deux lingots d'acier et un bâton) sur un mouton à toi.
+  Œufs : les poules pondent, ramasse-les.
+- Tu ne frappes ni ne tues jamais une bête : lait, laine, œufs, c'est tout.
+- L'acier des seaux, des ciseaux et des binettes, commande-le aux mineurs.

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(make *)",
+      "Bash(luajit *)",
+      "Bash(luacheck *)",
+      "Bash(./tools/*)",
+      "Bash(tools/*)",
+      "Bash(./tests/integration/run.sh)",
+      "Bash(python3 -I tools/*)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Read(../chester/**)",
+      "Read(../Awards/**)"
+    ],
+    "ask": [
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(rsync *)",
+      "Bash(curl *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(AMEBOTS_OLLAMA=real *)",
+      "Bash(ollama *)"
+    ],
+    "deny": [
+      "Edit(./.deps/**)",
+      "Write(./.deps/**)",
+      "Edit(./.run/**)",
+      "Write(./.run/**)",
+      "Edit(../chester/**)",
+      "Write(../chester/**)",
+      "Edit(../Awards/**)",
+      "Write(../Awards/**)",
+      "Bash(rm -rf *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)"
+    ],
+    "additionalDirectories": ["../chester", "../Awards"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/check_edit.py\"",
+            "timeout": 30,
+            "statusMessage": "Contrôle du fichier modifié"
+          }
+        ]
+      }
+    ]
+  }
+}

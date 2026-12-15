@@ -1,0 +1,91 @@
+-- Mini-framework de tests simulés : describe / it / assertions / bugs connus (repris de chester).
+local Mock = require("tests.mock_core")
+
+local T = { results = { passed = 0, failed = 0, known = 0, failures = {} }, Mock = Mock }
+local current = ""
+
+function T.describe(name, fn)
+	current = name
+	io.write("  ", name, "\n")
+	fn()
+end
+
+function T.it(label, fn)
+	local ok, err = xpcall(fn, debug.traceback)
+	if ok then
+		T.results.passed = T.results.passed + 1
+		io.write("    ok      ", label, "\n")
+	else
+		T.results.failed = T.results.failed + 1
+		io.write("    ÉCHEC   ", label, "\n")
+		table.insert(T.results.failures, current .. " › " .. label .. "\n" .. tostring(err))
+	end
+end
+
+-- Bug connu : le test décrit le comportement CORRECT. Tant qu'il échoue, il est signalé « connu » sans faire échouer
+-- la suite. S'il passe, le bug est corrigé : la suite échoue pour qu'on remplace known_bug par it (et qu'on coche le
+-- bug dans docs/PLAN.md).
+function T.known_bug(label, fn)
+	local ok, err = xpcall(fn, debug.traceback)
+	if ok then
+		T.results.failed = T.results.failed + 1
+		io.write("    CORRIGÉ ", label, "\n")
+		table.insert(T.results.failures, current .. " › " .. label
+			.. "\nce bug connu est corrigé : remplacer T.known_bug par T.it (et mettre à jour docs/PLAN.md)")
+	else
+		T.results.known = T.results.known + 1
+		io.write("    connu   ", label, "\n")
+		if os.getenv("AMEBOTS_TEST_VERBOSE") then
+			io.write("            → ", (tostring(err):match("^[^\n]*")), "\n")
+		end
+	end
+end
+
+local function fmt(v)
+	if type(v) == "string" then return ("%q"):format(v) end
+	return tostring(v)
+end
+
+function T.eq(actual, expected, msg)
+	if actual ~= expected then
+		error((msg and (msg .. " : ") or "") .. "attendu " .. fmt(expected) .. ", obtenu " .. fmt(actual), 2)
+	end
+end
+
+function T.ok(v, msg)
+	if not v then error(msg or "condition fausse", 2) end
+	return v
+end
+
+function T.contains(haystack, needle, msg)
+	if type(haystack) ~= "string" or not haystack:find(needle, 1, true) then
+		error((msg and (msg .. " : ") or "") .. fmt(needle) .. " absent de " .. fmt(haystack), 2)
+	end
+end
+
+function T.not_contains(haystack, needle, msg)
+	if type(haystack) == "string" and haystack:find(needle, 1, true) then
+		error((msg and (msg .. " : ") or "") .. fmt(needle) .. " présent dans " .. fmt(haystack), 2)
+	end
+end
+
+-- Environnement prêt à l'emploi : amebots chargé dans le mock.
+--   opts.settings : réglages (minetest.conf) ; opts.ollama(req, body) -> contenu renvoyé par le faux modèle
+--   (texte) ou { code = 500 } ; sans opts.ollama, le faux modèle répond une décision « attendre ».
+function T.env(opts)
+	opts = opts or {}
+	local env = Mock.new({ settings = opts.settings or {}, http = opts.http, mods = opts.mods })
+	env.http_handler = function(req)
+		local body = env.core.parse_json(req.post_data or "") or {}
+		local reply = opts.ollama and opts.ollama(req, body)
+			or '{"pensee":"rien","action":{"outil":"attendre","args":{"secondes":60,"raison":"test"}}}'
+		if type(reply) == "table" then
+			return { succeeded = (reply.code or 0) > 0, code = reply.code or 0, data = reply.data or "" }
+		end
+		return { succeeded = true, code = 200, data = Mock.ollama_body(reply) }
+	end
+	env:load()
+	return env
+end
+
+return T

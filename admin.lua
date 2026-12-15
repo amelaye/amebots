@@ -1,0 +1,209 @@
+-- Commandes de l'administratrice et des joueurs de confiance (docs/SPEC.md §9.2) : déterministes, jamais soumises au
+-- modèle, jamais annulables par lui. Jalon J2 : status, invoquer, renvoyer, pause, reprendre, stop, incidents,
+-- signaler, privs sync, et la commande courte /stop <bot|tous>.
+local autorite = dofile(amebots.modpath .. "/autorite.lua")
+
+local M = {}
+local S = core.get_translator("amebots")
+local SIGNALEMENT_DELAI = 3600 -- un signalement par joueur et par heure
+local derniers_signalements = {}
+
+local function fiches() return amebots.fiches end
+
+-- Texte d'un joueur : hostile par défaut (CLAUDE.md §3.9) — sans séquences d'échappement ni sauts de ligne, borné.
+local function nettoyer(texte, max)
+	texte = tostring(texte or ""):gsub("\27%([^)]*%)", ""):gsub("[%c]", " ")
+	return texte:sub(1, max)
+end
+
+-- « tous », ou un bot par nom, surnom ou appel (casse et accents ignorés). Renvoie une liste de fiches ou nil.
+local function cibles(texte)
+	if amebots.normaliser(texte) == "tous" then return fiches().liste end
+	local f = amebots.trouver(texte)
+	return f and { f } or nil
+end
+
+local function etat_texte(nom)
+	local e = amebots.e
+	local b = e.bots[nom]
+	if not b or not b.present then return S("absent") end
+	if e.urgence then return S("arrêt d'urgence (@1)", e.urgence.qui) end
+	if b.pause then return S("en pause (@1)", b.pause.qui) end
+	return S("actif")
+end
+
+local function pause_un(fiche, statut, qui, raison)
+	amebots.etat.pauser(amebots.e, fiche.nom, statut, qui)
+	amebots.presence.geler(fiche.nom)
+	amebots.sauver()
+	core.log("action", ("[amebots] %s : %s par %s"):format(fiche.nom, raison, qui))
+	amebots.disjoncteur.incident(fiche.nom, raison .. " par " .. qui)
+end
+
+local function arret_urgence(statut, qui)
+	amebots.etat.arreter_tout(amebots.e, statut, qui)
+	amebots.presence.geler_tout()
+	amebots.sauver()
+	core.log("action", "[amebots] ARRÊT D'URGENCE par " .. qui)
+	amebots.disjoncteur.incident(nil, "arrêt d'urgence par " .. qui)
+	return true, S("Arrêt d'urgence : tous les AmeBots sont gelés. Seule l'administratrice peut les relancer "
+		.. "(/amebots reprendre tous).")
+end
+
+local RAISONS_REFUS = {
+	urgence = S("Arrêt d'urgence en cours : seule l'administratrice relance, avec /amebots reprendre tous."),
+	pause_admin = S("Ce bot a été mis en pause par l'administratrice : elle seule peut le relancer."),
+	pas_en_pause = S("Ce bot n'est pas en pause."),
+}
+
+local sous = {}
+
+function sous.status(_, _, args)
+	local lignes = { S("AmeBots @1 — @2 bot(s), blocs tenus chargés : @3", amebots.version, #fiches().liste,
+		amebots.presence.carte.compte()) }
+	local liste = args ~= "" and cibles(args) or fiches().liste
+	if not liste then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+	for _, f in ipairs(liste) do
+		local b = amebots.e.bots[f.nom]
+		local ou = b and b.present and b.pos and core.pos_to_string(b.pos) or ""
+		lignes[#lignes + 1] = ("%s (%s) : %s %s"):format(f.surnom, f.nom, etat_texte(f.nom), ou)
+	end
+	return true, table.concat(lignes, "\n")
+end
+
+function sous.invoquer(_, _, args)
+	if not amebots.cfg.territoire then
+		return false, S("Territoire invalide (amebots_territoire) : rien n'est invoqué.")
+	end
+	local liste = cibles(args)
+	if not liste then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+	for _, f in ipairs(liste) do
+		amebots.comptes.assurer(f)
+		amebots.presence.invoquer(f)
+	end
+	return true, S("Invoqué(s) : @1", #liste)
+end
+
+function sous.renvoyer(_, _, args)
+	local liste = cibles(args)
+	if not liste then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+	for _, f in ipairs(liste) do amebots.presence.renvoyer(f) end
+	return true, S("Renvoyé(s) : @1", #liste)
+end
+
+function sous.pause(nom, statut, args)
+	local liste = cibles(args)
+	if not liste then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+	for _, f in ipairs(liste) do pause_un(f, statut, nom, "pause") end
+	return true, S("En pause : @1", #liste)
+end
+
+function sous.reprendre(nom, statut, args)
+	if amebots.normaliser(args) == "tous" then
+		local ok, raison = amebots.etat.reprendre_tout(amebots.e, statut)
+		if not ok then return false, RAISONS_REFUS[raison] end
+		amebots.sauver()
+		core.log("action", "[amebots] reprise de tous par " .. nom)
+		return true, S("Reprise.")
+	end
+	local f = amebots.trouver(args)
+	if not f then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+	local ok, raison = amebots.etat.reprendre(amebots.e, f.nom, statut)
+	if not ok then return false, RAISONS_REFUS[raison] end
+	amebots.sauver()
+	core.log("action", ("[amebots] %s : reprise par %s"):format(f.nom, nom))
+	return true, S("@1 reprend.", f.surnom)
+end
+
+function sous.stop(nom, statut)
+	return arret_urgence(statut, nom)
+end
+
+function sous.incidents(_, _, args)
+	local bot = nil
+	if args ~= "" then
+		local f = amebots.trouver(args)
+		if not f then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+		bot = f.nom
+	end
+	local liste = amebots.disjoncteur.derniers(15, bot)
+	if #liste == 0 then return true, S("Aucun incident.") end
+	local lignes = {}
+	for _, inc in ipairs(liste) do
+		lignes[#lignes + 1] = ("%s %s%s"):format(os.date("%Y-%m-%d %H:%M", inc.t), inc.bot and (inc.bot .. " : ") or "",
+			inc.quoi)
+	end
+	return true, table.concat(lignes, "\n")
+end
+
+-- Alerte seulement (Q13) : aucun effet sur le bot ; un par joueur et par heure.
+function sous.signaler(nom, _, args)
+	local quoi, raison = args:match("^(%S+)%s*(.-)$")
+	local f = quoi and amebots.trouver(quoi)
+	if not f then return false, S("Usage : /amebots signaler <bot> [raison]") end
+	local maintenant = os.time()
+	if derniers_signalements[nom] and maintenant - derniers_signalements[nom] < SIGNALEMENT_DELAI then
+		return false, S("Tu as déjà fait un signalement il y a peu : l'administratrice est prévenue.")
+	end
+	derniers_signalements[nom] = maintenant
+	amebots.disjoncteur.alerter(f.nom, ("signalement de %s : %s"):format(nom, nettoyer(raison, 120)))
+	return true, S("Merci, c'est signalé à l'administratrice et aux joueurs de confiance.")
+end
+
+function sous.privs(_, _, args)
+	local quoi, qui = args:match("^(%S+)%s+(.+)$")
+	local f = qui and amebots.trouver(qui)
+	if quoi ~= "sync" or not f then return false, S("Usage : /amebots privs sync <bot>") end
+	amebots.comptes.assurer(f)
+	amebots.comptes.appliquer(f)
+	return true, S("Privilèges de @1 réappliqués depuis sa fiche.", f.nom)
+end
+
+local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous> | pause <bot|tous> | "
+	.. "reprendre <bot|tous> | stop | incidents [bot] | signaler <bot> [raison] | privs sync <bot>")
+
+function M.init()
+	core.register_chatcommand("amebots", {
+		params = "<sous-commande> …",
+		description = S("Commandes des AmeBots (selon ton statut)"),
+		privs = {},
+		func = function(nom, param)
+			local action, args = param:match("^(%S*)%s*(.-)$")
+			if action == "" then return true, AIDE end
+			if not sous[action] then return false, S("Sous-commande inconnue : @1", nettoyer(action, 30)) .. "\n" .. AIDE end
+			local statut = amebots.statut(nom)
+			if not autorite.permis(statut, action) then
+				return false, S("Cette commande est réservée à l'administratrice@1.",
+					autorite.DROITS[action] == "admin_confiance" and S(" et aux joueurs de confiance") or "")
+			end
+			return sous[action](nom, statut, args)
+		end,
+	})
+
+	-- /stop <bot|tous> (Q13) : admin et joueurs de confiance seulement, jamais les autres (Q17) ; aucun réglage ne
+	-- l'ouvre. Une commande /stop déjà enregistrée par un autre mod n'est pas remplacée (repli : /amebots pause).
+	if core.registered_chatcommands.stop then
+		core.log("warning", "[amebots] une commande /stop existe déjà (autre mod) : non remplacée, utiliser "
+			.. "/amebots pause <bot> ou /amebots stop")
+		return
+	end
+	core.register_chatcommand("stop", {
+		params = "<bot|tous>",
+		description = S("Arrêter immédiatement un AmeBot, ou tous (administratrice et joueurs de confiance)"),
+		privs = {},
+		func = function(nom, param)
+			local statut = amebots.statut(nom)
+			if statut ~= "ADMIN" and statut ~= "CONFIANCE" then
+				return false, S("Seules l'administratrice et les joueurs de confiance peuvent arrêter un AmeBot. "
+					.. "Un souci ? /amebots signaler <bot> [raison]")
+			end
+			if amebots.normaliser(param) == "tous" then return arret_urgence(statut, nom) end
+			local f = amebots.trouver(param)
+			if not f then return false, S("Usage : /stop <bot|tous>") end
+			pause_un(f, statut, nom, "/stop")
+			return true, S("@1 est arrêté.", f.surnom)
+		end,
+	})
+end
+
+return M

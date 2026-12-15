@@ -1,0 +1,350 @@
+# Outils des bots — contrat entre l'Esprit (Ollama) et le Corps (Lua)
+
+Version 0.5 du 2026-12-15 (territoire, `ouvrir_zone`, Digtron ; `tracer_ligne` sans validation dans le territoire ;
+outils génératifs : `concevoir_batiment`, `creer_style`, `concevoir_installation`, `projet` ; `se_fournir` sans
+liste blanche ; ville : `concevoir_ville`, `ville`, lieu `parcelle:<id>` ; Sillon le fermier §9 ; Treuil et les télésièges §10). Rien n'est implémenté. Ce document est la **source de vérité** : le schéma envoyé à
+Ollama, le catalogue injecté dans le prompt et la validation en Lua en seront dérivés. Procédure pour ajouter ou
+modifier un outil : skill `bot-tools`.
+
+## 1. La décision
+
+Chaque appel au modèle renvoie **une** décision, contrainte par le champ `format` d'Ollama :
+
+```json
+{
+  "pensee": "Pioche manque de torches, j'ai du charbon.",
+  "dire": "Pioche, je t'apporte vingt torches avant la nuit !",
+  "a": "AmeBot-Miner1",
+  "action": { "outil": "fabriquer", "args": { "objet": "torche", "quantite": 20 } },
+  "memoire": ""
+}
+```
+
+| Champ | Type | Règle |
+|---|---|---|
+| `pensee` | texte ≤ 120 car. | obligatoire ; une phrase ; journalisée, **jamais affichée** (courte : chaque token coûte sur CPU, SPEC §5.4) |
+| `dire` | texte ≤ 240 car. | facultatif ; vide = se taire ; nettoyé (SPEC §6.4) |
+| `a` | nom ou surnom | facultatif ; destinataire de `dire` (préfixe « Surnom, » ajouté si absent) |
+| `action.outil` | énumération | **seulement les outils du bot** (l'enum du schéma est propre à chaque bot) |
+| `action.args` | objet | validé par l'outil (types, bornes, valeurs permises) |
+| `memoire` | texte ≤ 200 car. | facultatif ; devient un souvenir (importance 1, ou 2 si le texte contient un lieu ou un nom) |
+
+Schéma (à générer par bot ; `args` libre dans le schéma, validé en Lua — décision du 2026-12-15 : un `anyOf` par
+outil alourdit la grammaire et ralentit les petits modèles) :
+```json
+{ "type": "object", "required": ["pensee", "action"],
+  "properties": {
+    "pensee": { "type": "string" }, "dire": { "type": "string" }, "a": { "type": "string" },
+    "memoire": { "type": "string" },
+    "action": { "type": "object", "required": ["outil", "args"],
+      "properties": { "outil": { "enum": ["attendre", "aller", "…outils du bot…"] },
+                      "args": { "type": "object" } } } } }
+```
+Les longueurs ne sont pas garanties par la grammaire : **Lua tronque et revalide toujours**.
+
+## 2. Le résultat
+
+Chaque outil renvoie au Corps, et le prompt suivant montre au modèle :
+```
+{ ok = true|false, resume = "texte court en français", donnees = { … } (facultatif), duree = "instant"|"tache" }
+```
+- `duree = "instant"` (ex. `inventaire`, `chercher_recette`) : le résultat est montré dans le **prochain** prompt,
+  qui est déclenché aussitôt (priorité 3) si l'outil est une consultation.
+- `duree = "tache"` (ex. `creuser_galerie`) : `resume = "commencé"`, puis un événement `tache_terminee`,
+  `tache_echouee (raison)` ou `bloque (raison)` déclenche la décision suivante.
+- Un refus des garde-fous a toujours `ok = false` et une raison compréhensible (« zone protégée de quelqu'un
+  d'autre », « hors de ta zone », « interdit : lave »). Le modèle ne doit pas réessayer la même action (compétence
+  `commun/securite`) ; un même refus deux fois de suite pour le même bot → `attendre` forcé 60 s.
+
+## 3. Désigner un lieu
+
+Paramètre `lieu` (et `cible`, `de`, `a`) : dans l'ordre de préférence
+1. un **repère** : `"entrepot"`, `"base"` (la base du bot), `"chantier-nord"`, `"chantier:12"`, `"parcelle:12"` (parcelle de la ville, SPEC §7.5) ;
+2. un **bot** : `"Pioche"`, `"AmeBot-Inge1"` (sa position actuelle) ;
+3. `"ici"` (position du bot) ou relatif : `{ "devant": 5 }`, `{ "nord": 10, "haut": 2 }` ;
+4. une coordonnée `{ "x": …, "y": …, "z": … }` — acceptée **seulement** dans le territoire des AmeBots (SPEC §12.1),
+   et pour agir, dans une zone du bot.
+Toute cible hors du territoire est refusée (sauf `rentrer`).
+
+Orientation : `"nord" | "sud" | "est" | "ouest"` (façade principale ou sens de marche). Les humains ne sont jamais
+une cible de déplacement (pas de filature).
+
+## 4. Outils communs (tous les bots)
+
+| Outil | Arguments | Effet | Durée |
+|---|---|---|---|
+| `attendre` | `secondes` 5–600, `raison` | ne rien faire (aussi : « pas d'action ») | tâche |
+| `aller` | `cible` (lieu) | se déplacer selon ses moyens (marche, vol, noclip) ; refus si la cible est dans la zone d'un humain | tâche |
+| `rentrer` | — | retourner à sa base | tâche |
+| `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette — selon le métier), `lieu`, `largeur`, `profondeur` (bornes de SPEC §12.2), `invites` (bots, facultatif) | ouvre une zone de travail dans le territoire et la protège au nom du bot ; refus si humain dans la zone ou la marge, chevauchement, plafond de zones | instant |
+| `fermer_zone` | `zone` | ferme une de ses zones sans chantier en cours | instant |
+| `observer` | `rayon` 4–16 | description : biome, relief, nœuds notables **visibles**, bots et joueurs proches, zones protégées proches, repères | instant |
+| `inventaire` | — | contenu résumé : chaque objet sous le nom qu'un joueur voit en jeu (traduit s'il existe une traduction), quantités, objets portés, outil en main et usure | instant |
+| `chercher_recette` | `objet` (nom en clair ou identifiant), `sens` (recette, usages ; défaut recette) | comme le guide d'artisanat d'un joueur : **recette** = comment fabriquer l'objet (recettes réelles du registre, groupes expliqués, ce qui manque dans l'inventaire) ; **usages** = ce qu'on fabrique avec lui | instant |
+| `chercher_savoir` | `question` ≤ 200 car. | 3 passages de la base de connaissances (chester) | instant |
+| `fabriquer` | `objet`, `quantite` 1–99 | fabrication par la vraie recette avec l'inventaire ; refus si ingrédients manquants (liste rendue) | tâche |
+| `cuire` | `objet`, `quantite` 1–99, `combustible` (facultatif) | utilise le four du bot à sa base (vrai four, vrai temps) | tâche |
+| `coffre` | `operation` deposer\|prendre, `objet`, `quantite` | coffres du bot ou entrepôt des AmeBots uniquement | tâche |
+| `commander` | `a` (bot), `type` objets\|travaux, `objet`+`quantite` **ou** `travaux` (≤ 160 car.) + `lieu`, `raison` | crée une commande (SPEC §7.1) | instant |
+| `repondre_commande` | `id`, `accepte` bool, `raison` | accepter ou refuser une commande reçue | instant |
+| `livrer` | `id`, `quantite` | porter des objets d'une commande acceptée au destinataire ou à l'entrepôt | tâche |
+| `voir_commandes` | — | commandes ouvertes reçues et émises | instant |
+| `demander_validation` | `sujet` ≤ 80 car., `details` ≤ 300 car., `lieu` (facultatif) | demande à l'administratrice (SPEC §9.6) | instant |
+| `noter_consigne` | `texte` ≤ 200 car. | **seulement** quand le déclencheur est un message `[ADMIN]` ; sinon refus | instant |
+| `equiper` | `objet`, `retirer` (oui/non) | porte un objet de son inventaire (ou l'enlève) | effets limités à ceux que le Corps sait reproduire sans risque (SPEC §3.8) ; sinon l'objet est porté sans effet | instant |
+| `utiliser` | `objet` | utilise un objet de son inventaire (manger, activer…) | effets vérifiés et sûrs seulement (SPEC §3.8), sinon « cet objet ne te fait rien » ; jamais de changement de privilège | instant |
+| `projet` | `operation` (voir, ajouter, avancer, abandonner), `nom`, `but` ≤ 160 car., `etapes` (≤ 6 lignes courtes) | gère ses projets personnels (SPEC §4.4, §7.4) ; les projets naissent aussi de la « rêverie » quotidienne | ≤ 3 projets actifs par bot ; taille → validation si > 32 |
+| `ville` | `operation` (voir, prendre, terminer, rendre), `parcelle` (id, sauf pour voir) | voir : plan, avancement, parcelles libres de ton métier ; prendre : la parcelle devient ta zone de travail ; terminer : vérifiée (chantier ou installation fini) ; rendre : la libère (SPEC §7.5) | ≤ `amebots_ville_parcelles_bot` (2) tenues ; fonction de la parcelle = ton métier |
+
+### 4.1 Selon le caractère (hors « communs »)
+| Outil | Arguments | Effet | Garde-fous |
+|---|---|---|---|
+| `donner` | `joueur` (nom d'un joueur connecté à ≤ 6 blocs), `objet`, `quantite` | offre un objet de son propre inventaire ; ajouté au sac du joueur | plafonds de la `generosite:` de la fiche (SPEC §10.6) ; **jamais Archi** (outil absent de son enum) ; jamais fournitures, entrepôt, arme, protection, monnaie, liste noire, mod caché ; sac plein → refus |
+
+## 5. Archi — AmeBot-Builder1 (bâtisseuse)
+
+| Outil | Arguments | Effet | Garde-fous particuliers |
+|---|---|---|---|
+| `etudier_terrain` | `lieu`, `largeur`, `profondeur` ≤ 32 | pente, sol, biome, eau, arbres, voisins, verdict « constructible / pourquoi pas » | aucun bloc touché |
+| `se_fournir` | `objet`, `quantite` 1–999 | ajoute l'objet à ses **fournitures** (privilège `give` vérifié à l'usage) | **tout sauf** corium, chernobylite et lave (SPEC §10.6) ; fournitures jamais livrables ; plafond horaire |
+| `concevoir_batiment` | `brief` ≤ 300 car. (intention : usage, ambiance, style ou « nouveau »), `lieu`, `largeur`, `profondeur` | **appel de conception** dédié : le modèle écrit un programme architectural (§5.3) avec les matériaux d'un catalogue de nœuds réels proposé ; compilé et vérifié ; renvoie l'id de la conception, son emprise, ses mesures | schéma borné ; emprise ≤ 32 sans validation ; matériaux du catalogue seulement |
+| `construire_conception` | `conception` (id), `lieu`, `orientation` | construit une conception compilée (de son carnet) | comme `construire_plan` |
+| `concevoir_ville` | `brief` ≤ 300 car. (caractère, ambiance), `lieu`, `cote` 48–`amebots_ville_cote_max` | **appel de conception** : le modèle écrit un programme urbain (§5.4) ; compilé en plan de ville (rues, parcelles) ; fonde la ville et sa zone (SPEC §7.5) | une seule ville à la fois ; terrain étudié ; marge des humains ; sans validation dans le territoire (Q20) |
+| `creer_style` | `nom`, `roles` (rôle → nœud du catalogue) | compose une palette nommée, gardée dans son carnet | nœuds réels, liste noire |
+| `terrasser` | `lieu`, `largeur`, `profondeur` ≤ 32, `niveau` (Y relatif −3..+3) | aplanir le terrain d'un chantier | zone `chantier`, volume plafonné, terre/pierre seulement |
+| `construire_plan` | `plan`, `style`, `largeur`, `profondeur`, `hauteur` (étages 1–4), `lieu`, `orientation`, `options` | génère et construit un bâtiment paramétrique ; renvoie l'identifiant du chantier | côtés ≤ `amebots_cote_max_chantier` sans validation |
+| `construire_formes` | `formes` (liste ≤ 30), `style`, `lieu`, `orientation` | construction libre par formes simples (§5.2) ; pour un détail ou une retouche | volume total plafonné, palette du style |
+| `decorer` | `chantier`, `theme` (interieur, jardin, eclairage, abords) | mobilier, plantes, lumières, chemins | dans l'emprise du chantier + 4 blocs |
+| `inspecter_chantier` | `chantier` | mesures : matériaux, monotonie des murs, rythme des ouvertures, débord du toit, éclairage, raccord au sol | aucun bloc touché |
+| `demolir_chantier` | `chantier` | défait **son** chantier via le journal d'annulation | jamais un bloc modifié depuis par quelqu'un d'autre |
+
+### 5.1 Plans et styles
+- `plan` : `maison`, `tour`, `pont`, `rempart`, `kiosque`, `fontaine`, `jardin`, `gare`, `entrepot`, `phare`,
+  `temple`, `cabane_minier`, `entree_mine`.
+- `style` : `medieval`, `colombages`, `roman`, `japonais`, `art_deco`, `moderne`, `rustique`, `desert`, `nordique`.
+  Chaque style = une palette de nœuds **réels** (`palettes.lua`, vérifiée contre le registre au premier pas ; un nœud
+  absent est remplacé par son repli et signalé dans le journal).
+- `options` (selon le plan) : `toit` (deux_pans, croupe, plat, pagode), `porche` bool, `balcon` bool,
+  `tourelles` 0–4, `arches` bool, `cheminee` bool.
+
+### 5.2 Formes de `construire_formes`
+Coordonnées **relatives** à `lieu`, orientées selon `orientation`, entières, bornées à ±32.
+| Forme | Paramètres |
+|---|---|
+| `bloc` | `de`, `a`, `materiau` (rôle de palette : base, mur, accent, toit, sol, verre, bois, lumiere) |
+| `boite` | `de`, `a`, `materiau`, `creuse` bool, `sol` bool, `plafond` bool |
+| `cylindre` | `centre`, `rayon` ≤ 12, `hauteur`, `materiau`, `creux` bool |
+| `toit` | `de`, `a`, `type` (deux_pans, croupe, pagode, plat), `debord` 0–2, `materiau` |
+| `arche` | `de`, `a`, `materiau` |
+| `colonnes` | `de`, `a`, `pas` 2–8, `materiau` |
+| `fenetres` | `mur` (nord/sud/est/ouest d'une boîte référencée), `pas` 2–6, `hauteur` 1–3, `materiau` |
+| `escalier` | `de`, `a`, `materiau` |
+| `motif_sol` | `de`, `a`, `motif` (damier, bordure, chemin), `materiaux` (2 rôles) |
+Le modèle choisit des **rôles** de palette, jamais des identifiants de nœuds.
+
+### 5.3 Programme architectural (sortie de l'appel `concevoir_batiment`, SPEC §4.4)
+Schéma JSON dédié (contraint par `format`), forme visée :
+```json
+{ "nom": "Maison du Tisserand",
+  "materiaux": { "base": "<nœud>", "mur": "<nœud>", "poutre": "<nœud>", "toit": "<nœud>", "sol": "<nœud>",
+                 "verre": "<nœud>", "accent": "<nœud>", "lumiere": "<nœud>" },
+  "volumes": [ { "nom": "corps", "x": 0, "z": 0, "largeur": 9, "profondeur": 7, "etages": 2, "hauteur_etage": 4,
+                 "toit": { "type": "deux_pans", "sens": "x", "debord": 1 },
+                 "ouvertures": [ { "facade": "sud", "type": "porte", "position": "centre" },
+                                 { "facade": "sud", "type": "fenetres", "pas": 3, "etage": "tous" } ] } ],
+  "ornements": [ { "type": "cheminee", "volume": "corps", "facade": "nord" } ],
+  "abords": [ { "type": "chemin", "cote": "sud" }, { "type": "lanternes", "cote": "sud" } ],
+  "interieur": "atelier de tissage, cheminée, établi, lumière chaude" }
+```
+- `materiaux` : identifiants pris **uniquement** dans le catalogue proposé dans le prompt (~60 nœuds réels adaptés au
+  lieu, SPEC §11) — ici seulement, des identifiants sont acceptés, car ils sont vérifiés un par un.
+- Bornes : ≤ 6 volumes, ≤ 4 étages, emprise totale ≤ `amebots_cote_max_chantier`, ≤ 12 ornements, ≤ 8 abords ;
+  types de toit, d'ouverture, d'ornement et d'abord en énumérations (celles des plans paramétriques, §5.1).
+- Compilé de façon déterministe par `plans/conception.lua` ; la compilation applique les principes de `build-design`
+  (débords, poteaux d'angle, appuis de fenêtre) ; le résultat est mesuré (`inspecter_chantier`) avant et après
+  construction. Les conceptions bien notées entrent dans le carnet d'Archi.
+
+### 5.4 Programme urbain (sortie de l'appel `concevoir_ville`, SPEC §7.5)
+```json
+{ "nom": "Bourg-Galène",
+  "caractere": "bourg de mineurs à flanc de colline, pierre grise et bois sombre",
+  "trace": "rue_principale",
+  "materiaux_rues": { "chaussee": "<nœud>", "bordure": "<nœud>", "lumiere": "<nœud>" },
+  "quartiers": [
+    { "nom": "Le Carreau", "ambiance": "maisons de mineurs serrées, jardins à l'arrière",
+      "parcelles": [ { "fonction": "maison", "nombre": 6, "taille": "petite", "style": "nouveau" },
+                     { "fonction": "halle", "nombre": 1, "taille": "grande", "style": "Pierre du Nord" } ] } ],
+  "place": { "taille": "moyenne", "centre": "fontaine" },
+  "gare": true, "entree_mine": true }
+```
+- `trace` : grille | rue_principale | place_centrale | rive. `fonction` : maison, halle, tour, marche, entrepot,
+  jardin, atelier, gare, entree_mine, ferme, station_telesiege (le métier en est déduit). `taille` : petite (8–12), moyenne (13–20),
+  grande (21–32). `style` : un style du carnet d'Archi ou « nouveau » (conçu à la construction).
+- Bornes : ≤ 4 quartiers, ≤ 40 parcelles ; `materiaux_rues` pris dans le catalogue, comme au §5.3 ; ce qui ne
+  tient pas dans l'emprise est retiré (les grandes parcelles d'abord) et signalé à Archi.
+- Les bâtiments ne sont **pas** dans le programme urbain : chacun est conçu plus tard, parcelle par parcelle
+  (`concevoir_batiment` avec `lieu = "parcelle:<id>"`), pour garder des appels courts.
+- Compilé par `plans/ville.lua` ; rendu vu de dessus (parcelles, rues, état).
+
+## 6. Inge — AmeBot-Inge1 (ingénieur)
+
+| Outil | Arguments | Effet | Garde-fous particuliers |
+|---|---|---|---|
+| `poser_machine` | `machine` (catalogue), `lieu`, `orientation` | pose via le vrai `on_place` (faux joueur : `owner` = Inge) | catalogue fermé ; plafond machines/zone ; ingrédients réels requis |
+| `retirer_machine` | `lieu` | récupère **sa** machine | `owner` = Inge, sinon refus |
+| `relier` | `liaison` (cable_lv, cable_mv, cable_hv, tube, fil_mesecons, fil_digiline, axe_ta, tuyau_ta, cable_ta), `de`, `a` | pose le chemin le plus court (≤ 48 nœuds) | dans ses zones ; matériaux en inventaire |
+| `configurer` | `lieu`, `reglages` (objet clé → valeur) | remplit un menu de machine (`on_receive_fields` avec le faux joueur) | **champs autorisés par machine** seulement (canal digiline, nom d'étage…) ; valeurs ≤ 40 car. nettoyées |
+| `programmer` | `lieu`, `modele`, `parametres` | charge un programme luacontroller **depuis `modeles/`** | aucun code venant du modèle ; paramètres typés |
+| `afficher` | `lieu`, `texte` ≤ 80 car. | texte sur un écran digilines (via son canal) | texte nettoyé |
+| `installer_ascenseur` | `lieu`, `etages` 2–8, `cabine` (standard, dos_vitre, metal, metal_verre), `portes` (verre, acier) | installation celevator complète d'après un modèle | jalon J9, en dernier ; gaine dans un bâtiment de ses zones ou d'une commande de travaux |
+| `inspecter_machine` | `lieu` | état, énergie, erreurs, contenu, propriétaire | aucun bloc touché |
+| `concevoir_installation` | `brief` ≤ 300 car. (but : « éclairer la base la nuit »), `lieu` | **appel de conception** : le modèle compose une installation (éléments du catalogue, positions relatives, liaisons, réglages autorisés) ; compilée, bilan d'énergie calculé ; renvoie l'id et ce qui manque | ≤ 12 éléments, ≤ 16 liaisons ; catalogue seulement ; plafond de machines ; pas de code |
+| `construire_installation` | `installation` (id), `orientation` | pose et relie l'installation compilée | comme `poser_machine` et `relier` |
+
+Catalogue de `machine` (noms de rôle → nœuds réels vérifiés au chargement ; extrait, à compléter au jalon J9) :
+technic LV (générateur, poste de commutation, boîte à batteries, four électrique, broyeur, four à alliage,
+extracteur, compresseur, panneau solaire), techage TA1–TA3 (meule, brûleur, chaudière, machine à vapeur, broyeur,
+tamis, centrale, accumulateur), mesecons (interrupteur, bouton, lampe, piston, détecteurs, portes logiques,
+luacontroller), digilines (écran LCD, horloge), digistuff (bouton, écran tactile), pipeworks (tubes, filtre-injecteur,
+déployeur, coffre à tube), laptop (ordinateurs : décoration et usage), celevator (via `installer_ascenseur`).
+**Exclu** : le réacteur nucléaire de technic (sa fusion produit du corium, exclu par l'administratrice) et tout ce qui
+produit ou contient corium ou chernobylite.
+
+Installation (sortie de l'appel `concevoir_installation`, SPEC §4.4) :
+```json
+{ "nom": "Éclairage du soir", "but": "allumer les lanternes de la base à la tombée de la nuit",
+  "elements": [ { "id": "capteur", "machine": "capteur_lumiere", "x": 0, "y": 1, "z": 0 },
+                { "id": "lampe1", "machine": "lampe_mesecons", "x": 3, "y": 2, "z": 0 } ],
+  "liaisons": [ { "de": "capteur", "a": "lampe1", "type": "fil_mesecons" } ],
+  "reglages": [ { "element": "capteur", "champ": "seuil", "valeur": "8" } ] }
+```
+Machines, types de liaison et champs de réglage en énumérations tirées du catalogue ; positions relatives bornées
+(±16) ; compilé, bilan d'énergie (technic, techage) et plafond de machines vérifiés avant toute pose.
+
+## 7. Le Chef — AmeBot-Cheminot1 (chef de gare)
+
+| Outil | Arguments | Effet | Garde-fous particuliers |
+|---|---|---|---|
+| `tracer_ligne` | `de`, `a` (repères), `options` (vitesse, gares intermédiaires, style des ouvrages) | calcule un tracé (pente, ponts ≥ 2 blocs au-dessus de l'eau, tunnels) et crée son **couloir** (zone de largeur 7) ; sans validation dans le territoire (Q14) | aucun bloc touché ; refus si le couloir sort du territoire ou touche une zone ou la marge d'un humain |
+| `poser_voie` | `trace`, `de_pk`, `a_pk` (points kilométriques du tracé) | pose rails, ballast, ponts, tunnels du segment | dans le couloir du tracé ; ≤ 64 nœuds de voie par appel |
+| `poser_element` | `type` (aiguillage, signal, heurtoir, quai, passage_niveau, rail_atc, rail_luaatc), `lieu`, `orientation` | pose un élément de voie | dans le couloir d'un de ses tracés |
+| `retirer_element` | `lieu` | retire **son** élément | propriétaire = le Chef |
+| `mettre_en_service` | `train` (catalogue des wagons présents), `lieu`, `voitures` 1–6 | crée un train sur sa voie ; propriétaire = le Chef | plafond de trains (`amebots_max_trains`, défaut 2) |
+| `programmer_atc` | `lieu`, `commande` | écrit une commande ATC sur un rail ATC | grammaire ATC (`atc_command.txt`) validée par expression stricte ; ≤ 60 car. |
+| `programmer_luaatc` | `lieu`, `modele`, `parametres` | programme un rail LuaATC **depuis `modeles/`** | jamais de code libre ; privilège `atlatc` vérifié à l'usage |
+| `inspecter_ligne` | `trace` | trains, signaux, voies posées, incidents | aucun bloc touché |
+
+Exemples de commandes ATC valides : `SM`, `B0`, `B0 W OL D10 OC D1 SM`, `B0 W R D10 SM`.
+
+## 8. Pioche et Galène — AmeBot-Miner1, AmeBot-Miner2 (mineurs)
+
+| Outil | Arguments | Effet | Garde-fous particuliers |
+|---|---|---|---|
+| `descendre` | `profondeur` (Y cible), `type` (escalier_droit, colimacon) | creuse un accès sûr jusqu'au Y cible | zone `mine` ; jamais de puits vertical sous soi |
+| `creuser_galerie` | `direction` (nord, sud, est, ouest), `longueur` 1–32, `section` (1x2, 2x2, 2x3, 3x3) | galerie avec torches tous les 8 blocs et sécurisation | zone `mine` ; volume/heure |
+| `prospecter` | `rayon` 4–8 | minerais **visibles** (face exposée à l'air) + profondeurs connues (savoir) | aucune vision à travers la roche |
+| `extraire_filon` | `lieu` | suit un filon visible (≤ 64 nœuds de minerai) | zone `mine` |
+| `eclairer` | — | torches le long de la galerie courante | torches en inventaire |
+| `securiser` | — | bouche lave et eau voisines, étaye gravier/sable | pierre en inventaire |
+| `remonter` | — | retour en surface par l'accès connu | — |
+| `assembler_digtron` | `modele` (tunnelier_3x3, tunnelier_5x5, tunnelier_10x10), `lieu`, `orientation` | assemble un Digtron d'après un modèle de `modeles/digtron/`, avec les composants de l'inventaire (liste de ce qui manque sinon) | zone `mine` ; face ≤ `amebots_digtron_section_max` (≤ 10) ; un Digtron par zone ; jamais de contrôleur automatique |
+| `forer_digtron` | `cycles` 1–32 | actionne le module de contrôle **cycle par cycle** (tunnel horizontal), en rechargeant le combustible depuis l'inventaire | chaque cycle : prédiction et contrôle de toutes les positions, personne devant, ni lave ni eau proche ; vérification après cycle par la sentinelle (SPEC §10.6–10.7) ; un seul Digtron en marche sur le serveur |
+| `ranger_digtron` | — | range sa machine dans une caisse Digtron (transport) et récupère le contenu du stockage | sa machine seulement |
+
+Temps de minage réel (outil en main, `core.get_dig_params`) ; un outil trop faible ne casse pas le bloc
+(« Il me faut une pioche en pierre »). Les mineurs fabriquent et réparent leurs outils (`fabriquer`), et
+fabriquent les composants de leur Digtron (le cœur demande du mese, les têtes de forage des diamants ; une tête en
+acier existe pour les matériaux tendres).
+
+## 9. Sillon — AmeBot-Fermier1 (fermier, éleveur)
+
+| Outil | Arguments | Effet | Garde-fous particuliers |
+|---|---|---|---|
+| `cueillir` | `lieu`, `rayon` 4–16, `quoi` (graines, legumes, fleurs) | arrache hautes herbes et plantes sauvages ; garde graines et plants | zone `ferme` ou `cueillette` ; plantes seulement (jamais le sol, un arbre, la culture d'un autre) |
+| `amenager_champ` | `lieu`, `largeur`, `profondeur` ≤ 16 | laboure à la binette, creuse une rigole d'eau (eau à 3 blocs de chaque case), pose clôture et épouvantail ; renvoie l'id du champ | zone `ferme` ; eau prise dans sa zone, source à plus de 2 blocs du bord ; binette en inventaire |
+| `semer` | `champ`, `culture` | sème ou plante ce qu'il porte, case par case (vraie pose de graine) | graines ou plants en inventaire ; terre labourée humide |
+| `recolter` | `champ` | récolte ce qui est mûr et replante | son champ |
+| `construire_enclos` | `lieu`, `largeur`, `profondeur` ≤ 16, `espece` | clôture, portillon, abreuvoir, herbe ; peut englober un pré où paissent déjà des bêtes (sauvages ou à lui), qui ne s'en échappent plus ; renvoie l'id de l'enclos | zone `ferme` ; refus si une bête d'humain se trouve dedans ; bois en inventaire |
+| `apprivoiser` | `espece` (vache, mouton, poule, lapin, phacochere), `rayon` 8–32 | cherche une bête **sauvage** et la nourrit de sa nourriture préférée jusqu'à l'apprivoiser ; renvoie l'id de la bête | territoire, hors zone d'humain et marge ; `owner` vide ; plafonds du troupeau ; nourriture en inventaire |
+| `conduire` | `betes` (ids ou espèce), `vers` (enclos) | ramène ses bêtes à l'enclos, pas à pas derrière lui | ses bêtes seulement (`owner` = lui) ; chemin dans le territoire, hors zones d'humains |
+| `nourrir_betes` | `enclos`, `reproduire` (oui/non) | nourrit ses bêtes ; avec `reproduire`, deux adultes rassasiés de la même espèce font un petit | plafonds du troupeau (SPEC §10.6) ; `mob_active_limit` du serveur |
+| `recolter_betes` | `enclos`, `quoi` (lait, laine, oeufs) | trait au seau, tond aux ciseaux, ramasse les œufs | ses bêtes ; seaux, ciseaux en inventaire |
+| `inspecter_ferme` | — | champs (mûrs, en croissance), bêtes (nombre, petits), garde-manger, santé des autres bots | aucun effet |
+
+- **Vrais mécanismes, vérifiés dans les sources** : apprivoiser, traire et tondre appellent le vrai `on_rightclick`
+  du mob avec le faux joueur tenant la nourriture, le seau ou les ciseaux ; `mobs:feed_tame` n'utilise que
+  `get_player_name`, `get_wielded_item`, `set_wielded_item` et `get_player_control`
+  (`../Awards/.audit_src/mobs/api.lua:4336`). Le petit hérite du propriétaire des parents (`api.lua:1394`).
+- **Des enclos quoi qu'il arrive** (demande de l'administratrice : Sillon est « dégourdi »). Trois façons, dans
+  cet ordre de sûreté ; la leçon de ce qui a marché va dans son carnet (bilan) :
+  1. **Clôturer le pré** où paissent des bêtes sauvages, portillon fermé, puis les apprivoiser **dedans**. Ne dépend
+     de rien d'incertain : un mob ne saute pas un nœud dont le nom contient « fence » ou « wall »
+     (`mobs/api.lua:3136-3139`, `1007`).
+  2. **`conduire`** une bête apprivoisée ailleurs : le Corps la déplace lui-même, pas à pas, car mobs_redo refuse la
+     capture par un faux joueur (`is_player` exige un userdata, `api.lua:269` ; fakelib crée des tables) et les bêtes
+     ne suivent que les vrais joueurs. À valider dans le moteur au jalon J7b.
+  3. **Clôturer autour** d'une bête apprivoisée, là où elle est, dans sa zone `ferme` : elle est immobilisée le temps
+     des travaux (`order = "stand"`, `api.lua:369`), sur ses propres bêtes seulement. À valider au J7b.
+- **Jamais** de `punch` sur une bête ; ni monnaie, ni boutique, ni animalerie : Sillon n'achète rien.
+- Cuisine et fours : outils communs `fabriquer` et `cuire` (vraies recettes de farming : farine, pain…).
+
+## 10. Treuil — AmeBot-Inge2 (ingénieur des télésièges)
+
+Savoir tiré du **code** de chair_lift et de power_generators (le tutoriel du wiki est faux : SPEC §10.6, §11).
+Privilèges par défaut, **sans vol** (Q24) : une action hors de portée échoue (« trop haut : tu ne voles pas ») ;
+comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
+
+| Outil | Arguments | Effet | Garde-fous particuliers |
+|---|---|---|---|
+| `etudier_trace` | `depart`, `arrivee` (lieux ; distance ≤ `amebots_telesiege_longueur_max`) | profil du terrain, dénivelé, pylônes nécessaires (portées plates ou à 45°), 5 blocs libres sous le câble, zones d'humains et marge ; verdict | aucun bloc touché |
+| `tracer_telesiege` | `depart`, `arrivee`, `nom` | compile le tracé : stations depuis `modeles/telesiege/`, pylônes, boucle complète du câble, place de la motorisation ; ouvre le couloir (zone `telesiege`) ; renvoie l'id | territoire ; couloir et stations passent tous les contrôles ; ≤ `amebots_max_telesieges` ; sans validation dans le territoire (Q24) |
+| `construire_telesiege` | `telesiege` | pylônes (fût, bras, extrémités), roue motrice, puis le câble segment par segment par le vrai `on_place` du mod (face cliquée et position prédites) | chaque segment prédit et contrôlé avant, vérifié après ; ligne arrêtée et sans siège |
+| `motoriser` | `telesiege`, `source` (electrique, combustion) | moteur, arbres et boîte de vitesses jusqu'à l'arrière de la roue ; pour l'électrique, raccordement commandé à Inge | dans la station ; machines plafonnées |
+| `piloter_telesiege` | `telesiege`, `operation` (marche, arret) | coup de poing sur le moteur et la roue (nœuds) | marche : boucle fermée, chargée en entier, essai à vide réussi ; arrêt : attend que les passagers descendent |
+| `poser_sieges` | `telesiege`, `nombre` 1–8 | sièges espacés sur le câble ; le premier est un siège d'essai qui doit faire le tour complet | jamais sur la ligne d'un autre ; aucun passager avant la fin de l'essai |
+| `retirer_sieges` | `telesiege` | reprend les sièges **vides** de sa ligne (coup de poing sur l'entité, seule exception) | ligne arrêtée ; roue du siège dans sa zone |
+| `entretenir` | `telesiege` | graisse roue, boîtes et moteurs ; remet du carburant | ses machines seulement |
+| `inspecter_telesiege` | `telesiege` | boucle fermée ou segment manquant, longueur, vitesse des sièges, puissance, graissage, sièges (nombre, passagers, chutes), zones non chargées | aucun effet |
+
+- **Faits du code** : boucle de la roue à elle-même, moins de 1 000 segments (`chair_lift/functions.lua`,
+  `find_limit`) ; le câble traverse roue et extrémités de bras par les côtés ; un câble droit ne se prolonge que tout
+  droit, pentes à 45°, diagonales et virages partent d'une roue ou d'une extrémité de bras (`steel_rope.lua`,
+  `_steel_rope_place`) ; un siège pend 2,3 blocs sous le câble (`chair_pos_offset`) ; vitesse = élan de l'arbre ÷
+  inertie du câble ÷ 120, plafonnée à 10 (`powered_wheel.lua`) ; énergie par l'arbre à l'**arrière** de la roue.
+- **Motifs** (demi-tour en bout de ligne, raccord à la roue) : établis par essais dans le moteur au jalon J9b et
+  gardés comme modèles relus (`modeles/telesiege/`), comme les Digtron ; le modèle de langue ne dessine jamais le
+  câble bloc par bloc.
+
+## 11. Matrice des outils
+
+| Outil | Archi | Inge | Chef | Pioche | Galène | Sillon | Treuil |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| communs (§4) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `etudier_terrain`, `terrasser`, `construire_plan`, `construire_formes`, `concevoir_batiment`, `construire_conception`, `creer_style`, `decorer`, `inspecter_chantier`, `demolir_chantier`, `concevoir_ville` | ✓ | | | | | | |
+| `se_fournir` | ✓ (`give`) | | | | | | |
+| `donner` (§4.1) | ✗ (refus) | ✓ modérée | ✓ rare | ✓ rare | ✓ généreuse | ✓ généreuse | ✓ rare |
+| `poser_machine`, `retirer_machine`, `relier`, `configurer`, `programmer`, `afficher`, `installer_ascenseur`, `inspecter_machine`, `concevoir_installation`, `construire_installation` | | ✓ | | | | | |
+| `tracer_ligne`, `poser_voie`, `poser_element`, `retirer_element`, `mettre_en_service`, `programmer_atc`, `programmer_luaatc`, `inspecter_ligne` | | | ✓ | | | | |
+| `descendre`, `creuser_galerie`, `prospecter`, `extraire_filon`, `eclairer`, `securiser`, `remonter` | | | | ✓ | ✓ | | |
+| `assembler_digtron`, `forer_digtron`, `ranger_digtron` | | | | ✓ | ✓ | | |
+| `cueillir`, `amenager_champ`, `semer`, `recolter`, `construire_enclos`, `apprivoiser`, `conduire`, `nourrir_betes`, `recolter_betes`, `inspecter_ferme` | | | | | | ✓ | |
+| `etudier_trace`, `tracer_telesiege`, `construire_telesiege`, `motoriser`, `piloter_telesiege`, `poser_sieges`, `retirer_sieges`, `entretenir`, `inspecter_telesiege` | | | | | | | ✓ |
+
+`ouvrir_zone` est commun, mais le **type** dépend du métier : chantier (Archi), atelier (Inge), mine (Pioche,
+Galène), ferme et cueillette (Sillon) ; le Chef n'ouvre pas de zone avec cet outil (ses couloirs naissent de `tracer_ligne`). La zone `telesiege` naît de
+`tracer_telesiege`. La zone `ville` naît de `concevoir_ville` ; dans la ville, chacun travaille sur les parcelles prises avec `ville`.
+
+Les privilèges (`give`, `fly`, `noclip`, advtrains) sont vérifiés **à l'usage** : un outil reste dans l'enum même si
+l'admin révoque le privilège, et il est alors refusé avec la raison « privilège retiré par l'administratrice ».
+
+## 12. Catalogue compact injecté dans le prompt (forme visée)
+
+Une ligne par outil, ~60 caractères, exemple :
+```
+aller(cible) — te déplacer vers un repère, un bot ou « ici »
+creuser_galerie(direction, longueur≤32, section) — galerie éclairée
+commander(a, type, objet, quantite | travaux, lieu, raison) — demander à un autre bot
+ville(operation, parcelle) — voir la ville, prendre ou finir une parcelle de ton métier
+donner(joueur, objet, quantite) — offrir, selon ton caractère, un petit cadeau gagné par toi à un joueur proche
+```
+Généré depuis ce document (une seule source) ; taille vérifiée par les tests (bloc 4 ≤ 1 800 caractères).
