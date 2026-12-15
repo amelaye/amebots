@@ -94,13 +94,27 @@ local function ecrire_etat()
 	end
 end
 
+-- Journal de décisions pour tools/server.sh journal : <monde>/amebots_journal.json (20 dernières par bot), réécrit
+-- seulement quand une décision a été ajoutée ou complétée.
+local derniere_copie = ""
+local function ecrire_journal()
+	if not amebots.journal then return end
+	local t = {}
+	for _, f in ipairs(amebots.fiches.liste) do t[f.surnom] = amebots.journal.derniers(f.nom, 20) end
+	local texte = core.write_json(t)
+	if texte == derniere_copie then return end
+	derniere_copie = texte
+	local fh = io.open(world .. "/amebots_journal.json", "w")
+	if fh then fh:write(texte); fh:close() end
+end
+
 local acc, depuis_etat = 0, 0
 core.register_globalstep(function(dtime)
 	acc = acc + dtime
 	if acc < 0.5 then return end
 	depuis_etat = depuis_etat + acc
 	acc = 0
-	if depuis_etat >= 5 then depuis_etat = 0; ecrire_etat() end
+	if depuis_etat >= 5 then depuis_etat = 0; ecrire_etat(); ecrire_journal() end
 	local f = io.open(INBOX, "r")
 	if not f then return end
 	local data = f:read("*a")
@@ -122,6 +136,45 @@ core.after(0, function()
 		end
 	end
 end)
+
+-- Monde de test (skill headless-server), créé une seule fois : zones d'humains fictifs (maison d'alice DANS le
+-- territoire, bloc de protection de bob au bord, zone de Luffy0805), base commune des bots et repère « base ».
+local function monde_de_test()
+	local marque = world .. "/amebots_dev_monde.txt"
+	local f = io.open(marque, "r")
+	if f then f:close(); return end
+	local function sol(x, z) return { x = x, y = (core.get_spawn_level(x, z) or 9), z = z } end
+	if areas then
+		local a = sol(40, 30)
+		areas:add("alice", "maison d'alice", { x = 35, y = a.y - 5, z = 25 }, { x = 45, y = a.y + 15, z = 35 }, nil)
+		local l = sol(-60, -60)
+		areas:add("Luffy0805", "zone de Luffy0805", { x = -65, y = l.y - 5, z = -65 }, { x = -55, y = l.y + 15, z = -55 },
+			nil)
+		areas:save()
+	end
+	if core.get_modpath("protector") then
+		local b = sol(94, 0)
+		core.set_node(b, { name = "protector:protect" })
+		core.get_meta(b):set_string("owner", "bob")
+	end
+	local base = amebots.cfg.base or { x = 0, y = 9, z = 0 }
+	local p1, p2 = { x = base.x - 8, y = base.y - 8, z = base.z - 8 }, { x = base.x + 8, y = base.y + 15, z = base.z + 8 }
+	local premier = amebots.fiches.liste[1]
+	local refus = amebots.zones.refus_ouverture(premier, "base", p1, p2, true)
+	if refus then
+		core.log("warning", "[amebots_dev] base commune non ouverte : " .. refus)
+	else
+		local invites = {}
+		for i = 2, #amebots.fiches.liste do invites[#invites + 1] = amebots.fiches.liste[i].nom end
+		amebots.zones.ouvrir(premier, "base", p1, p2, invites, "amebots_dev")
+	end
+	amebots.zones.repere("base", base)
+	local m = io.open(marque, "w")
+	if m then m:write(os.date()); m:close() end
+	core.log("action", "[amebots_dev] monde de test créé (alice, bob, Luffy0805, base commune)")
+end
+
+core.after(2, monde_de_test)
 
 core.register_on_mods_loaded(function()
 	-- Objets réellement enregistrés (« nom<TAB>description ») : palettes, catalogues, vérification des fiches.

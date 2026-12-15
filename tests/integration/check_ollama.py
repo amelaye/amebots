@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Contrôles d'intégration côté faux Ollama (jalon J4) : contrat de la requête, blocs du prompt, réparation, outils
+proposés, aucune allusion à l'anneau de vol (Treuil le découvre seul), rien du modèle dans le journal du serveur.
+
+Usage : check_ollama.py <fake_ollama.jsonl> <server.log> ; code de sortie 1 si un contrôle échoue.
+"""
+import json
+import re
+import sys
+
+echecs = 0
+
+
+def check(ok, label):
+    global echecs
+    print(("  OK " if ok else "  ÉCHEC ") + label)
+    echecs += 0 if ok else 1
+
+
+def main():
+    try:
+        with open(sys.argv[1], encoding="utf-8") as f:
+            reqs = [json.loads(ligne) for ligne in f]
+    except FileNotFoundError:
+        reqs = []
+    with open(sys.argv[2], encoding="utf-8", errors="replace") as f:
+        journal = f.read()
+    chat = [r for r in reqs if r.get("path") == "/api/chat"]
+    check(len(chat) >= 15, f"faux Ollama : {len(chat)} requêtes /api/chat reçues")
+    check(all(r.get("statut") in (200, 500) for r in chat), "aucune requête refusée pour rupture du contrat (400, 404)")
+    check(all(r["stream"] is False and r["keep_alive"] == -1 and isinstance(r["format"], dict) for r in chat),
+          "stream false, keep_alive -1, schéma de décision")
+    check(all(type((r.get("options") or {}).get(k)) is int
+              for r in chat for k in ("num_ctx", "num_predict", "num_thread")),
+          "options entières écrites en entiers")
+    check(all(r["model"] in ("amebots-grand:fake", "amebots-petit:fake") for r in chat), "modèles des deux gabarits")
+    sysm = [m["content"] for r in chat for m in r["messages"] if m["role"] == "system"]
+    usrm = [m["content"] for r in chat for m in r["messages"] if m["role"] == "user"]
+    check(all(s.startswith("# Règles communes") and "\n# Toi\n" in s and "\n# Tes outils" in s for s in sysm),
+          "prompt système : règles communes, personnage, outils")
+    check(all("# État" in u and "# Événement" in u for u in usrm), "message utilisateur : état, événement")
+    taille = max((len(s) for s in sysm), default=0)
+    check(0 < taille < 12000, f"prompt système le plus long : {taille} caractères (< 12000)")
+    check(any("ERREUR dans ta réponse précédente" in u for u in usrm), "réparation envoyée après une décision invalide")
+    enums = {tuple(r["format"]["properties"]["action"]["properties"]["outil"]["enum"]) for r in chat}
+    check(enums == {("attendre", "aller", "rentrer", "inventaire", "observer")}, f"outils proposés : {sorted(enums)}")
+    check(not any(re.search(r"anneau|\bring\b|goops|c[ée]leste", x, re.I) for x in sysm + usrm),
+          "aucune allusion à l'anneau de vol")
+    check("ITEST souvenir" not in journal and "je regarde autour" not in journal,
+          "rien du modèle dans le journal du serveur")
+    sys.exit(1 if echecs else 0)
+
+
+if __name__ == "__main__":
+    main()

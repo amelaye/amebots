@@ -1,0 +1,60 @@
+-- File d'attente des appels à Ollama (docs/SPEC.md §5.2). Logique pure (l'heure est passée en argument).
+-- Priorités : 0 admin, 1 joueur de confiance, 2 bot, 3 événement de tâche, 4 réflexion d'inactivité. Au plus une
+-- demande en attente par bot : un nouvel événement FUSIONNE (la priorité la plus haute gagne, les autres textes
+-- deviennent du contexte). Plafond d'appels par minute (au-delà, priorités 0 et 1 seulement) ; soupape de charge
+-- (lag du serveur : priorité 0 seulement) ; réflexions d'inactivité de plus de 2 minutes abandonnées.
+local M = {}
+
+local MAX_EVENEMENTS = 4
+local INACTIVITE_PERIMEE = 120
+
+function M.nouvelle()
+	return { attente = {}, en_vol = 0, appels = {} }
+end
+
+function M.ajouter(f, bot, priorite, evenement, t)
+	local a = f.attente[bot]
+	if not a then
+		f.attente[bot] = { bot = bot, priorite = priorite, evenements = { evenement }, t = t }
+		return
+	end
+	a.priorite = math.min(a.priorite, priorite)
+	if a.evenements[1] ~= evenement then table.insert(a.evenements, 1, evenement) end -- pas de doublon
+	while #a.evenements > MAX_EVENEMENTS do table.remove(a.evenements) end
+	if priorite < 4 then a.t = t end
+end
+
+function M.vider(f, bot) f.attente[bot] = nil end
+
+function M.vider_tout(f) f.attente = {} end
+
+-- Prochaine demande à envoyer, ou nil. cfg : { paralleles, max_appels_minute } ; lag_trop_fort : booléen.
+-- Ordre : priorité, puis ancienneté, puis nom du bot (déterministe).
+function M.prochaine(f, t, cfg, lag_trop_fort)
+	if f.en_vol >= cfg.paralleles then return nil end
+	local recents = {}
+	for _, x in ipairs(f.appels) do if t - x < 60 then recents[#recents + 1] = x end end
+	f.appels = recents
+	local plafond = #recents >= cfg.max_appels_minute
+	local choix
+	for bot, a in pairs(f.attente) do
+		if a.priorite == 4 and t - a.t > INACTIVITE_PERIMEE then
+			f.attente[bot] = nil
+		elseif (not lag_trop_fort or a.priorite == 0) and (not plafond or a.priorite <= 1) then
+			if not choix or a.priorite < choix.priorite or (a.priorite == choix.priorite and (a.t < choix.t
+					or (a.t == choix.t and a.bot < choix.bot))) then
+				choix = a
+			end
+		end
+	end
+	if choix then
+		f.attente[choix.bot] = nil
+		f.en_vol = f.en_vol + 1
+		f.appels[#f.appels + 1] = t
+	end
+	return choix
+end
+
+function M.terminee(f) f.en_vol = math.max(0, f.en_vol - 1) end
+
+return M

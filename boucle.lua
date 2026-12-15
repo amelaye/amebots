@@ -1,18 +1,61 @@
--- Le seul globalstep du mod (CLAUDE.md §3.11) : un accumulateur, puis les tâches périodiques. Jalon J2 : entretien
--- des corps chaque seconde, sauvegarde de l'état chaque minute. Les tâches des bots s'y ajoutent au jalon J3.
-local acc, depuis_sauvegarde = 0, 0
+-- Le seul globalstep du mod (CLAUDE.md §3.11) : à chaque pas, les bots en route ; toutes les 0,5 s, la santé ;
+-- chaque seconde, l'entretien des corps et le ménage des jetons de la sentinelle ; chaque minute, la sauvegarde.
+local acc, acc_sante, depuis_sauvegarde, depuis_purge = 0, 0, 0, 0
+
+-- Chaque bot qui a un corps reste dans le territoire (demi-tour à la frontière) ; chaque bot actif garde chargés
+-- son bloc et celui où il arrive (corps/carte.lua).
+local function tenir()
+	for _, f in ipairs(amebots.fiches.liste) do
+		local obj = (amebots.e.bots[f.nom] or {}).present and amebots.presence.entite.objet(f.nom)
+		if obj then
+			amebots.presence.frontiere(f.nom, obj)
+			amebots.presence.suspendre_si_vide(f.nom, obj)
+			if amebots.deplacement.en_cours[f.nom] then
+				amebots.presence.carte.tenir(f.nom, amebots.deplacement.a_tenir(f.nom, obj:get_pos()),
+					amebots.cfg.max_blocs_forces)
+			elseif amebots.etat.actif(amebots.e, f.nom) then
+				amebots.presence.tenir(f.nom, obj)
+			end
+		end
+	end
+end
+
+local function sante(dt)
+	for _, f in ipairs(amebots.fiches.liste) do
+		local obj = (amebots.e.bots[f.nom] or {}).present and amebots.presence.entite.objet(f.nom)
+		if obj then amebots.sante.pas(f.nom, obj, dt) end
+	end
+end
 
 core.register_globalstep(function(dtime)
+	if not amebots.cfg.actif then return end
+	amebots.deplacement.pas(dtime) -- seulement les bots en route
+	tenir()
+	acc_sante = acc_sante + dtime
+	if acc_sante >= 0.5 then
+		sante(acc_sante)
+		acc_sante = 0
+	end
 	acc = acc + dtime
 	if acc < 1 then return end
 	depuis_sauvegarde = depuis_sauvegarde + acc
+	depuis_purge = depuis_purge + acc
 	acc = 0
-	if not amebots.cfg.actif then return end
 	amebots.presence.entretenir()
+	amebots.sentinelle.nettoyer()
+	amebots.esprit.pas()
 	if depuis_sauvegarde >= 60 then
 		depuis_sauvegarde = 0
 		amebots.sauver()
+		amebots.actions.inventaire.sauver_tout()
+	end
+	if depuis_purge >= 3600 then -- journal d'annulation : entrées de plus de 30 jours
+		depuis_purge = 0
+		amebots.annulation.purger()
 	end
 end)
 
-core.register_on_shutdown(function() amebots.sauver() end)
+core.register_on_shutdown(function()
+	amebots.sauver()
+	amebots.actions.inventaire.sauver_tout()
+end)

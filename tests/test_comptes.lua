@@ -12,7 +12,7 @@ local function cmd(env, nom, ligne)
 end
 
 T.describe("comptes", function()
-	T.it("invocation : compte créé (mot de passe haché), privilèges de la fiche, corps au sol dans le territoire", function()
+	T.it("invocation : compte créé (mot de passe haché), privilèges de la fiche, corps au sol", function()
 		local env = T.env({ settings = REGLAGES })
 		env.auth.amelaye = { password = "x", privileges = {} }
 		cmd(env, "amelaye", "/amebots invoquer Pioche")

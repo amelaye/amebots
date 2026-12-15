@@ -14,9 +14,9 @@ function M.liste(s)
 	return t
 end
 
-local function nombres(s, n)
+local function nombres(s, n) -- « 1,2,3 », « (1, 2, 3) » (format de static_spawnpoint)
 	local t = {}
-	for v in (s or ""):gmatch("[^,]+") do t[#t + 1] = tonumber(v) end
+	for v in (s or ""):gsub("[()%s]", ""):gmatch("[^,]+") do t[#t + 1] = tonumber(v) end
 	if #t ~= n then return nil end
 	for i = 1, n do if not t[i] then return nil end end
 	return t
@@ -64,7 +64,32 @@ function M.lire(get)
 		confiance = M.liste(confiance == nil and "Luffy0805,tanavit,turrican,Eolink" or confiance),
 		territoire = territoire,
 		base = base,
-		max_blocs_forces = borne(tonumber(get("amebots_max_blocs_forces")) or 15, 1, 64),
+		max_blocs_forces = borne(tonumber(get("amebots_max_blocs_forces")) or 24, 1, 64),
+		max_zones_bot = borne(tonumber(get("amebots_max_zones_bot")) or 4, 1, 16),
+		marge_humains = borne(tonumber(get("amebots_marge_humains")) or 12, 4, 64),
+		rayon_spawn = borne(tonumber(get("amebots_rayon_spawn")) or 200, 0, 5000),
+		spawn = M.point(get("static_spawnpoint")),
+		blocs_par_seconde = borne(tonumber(get("amebots_blocs_par_seconde")) or 8, 1, 50),
+		disjoncteur_graves = borne(tonumber(get("amebots_disjoncteur_graves")) or 3, 1, 20),
+		disjoncteur_legers = borne(tonumber(get("amebots_disjoncteur_legers")) or 10, 2, 100),
+		sante_soin = borne(tonumber(get("amebots_sante_soin")) or 10, 1, 19),
+		malaises_max = borne(tonumber(get("amebots_malaises_max")) or 3, 1, 20),
+		annulation_jours = borne(tonumber(get("amebots_annulation_jours")) or 30, 1, 365),
+		territoire_areas = booleen(get("amebots_territoire_areas"), true),
+		ollama_url = (get("amebots_ollama_url") or "http://127.0.0.1:11434"):gsub("/+$", ""),
+		modele_grand = get("amebots_ollama_modele_grand") or "",
+		modele_petit = get("amebots_ollama_modele_petit") or "",
+		ollama_timeout = borne(tonumber(get("amebots_ollama_timeout")) or 180, 3, 600),
+		ollama_num_ctx = math.floor(borne(tonumber(get("amebots_ollama_num_ctx")) or 8192, 2048, 32768)),
+		ollama_num_predict = math.floor(borne(tonumber(get("amebots_ollama_num_predict")) or 300, 50, 2000)),
+		ollama_threads = math.floor(borne(tonumber(get("amebots_ollama_threads")) or 3, 1, 16)),
+		ollama_temperature = borne(tonumber(get("amebots_ollama_temperature")) or 0.6, 0, 1.5),
+		ollama_paralleles = math.floor(borne(tonumber(get("amebots_ollama_paralleles")) or 1, 1, 4)),
+		max_appels_minute = borne(tonumber(get("amebots_max_appels_minute")) or 3, 1, 60),
+		lag_max = borne(tonumber(get("amebots_lag_max")) or 0.5, 0.1, 5),
+		reflexion_inactif = borne(tonumber(get("amebots_reflexion_inactif")) or 300, 30, 3600),
+		actif_sans_joueur = booleen(get("amebots_actif_sans_joueur"), true),
+		journal_entrees = math.floor(borne(tonumber(get("amebots_journal_entrees")) or 100, 10, 1000)),
 	}, erreurs
 end
 

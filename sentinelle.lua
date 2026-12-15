@@ -1,0 +1,87 @@
+-- Sentinelle (docs/SPEC.md §10.7, point 2) : soupape INDÉPENDANTE de garde.lua, à relire à part.
+-- garde.lua émet un jeton à usage unique (bot, opération, position) juste avant chaque modification autorisée. La
+-- sentinelle écoute les poses et fouilles du moteur : toute modification faite au nom d'un bot sans jeton valide,
+-- hors du territoire, ou chez un humain, met le bot en quarantaine immédiate, défait la modification et alerte.
+-- Après chaque action,
+-- elle vérifie aussi que le bloc visé est bien celui que le journal annonce (les mods qui écrivent sans passer par
+-- les callbacks du moteur sont vus ainsi).
+local M = {}
+
+local DUREE_JETON = 2 -- secondes
+local jetons = {}      -- [clé] = échéance (core.get_us_time)
+
+local function cle(bot, op, pos) return bot .. "|" .. op .. "|" .. core.pos_to_string(vector.round(pos)) end
+
+function M.emettre(bot, op, pos)
+	jetons[cle(bot, op, pos)] = core.get_us_time() + DUREE_JETON * 1e6
+end
+
+local function consommer(bot, op, pos)
+	local k = cle(bot, op, pos)
+	local echeance = jetons[k]
+	jetons[k] = nil
+	return echeance ~= nil and echeance >= core.get_us_time()
+end
+
+-- Infraction : quarantaine immédiate, modification défaite, alerte. Jamais de passage par le modèle.
+local function infraction(bot, quoi, pos, ancien)
+	if ancien then amebots.annulation.restaurer(pos, ancien) end
+	amebots.disjoncteur.quarantaine(bot, ("sentinelle : %s en %s sans autorisation"):format(quoi,
+		core.pos_to_string(pos)))
+end
+
+-- Chez un humain ? Écrit ici, à part de garde.lua (contrôle 6) : deux vérifications indépendantes, car avec le
+-- territoire au nom des bots, areas laisse les bots agir même dans une zone d'humain qui s'y trouverait.
+local function chez_un_humain(pos)
+	if areas then
+		for _, a in pairs(areas:getAreasAtPos(pos)) do
+			if not amebots.fiches.par_nom[a.owner] then return true end
+		end
+	end
+	local r = (protector and protector.radius or 5)
+	for _, p in ipairs(core.find_nodes_in_area(vector.subtract(pos, r), vector.add(pos, r),
+			{ "protector:protect", "protector:protect2", "protector:protect_hidden" })) do
+		if not amebots.fiches.par_nom[core.get_meta(p):get_string("owner")] then return true end
+	end
+	return false
+end
+
+local function surveiller(op, pos, acteur, ancien)
+	local nom = acteur and acteur.get_player_name and acteur:get_player_name()
+	if not nom or not amebots.fiches.par_nom[nom] then return end
+	if not consommer(nom, op, pos) or not amebots.presence.dans_territoire(pos) or chez_un_humain(pos) then
+		infraction(nom, op, pos, ancien)
+	end
+end
+
+function M.init()
+	core.register_on_placenode(function(pos, _, placer, oldnode)
+		surveiller("placer", pos, placer, oldnode)
+	end)
+	core.register_on_dignode(function(pos, oldnode, digger)
+		surveiller("creuser", pos, digger, oldnode)
+	end)
+end
+
+-- Après une action. Jeton consommé par le moteur : rien à dire. Jeton intact : soit rien n'a changé (l'action a
+-- échoué, ce n'est pas une infraction), soit le mod de l'objet a écrit sans les callbacks du moteur et le bloc doit
+-- être celui annoncé (attendu) ; tout autre changement est une infraction. Renvoie true si le bloc a changé comme
+-- prévu.
+function M.apres_action(bot, op, pos, ancien, attendu)
+	local k = cle(bot, op, pos)
+	if not jetons[k] then return true end
+	jetons[k] = nil
+	local actuel = core.get_node(pos).name
+	if actuel == ancien.name then return false end
+	if actuel == attendu then return true end
+	infraction(bot, op .. " (résultat imprévu : " .. actuel .. ")", pos, ancien)
+	return false
+end
+
+-- Ménage des jetons expirés (appelé par boucle.lua).
+function M.nettoyer()
+	local maintenant = core.get_us_time()
+	for k, e in pairs(jetons) do if e < maintenant then jetons[k] = nil end end
+end
+
+return M

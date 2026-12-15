@@ -1,0 +1,14 @@
+[
+  {"motif": "# Événement\nITEST_OBSERVER",
+   "decision": {"pensee": "je regarde autour de moi", "dire": "", "a": "",
+                "action": {"outil": "observer", "args": {"rayon": 8}}, "memoire": "ITEST souvenir de Pioche"}},
+  {"motif": "# Événement\nITEST_ALLER",
+   "decision": {"pensee": "je vais au repère", "dire": "", "a": "",
+                "action": {"outil": "aller", "args": {"cible": "itest_j4"}}, "memoire": ""}},
+  {"motif": "# Événement\nrésultat de observer",
+   "decision": {"pensee": "rien à faire", "dire": "", "a": "",
+                "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
+  {"motif": "# Événement\ntâche terminée : aller",
+   "decision": {"pensee": "arrivé", "dire": "", "a": "",
+                "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}}
+]

@@ -1,0 +1,124 @@
+-- Assemblage du prompt (docs/SPEC.md §4.3) : du plus stable au plus variable, pour qu'Ollama réutilise le calcul du
+-- préfixe. Message system : 1. commun (identique pour tous), 2. persona, 3. outils disponibles, 4. une ou deux
+-- compétences métier choisies par mots-clés. Message user : 5. état, 7. souvenirs, 10. événement(s), rappel du format.
+-- Aucune date ni compteur dans les blocs stables. Les compétences et fiches sont des DONNÉES, jamais exécutées.
+local M = {}
+
+local BUDGET = { persona = 1400, outils = 1800, metier = 1600, etat = 800, souvenirs = 900, evenement = 400 }
+
+local function couper(s, max)
+	if #s <= max then return s end
+	local i = max
+	while i > 0 and s:byte(i + 1) and s:byte(i + 1) >= 0x80 and s:byte(i + 1) < 0xC0 do i = i - 1 end
+	return s:sub(1, i)
+end
+M.couper = couper
+
+-- Blocs présents seulement (un bloc absent vaut nil : pas de trou dans la liste passée à table.concat).
+local function joindre(...)
+	local t = {}
+	for i = 1, select("#", ...) do
+		local b = select(i, ...)
+		if b then t[#t + 1] = b end
+	end
+	return table.concat(t, "\n\n")
+end
+
+-- Compétence (bots/competences/**.md) : { titre, pour = { … }, quand, mots = { … }, corps }.
+function M.analyser_competence(texte)
+	local entete, corps = texte:match("^%-%-%-\n(.-)\n%-%-%-\n(.*)$")
+	if not entete then return nil end
+	local c = { corps = corps:match("^%s*(.-)%s*$") }
+	for ligne in entete:gmatch("[^\n]+") do
+		local cle, v = ligne:match("^([%w_]+):%s*(.*)$")
+		if cle == "pour" or cle == "mots" then
+			c[cle] = {}
+			for item in v:gmatch("[^,]+") do c[cle][#c[cle] + 1] = amebots.normaliser(item) end
+		elseif cle then
+			c[cle] = v
+		end
+	end
+	return c
+end
+
+-- Charge les compétences : M.commun (texte du bloc 1) et M.metier (liste triée par nom de fichier).
+function M.charger(dossier, lister, lire)
+	local commun, metier = {}, {}
+	for _, sous in ipairs({ "commun", "metier" }) do
+		local noms = lister(dossier .. "/" .. sous)
+		table.sort(noms)
+		for _, nom in ipairs(noms) do
+			if nom:match("%.md$") then
+				local c = M.analyser_competence(lire(dossier .. "/" .. sous .. "/" .. nom) or "")
+				if c and c.quand == "toujours" then commun[#commun + 1] = c.corps
+				elseif c then c.fichier = nom; metier[#metier + 1] = c end
+			end
+		end
+	end
+	M.commun, M.metier = table.concat(commun, "\n\n"), metier
+end
+
+local function pour_lui(c, fiche)
+	for _, p in ipairs(c.pour or {}) do
+		if p == "tous" or p == amebots.normaliser(fiche.surnom) or p == amebots.normaliser(fiche.metier) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Une ou deux compétences métier, choisies par les mots de l'événement et de l'état (la première du bot si aucune).
+function M.choisir_metier(fiche, texte)
+	local t = " " .. amebots.normaliser(texte):gsub("[^%w]", " ") .. " "
+	local candidates = {}
+	for _, c in ipairs(M.metier) do
+		if pour_lui(c, fiche) then
+			local score = 0
+			for _, mot in ipairs(c.mots or {}) do
+				if t:find(" " .. mot .. " ", 1, true) then score = score + 1 end
+			end
+			candidates[#candidates + 1] = { c = c, score = score }
+		end
+	end
+	table.sort(candidates, function(a, b)
+		if a.score ~= b.score then return a.score > b.score end
+		return a.c.fichier < b.c.fichier
+	end)
+	local choix = {}
+	for i = 1, math.min(2, #candidates) do
+		if i == 1 or candidates[i].score > 0 then choix[#choix + 1] = candidates[i].c end
+	end
+	return choix
+end
+
+function M.systeme(fiche, outils, texte_variable)
+	local lignes = {}
+	for _, nom in ipairs(outils.liste) do lignes[#lignes + 1] = outils.defs[nom].ligne end
+	local metier = {}
+	for _, c in ipairs(M.choisir_metier(fiche, texte_variable)) do
+		metier[#metier + 1] = "## " .. (c.titre or "") .. "\n" .. couper(c.corps, BUDGET.metier)
+	end
+	local persona = ("Tu es %s (%s), %s.\n"):format(fiche.surnom, fiche.nom, fiche.metier)
+		.. (fiche.sections.Voix or "") .. "\n\nExemples :\n" .. (fiche.sections.Exemples or "")
+	return joindre(
+		"# Règles communes\n" .. M.commun,
+		"# Toi\n" .. couper(persona, BUDGET.persona),
+		"# Tes outils (une seule action par réponse)\n" .. couper(table.concat(lignes, "\n"), BUDGET.outils),
+		#metier > 0 and ("# Savoir-faire\n" .. table.concat(metier, "\n\n")) or nil)
+end
+
+local FORMAT = "Réponds par UN SEUL objet JSON : {\"pensee\": une phrase courte, \"dire\": \"\" si rien "
+	.. "d'utile à dire, \"a\": \"\", \"action\": {\"outil\": un de tes outils, \"args\": {…}}, "
+	.. "\"memoire\": \"\" ou un fait à retenir}."
+
+function M.utilisateur(etat, souvenirs, evenements)
+	local ev = {}
+	for i, e in ipairs(evenements) do ev[#ev + 1] = (i == 1 and "" or "(avant) ") .. couper(e, BUDGET.evenement) end
+	return joindre(
+		"# État\n" .. couper(etat, BUDGET.etat),
+		#souvenirs > 0 and ("# Souvenirs\n" .. couper(table.concat(souvenirs, "\n"), BUDGET.souvenirs)) or nil,
+		"# Événement\n" .. table.concat(ev, "\n"),
+		FORMAT)
+end
+
+return M

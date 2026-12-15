@@ -21,7 +21,18 @@ core.register_entity(NOM, {
 		static_save = false,
 		makes_footstep_sound = true,
 	},
-	on_punch = function() return true end,
+	-- Chute : vitesse d'impact au sol donnée par le moteur (moveresult), plus fiable qu'un suivi de hauteur.
+	on_step = function(self, _, moveresult)
+		if not self._bot or not moveresult then return end
+		for _, c in ipairs(moveresult.collisions) do
+			if c.axis == "y" and c.old_velocity.y < 0 then amebots.sante.impact(self._bot, -c.old_velocity.y) end
+		end
+	end,
+	-- Jamais de dégâts par le moteur (immortal) : sante.lua décide (un joueur ne fait rien, une bête blesse).
+	on_punch = function(self, frappeur, temps, outil)
+		if self._bot then amebots.sante.coup(self._bot, frappeur, temps, outil) end
+		return true
+	end,
 })
 
 local function animation(nom)
@@ -56,6 +67,12 @@ function M.apparaitre(fiche, pos)
 	M.objets[fiche.nom] = obj
 	core.log("action", ("[amebots] %s apparaît en %s"):format(fiche.nom, core.pos_to_string(vector.round(pos))))
 	return obj
+end
+
+function M.animer(bot, nom)
+	local o = M.objet(bot)
+	local anim, vitesse = animation(nom)
+	if o and anim then o:set_animation(anim, vitesse, 0, true) end
 end
 
 function M.retirer(bot)

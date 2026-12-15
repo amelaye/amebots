@@ -24,7 +24,8 @@ end
 M.DROITS = {
 	status = "tous", signaler = "tous",
 	pause = "admin_confiance", reprendre = "admin_confiance", stop = "admin_confiance", incidents = "admin_confiance",
-	invoquer = "admin", renvoyer = "admin", privs = "admin",
+	invoquer = "admin", renvoyer = "admin", privs = "admin", zone = "admin", repere = "admin", annuler = "admin",
+	annuler_chantier = "admin", journal = "admin",
 }
 
 function M.permis(statut, action)

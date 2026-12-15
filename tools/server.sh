@@ -11,12 +11,17 @@
 #   tools/server.sh as <joueur> "/cmd …"  synonyme de say, pour une commande tapée par un joueur
 #   tools/server.sh bots                  état des bots (présence, pause, position, corps, bloc tenu, privilèges)
 #   tools/server.sh ollama [N] [--full]   dernières requêtes reçues par le faux Ollama (prompt, réponse)
+#   tools/server.sh journal <bot> [N] [--full]  N dernières décisions d'un bot (événement, décision, résultat ;
+#                                         --full : prompts et sorties brutes)
 #   tools/server.sh items [motif]         objets réellement enregistrés (nom, description), filtrés par motif
 #   tools/server.sh reset                 arrête le serveur et efface le monde de dev (.run/user/worlds/dev)
 #
 # Variables :
 #   AMEBOTS_OLLAMA=fake|real   fake (défaut) : faux Ollama local ; real : vrai Ollama, SEULEMENT à la demande de
 #                              l'utilisatrice (CLAUDE.md §3.13), à AMEBOTS_OLLAMA_URL (défaut 127.0.0.1:11434)
+#   AMEBOTS_MODELE_GRAND, AMEBOTS_MODELE_PETIT   modèles du vrai Ollama (mode real seulement)
+#   AMEBOTS_OLLAMA_SCRIPT=…    règles de réponse du faux Ollama (JSON, voir tools/fake_ollama.py)
+#   AMEBOTS_REFLEXION=300      secondes entre deux réflexions d'un bot inactif
 #   AMEBOTS_PORT=30002         port UDP du serveur (chester utilise 30001)
 #   AMEBOTS_OLLAMA_PORT=11435  port du faux Ollama (jamais 11434)
 #   AMEBOTS_LAN=1              écoute sur toutes les interfaces (sinon 127.0.0.1)
@@ -60,8 +65,11 @@ mod_storage_backend = sqlite3
 EOF
 	if [ "$MODE" = real ]; then
 		ollama_url=${AMEBOTS_OLLAMA_URL:-http://127.0.0.1:11434}
+		grand=${AMEBOTS_MODELE_GRAND:-}; petit=${AMEBOTS_MODELE_PETIT:-}
+		[ -n "$grand" ] && [ -n "$petit" ] || echo "AMEBOTS_MODELE_GRAND et AMEBOTS_MODELE_PETIT non réglés : Esprit éteint"
 	else
 		ollama_url="http://127.0.0.1:$OLLAMA_PORT"
+		grand=amebots-grand:fake; petit=amebots-petit:fake
 	fi
 	bind="127.0.0.1"; [ "${AMEBOTS_LAN:-0}" = 1 ] && bind="0.0.0.0"
 	cat > "$CONF" <<EOF
@@ -78,6 +86,9 @@ enable_damage = true
 default_privs = interact, shout
 secure.http_mods = amebots
 amebots_ollama_url = $ollama_url
+amebots_ollama_modele_grand = $grand
+amebots_ollama_modele_petit = $petit
+amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
 amebots_territoire = -96,-96,96,96
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)
 amebots_base = 8,7,0
@@ -214,10 +225,11 @@ for b in e["bots"]:
 EOF
 		;;
 	ollama) shift; python3 -I "$ROOT/tools/ollama_log.py" "$OLLAMA_LOG" "$@" ;;
+	journal) shift; python3 -I "$ROOT/tools/journal.py" "$WORLD/amebots_journal.json" "$@" ;;
 	items)
 		f="$WORLD/registered_items.txt"
 		[ -f "$f" ] || { echo "liste absente : démarrer le serveur (make server-start)"; exit 1; }
 		if [ -n "${2:-}" ]; then grep -i -- "$2" "$f"; else cat "$f"; fi ;;
 	reset) cmd_reset ;;
-	*) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+	*) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

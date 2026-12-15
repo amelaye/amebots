@@ -1,0 +1,91 @@
+-- Décision du modèle (docs/OUTILS.md §1) : schéma envoyé à Ollama, validation, nettoyage. Logique pure.
+-- La sortie du modèle est HOSTILE par défaut (CLAUDE.md §3.8) : JSON validé, outil dans la liste du bot, arguments
+-- bornés et typés, textes nettoyés. Jamais exécutée comme code ni comme commande de chat.
+local M = {}
+
+M.LIMITES = { pensee = 120, dire = 240, a = 40, memoire = 200 }
+
+-- Coupe une chaîne UTF-8 à max octets sans casser un caractère.
+local function couper(s, max)
+	if #s <= max then return s end
+	local i = max
+	while i > 0 and s:byte(i + 1) and s:byte(i + 1) >= 0x80 and s:byte(i + 1) < 0xC0 do i = i - 1 end
+	return s:sub(1, i)
+end
+
+-- Texte du modèle ou d'un joueur, avant tout usage : sans séquences d'échappement ni caractères de contrôle, espaces
+-- réduits, jamais une commande (« / » ou « . » en tête retirés), borné.
+function M.nettoyer(texte, max)
+	local s = tostring(texte or "")
+	s = s:gsub("\27%([^)]*%)", ""):gsub("\27.", ""):gsub("%c", " "):gsub("%s+", " ")
+	s = s:match("^%s*(.-)%s*$")
+	s = s:gsub("^[/%.]+%s*", "")
+	return couper(s, max)
+end
+
+-- Schéma JSON de la décision pour ce bot : l'énumération des outils est la sienne (outils disponibles seulement).
+function M.schema(outils)
+	return {
+		type = "object",
+		required = { "pensee", "action" },
+		properties = {
+			pensee = { type = "string" }, dire = { type = "string" }, a = { type = "string" },
+			memoire = { type = "string" },
+			action = { type = "object", required = { "outil", "args" },
+				properties = { outil = { enum = outils }, args = { type = "object" } } },
+		},
+	}
+end
+
+-- Arguments d'un outil contre leur définition : { nom = { type = "number"|"string"|"lieu", min, max, requis } }.
+-- Renvoie les arguments propres (seuls les arguments connus), ou nil, erreur.
+function M.valider_args(defs, args)
+	if type(args) ~= "table" then return nil, "args doit être un objet" end
+	local propres = {}
+	for nom, d in pairs(defs) do
+		local v = args[nom]
+		if v == nil then
+			if d.requis then return nil, "argument manquant : " .. nom end
+		elseif d.type == "number" then
+			if type(v) ~= "number" or v ~= v then return nil, nom .. " doit être un nombre" end
+			if (d.min and v < d.min) or (d.max and v > d.max) then
+				return nil, ("%s hors bornes (%s à %s)"):format(nom, tostring(d.min), tostring(d.max))
+			end
+			propres[nom] = math.floor(v + 0.5)
+		elseif d.type == "string" then
+			if type(v) ~= "string" then return nil, nom .. " doit être un texte" end
+			propres[nom] = M.nettoyer(v, d.max or 120)
+		elseif d.type == "lieu" then
+			if type(v) == "string" then
+				propres[nom] = M.nettoyer(v, 40)
+			elseif type(v) == "table" and type(v.x) == "number" and type(v.y) == "number" and type(v.z) == "number" then
+				propres[nom] = { x = math.floor(v.x + 0.5), y = math.floor(v.y + 0.5), z = math.floor(v.z + 0.5) }
+			else
+				return nil, nom .. " doit être un repère, un bot, « ici » ou {x, y, z}"
+			end
+		end
+	end
+	return propres
+end
+
+-- Valide le texte brut renvoyé par le modèle. outils = { [nom] = définition } (les outils DISPONIBLES du bot).
+-- decoder(texte) -> table ou erreur. Renvoie la décision propre, ou nil, erreur (pour la réparation).
+function M.valider(brut, outils, decoder)
+	if type(brut) ~= "string" or brut == "" then return nil, "réponse vide" end
+	local ok, d = pcall(decoder, brut)
+	if not ok or type(d) ~= "table" then return nil, "ce n'est pas un objet JSON valide" end
+	if type(d.pensee) ~= "string" then return nil, "champ « pensee » manquant" end
+	if type(d.action) ~= "table" or type(d.action.outil) ~= "string" then return nil, "champ « action.outil » manquant" end
+	local def = outils[d.action.outil]
+	if not def then return nil, "outil inconnu ou interdit : " .. M.nettoyer(d.action.outil, 40) end
+	local args, err = M.valider_args(def.args or {}, d.action.args or {})
+	if not args then return nil, d.action.outil .. " : " .. err end
+	local propre = { pensee = M.nettoyer(d.pensee, M.LIMITES.pensee), action = { outil = d.action.outil, args = args } }
+	for _, champ in ipairs({ "dire", "a", "memoire" }) do
+		if d[champ] ~= nil and type(d[champ]) ~= "string" then return nil, "champ « " .. champ .. " » : texte attendu" end
+		propre[champ] = M.nettoyer(d[champ] or "", M.LIMITES[champ])
+	end
+	return propre
+end
+
+return M

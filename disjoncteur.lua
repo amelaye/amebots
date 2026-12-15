@@ -1,6 +1,7 @@
--- Alertes et incidents (docs/SPEC.md §10.7). Jalon J2 : alerte (admins et joueurs de confiance connectés, journal),
--- liste bornée des incidents. Refus graves et légers, quarantaine : jalon J3.
-local M = {}
+-- Disjoncteur, alertes et incidents (docs/SPEC.md §10.7, points 1 et 6) : jamais par le modèle.
+-- Chaque refus des garde-fous est compté : 3 graves en 30 min ou 10 légers en 10 min (réglables) → quarantaine :
+-- bot gelé, bloc libéré, retour à la base, alerte. Seule l'administratrice la lève (/amebots reprendre <bot>).
+local M = { refus_recents = {} } -- [bot] = { graves = { t… }, legers = { t… } }
 
 local MAX_INCIDENTS = 200
 local S = core.get_translator("amebots")
@@ -29,6 +30,42 @@ function M.alerter(bot, quoi)
 		if statut == "ADMIN" or statut == "CONFIANCE" then
 			core.chat_send_player(nom, core.colorize("#ff8800", S("[AmeBots] Alerte : @1", (bot and (bot .. " : ") or "")
 				.. quoi)))
+		end
+	end
+end
+
+function M.quarantaine(bot, raison)
+	local e = amebots.e
+	if (e.bots[bot] or {}).quarantaine then return end
+	amebots.etat.mettre_en_quarantaine(e, bot, raison)
+	amebots.presence.quarantaine(bot)
+	amebots.sauver()
+	M.alerter(bot, "QUARANTAINE : " .. raison)
+end
+
+local function recents(liste, fenetre)
+	local maintenant, t = os.time(), {}
+	for _, v in ipairs(liste) do if maintenant - v < fenetre then t[#t + 1] = v end end
+	return t
+end
+
+-- Un refus des garde-fous. gravite : "grave" | "leger".
+function M.refus(bot, gravite, raison)
+	local r = M.refus_recents[bot] or { graves = {}, legers = {} }
+	M.refus_recents[bot] = r
+	local cfg = amebots.cfg
+	if gravite == "grave" then
+		r.graves = recents(r.graves, 1800)
+		r.graves[#r.graves + 1] = os.time()
+		M.incident(bot, "refus grave : " .. raison)
+		if #r.graves >= cfg.disjoncteur_graves then
+			M.quarantaine(bot, ("%d refus graves en 30 min (dernier : %s)"):format(#r.graves, raison))
+		end
+	else
+		r.legers = recents(r.legers, 600)
+		r.legers[#r.legers + 1] = os.time()
+		if #r.legers >= cfg.disjoncteur_legers then
+			M.quarantaine(bot, ("%d refus légers en 10 min (dernier : %s)"):format(#r.legers, raison))
 		end
 	end
 end

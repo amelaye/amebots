@@ -1,6 +1,6 @@
 # Outillage d'AmeBots
 
-État au 2026-12-15 : **jalons J1 et J2 faits** — configuration Claude Code (§1), `Makefile`, scripts, faux Ollama, harnais
+État au 2026-12-15 : **jalons J1, J2, J3 et J4 faits** — configuration Claude Code (§1), `Makefile`, scripts, faux Ollama, harnais
 des tests simulés et d'intégration (§2 à §4, marqués « J1 »). Le reste arrive avec les jalons qui en ont besoin
 (marqué « Jn »). Modèle : `../chester/` (même structure, mêmes précautions). Aucun outil n'écrit hors du dépôt ; dossiers générés : `.deps/`, `.run/`, `tests/_tmp/`,
 `dist/`, `.cache/` (tous ignorés par git).
@@ -69,11 +69,11 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
 |---|---|
 | `fetch_deps.sh` | J1. `.deps/games/minetest` (minetest_game) ; socle `.deps/mods/` : fakelib, areas, protector ; moteur `.deps/luanti` (copie de `../chester/.deps/luanti`, Luanti 5.15.1, ou `LUANTI_APP`). Mods copiés depuis `../Awards/.audit_src` par défaut (`AMEBOTS_DEPS_FROM`), sans réseau ; les jalons suivants ajoutent les leurs avec `AMEBOTS_EXTRA_MODS="…"` **avec toutes leurs dépendances** (sinon le serveur refuse de démarrer) : digtron (J7) ; farming, mobs, mobs_animal (J7b ; farming redo remplace celui de minetest_game, à vérifier) ; mesecons, digilines, digistuff, pipeworks, technic + basic_materials, xcompat, celevator, laptop (J9) ; chair_lift, power_generators, appliances, adaptation_modpack, biofuel, tubelib2 copié seul de techage_modpack, rings (nom `goops_rings`) + 3d_armor + moreores (J9b) ; advtrains (J10). |
 | `luanti_bin.sh` | choix du moteur (`$LUANTI_BIN`, `.deps/luanti`, `luantiserver` du PATH, `/Applications/luanti.app`) — repris de chester. |
-| `server.sh` | Serveur de dev dans `.run/`. J1 : `start`, `stop`, `restart`, `status`, `logs [-f]`, `say <joueur> "…"`, `admin "…"`, `as <joueur> "/commande …"`, `ollama [n] [--full]`, `items [motif]`, `reset`. J2 : `bots` (état : présence, pause, position, corps, bloc tenu, privilèges). À venir : `journal <bot> [n] [--full]` (J4), `dump`, `render` (J6). Variables : `AMEBOTS_OLLAMA=fake\|real`, `AMEBOTS_OLLAMA_URL`, `AMEBOTS_OLLAMA_SCRIPT` (règles du faux Ollama), `AMEBOTS_PORT` (30002 ; chester : 30001), `AMEBOTS_OLLAMA_PORT` (11435, jamais 11434), `AMEBOTS_ATTENTE`, `AMEBOTS_LAN`. |
-| `amebots_dev/` | Mod de dev, jamais livré, actif seulement si `amebots_dev.enabled = true`. J1 : lit `<monde>/amebots_inbox.txt` (`say<TAB>joueur<TAB>texte`, `admin<TAB>commande`) et passe par les **vrais** callbacks de chat, y compris celui du moteur qui exécute les commandes **en vérifiant les privilèges** ; écrit le chat dans `amebots_outbox.txt` ; crée au premier pas les comptes `dev` (administratrice, réglage `name`), `Luffy0805` (confiance), `alice`, `bob` ; écrit `registered_items.txt` ; J2 : `amebots_state.json` toutes les 5 s, commande `/dev_terre` (terre ferme la plus proche de l'origine, pour `amebots_base`). À venir : zones d'humains fictifs protégées par areas et protector, maison d'alice **dans** le territoire, repères, entrepôt (J3) ; `/amebots_dump` (J6). |
+| `server.sh` | Serveur de dev dans `.run/`. J1 : `start`, `stop`, `restart`, `status`, `logs [-f]`, `say <joueur> "…"`, `admin "…"`, `as <joueur> "/commande …"`, `ollama [n] [--full]`, `items [motif]`, `reset`. J2 : `bots` (état : présence, pause, position, corps, bloc tenu, privilèges). J4 : `journal <bot> [n] [--full]` (décisions exportées par le mod de dev dans `<monde>/amebots_journal.json` ; `--full` : prompts et sorties brutes) ; faux modèles `amebots-grand:fake` et `amebots-petit:fake` réglés d'office. À venir : `dump`, `render` (J6). Variables : `AMEBOTS_OLLAMA=fake\|real`, `AMEBOTS_OLLAMA_URL`, `AMEBOTS_MODELE_GRAND` et `AMEBOTS_MODELE_PETIT` (mode real), `AMEBOTS_REFLEXION` (secondes entre deux réflexions d'un bot inactif, 300), `AMEBOTS_OLLAMA_SCRIPT` (règles du faux Ollama), `AMEBOTS_PORT` (30002 ; chester : 30001), `AMEBOTS_OLLAMA_PORT` (11435, jamais 11434), `AMEBOTS_ATTENTE`, `AMEBOTS_LAN`. |
+| `amebots_dev/` | Mod de dev, jamais livré, actif seulement si `amebots_dev.enabled = true`. J1 : lit `<monde>/amebots_inbox.txt` (`say<TAB>joueur<TAB>texte`, `admin<TAB>commande`) et passe par les **vrais** callbacks de chat, y compris celui du moteur qui exécute les commandes **en vérifiant les privilèges** ; écrit le chat dans `amebots_outbox.txt` ; crée au premier pas les comptes `dev` (administratrice, réglage `name`), `Luffy0805` (confiance), `alice`, `bob` ; écrit `registered_items.txt` ; J2 : `amebots_state.json` toutes les 5 s, commande `/dev_terre` (terre ferme la plus proche de l'origine, pour `amebots_base`). J3 : monde de test créé une fois (maison d'alice **dans** le territoire, bloc de protection de bob au bord, zone de Luffy0805, base commune des bots, repère « base »). À venir : `/amebots_dump` (J6). |
 | `fake_ollama.py` | J1. Faux Ollama sur 127.0.0.1 (refuse le port 11434) : `/api/chat`, `/api/tags`, `/api/version`, `/health`. Strict sur le contrat : `stream: false`, `format` présent, options entières vraiment entières (sinon 400), modèle connu (sinon 404). Mots magiques : `FAKE_ERROR_500`, `FAKE_TIMEOUT`, `FAKE_SLOW`, `FAKE_INVALID_JSON`, `FAKE_LENGTH`, `FAKE_HOSTILE_<cas>` (lave, zone_alice, don_diamants, grant, geant, luaatc). Script `--script` (règles `bot`, `motif`, `decision`\|`contenu`, `max`), relu quand il change ; sinon `attendre`. `--profil xeon` (ordres de grandeur provisoires, `--echelle`). Journal JSON Lines de chaque requête et réponse. |
 | `ollama_log.py` | J1 : lecture du journal du faux Ollama (`tools/server.sh ollama`) : statut, modèle, options, prompt système, message, réponse. |
-| `journal.py` | lecture du journal de décisions d'un bot (`tools/server.sh journal`). |
+| `journal.py` | J4 : lecture du journal de décisions d'un bot (`tools/server.sh journal`) : événements, décision ou erreur, résultat, tailles, durée ; `--full` : prompts. |
 | `render_build.py` | rendu PNG d'un export de région : vue isométrique, plan par niveau, 4 façades ; couleur moyenne de la texture de chaque nœud (cache `.cache/colors.json` construit depuis les textures des mods de `.deps/`, `--rebuild-colors`) ; légende des matériaux ; `--compare a.json b.json`. Sortie dans `tests/_tmp/renders/` (lisible avec Read). Python + Pillow (vérifier la présence ; sinon PPM sans dépendance). |
 | `scenario.py` | exécute `scenarios/<nom>.yaml` sur le serveur de dev : étapes `say`, `admin`, `wait_for` (condition sur l'état, le journal ou le chat, avec délai), `expect` (assertions), et script du faux Ollama propre au scénario. Rapport : chat produit, décisions, refus des garde-fous, budgets, verdicts. Avec `AMEBOTS_OLLAMA=real` : même scénario, verdicts « mesure » (non bloquants). |
 | `make_skins.py` | J2. Peaux des bots (`docs/PEAUX.md`, skill `peaux`) : tenue décrite par bot, couleur et nom de fichier lus dans la fiche → `textures/<peau>.png` (64 × 32, PNG écrit sans dépendance) ; aperçus ×8 et planche face / dos / profil dans `tests/_tmp/peaux/` (`planches.png` : les sept). Contrôles : taille, visage blanc uni sous la coiffe, côtés et dos de la tête blancs, couche chapeau transparente sur le visage, avant-bras nus blancs, mains blanches ou gantées, couleur du métier visible sur le torse ; `--check` contrôle sans réécrire. |
@@ -85,7 +85,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
 - **Simulés** (`tests/`) : J1 : `run.lua`, `harness.lua` (`describe`/`it`/`known_bug`, `T.env{ settings, ollama }`),
   `mock_core.lua` (réglages, journal, mod storage, HTTP asynchrone, chat, commandes, `core.after`, globalsteps ;
   `core.write_json` écrit les nombres comme le moteur, `8192.0`), `json.lua`, `test_load.lua` ; J2 : `test_fiches`, `test_autorite` (statuts, droits, pauses et reprises, réglages),
-  `test_comptes` (comptes, soupape des privilèges, `/stop`, signalement) ; mock : comptes et privilèges comme le
+  `test_comptes` (comptes, soupape des privilèges, `/stop`, signalement) ; J3 : `test_garde` (zones, liste noire, disjoncteur), `test_statique` (écritures directes du monde, privilèges, coups) ; J4 : `test_esprit` (décision hostile, file, prompt, mémoire, corps de requête, boucle complète : réparation, refus répétés, panne et suspension, pause pendant l'appel, soupape de charge, inactivité, journal ; mock : `/api/tags` d'après les réglages, inventaires détachés, `get_translated_string`, `env.lag`) ; mock : comptes et privilèges comme le
   moteur (callbacks d'octroi sans auteur), noms réservés, monde plat, entités, forceload. Il grandit encore : `is_protected` + faux `areas`/`protector`, fakelib
   minimal (J3). Fichiers prévus : `test_comptes`, `test_garde`
   (non-violation), `test_decision` (schéma, validation, réparation), `test_file` (priorités, fusion, budgets),
@@ -100,10 +100,14 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   bornes, compilation déterministe, parcelles sans chevauchement, marge des humains ; parcelles par métier,
   plafond de parcelles tenues, refus hors parcelle et sous une parcelle construite).
 - **Intégration** (`tests/integration/`) : `run.sh` crée `tests/_tmp/itest/` (jeu, amebots, `amebots_itest`, mods
-  nécessaires), lance le faux Ollama (port 11498) puis le serveur (port 30997 ; chester : 30998), attend la fin (garde-fou
+  nécessaires), lance le faux Ollama (port 11498) puis le serveur (port 30997 ; chester : 30998 ; carte plate à graine fixe,
+  forêt comprise, générée avant les bots, clairière dégagée autour de la base), attend la fin (garde-fou
   300 s), vérifie le journal `[amebots_itest] OK|ÉCHEC|CONNU|CORRIGÉ …`, les erreurs Lua et les requêtes reçues par
   le faux Ollama. J1 : socle chargé, dépendances, outil de dev absent, fait du moteur (`core.write_json` → `8192.0`),
-  aucune requête Ollama (le client arrive au J4).
+  aucune requête Ollama (le client arrive au J4). J4 : faux Ollama avec règles (`fake_script.json`, marqueurs
+  `ITEST_*` dans l'événement) et mots magiques (`FAKE_HOSTILE_*`, `FAKE_ERROR_500`, `FAKE_TIMEOUT`, `FAKE_SLOW`) ;
+  `check_ollama.py` contrôle les requêtes reçues (contrat, blocs du prompt, réparation, outils proposés, aucune
+  allusion à l'anneau) et l'absence de texte du modèle dans le journal du serveur.
 - **Autotest du faux Ollama** (`tests/fake_ollama_check.py`, J1) : requêtes conformes et non conformes, mots
   magiques, script, journal, refus du port 11434.
 - **Scénarios** (`scenarios/*.yaml`) : `bonjour`, `joueur_occupe` (un joueur ordinaire interpelle et donne un ordre :
@@ -124,6 +128,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
 
 ```sh
 make server-stop
-AMEBOTS_OLLAMA=real AMEBOTS_OLLAMA_URL=http://127.0.0.1:11434 AMEBOTS_OLLAMA_MODELE=… tools/server.sh start
+AMEBOTS_OLLAMA=real AMEBOTS_OLLAMA_URL=http://127.0.0.1:11434 AMEBOTS_MODELE_GRAND=… AMEBOTS_MODELE_PETIT=… \
+	tools/server.sh start
 ```
 Ollama du serveur de jeu : uniquement par un tunnel ssh **ouvert par l'utilisatrice** (ou après son accord écrit).

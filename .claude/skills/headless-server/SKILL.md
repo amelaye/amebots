@@ -20,7 +20,7 @@ AMEBOTS_DEPS_FROM=../Awards/.audit_src make deps     # copies sans réseau des m
 tools/luanti_bin.sh                                  # moteur retenu (5.15.1 de préférence)
 ```
 
-## Monde de test (créé par `amebots_dev` ; au J1 : comptes seulement, le reste arrive au J3)
+## Monde de test (créé une fois par `amebots_dev`, J3 ; `tools/server.sh reset` pour le refaire)
 - Générateur de carte réel (v7, graine 20261215) et non plat : les mineurs ont besoin de roche, de minerais, de
   grottes. Les tests d'intégration gardent une carte plate (rapide, déterministe).
 - Territoire de dev : petit carré autour de l'origine (`amebots_territoire` dans `.run/luanti.conf`, par exemple

@@ -14,8 +14,8 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 | J0 | Spécifications, fiches des bots, configuration Claude Code | ✅ 2026-12-15 (ce dépôt) |
 | J1 | Outillage : `.deps/`, serveur headless, mod de dev (`say`, `admin`, état), faux Ollama, harnais de tests simulés et d'intégration | ✅ 2026-12-15 : `make check` (lint, 7 fiches, autotest du faux Ollama 13/13, 4 tests simulés), `make server-start` (Luanti 5.15.1), `make say`, `make admin` (privilèges vérifiés par le moteur), `make itest` (10 contrôles OK) |
 | J2 | Squelette : chargement, réglages (`config.lua`, `settingtypes.txt`), fiches (`fiches.lua`), autorité (`autorite.lua`), comptes des bots (création, privilèges déclarés, prejoin refusé, soupape « privilège accordé par un mod »), corps visibles, forceload, `/amebots status/invoquer/renvoyer/pause/reprendre/stop/incidents/signaler/privs sync`, commande courte `/stop <bot>`, persistance ; **peaux** des sept bots (`tools/make_skins.py`) | ✅ 2026-12-15 : `make check` (lint, 7 fiches, 7 peaux contrôlées, faux Ollama 13/13, 27 tests simulés), `make itest` (68 contrôles OK, 0 échec : comptes et privilèges = fiches, 4 noms `AmeBot-*` refusés, 7 corps dans le territoire, `/stop` en 1,3 ms, règles de reprise, privilège d'un mod retiré et `/grant` de l'admin gardé, renvoi et état sauvé) ; aperçus des peaux relus (visage blanc uni). Reste : couche « chapeau » à voir avec un client |
-| J3 | Corps et garde-fous : déplacement (marche, vol, noclip), portée, points de vie, inventaire, faux joueur, placer/creuser **uniquement** via `garde.lua`, territoire, zones et repères, journal d'annulation ; **soupapes** : disjoncteur (refus graves et légers, quarantaine), sentinelle, annulation large ; monde de test (zones d'alice et de bob) | tests de non-violation (simulés + itest) : 100 % des actions interdites refusées ; annulation exacte ; une modification non autorisée simulée est détectée et met le bot en quarantaine |
-| J4 | Esprit : client Ollama, file à priorités, schéma de décision, validation et réparation, prompt (commun + persona + compétences + outils + état), journal de décisions | itest avec faux Ollama : décision valide exécutée, décision hostile refusée, Ollama en panne sans blocage |
+| J3 | Corps et garde-fous : déplacement (marche, vol, noclip), portée, points de vie, inventaire, faux joueur, placer/creuser **uniquement** via `garde.lua`, territoire, zones et repères, journal d'annulation ; **soupapes** : disjoncteur (refus graves et légers, quarantaine), sentinelle, annulation large ; monde de test (zones d'alice et de bob) | ✅ 2026-12-15 : `make check` (38 tests simulés, dont le test statique : écriture directe du monde seulement dans `annulation.lua`, privilèges seulement dans `comptes.lua`, aucun coup porté) ; `make itest` (125 contrôles OK, 0 échec, deux passes) : zones refusées près d'alice, de bob, hors territoire, trop grandes, en chevauchement ; pose et fouille ; lave refusée ; refus hors zone, hors de portée, « trop haut » sans indice ; contrôle 6 qui refuse là où areas laisserait faire ; coffre d'alice intouché ; quarantaine au 3e refus grave, levée par l'admin seule ; pose sans jeton défaite par la sentinelle ; annulation sans écraser un humain ; marche, vol, refus de déplacement (chez alice, hors territoire, sans fly, noclip à travers chez alice) ; `/stop` qui coupe un déplacement ; chute, repas, coups (joueur : rien), malaise, pause au 3e malaise |
+| J4 | Esprit : client Ollama, file à priorités, schéma de décision, validation et réparation, prompt (commun + persona + compétences + outils + état), journal de décisions | ✅ 2026-12-15 : `make check` (62 tests simulés, dont 24 de `test_esprit` : validation hostile, file, prompt, mémoire, corps de requête, boucle complète avec faux modèle) ; `make itest` (165 contrôles OK + 12 côté faux Ollama, 0 échec, trois passes) : modèles vérifiés par `/api/tags`, décision valide exécutée (consultation puis tâche `aller` jusqu'au repère, fin de tâche rendue au modèle), souvenir gardé, 6 décisions hostiles refusées et journalisées (outils inexistants refusés deux fois puis `attendre`, joueur jamais destination, `/grant` désarmé et non publié), HTTP 500 puis suspension, délai dépassé sans que le serveur attende (pas le plus long 0,10 s), réponse arrivée après `/stop` ignorée, `/amebots journal` à l'administratrice seule ; requêtes conformes (entiers, `stream` false, `keep_alive` -1, schéma, blocs du prompt, prompt système ≤ 6 000 caractères, aucune allusion à l'anneau, rien du modèle dans `debug.txt`). Outils du J4 : `attendre`, `aller`, `rentrer`, `inventaire`, `observer` ; `dire` journalisé, publié au J5 |
 | J5 | Dialogue : chat entendu, bus, adressage, anti-boucle, budgets, autorité (statuts ADMIN / CONFIANCE / JOUEUR, réponse « occupé », mots-clés d'arrêt, `ordre`, consignes, validations) ; langue (détection locale, réponses en anglais, `## Occupé (en)`, `locale/amebots.en.tr`) ; secret des AmeBots | scénarios `bonjour`, `joueur_occupe`, `ordre_confiance`, `boucle_bots`, `recadrage` passent |
 | J6 | Archi : palettes vérifiées, générateurs de plans, compilateur de formes, `etudier_terrain`, `inspecter_chantier`, rendu headless ; puis **conception générative** (catalogue de matériaux, programme architectural, compilateur, carnet, `creer_style`) | 5 plans × 3 styles rendus ≥ 14/20 ; 10 conceptions issues de briefs variés (faux Ollama scripté, puis vrai modèle au J11) compilées et rendues ≥ 14/20 (`build-architect`) |
 | J7 | Mineurs : descente, galeries, prospection exposée, filons, temps de minage réel, fonte, dangers (lave, eau, gravier) ; puis Digtron (assemblage par modèle, forage cycle par cycle contrôlé, rangement) | scénarios `mine_securite` et `digtron_tunnel` ; aucune vision à travers la roche ; aucun cycle Digtron non prédit |
@@ -134,6 +134,49 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   effet reproduit par le Corps sans toucher au compte (SPEC §3.8), outils génériques `equiper` / `utiliser`,
   soupape « privilège accordé par un mod » (SPEC §10.7, point 10), contrôle automatique qu'aucune fiche ne souffle
   la solution (`tools/check_bots.py`).
+- 2026-12-15 — **Zone de travail = frontière** (administratrice) : un bot reste dans ses zones (la sienne, celles où
+  il est invité, la base), n'en sort que pour aller de l'une à l'autre, fait demi-tour à leur bord et y est ramené
+  s'il en sort. **Les arbres avant les bots** (administratrice) : la carte de l'itest (graine fixe, forêt) est
+  générée avant l'invocation ; la base a sa clairière, la forêt reste autour. Cela a révélé et fait corriger la
+  marche en forêt (coins entre deux troncs, nouveau chemin quand il est coincé) et le vol (colonnes dégagées pour
+  monter et descendre) ; vérifié : Pioche traverse la forêt jusqu'à sa mine, Inge la survole jusqu'à son atelier.
+- 2026-12-15 — **Territoire au nom des bots** (proposition de l'administratrice) : zone areas sur tout le
+  territoire, au nom des sept bots ; les humains n'y construisent plus et n'y créent plus de zone (vérifié dans le
+  moteur). Effet de bord trouvé par le test : areas laisse alors les bots agir même dans une zone d'humain qui s'y
+  trouverait ; deux contrôles écrits à part la protègent (contrôle 6 de garde.lua, sentinelle). **Journal
+  d'annulation : 30 jours** (administratrice), purge au démarrage puis chaque heure.
+- 2026-12-15 — **Mouvements fiables** : le moteur met jusqu'à 2 s à activer un bloc gardé chargé, et une carte non
+  chargée n'est pas solide. Un bot en route garde chargés trois blocs le long de son chemin et attend que le bloc
+  visé soit actif ; au-dessus d'une carte non chargée, il reste suspendu ; une téléportation charge d'abord sa
+  destination. Carte de l'itest : graine fixe, sans arbres (sinon tests instables). Le vol passe désormais
+  au-dessus des obstacles (voir « Zone de travail = frontière »).
+- 2026-12-15 — **Frontière** (administratrice) : un bot reste dans le territoire et fait demi-tour s'il en atteint
+  la frontière ; dehors malgré tout, il est ramené à son dernier point intérieur, et l'incident est noté (vérifié
+  dans le moteur). Précisé ensuite : la frontière est la zone de travail du bot (ci-dessus).
+- 2026-12-15 — **J4** : choix et constats. (1) Journal de décisions dans le mod storage, en anneau de
+  `amebots_journal_entrees` (100) par bot (même contrainte d'écriture qu'au J3) ; en dev, le mod de dev l'exporte
+  (`tools/server.sh journal`). `/amebots journal` réservé à l'administratrice : il contient les prompts complets.
+  (2) Au J4, la phrase `dire` d'une décision est journalisée, **pas publiée** : la sortie publique (filtres, budgets,
+  « jamais humain ») arrive avec le dialogue au J5. (3) Pas de boucle d'appels : même refus deux fois, ou trois
+  décisions de suite sans tâche ni attente → 60 s de répit ; décision invalide → une réparation puis `attendre`.
+  (4) Esprit éteint si les modèles ne sont pas réglés (avertissement, aucune requête) ou absents d'Ollama (erreur) ;
+  nouvelle vérification silencieuse toutes les 5 minutes, pour qu'une installation après coup suffise. (5) Délai
+  dépassé : le moteur renvoie le code 0 avec `timeout` (vérifié). (6) Le bloc « Toi » du prompt commence par « Tu es
+  <surnom> (<compte>), <métier>. » ; le bloc commun est identique pour les sept (cache du préfixe d'Ollama).
+  (7) Souvenirs : la pertinence domine la récence (un vieux souvenir utile passe avant un récent sans rapport).
+  (8) Le test simulé a trouvé un vrai défaut (bloc absent du prompt → trou dans `table.concat`), corrigé.
+- 2026-12-15 — **J3** : constats dans le moteur 5.15.1. (1) Un mod autorisé au HTTP ne peut pas écrire dans son
+  propre dossier ; or en dev le monde est dans le dépôt : journal d'annulation dans le mod storage (une clé par
+  entrée), pas en fichier — à reconsidérer pour le journal de décisions du J4. (2) Une entité qui entre dans un bloc
+  inactif est gelée ou effacée : chaque bot garde chargés son bloc et celui où il arrive (d'après sa vitesse), deux
+  au plus ; une téléportation charge d'abord la destination. (3) Poser par `on_place` de l'objet et creuser par
+  `on_dig` du nœud, avec le faux joueur : le moteur appelle bien `register_on_placenode`/`on_dignode` avec son nom,
+  vérifie la protection et donne le butin au bot ; la sentinelle s'appuie dessus. (4) `areas:canInteract` laisse
+  agir quiconque a une zone à la position : le contrôle 6 indépendant est indispensable (vérifié). (5) Dégâts de
+  chute : vitesse d'impact donnée par le moteur (au-delà de 14 blocs/s, 1 point par bloc/s), pas de suivi de
+  hauteur. (6) Plus strict que la spec : un bot n'entre jamais dans la zone d'un humain, même pour passer.
+  (7) Listes « jamais creuser » et « liste noire » en motifs de noms (`garde.lua`), à relire avec
+  l'administratrice (Q7).
 - 2026-12-15 — **J2** : constats dans le moteur 5.15.1. Un `/grant` déclenche deux fois les callbacks d'octroi :
   d'abord sans auteur (`core.set_player_privs`), puis avec l'auteur → la soupape « privilège accordé par un mod »
   juge au pas suivant (retrait si aucun `/grant` de l'admin) ; ces callbacks doivent renvoyer `true`, sinon ceux des
@@ -213,6 +256,7 @@ Encore ouverte :
 ## Risques
 | Risque | Parade |
 |---|---|
+| Journal d'annulation qui grossit sans fin (une clé par bloc dans le mod storage) | purge des entrées anciennes à ajouter avant la production (J12) |
 | Latence d'Ollama sur CPU (30 s à 2 min par décision) | tâches longues côté Corps, file, fusion, budgets, gabarits par personnage, cache de préfixe ; mesure au J11 |
 | Ollama qui ralentit le serveur de jeu (même processeur) | `num_thread` 3, Ollama en priorité basse, soupape de charge sur le lag |
 | Bug dans les garde-fous | soupapes indépendantes : sentinelle, disjoncteur, annulation large, `/stop <bot>`, signalement (alerte) |

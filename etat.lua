@@ -12,10 +12,15 @@ function M.bot(e, nom)
 	return e.bots[nom]
 end
 
--- Le bot agit-il ? (présent, ni en pause, ni arrêt d'urgence)
+-- Le bot agit-il ? (présent, ni en pause, ni en quarantaine, ni arrêt d'urgence)
 function M.actif(e, nom)
 	local b = e.bots[nom]
-	return b ~= nil and b.present and b.pause == nil and e.urgence == nil
+	return b ~= nil and b.present and b.pause == nil and b.quarantaine == nil and e.urgence == nil
+end
+
+-- Quarantaine (disjoncteur, sentinelle) : seule l'administratrice la lève, bot par bot (docs/SPEC.md §10.7).
+function M.mettre_en_quarantaine(e, nom, raison)
+	M.bot(e, nom).quarantaine = { raison = raison }
 end
 
 -- Pause d'un bot. Une pause de l'admin n'est jamais remplacée par celle d'un joueur de confiance.
@@ -28,10 +33,15 @@ end
 
 -- Reprise d'un bot : renvoie ok, raison.
 --  * pendant un arrêt d'urgence, seule l'admin relance, et seulement « reprendre tous » ;
---  * un joueur de confiance ne reprend pas un bot mis en pause par l'admin.
+--  * un joueur de confiance ne reprend pas un bot mis en pause par l'admin, ni un bot en quarantaine.
 function M.reprendre(e, nom, statut)
 	local b = M.bot(e, nom)
 	if e.urgence then return false, "urgence" end
+	if b.quarantaine then
+		if statut ~= "ADMIN" then return false, "quarantaine" end
+		b.quarantaine, b.pause = nil, nil
+		return true
+	end
 	if b.pause == nil then return false, "pas_en_pause" end
 	if b.pause.par == "ADMIN" and statut ~= "ADMIN" then return false, "pause_admin" end
 	b.pause = nil
@@ -45,7 +55,7 @@ function M.arreter_tout(e, statut, qui)
 end
 
 -- « reprendre tous » : l'admin lève l'arrêt d'urgence et toutes les pauses ; un joueur de confiance ne lève que les
--- pauses de joueurs de confiance, et jamais un arrêt d'urgence.
+-- pauses de joueurs de confiance, et jamais un arrêt d'urgence. Aucune quarantaine n'est levée ainsi (bot par bot).
 function M.reprendre_tout(e, statut)
 	if e.urgence and statut ~= "ADMIN" then return false, "urgence" end
 	e.urgence = nil

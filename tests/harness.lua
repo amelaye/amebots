@@ -76,6 +76,13 @@ function T.env(opts)
 	opts = opts or {}
 	local env = Mock.new({ settings = opts.settings or {}, http = opts.http, mods = opts.mods })
 	env.http_handler = function(req)
+		if req.url:match("/api/tags$") then -- modèles présents : ceux des réglages (sauf opts.tags)
+			local s, models = env.settings, {}
+			for _, m in ipairs(opts.tags or { s.amebots_ollama_modele_grand, s.amebots_ollama_modele_petit }) do
+				models[#models + 1] = { name = m }
+			end
+			return { succeeded = true, code = 200, data = env.core.write_json({ models = models }) }
+		end
 		local body = env.core.parse_json(req.post_data or "") or {}
 		local reply = opts.ollama and opts.ollama(req, body)
 			or '{"pensee":"rien","action":{"outil":"attendre","args":{"secondes":60,"raison":"test"}}}'

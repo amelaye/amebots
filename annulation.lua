@@ -1,0 +1,126 @@
+-- Journal d'annulation (docs/SPEC.md §10.4) et restauration. SEUL module autorisé à écrire directement dans le monde
+-- (core.set_node) : pour remettre un bloc d'origine. Vérifié par tests/test_statique.lua.
+--
+-- Chaque modification d'un bot y est écrite AVANT l'effet (ancien nœud, param2, métadonnées), puis complétée après
+-- (nouveau nœud). Annuler remet l'ancien nœud SEULEMENT si le nœud actuel est encore celui que le bot a laissé :
+-- jamais on n'écrase une modification faite ensuite par quelqu'un d'autre.
+-- Stockage : mod storage, une clé par entrée (« ann:<bot>:<n> »), et les bornes « ann:<bot>:debut » / « ann:<bot>:n ».
+-- Pas de fichier : un mod autorisé au HTTP ne peut pas écrire dans son propre dossier, où se trouve le monde de dev
+-- (constaté au J3). Purge : entrées de plus de amebots_annulation_jours (30, décision de l'administratrice).
+local M = { entrees = {} } -- [bot] = { debut = n, fin = n, [n] = entrée }
+
+local stockage
+
+local function cle(bot, n) return "ann:" .. bot .. ":" .. n end
+
+local function enregistrer(bot, e)
+	stockage:set_string(cle(bot, e.n), core.write_json(e))
+end
+
+function M.init(fiches, st)
+	stockage = st
+	for _, f in ipairs(fiches.liste) do
+		local fin = stockage:get_int(cle(f.nom, "n"))
+		local debut = math.max(1, stockage:get_int(cle(f.nom, "debut")))
+		local j = { debut = debut, fin = fin }
+		for n = debut, fin do
+			local lu = stockage:get_string(cle(f.nom, n))
+			j[n] = lu ~= "" and core.parse_json(lu) or { n = n, t = 0, pos = { x = 0, y = 0, z = 0 }, annulee = true }
+		end
+		M.entrees[f.nom] = j
+	end
+	M.purger()
+end
+
+-- Efface les entrées plus vieilles que la durée de conservation (les plus anciennes sont au début).
+function M.purger()
+	local limite = os.time() - amebots.cfg.annulation_jours * 86400
+	local total = 0
+	for bot, j in pairs(M.entrees) do
+		while j.debut <= j.fin and (j[j.debut] or { t = 0 }).t < limite do
+			stockage:set_string(cle(bot, j.debut), "")
+			j[j.debut] = nil
+			j.debut = j.debut + 1
+			total = total + 1
+		end
+		stockage:set_int(cle(bot, "debut"), j.debut)
+	end
+	if total > 0 then core.log("action", ("[amebots] journal d'annulation : %d entrée(s) de plus de %d jours effacée(s)")
+		:format(total, amebots.cfg.annulation_jours)) end
+	return total
+end
+
+local function meta_table(pos)
+	local t = core.get_meta(pos):to_table()
+	local vide = next(t.fields or {}) == nil
+	for _, liste in pairs(t.inventory or {}) do
+		if #liste > 0 then vide = false end
+	end
+	return not vide and core.serialize(t) or nil
+end
+
+-- Avant l'effet : renvoie l'entrée, à compléter après.
+function M.noter(bot, pos, zone_id, operation)
+	local j = M.entrees[bot]
+	local ancien = core.get_node(pos)
+	local e = { n = j.fin + 1, t = os.time(), op = operation, zone = zone_id,
+		pos = { x = pos.x, y = pos.y, z = pos.z }, ancien = { name = ancien.name, param2 = ancien.param2 },
+		meta = meta_table(pos) }
+	j[e.n], j.fin = e, e.n
+	enregistrer(bot, e)
+	stockage:set_int(cle(bot, "n"), e.n)
+	return e
+end
+
+-- Après l'effet : le nœud laissé par le bot (base de la règle de non-écrasement).
+function M.completer(bot, e)
+	e.nouveau = core.get_node(e.pos).name
+	enregistrer(bot, e)
+end
+
+-- Dernière entrée complétée du bot à cette position, si le nœud y est encore le sien.
+function M.pose_par(bot, pos)
+	local j = M.entrees[bot]
+	if not j then return nil end
+	for i = j.fin, j.debut, -1 do
+		local e = j[i]
+		if e and e.pos.x == pos.x and e.pos.y == pos.y and e.pos.z == pos.z and not e.annulee then
+			return e.nouveau ~= nil and core.get_node(pos).name == e.nouveau and e or nil
+		end
+	end
+end
+
+local function restaurer_entree(e)
+	core.set_node(e.pos, { name = e.ancien.name, param2 = e.ancien.param2 or 0 })
+	if e.meta then core.get_meta(e.pos):from_table(core.deserialize(e.meta)) end
+end
+
+-- Annule les modifications d'un bot (depuis t_min, et/ou d'une zone), de la plus récente à la plus ancienne.
+-- Renvoie le nombre de blocs restaurés et le nombre laissés (modifiés depuis par quelqu'un d'autre).
+function M.annuler(bot, t_min, zone_id)
+	local j = M.entrees[bot] or { debut = 1, fin = 0 }
+	local faits, laisses = 0, 0
+	for i = j.fin, j.debut, -1 do
+		local e = j[i]
+		if e and e.t >= (t_min or 0) and (zone_id == nil or e.zone == zone_id) and e.nouveau and not e.annulee then
+			if core.get_node(e.pos).name == e.nouveau then
+				restaurer_entree(e)
+				faits = faits + 1
+			else
+				laisses = laisses + 1
+			end
+			e.annulee = true
+			enregistrer(bot, e)
+		end
+	end
+	core.log("action", ("[amebots] annulation %s : %d bloc(s) restauré(s), %d laissé(s) (modifiés depuis)"):format(
+		bot, faits, laisses))
+	return faits, laisses
+end
+
+-- Restauration demandée par la sentinelle : une modification faite au nom d'un bot sans jeton est défaite.
+function M.restaurer(pos, ancien)
+	core.set_node(pos, { name = ancien.name, param2 = ancien.param2 or 0 })
+end
+
+return M

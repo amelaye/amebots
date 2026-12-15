@@ -20,5 +20,67 @@ amebots_territoire (Territoire) string -5637,6228,-4596,7389
 # Base où les bots apparaissent (x,y,z). Vide : centre du territoire, au sol.
 amebots_base (Base) string
 
-# Nombre maximal de blocs gardés chargés (forceload transitoire) par l'ensemble des bots.
-amebots_max_blocs_forces (Blocs gardés chargés) int 15 1 64
+# Nombre maximal de blocs gardés chargés (forceload transitoire) par l'ensemble des bots (3 au plus par bot en
+# mouvement, 1 à l'arrêt). Garder max_forceloaded_blocks du serveur au-dessus (32 conseillé).
+amebots_max_blocs_forces (Blocs gardés chargés) int 24 1 64
+
+# Zones de travail ouvertes en même temps par un bot (la base commune ne compte pas).
+amebots_max_zones_bot (Zones par bot) int 4 1 16
+
+# Distance minimale (en blocs) entre ce que touche un bot et la zone ou le bloc de protection d'un humain.
+amebots_marge_humains (Marge autour des humains) int 12 4 64
+
+# Aucun bot n'agit à moins de ce rayon (en blocs) du point d'apparition fixe (static_spawnpoint) s'il est défini.
+amebots_rayon_spawn (Rayon du spawn) int 200 0 5000
+
+# Blocs posés ou creusés par seconde, par bot.
+amebots_blocs_par_seconde (Blocs par seconde) int 8 1 50
+
+# Disjoncteur : refus graves en 30 minutes, ou refus légers en 10 minutes, avant la quarantaine.
+amebots_disjoncteur_graves (Refus graves avant quarantaine) int 3 1 20
+amebots_disjoncteur_legers (Refus légers avant quarantaine) int 10 2 100
+
+# Sous ce nombre de points de vie (sur 20), un bot mange ce qu'il porte pour se soigner.
+amebots_sante_soin (Seuil de soin) int 10 1 19
+
+# Malaises d'un bot en une heure avant pause et alerte.
+amebots_malaises_max (Malaises avant pause) int 3 1 20
+
+# Durée de conservation du journal d'annulation (jours) : au-delà, les entrées sont effacées.
+amebots_annulation_jours (Conservation du journal d'annulation) int 30 1 365
+
+# Le territoire appartient aux bots (zone areas à leur nom) : les humains n'y construisent pas et n'y créent pas de
+# zone ; l'administratrice (privilège areas) garde la main.
+amebots_territoire_areas (Territoire au nom des bots) bool true
+
+# Ollama (docs/SPEC.md §5). Adresse locale du serveur Ollama.
+amebots_ollama_url (Adresse d'Ollama) string http://127.0.0.1:11434
+
+# Modèles des deux gabarits (choisis au jalon J11) : grand pour Archi et Inge, petit pour les autres. Vides : Esprit éteint.
+amebots_ollama_modele_grand (Modèle grand) string
+amebots_ollama_modele_petit (Modèle petit) string
+
+# Délai maximal d'une réponse d'Ollama (secondes ; un modèle de 8 B sur processeur peut dépasser la minute).
+amebots_ollama_timeout (Délai d'Ollama) int 180 3 600
+
+# Contexte, longueur maximale d'une décision (tokens), cœurs laissés à Ollama, créativité.
+amebots_ollama_num_ctx (Contexte) int 8192 2048 32768
+amebots_ollama_num_predict (Longueur d'une décision) int 300 50 2000
+amebots_ollama_threads (Cœurs pour Ollama) int 3 1 16
+amebots_ollama_temperature (Créativité) float 0.6 0 1.5
+
+# Requêtes envoyées en même temps (1 sur un serveur sans GPU) et plafond d'appels par minute.
+amebots_ollama_paralleles (Requêtes en même temps) int 1 1 4
+amebots_max_appels_minute (Appels par minute) int 3 1 60
+
+# Soupape de charge : au-delà de ce lag du serveur (secondes), plus d'appel sauf ordre de l'administratrice.
+amebots_lag_max (Lag maximal) float 0.5 0.1 5
+
+# Secondes entre deux réflexions d'un bot qui n'a rien à faire.
+amebots_reflexion_inactif (Réflexion d'un bot inactif) int 300 30 3600
+
+# Les bots travaillent aussi quand aucun joueur n'est connecté.
+amebots_actif_sans_joueur (Actifs sans joueur) bool true
+
+# Entrées du journal de décisions gardées par bot.
+amebots_journal_entrees (Journal de décisions) int 100 10 1000

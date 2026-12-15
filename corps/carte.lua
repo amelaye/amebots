@@ -1,34 +1,48 @@
--- Carte chargée (docs/SPEC.md §3.6) : chaque bot actif garde chargé le bloc où il se trouve, par forceload
--- TRANSITOIRE (jamais sauvegardé), dans un budget global (amebots_max_blocs_forces). Tout est libéré à la pause.
-local M = { tenus = {} } -- [bot] = coin du bloc tenu
+-- Carte chargée (docs/SPEC.md §3.6) : chaque bot actif garde chargés, par forceload TRANSITOIRE (jamais sauvegardé),
+-- le bloc où il se trouve et ceux où il arrive dans les 3 secondes (d'après sa vitesse) — sinon une entité qui passe
+-- dans un bloc inactif est gelée ou effacée, et le moteur met jusqu'à 2 s à activer un bloc demandé (constaté au J3 :
+-- vol, chute). Trois blocs au plus par bot, dans un budget global (amebots_max_blocs_forces). Libérés à la pause.
+local M = { tenus = {} } -- [bot] = { [clé] = coin du bloc }
 
 local function bloc(pos)
 	return { x = math.floor(pos.x / 16) * 16, y = math.floor(pos.y / 16) * 16, z = math.floor(pos.z / 16) * 16 }
 end
 
+local function cle(b) return b.x .. "," .. b.y .. "," .. b.z end
+
 function M.compte()
 	local n = 0
-	for _ in pairs(M.tenus) do n = n + 1 end
+	for _, blocs in pairs(M.tenus) do
+		for _ in pairs(blocs) do n = n + 1 end
+	end
 	return n
 end
 
 function M.liberer(bot)
-	local b = M.tenus[bot]
-	if b then
-		core.forceload_free_block(b, true)
-		M.tenus[bot] = nil
-	end
+	for _, b in pairs(M.tenus[bot] or {}) do core.forceload_free_block(b, true) end
+	M.tenus[bot] = nil
 end
 
--- Garde chargé le bloc de pos pour ce bot ; false si le budget est atteint ou si le moteur refuse.
-function M.tenir(bot, pos, max)
-	local b = bloc(pos)
-	local actuel = M.tenus[bot]
-	if actuel and actuel.x == b.x and actuel.y == b.y and actuel.z == b.z then return true end
+-- Garde chargés les blocs de ces positions (trois au plus) pour ce bot ; false si le budget est atteint.
+function M.tenir(bot, positions, max)
+	local voulus = {}
+	for i = 1, math.min(3, #positions) do
+		local b = bloc(positions[i])
+		voulus[cle(b)] = b
+	end
+	local actuels = M.tenus[bot] or {}
+	local pareil = true
+	for k in pairs(voulus) do if not actuels[k] then pareil = false end end
+	for k in pairs(actuels) do if not voulus[k] then pareil = false end end
+	if pareil then return true end
 	M.liberer(bot)
-	if M.compte() >= max then return false end
-	if not core.forceload_block(b, true) then return false end
-	M.tenus[bot] = b
+	local n = 0
+	for _ in pairs(voulus) do n = n + 1 end
+	if M.compte() + n > max then return false end
+	M.tenus[bot] = {}
+	for k, b in pairs(voulus) do
+		if core.forceload_block(b, true) then M.tenus[bot][k] = b end
+	end
 	return true
 end
 

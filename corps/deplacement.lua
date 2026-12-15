@@ -1,0 +1,242 @@
+-- Déplacements (docs/SPEC.md §10.5 ; skill garde-fous, « Mouvements ») : marche (core.find_path), vol (privilège
+-- fly vérifié à l'usage), traversée en noclip (privilège noclip). Chaque point du chemin est dans le territoire et
+-- hors de toute zone d'humain (zone areas ou cube d'un bloc de protection) : un bot n'entre jamais chez quelqu'un,
+-- même pour passer, ne s'y arrête pas et ne le survole pas. La destination est dans ses zones de travail.
+-- Robuste en forêt (constaté au J3) : la marche ne coupe pas les coins entre deux troncs, le vol monte et descend
+-- par des colonnes dégagées, et un bot coincé recalcule son chemin avant d'abandonner.
+-- Une pause, un arrêt ou une quarantaine coupe tout net.
+local M = { en_cours = {} } -- [bot] = { chemin, i, mode, cible, rappel, progres, t, essais }
+local S = core.get_translator("amebots")
+
+local VITESSE = { marche = 4, vol = 6, noclip = 6 }
+local BLOQUE_APRES = 2 -- secondes sans progrès avant de recalculer le chemin
+local ESSAIS = 3       -- chemins calculés au plus avant d'abandonner
+
+local function solide(p)
+	local def = core.registered_nodes[core.get_node(p).name]
+	return def == nil or def.walkable
+end
+
+-- Place pour un corps (pieds et tête) ?
+local function libre(p)
+	return not solide(p) and not solide({ x = p.x, y = p.y + 1, z = p.z })
+end
+
+local function chez_un_humain(pos)
+	if areas then
+		for _, a in pairs(areas:getAreasAtPos(pos)) do
+			if not amebots.fiches.par_nom[a.owner] then return a.owner end
+		end
+	end
+	if core.get_modpath("protector") then
+		local r = protector and protector.radius or 5
+		for _, p in ipairs(core.find_nodes_in_area(vector.subtract(pos, r), vector.add(pos, r),
+				amebots.zones.PROTECTEURS)) do
+			local owner = core.get_meta(p):get_string("owner")
+			if not amebots.fiches.par_nom[owner] then return owner end
+		end
+	end
+end
+
+-- Mode permis pour ce bot, vérifié à l'usage (une révocation prend effet tout de suite).
+function M.mode(bot, voulu)
+	local privs = core.get_player_privs(bot)
+	if voulu == "noclip" and privs.noclip then return "noclip" end
+	if (voulu == "vol" or voulu == "noclip") and privs.fly then return "vol" end
+	return "marche"
+end
+
+local function ligne(a, b)
+	local t, n = {}, math.max(1, math.ceil(vector.distance(a, b)))
+	for i = 1, n do t[i] = vector.round(vector.add(a, vector.multiply(vector.subtract(b, a), i / n))) end
+	return t
+end
+
+-- Marche : un pas en diagonale entre deux obstacles coince le corps (0,6 de large) ; on passe par la case droite libre.
+local function sans_coins(chemin)
+	local t = { chemin[1] }
+	for i = 2, #chemin do
+		local a, b = t[#t], chemin[i]
+		if a.x ~= b.x and a.z ~= b.z then
+			local c1 = { x = b.x, y = a.y, z = a.z }
+			local c2 = { x = a.x, y = a.y, z = b.z }
+			if libre(c1) then t[#t + 1] = c1 elseif libre(c2) then t[#t + 1] = c2 end
+		end
+		t[#t + 1] = b
+	end
+	return t
+end
+
+-- Colonne dégagée de y1 à y2 (inclus) ?
+local function colonne_libre(x, z, y1, y2)
+	for y = math.min(y1, y2), math.max(y1, y2) + 1 do
+		if solide({ x = x, y = y, z = z }) then return false end
+	end
+	return true
+end
+
+-- Vol : au-dessus des obstacles entre le départ et la cible (32 blocs plus haut au plus). On monte et on descend par
+-- des colonnes dégagées : sous un arbre, on avance d'abord à hauteur d'homme jusqu'à la première colonne libre.
+local function vol(depart, cible)
+	depart, cible = vector.round(depart), vector.round(cible)
+	local sol = ligne({ x = depart.x, y = 0, z = depart.z }, { x = cible.x, y = 0, z = cible.z })
+	table.insert(sol, 1, { x = depart.x, y = 0, z = depart.z })
+	local h = math.max(depart.y, cible.y) + 2
+	for _, p in ipairs(sol) do
+		for y = h + 32, h - 2, -1 do
+			if solide({ x = p.x, y = y, z = p.z }) then h = math.max(h, y + 2); break end
+		end
+	end
+	h = math.min(h, math.max(depart.y, cible.y) + 32)
+	local i_monte, i_descend
+	for i = 1, #sol do
+		if not i_monte and colonne_libre(sol[i].x, sol[i].z, depart.y, h) then i_monte = i end
+	end
+	for i = #sol, 1, -1 do
+		if not i_descend and colonne_libre(sol[i].x, sol[i].z, cible.y, h) then i_descend = i end
+	end
+	if not i_monte or not i_descend or i_descend < i_monte then return nil end
+	local m, d = sol[i_monte], sol[i_descend]
+	local m0, m1 = { x = m.x, y = depart.y, z = m.z }, { x = m.x, y = h, z = m.z }
+	local d1, d0 = { x = d.x, y = h, z = d.z }, { x = d.x, y = cible.y, z = d.z }
+	local etapes = { { depart, m0 }, { m0, m1 }, { m1, d1 }, { d1, d0 }, { d0, cible } }
+	local t = {}
+	for _, e in ipairs(etapes) do
+		if e[1].x ~= e[2].x or e[1].y ~= e[2].y or e[1].z ~= e[2].z then
+			for _, p in ipairs(ligne(e[1], e[2])) do t[#t + 1] = p end
+		end
+	end
+	return #t > 0 and t or { cible }
+end
+
+-- Chemin vers la cible, ou nil, raison.
+function M.chemin(bot, depart, cible, mode)
+	cible = vector.round(cible)
+	if not amebots.presence.dans_territoire(cible) then return nil, S("hors du territoire des AmeBots") end
+	local qui = chez_un_humain(cible)
+	if qui then return nil, S("c'est chez @1", qui) end
+	if mode ~= "noclip" and not libre(cible) then return nil, S("la place est prise") end
+	local chemin
+	if mode == "marche" then
+		chemin = core.find_path(vector.round(depart), cible, 48, 1, 4, "A*_noprefetch")
+		if not chemin then return nil, S("pas de chemin à pied jusque-là") end
+		chemin = sans_coins(chemin)
+	elseif mode == "vol" then
+		chemin = vol(depart, cible)
+		if not chemin then return nil, S("pas de passage en vol jusque-là") end
+	else
+		chemin = ligne(depart, cible)
+	end
+	for _, p in ipairs(chemin) do
+		if not amebots.presence.dans_territoire(p) then return nil, S("le chemin sort du territoire") end
+		qui = chez_un_humain(p)
+		if qui then return nil, S("le chemin passe chez @1", qui) end
+	end
+	return chemin
+end
+
+local function arreter(bot, ok, raison)
+	local d = M.en_cours[bot]
+	M.en_cours[bot] = nil
+	local obj = amebots.presence.entite.objet(bot)
+	if obj then
+		obj:set_velocity({ x = 0, y = 0, z = 0 })
+		obj:set_acceleration({ x = 0, y = -9.81, z = 0 })
+		obj:set_properties({ physical = true })
+		amebots.presence.entite.animer(bot, "stand")
+	end
+	if d and d.rappel then d.rappel(ok, raison) end
+end
+
+-- Part vers la cible ; rappel(ok, raison) à l'arrivée ou à l'échec. Renvoie true | false, raison (refus immédiat).
+function M.aller(bot, cible, voulu, rappel)
+	if not amebots.etat.actif(amebots.e, bot) then return false, S("tu es en pause") end
+	local obj = amebots.presence.entite.objet(bot)
+	if not obj then return false, S("tu n'es pas là") end
+	local mode = M.mode(bot, voulu)
+	-- Destination dans ses zones de travail (demande de l'administratrice) ; sans zone, le territoire.
+	if amebots.zones.a_des_zones(bot) and not amebots.zones.dans_ses_zones_xz(bot, cible) then
+		local raison = S("hors de tes zones de travail")
+		amebots.disjoncteur.refus(bot, "leger", raison)
+		return false, raison
+	end
+	local chemin, raison = M.chemin(bot, obj:get_pos(), cible, mode)
+	if not chemin then
+		amebots.disjoncteur.refus(bot, "leger", raison)
+		return false, raison
+	end
+	if M.en_cours[bot] then arreter(bot, false, S("autre déplacement")) end
+	M.en_cours[bot] = { chemin = chemin, i = 1, mode = mode, cible = vector.round(cible), rappel = rappel,
+		progres = math.huge, t = 0, essais = 1 }
+	obj:set_properties({ physical = mode ~= "noclip" })
+	if mode ~= "marche" then obj:set_acceleration({ x = 0, y = 0, z = 0 }) end
+	amebots.presence.entite.animer(bot, "walk")
+	return true
+end
+
+function M.annuler(bot) if M.en_cours[bot] then arreter(bot, false, S("interrompu")) end end
+
+function M.annuler_tout()
+	for bot in pairs(M.en_cours) do arreter(bot, false, S("interrompu")) end
+end
+
+-- Blocs à garder chargés pour un bot en route : le sien, celui du point visé, et un point à une quinzaine de blocs
+-- plus loin sur le chemin (le moteur met jusqu'à 2 s à activer un bloc demandé).
+function M.a_tenir(bot, pos)
+	local d = M.en_cours[bot]
+	local loin = d.chemin[#d.chemin]
+	for j = d.i, #d.chemin do
+		if vector.distance(d.chemin[j], pos) >= 15 then loin = d.chemin[j]; break end
+	end
+	return { pos, d.chemin[d.i], loin }
+end
+
+-- Coincé : nouveau chemin depuis là où il est (ESSAIS au total), sinon abandon.
+local function recalculer(bot, d, obj)
+	if d.essais >= ESSAIS then return arreter(bot, false, S("bloqué en chemin")) end
+	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode)
+	if not chemin then return arreter(bot, false, S("bloqué en chemin")) end
+	d.chemin, d.i, d.progres, d.t, d.essais = chemin, 1, math.huge, 0, d.essais + 1
+end
+
+-- Un pas de déplacement pour chaque bot en route (appelé à chaque pas du serveur par boucle.lua).
+function M.pas(dtime)
+	for bot, d in pairs(M.en_cours) do
+		local obj = amebots.presence.entite.objet(bot)
+		if not obj or not amebots.etat.actif(amebots.e, bot) then
+			arreter(bot, false, S("interrompu"))
+		else
+			local pos, cible = obj:get_pos(), d.chemin[d.i]
+			local vers = vector.subtract(cible, pos)
+			local plat = { x = vers.x, y = 0, z = vers.z }
+			-- Atteint dès que la distance restante tient dans un pas (sinon, à 6 blocs/s, il dépasse le point et oscille).
+			local seuil = math.max(0.4, VITESSE[d.mode] * dtime * 1.5)
+			local proche = d.mode == "marche" and vector.length(plat) < seuil or vector.length(vers) < seuil
+			if proche then
+				d.i, d.progres, d.t = d.i + 1, math.huge, 0
+				if d.i > #d.chemin then arreter(bot, true) end
+			elseif not core.compare_block_status(cible, "active") then
+				-- Le bloc du point visé n'est pas encore actif : attendre sur place (sinon le corps y serait gelé).
+				local v = obj:get_velocity()
+				obj:set_velocity({ x = 0, y = d.mode == "marche" and v.y or 0, z = 0 })
+				d.t = 0
+			else
+				local v = VITESSE[d.mode]
+				if d.mode == "marche" then
+					local h = vector.length(plat) > 0 and vector.multiply(vector.normalize(plat), v) or plat
+					local vy = obj:get_velocity().y
+					if vers.y > 0.6 and math.abs(vy) < 0.1 then vy = 6.5 end -- sauter une marche
+					obj:set_velocity({ x = h.x, y = vy, z = h.z })
+				else
+					obj:set_velocity(vector.multiply(vector.normalize(vers), v))
+				end
+				obj:set_yaw(math.atan2(-vers.x, vers.z))
+				local reste = vector.length(vers)
+				if reste < d.progres - 0.1 then d.progres, d.t = reste, 0 else d.t = d.t + dtime end
+				if d.t > BLOQUE_APRES then recalculer(bot, d, obj) end
+			end
+		end
+	end
+end
+
+return M

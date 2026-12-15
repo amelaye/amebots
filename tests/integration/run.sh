@@ -32,6 +32,9 @@ port = 30997
 bind_address = 127.0.0.1
 server_announce = false
 mg_name = flat
+# carte identique à chaque passe (graine fixe), avec ses arbres, sans grottes ni donjons ; générée avant les bots
+fixed_map_seed = 20261215
+mg_flags = light, nocaves, nodungeons
 name = itest_admin
 enable_damage = true
 default_privs = interact, shout
@@ -40,9 +43,16 @@ amebots_ollama_url = http://127.0.0.1:$OLLAMA_PORT
 amebots_territoire = -48,-48,48,48
 amebots_admins = itest_admin
 amebots_joueurs_confiance = itest_confiance
+amebots_ollama_modele_grand = amebots-grand:fake
+amebots_ollama_modele_petit = amebots-petit:fake
+# délai court (faux Ollama muet 6 s) ; pas de réflexion d'inactivité pendant le test ; pas de plafond gênant
+amebots_ollama_timeout = 3
+amebots_reflexion_inactif = 3600
+amebots_max_appels_minute = 60
 EOF
 
-python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 3 \
+python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 6 \
+	--slow-delay 2 --script "$ROOT/tests/integration/fake_script.json" \
 	> "$WORK/fake_ollama.out" 2>&1 &
 OLLAMA_PID=$!
 trap 'kill $OLLAMA_PID 2>/dev/null' EXIT INT TERM
@@ -81,17 +91,9 @@ if [ -n "$errors" ]; then
 	fails=$((fails + 1))
 fi
 
-# Contrôles côté faux Ollama. Jusqu'au jalon J4 (client Ollama), aucune requête attendue.
-python3 -I - "$WORK/fake_ollama.jsonl" <<'EOF' || fails=$((fails + 1))
-import json, sys
-try:
-    reqs = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
-except FileNotFoundError:
-    reqs = []
-ok = len(reqs) == 0
-print(("  OK " if ok else "  ÉCHEC ") + f"{len(reqs)} requête(s) reçue(s), 0 attendue avant le jalon J4 (faux Ollama)")
-sys.exit(0 if ok else 1)
-EOF
+# Contrôles côté faux Ollama (jalon J4) : contrat de la requête, blocs du prompt, réparation, aucune allusion à
+# l'anneau de vol (Treuil le découvre seul), rien du modèle dans le journal du serveur.
+python3 -I "$ROOT/tests/integration/check_ollama.py" "$WORK/fake_ollama.jsonl" "$LOG" || fails=$((fails + 1))
 
 if [ "$fails" -eq 0 ]; then echo "INTÉGRATION : OK (journaux dans $WORK)"; else echo "INTÉGRATION : ÉCHEC (journaux dans $WORK)"; fi
 exit "$fails"

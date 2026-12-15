@@ -134,9 +134,17 @@ function Mock.new(opts)
 			return "\27(T@" .. domain .. ")" .. s .. "\27E"
 		end
 	end
+	-- Comme le moteur : le texte traduit (ici, l'original) sans les marqueurs de traduction.
+	function core.get_translated_string(_, s) return plain(s) end
+	env.lag = 0
+	function core.get_server_max_lag() return env.lag end
 	function core.formspec_escape(s) return (s:gsub("[%[%];,\\]", "\\%0")) end
 	function core.pos_to_string(p) return ("(%d,%d,%d)"):format(p.x, p.y, p.z) end
 	function core.register_on_shutdown(f) env.on_shutdown = f end
+	core.registered_on_placenodes, core.registered_on_dignodes = {}, {}
+	function core.register_on_placenode(f) table.insert(core.registered_on_placenodes, f) end
+	function core.register_on_dignode(f) table.insert(core.registered_on_dignodes, f) end
+	function core.mkdir(path) os.execute('mkdir -p "' .. path .. '"') end
 
 	-- Fichiers réels du disque (fiches des bots) : un seul appel à ls par dossier.
 	function core.get_dir_list(path, dirs)
@@ -205,6 +213,35 @@ function Mock.new(opts)
 	end
 	function core.get_connected_players() return {} end
 
+	-- Piles et inventaires détachés (le strict nécessaire : tailles, piles, listes).
+	local Pile = {}
+	Pile.__index = Pile
+	function Pile:is_empty() return self.nom == "" or self.n == 0 end
+	function Pile:get_name() return self.nom end
+	function Pile:get_count() return self.n end
+	function Pile:to_string() return self:is_empty() and "" or (self.nom .. " " .. self.n) end
+	ItemStack = function(s)
+		if type(s) == "table" then s = s:to_string() end
+		local nom, n = tostring(s or ""):match("^(%S*)%s*(%d*)")
+		return setmetatable({ nom = nom or "", n = tonumber(n) or (nom ~= "" and 1 or 0) }, Pile)
+	end
+	function core.create_detached_inventory()
+		local listes = {}
+		local inv = {}
+		function inv:set_size(l, n)
+			listes[l] = listes[l] or {}
+			for i = 1, n do listes[l][i] = listes[l][i] or ItemStack("") end
+		end
+		function inv:get_list(l)
+			local t = {}
+			for i, p in ipairs(listes[l] or {}) do t[i] = ItemStack(p) end
+			return t
+		end
+		function inv:get_stack(l, i) return ItemStack(listes[l][i]) end
+		function inv:set_stack(l, i, p) listes[l][i] = ItemStack(p) end
+		return inv
+	end
+
 	-- Monde plat : sol (default:dirt) jusqu'à y = 8, air au-dessus ; carte toujours chargée ; forceload compté.
 	core.registered_nodes["default:dirt"] = { walkable = true, groups = {} }
 	core.registered_nodes.air = { walkable = false, groups = {} }
@@ -212,6 +249,8 @@ function Mock.new(opts)
 	function core.get_node(pos) return { name = pos.y <= 8 and "default:dirt" or "air" } end
 	function core.get_node_or_nil(pos) return core.get_node(pos) end
 	function core.emerge_area(_, _, callback) if callback then callback(nil, nil, 0) end end
+	function core.load_area() end
+	function core.compare_block_status() return true end
 	function core.forceload_block() env.forceloads = env.forceloads + 1; return true end
 	function core.forceload_free_block() env.forceloads = env.forceloads - 1 end
 	core.luaentities = {}
@@ -220,6 +259,10 @@ function Mock.new(opts)
 		local ent = setmetatable({ name = name }, { __index = def })
 		local obj = { _pos = { x = pos.x, y = pos.y, z = pos.z } }
 		function obj.get_pos(o) return o._removed == nil and o._pos or nil end
+		function obj.set_pos(o, p) o._pos = { x = p.x, y = p.y, z = p.z } end
+		function obj.get_velocity(o) return o._vel or { x = 0, y = 0, z = 0 } end
+		function obj.set_velocity(o, v) o._vel = v end
+		function obj.set_yaw() end
 		function obj.remove(o) o._removed = true; core.luaentities[o] = nil end
 		function obj.get_luaentity() return ent end
 		function obj.set_properties(o, p) o.props = p end
@@ -243,7 +286,9 @@ function Mock:load()
 		multiply = function(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end,
 	}
 	_G.dump = function(v) return tostring(v) end
-	_G.vector.round = function(p) return { x = math.floor(p.x + 0.5), y = math.floor(p.y + 0.5), z = math.floor(p.z + 0.5) } end
+	_G.vector.round = function(p)
+		return { x = math.floor(p.x + 0.5), y = math.floor(p.y + 0.5), z = math.floor(p.z + 0.5) }
+	end
 	_G.player_api = { registered_models = { ["character.b3d"] = { animation_speed = 30,
 		animations = { stand = { x = 0, y = 79 } } } } }
 	-- Générateur sûr du moteur (mots de passe des bots) : octets fixes dans le mock.

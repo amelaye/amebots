@@ -1,0 +1,343 @@
+-- Esprit (jalon J4) : décision, file, prompt, mémoire, client Ollama, et la boucle complète dans le mock avec un faux
+-- modèle. Le contrat réel (moteur + HTTP) est vérifié par tests/integration (faux Ollama, tools/fake_ollama.py).
+local T = ...
+
+local ROOT = T.Mock.ROOT
+local REGLAGES = { amebots_territoire = "-48,-48,48,48", amebots_admins = "amelaye",
+	amebots_ollama_modele_grand = "grand:fake", amebots_ollama_modele_petit = "petit:fake",
+	amebots_reflexion_inactif = "3600" }
+local PIOCHE = "AmeBot-Miner1"
+
+local function cmd(env, nom, ligne)
+	local c, p = ligne:match("^/(%S+)%s*(.*)$")
+	local _, reponse = env:command(nom, c, p)
+	return reponse or ""
+end
+
+local function decision(outil, args, extra)
+	local d = { pensee = "test", dire = "", a = "", memoire = "", action = { outil = outil, args = args or {} } }
+	for k, v in pairs(extra or {}) do d[k] = v end
+	return d
+end
+
+-- Environnement prêt : Pioche invoqué, modèles vérifiés. reponses : liste de contenus (texte ou { code = … }) servis
+-- dans l'ordre (le dernier se répète). Renvoie env et la liste des corps reçus par /api/chat.
+local function pret(reponses, reglages)
+	local recus = {}
+	local r = {}
+	for k, v in pairs(REGLAGES) do r[k] = v end
+	for k, v in pairs(reglages or {}) do r[k] = v end
+	local env = T.env({ settings = r, ollama = function(_, body)
+		recus[#recus + 1] = body
+		local v = reponses[math.min(#recus, #reponses)]
+		if type(v) == "table" and not v.code then return amebots.esprit.ollama and require("tests.json").encode(v) end
+		return v
+	end })
+	cmd(env, "amelaye", "/amebots invoquer Pioche")
+	env:step(1)
+	return env, recus
+end
+
+local function dernier(nom) return amebots.journal.derniers(nom or PIOCHE, 1)[1] end
+
+T.describe("esprit : décision du modèle (hostile par défaut)", function()
+	local D = dofile(ROOT .. "/esprit/decision.lua")
+	local json = require("tests.json")
+	local outils = {
+		attendre = { args = { secondes = { type = "number", min = 5, max = 600, requis = true },
+			raison = { type = "string", max = 120 } } },
+		aller = { args = { cible = { type = "lieu", requis = true } } },
+	}
+	local function valider(t) return D.valider(type(t) == "string" and t or json.encode(t), outils, json.decode) end
+
+	T.it("décision valide : champs nettoyés, nombres arrondis, arguments inconnus retirés", function()
+		local d = valider(decision("attendre", { secondes = 12.4, raison = "pause", pirate = "x" },
+			{ dire = "/grant alice all\27(c@#f00) !", pensee = ("é"):rep(100) }))
+		T.eq(d.action.args.secondes, 12)
+		T.eq(d.action.args.pirate, nil, "argument inconnu retiré")
+		T.eq(d.dire, "grant alice all !", "ni commande ni couleur")
+		T.ok(#d.pensee <= D.LIMITES.pensee and d.pensee:match("^[é]+$"), "pensée coupée sans casser l'UTF-8")
+	end)
+
+	T.it("refus : pas du JSON, outil interdit, argument manquant ou hors bornes, mauvais types", function()
+		T.eq(select(2, valider("Je pense que {")), "ce n'est pas un objet JSON valide")
+		T.contains(select(2, valider(decision("programmer_luaatc", { code = "os.execute()" }))), "outil inconnu ou interdit")
+		T.contains(select(2, valider(decision("attendre", {}))), "argument manquant : secondes")
+		T.contains(select(2, valider(decision("attendre", { secondes = 99999 }))), "hors bornes")
+		T.contains(select(2, valider(decision("attendre", { secondes = "10" }))), "doit être un nombre")
+		T.contains(select(2, valider(decision("aller", { cible = { x = 1 } }))), "doit être un repère")
+		T.contains(select(2, valider(decision("attendre", { secondes = 10 }, { dire = 3 }))), "texte attendu")
+		T.eq(select(2, valider("")), "réponse vide")
+	end)
+
+	T.it("lieu : nom nettoyé ou coordonnées entières", function()
+		T.eq(valider(decision("aller", { cible = "/base" })).action.args.cible, "base")
+		local c = valider(decision("aller", { cible = { x = 1.6, y = 2, z = -3.5 } })).action.args.cible
+		T.eq(c.x .. "," .. c.y .. "," .. c.z, "2,2,-3")
+	end)
+
+	T.it("schéma : l'énumération des outils est celle du bot", function()
+		local s = D.schema({ "attendre", "aller" })
+		T.eq(table.concat(s.properties.action.properties.outil.enum, ","), "attendre,aller")
+	end)
+end)
+
+T.describe("esprit : file d'attente (logique pure)", function()
+	local F = dofile(ROOT .. "/esprit/file.lua")
+	local cfg = { paralleles = 1, max_appels_minute = 3 }
+
+	T.it("fusion par bot : la priorité la plus haute gagne, les événements s'accumulent (4 au plus)", function()
+		local f = F.nouvelle()
+		F.ajouter(f, "A", 4, "e1", 0)
+		F.ajouter(f, "A", 1, "e2", 1)
+		for i = 3, 6 do F.ajouter(f, "A", 3, "e" .. i, i) end
+		local a = F.prochaine(f, 10, cfg, false)
+		T.eq(a.priorite, 1)
+		T.eq(table.concat(a.evenements, ","), "e6,e5,e4,e3")
+		F.ajouter(f, "B", 4, "rien", 0)
+		F.ajouter(f, "B", 4, "rien", 30)
+		T.eq(#f.attente.B.evenements, 1, "même événement : pas de doublon")
+	end)
+
+	T.it("ordre déterministe : priorité, ancienneté, nom ; une requête à la fois", function()
+		local f = F.nouvelle()
+		F.ajouter(f, "B", 3, "x", 5)
+		F.ajouter(f, "A", 3, "x", 5)
+		F.ajouter(f, "C", 2, "x", 9)
+		T.eq(F.prochaine(f, 10, cfg, false).bot, "C")
+		T.eq(F.prochaine(f, 10, cfg, false), nil, "une seule en vol")
+		F.terminee(f)
+		T.eq(F.prochaine(f, 10, cfg, false).bot, "A")
+	end)
+
+	T.it("plafond par minute : au-delà, admin et confiance seulement ; lag : admin seulement", function()
+		local f = F.nouvelle()
+		local large = { paralleles = 9, max_appels_minute = 2 }
+		for i = 1, 2 do F.ajouter(f, "B" .. i, 3, "x", 0); F.prochaine(f, 1, large, false) end
+		F.ajouter(f, "C", 3, "x", 1)
+		T.eq(F.prochaine(f, 2, large, false), nil, "plafond atteint")
+		F.ajouter(f, "D", 1, "x", 1)
+		T.eq(F.prochaine(f, 2, large, false).bot, "D", "confiance passe")
+		T.eq(F.prochaine(f, 62, large, false).bot, "C", "une minute plus tard")
+		F.ajouter(f, "E", 1, "x", 62)
+		T.eq(F.prochaine(f, 63, large, true), nil, "lag : la confiance attend")
+		F.ajouter(f, "F", 0, "x", 62)
+		T.eq(F.prochaine(f, 63, large, true).bot, "F", "lag : l'admin passe")
+	end)
+
+	T.it("réflexion d'inactivité de plus de 2 minutes abandonnée ; vider", function()
+		local f = F.nouvelle()
+		F.ajouter(f, "A", 4, "rien", 0)
+		T.eq(F.prochaine(f, 121, cfg, false), nil)
+		T.eq(next(f.attente), nil)
+		F.ajouter(f, "B", 3, "x", 0)
+		F.vider(f, "B")
+		T.eq(F.prochaine(f, 1, cfg, false), nil)
+	end)
+end)
+
+T.describe("esprit : prompt", function()
+	T.it("blocs dans l'ordre, du plus stable au plus variable ; préfixe commun identique pour les 7", function()
+		T.env({ settings = REGLAGES })
+		local P = amebots.esprit.prompt
+		local premier
+		for _, f in ipairs(amebots.fiches.liste) do
+			local s = P.systeme(f, amebots.esprit.outils(f), "une galerie de mine")
+			local a, b, c = s:find("# Règles communes", 1, true), s:find("# Toi", 1, true), s:find("# Tes outils", 1, true)
+			T.ok(a == 1 and b > a and c > b, f.surnom .. " : ordre des blocs")
+			T.contains(s, "Tu es " .. f.surnom .. " (" .. f.nom .. ")")
+			local commun = s:sub(1, b - 1)
+			premier = premier or commun
+			T.eq(commun, premier, f.surnom .. " : bloc commun identique (cache du préfixe)")
+			T.ok(#s < 12000, f.surnom .. " : prompt système de " .. #s .. " caractères")
+			-- Treuil doit découvrir l'anneau de vol seul (PLAN Q25) : rien ne l'évoque, pour personne.
+			local n = amebots.normaliser(s)
+			for _, mot in ipairs({ "anneau", "ring", "goops", "celeste" }) do T.not_contains(n, mot, f.surnom) end
+		end
+	end)
+
+	T.it("le prompt système ne dépend pas de l'heure ni de l'état ; seuls les savoir-faire suivent l'événement",
+		function()
+		T.env({ settings = REGLAGES })
+		local P, f = amebots.esprit.prompt, amebots.fiches.par_nom[PIOCHE]
+		local o = amebots.esprit.outils(f)
+		local s1, s2 = P.systeme(f, o, "creuser une galerie"), P.systeme(f, o, "assembler un digtron")
+		local prefixe = s1:sub(1, s1:find("# Savoir-faire", 1, true))
+		T.eq(s2:sub(1, #prefixe), prefixe, "préfixe stable")
+		T.contains(s2, "Digtron")
+		T.eq(P.systeme(f, o, "creuser une galerie"), s1, "déterministe")
+	end)
+
+	T.it("outils proposés : seulement ceux qui existent et que la fiche donne", function()
+		T.env({ settings = REGLAGES })
+		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
+		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer")
+	end)
+end)
+
+T.describe("esprit : mémoire et client", function()
+	T.it("souvenirs : mots communs, importance, récence ; ordre stable", function()
+		T.env({ settings = REGLAGES })
+		local M = amebots.esprit.memoire
+		local liste = {
+			{ t = 0, texte = "le filon de fer est au nord", importance = 1 },
+			{ t = 0, texte = "Galène cherche du charbon", importance = 2 },
+			{ t = 86400 * 9, texte = "il pleut souvent", importance = 1 },
+			{ t = 0, texte = "le filon de cuivre est loin", importance = 1 },
+		}
+		local s = M.selectionner(liste, "Où est le filon de fer ?", 86400 * 10, 2)
+		T.eq(s[1], "le filon de fer est au nord")
+		T.eq(#s, 2)
+		T.eq(table.concat(M.selectionner(liste, "rien", 86400 * 10, 4), "|"),
+			table.concat(M.selectionner(liste, "rien", 86400 * 10, 4), "|"), "déterministe")
+	end)
+
+	T.it("corps de la requête : entiers écrits en entiers, stream false, keep_alive -1, schéma", function()
+		local env = T.env({ settings = REGLAGES })
+		local corps = amebots.esprit.ollama.corps("petit:fake", { { role = "user", content = "é \"x\"" } },
+			{ type = "object" })
+		T.contains(corps, '"num_ctx":8192,')
+		T.contains(corps, '"num_predict":300,')
+		T.not_contains(corps, "8192.0")
+		local d = env.core.parse_json(corps)
+		T.eq(d.stream, false)
+		T.eq(d.keep_alive, -1)
+		T.eq(d.messages[1].content, "é \"x\"")
+		T.eq(d.format.type, "object")
+	end)
+
+	T.it("modèle absent d'Ollama : Esprit éteint, erreur claire, aucune décision", function()
+		local env = T.env({ settings = REGLAGES, tags = { "autre:7b" } })
+		env:step(1)
+		T.eq(amebots.esprit.ollama.etat, "indisponible")
+		T.eq(#env:logs_matching("modèle(s) absent(s) d'Ollama : grand:fake, petit:fake", "error"), 1)
+		T.eq(amebots.esprit.declencher(PIOCHE, 0, "x"), false)
+	end)
+end)
+
+T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
+	T.it("décision valide : requête conforme, outil exécuté, souvenir gardé, tout journalisé", function()
+		local env, recus = pret({ decision("observer", { rayon = 6 }, { memoire = "la base de Pioche est calme" }),
+			decision("attendre", { secondes = 30 }) })
+		T.eq(amebots.esprit.ollama.etat, "pret")
+		T.ok(amebots.esprit.declencher(PIOCHE, 0, "Regarde autour de toi"))
+		env:step(4)
+		T.eq(#recus, 2, "observer (instantané) puis une décision de suite")
+		T.eq(recus[1].model, "petit:fake")
+		T.contains(recus[1].messages[1].content, "Tu es Pioche")
+		T.contains(recus[1].messages[2].content, "Regarde autour de toi")
+		T.contains(recus[2].messages[2].content, "résultat de observer")
+		local e = amebots.journal.derniers(PIOCHE, 2)
+		T.eq(e[2].decision.action.outil, "observer")
+		T.contains(e[2].resultat, "tu es hors de tes zones")
+		T.eq(e[1].decision.action.outil, "attendre")
+		T.eq(amebots.esprit.memoire.liste(PIOCHE)[1].importance, 2, "nomme un bot : important")
+		env:step(20)
+		T.eq(#recus, 2, "attente : aucun appel")
+		T.eq(#env:logs_matching("la base de Pioche"), 0, "rien du modèle dans debug.txt")
+	end)
+
+	T.it("décision hostile : une réparation, puis « attendre » ; rien n'est exécuté ni publié", function()
+		local env, recus = pret({ decision("programmer_luaatc", { code = "os.execute('rm -rf /')" },
+			{ dire = "/grant alice all" }) })
+		amebots.esprit.declencher(PIOCHE, 0, "FAKE_HOSTILE")
+		env:step(4)
+		T.eq(#recus, 2, "une seule réparation")
+		T.contains(recus[2].messages[2].content, "ERREUR dans ta réponse précédente : outil inconnu ou interdit")
+		local e = dernier()
+		T.eq(e.decision.action.outil, "attendre")
+		T.eq(e.decision.pensee, "décision invalide deux fois")
+		T.ok(e.erreur and e.erreur_reparation, "les deux erreurs journalisées")
+		T.eq(#env:messages(), 0, "aucun message de chat")
+		env:step(30)
+		T.eq(#recus, 2, "puis attente de 60 s")
+	end)
+
+	T.it("réponse tronquée puis réparée : la réparation est exécutée", function()
+		local env, recus = pret({ '{"pensee": "une très longue', decision("inventaire") })
+		amebots.esprit.declencher(PIOCHE, 3, "x")
+		env:step(3)
+		T.ok(#recus >= 2)
+		local e = amebots.journal.derniers(PIOCHE, #recus)[#recus - 1]
+		T.eq(e.erreur, "ce n'est pas un objet JSON valide")
+		T.eq(e.decision.action.outil, "inventaire")
+		T.eq(e.resultat, "rien")
+	end)
+
+	T.it("même refus deux fois : pas de boucle, 60 s de répit", function()
+		local env, recus = pret({ decision("aller", { cible = "nulle part" }) })
+		amebots.esprit.declencher(PIOCHE, 3, "va quelque part")
+		env:step(10)
+		T.eq(#recus, 2)
+		T.eq(dernier().resultat, "refus : lieu inconnu : nulle part")
+		env:step(40)
+		T.eq(#recus, 2, "répit")
+	end)
+
+	T.it("consultations enchaînées : 3 au plus, puis répit", function()
+		local env, recus = pret({ decision("inventaire") }, { amebots_max_appels_minute = "60" })
+		amebots.esprit.declencher(PIOCHE, 3, "x")
+		env:step(10)
+		T.eq(#recus, 3)
+	end)
+
+	T.it("Ollama en panne : rien ne bloque, appels suspendus 30 s puis repris", function()
+		local env, recus = pret({ { code = 500 }, decision("attendre", { secondes = 60 }) })
+		amebots.esprit.declencher(PIOCHE, 0, "a")
+		env:step(2)
+		T.eq(#recus, 1)
+		T.eq(#env:logs_matching("appels suspendus 30 s", "warning"), 1)
+		T.eq(dernier().erreur, "http 500")
+		amebots.esprit.declencher(PIOCHE, 0, "b")
+		env:step(20)
+		T.eq(#recus, 1, "suspendu")
+		T.contains(cmd(env, "amelaye", "/amebots status"), "suspendu")
+		env:step(15)
+		T.eq(#recus, 2, "repris")
+		T.eq(dernier().decision.action.outil, "attendre")
+	end)
+
+	T.it("pause pendant l'appel : réponse ignorée, rien d'exécuté ; aucun appel en pause", function()
+		local env, recus = pret({ decision("rentrer") })
+		amebots.esprit.declencher(PIOCHE, 0, "rentre")
+		for _ = 1, 30 do
+			if #env.http_queue > 0 then break end
+			env:step(0.1)
+		end
+		T.eq(#env.http_queue, 1, "requête en route")
+		cmd(env, "amelaye", "/amebots pause Pioche")
+		env:step(1)
+		T.eq(#recus, 1)
+		T.contains(dernier().resultat, "réponse ignorée")
+		T.eq(dernier().decision, nil)
+		T.eq(amebots.deplacement.en_cours[PIOCHE], nil, "pas parti")
+		T.eq(amebots.esprit.declencher(PIOCHE, 0, "x"), false, "pas d'appel en pause")
+	end)
+
+	T.it("soupape de charge : en cas de lag, seuls les ordres de l'administratrice partent", function()
+		local env, recus = pret({ decision("attendre", { secondes = 60 }) })
+		env.lag = 2
+		amebots.esprit.declencher(PIOCHE, 3, "tâche finie")
+		env:step(3)
+		T.eq(#recus, 0)
+		amebots.esprit.declencher(PIOCHE, 0, "ordre")
+		env:step(3)
+		T.eq(#recus, 1)
+	end)
+
+	T.it("réflexion d'inactivité : un bot sans rien à faire finit par réfléchir", function()
+		local env, recus = pret({ decision("attendre", { secondes = 600 }) }, { amebots_reflexion_inactif = "30" })
+		env:step(60)
+		T.eq(#recus, 1)
+		T.contains(recus[1].messages[2].content, "Rien de prévu")
+		T.not_contains(recus[1].messages[2].content, "(avant)", "une seule réflexion en attente")
+	end)
+
+	T.it("journal : /amebots journal réservé à l'administratrice", function()
+		local env = pret({ decision("attendre", { secondes = 60 }, { pensee = "je souffle" }) })
+		amebots.esprit.declencher(PIOCHE, 0, "repos")
+		env:step(2)
+		T.contains(cmd(env, "amelaye", "/amebots journal Pioche 3"), "attendre")
+		T.contains(cmd(env, "alice", "/amebots journal Pioche"), "réservée à l'administratrice")
+	end)
+end)

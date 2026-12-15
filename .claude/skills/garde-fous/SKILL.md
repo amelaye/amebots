@@ -49,10 +49,11 @@ confiance est un humain : sa zone est protégée des bots comme les autres (sauf
   contiennent que des nœuds du catalogue proposé, revérifiés un par un contre la liste noire avant compilation.
 
 ## Territoire et zones (SPEC §12)
-- Territoire : x -5637 → -4596, z 6228 → 7389, toute la hauteur. Jamais couvert par une zone areas au nom des bots
-  (areas laisse agir quiconque possède une zone à une position : une zone des bots par-dessus la maison d'un humain
-  rendrait `is_protected` faux pour eux chez lui). Les contrôles 5 (`is_protected`) et 6 (recherche des zones et blocs
-  de protection d'humains) restent **indépendants** : l'un ne remplace jamais l'autre.
+- Territoire : x -5637 → -4596, z 6228 → 7389, toute la hauteur. **Au nom des bots** (zone areas, décision de
+  l'administratrice) : les humains n'y construisent pas. Mais areas laisse alors les bots agir partout dedans, même
+  dans une zone d'humain qui s'y trouverait : cette zone n'est protégée que par le contrôle 6 de `garde.lua` **et**
+  par le contrôle « chez un humain » de la sentinelle, écrits à part ; ne jamais affaiblir l'un en comptant sur
+  l'autre. Le contrôle 5 (`is_protected`) garde son rôle hors du territoire et pour les autres mods.
 - Zones de travail ouvertes par le bot (`ouvrir_zone`) ou par l'admin, vérifiées à l'ouverture (territoire, aucun
   humain dans la zone + marge, pas de chevauchement avec un autre bot, spawn, plafond de zones), protégées par une zone
   areas au nom du bot et une sous-zone par bot invité. Types : `chantier`, `atelier`, `mine` (toute la profondeur),
@@ -110,7 +111,13 @@ contrôleur automatique. Un cycle = `digtron.execute_dig_cycle(pos_controle, fau
 ## Mouvements
 - Noclip (Archi) : pas d'arrêt ni de cible dans la zone d'un humain ; collision forcée en y entrant.
 - Vol (Archi, Inge) : pas de survol stationnaire de la zone d'un humain.
-- Marche : `find_path` ne planifie pas de traversée d'une zone d'humain fermée (porte) ; jamais ouvrir une porte d'autrui.
+- Marche : `find_path` ; cible et **chaque point du chemin** hors de toute zone d'humain (zone areas, cube d'un bloc
+  de protection), quel que soit le mode : un bot n'entre jamais chez quelqu'un, même pour passer (J3, plus strict
+  que la règle du serveur) ; jamais ouvrir une porte d'autrui.
+- Frontières (`presence.frontiere`, à chaque pas, même en pause) : jamais hors du territoire ; et hors déplacement,
+  jamais hors de **ses zones de travail** (à l'horizontale ; sans zone, le territoire) — demi-tour au bord, retour au
+  dernier point intérieur si dehors, incident. La destination d'un déplacement est toujours dans ses zones.
+- Portée : 4,5 blocs depuis l'œil du bot ; au-delà, refus neutre (« trop loin », « trop haut : tu ne voles pas »).
 - Aucune cible de déplacement = un humain.
 
 ## Journal d'annulation

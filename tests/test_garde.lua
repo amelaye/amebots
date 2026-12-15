@@ -1,0 +1,89 @@
+-- Garde-fous : géométrie et règles des zones (zones.lua), liste noire (garde.lua), disjoncteur (disjoncteur.lua).
+-- Le comportement réel (areas, protector, poses, fouilles, sentinelle, annulation) : tests/integration.
+local T = ...
+
+local REGLAGES = { amebots_territoire = "-48,-48,48,48", amebots_admins = "amelaye" }
+
+T.describe("zones (logique pure)", function()
+	local env = T.env({ settings = REGLAGES })
+	local z = amebots.zones
+
+	T.it("trier, dedans, chevauche, élargir", function()
+		local a, b = z.trier({ x = 5, y = 1, z = -2 }, { x = -5, y = 9, z = 3 })
+		T.eq(a.x, -5)
+		T.eq(b.z, 3)
+		T.ok(z.dedans({ x = 0, y = 5, z = 0 }, a, b))
+		T.ok(not z.dedans({ x = 6, y = 5, z = 0 }, a, b))
+		T.ok(z.chevauche(a, b, { x = 5, y = 9, z = 3 }, { x = 9, y = 12, z = 9 }), "coin commun")
+		T.ok(not z.chevauche(a, b, { x = 6, y = 0, z = 0 }, { x = 9, y = 12, z = 9 }))
+		local c, d = z.elargir(a, b, 12)
+		T.eq(c.x, -17)
+		T.eq(d.y, 21)
+	end)
+
+	T.it("tailles par type ; une mine n'a pas de hauteur maximale", function()
+		T.ok(z.taille_ok("chantier", { x = 0, y = 0, z = 0 }, { x = 31, y = 31, z = 31 }))
+		T.ok(not z.taille_ok("chantier", { x = 0, y = 0, z = 0 }, { x = 32, y = 5, z = 5 }))
+		T.ok(not z.taille_ok("atelier", { x = 0, y = 0, z = 0 }, { x = 5, y = 16, z = 5 }))
+		T.ok(z.taille_ok("mine", { x = 0, y = -30000, z = 0 }, { x = 47, y = 10, z = 47 }))
+		T.ok(not z.taille_ok("inconnu", { x = 0, y = 0, z = 0 }, { x = 1, y = 1, z = 1 }))
+	end)
+
+	T.it("types de zone de chaque bot, d'après ses outils", function()
+		local function types(nom)
+			local t = {}
+			for k in pairs(z.types_du_bot(amebots.fiches.par_nom[nom])) do t[#t + 1] = k end
+			table.sort(t)
+			return table.concat(t, ",")
+		end
+		T.eq(types("AmeBot-Builder1"), "base,chantier")
+		T.eq(types("AmeBot-Inge1"), "atelier,base")
+		T.eq(types("AmeBot-Miner1"), "base,mine")
+		T.eq(types("AmeBot-Fermier1"), "base,cueillette,ferme")
+		T.eq(types("AmeBot-Inge2"), "base")
+	end)
+	T.ok(env)
+end)
+
+T.describe("liste noire de pose (docs/SPEC.md §10.1, contrôle 8)", function()
+	T.env({ settings = REGLAGES })
+	T.it("lave, corium, chernobylite, feu, TNT, blocs de protection, contrôleur automatique de Digtron", function()
+		for _, n in ipairs({ "default:lava_source", "default:lava_flowing", "technic:corium_source",
+			"technic:chernobylite_block", "fire:basic_flame", "tnt:tnt", "protector:protect",
+			"digtron:auto_controller" }) do
+			T.ok(amebots.garde.en_liste_noire(n), n)
+		end
+	end)
+	T.it("matériaux ordinaires acceptés", function()
+		for _, n in ipairs({ "default:stone", "default:wood", "default:glass", "default:torch", "default:water_source" }) do
+			T.ok(not amebots.garde.en_liste_noire(n), n)
+		end
+	end)
+end)
+
+T.describe("disjoncteur (docs/SPEC.md §10.7, point 1)", function()
+	T.it("3 refus graves -> quarantaine, alerte ; seule l'admin la lève", function()
+		local env = T.env({ settings = REGLAGES })
+		env.auth.amelaye = { password = "x", privileges = {} }
+		env:command("amelaye", "amebots", "invoquer Pioche")
+		env:step(2)
+		for i = 1, 2 do amebots.disjoncteur.refus("AmeBot-Miner1", "grave", "test " .. i) end
+		T.ok(amebots.etat.actif(amebots.e, "AmeBot-Miner1"), "encore actif après 2")
+		amebots.disjoncteur.refus("AmeBot-Miner1", "grave", "test 3")
+		T.ok(not amebots.etat.actif(amebots.e, "AmeBot-Miner1"), "quarantaine après 3")
+		T.eq(#env:logs_matching("ALERTE AmeBot-Miner1 : QUARANTAINE", "action"), 1)
+		T.eq(select(2, amebots.etat.reprendre(amebots.e, "AmeBot-Miner1", "CONFIANCE")), "quarantaine")
+		T.ok(amebots.etat.reprendre(amebots.e, "AmeBot-Miner1", "ADMIN"))
+	end)
+
+	T.it("refus légers : il en faut 10 en 10 minutes", function()
+		local env = T.env({ settings = REGLAGES })
+		env.auth.amelaye = { password = "x", privileges = {} }
+		env:command("amelaye", "amebots", "invoquer Galène")
+		env:step(2)
+		for i = 1, 9 do amebots.disjoncteur.refus("AmeBot-Miner2", "leger", "léger " .. i) end
+		T.ok(amebots.etat.actif(amebots.e, "AmeBot-Miner2"), "9 refus légers : encore actif")
+		amebots.disjoncteur.refus("AmeBot-Miner2", "leger", "léger 10")
+		T.ok(not amebots.etat.actif(amebots.e, "AmeBot-Miner2"), "10 : quarantaine")
+	end)
+end)

@@ -21,12 +21,13 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 
 Territoire des AmeBots : x -5637 → -4596, z 6228 → 7389, profondeur illimitée, vide de constructions de joueurs ;
 mise en service sur un carré d'essai de 200 × 200 au centre (x -5216 → -5017, z 6709 → 6908) ; tracés de train
-libres à l'intérieur (`docs/SPEC.md` §12). **Autonomes** : sans instruction, Archi peut fonder une ville que les sept
+libres à l'intérieur ; le territoire **appartient aux bots** (zone areas à leur nom : les humains n'y construisent
+pas) ; un bot n'en sort jamais (demi-tour à la frontière) (`docs/SPEC.md` §12). **Autonomes** : sans instruction, Archi peut fonder une ville que les sept
 remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
 test avant la production.
 
-État au 2026-12-15 : **jalons J1 (outillage) et J2 (squelette : comptes, corps, commandes, peaux) faits** ; les
-modules suivants arrivent jalon par jalon (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
+État au 2026-12-15 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
+actions, soupapes, déplacement, santé) et J4 (Esprit : Ollama, file, décisions, prompt, journal) faits** ; le reste arrive jalon par jalon (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
 `bots/competences/`.
@@ -123,12 +124,15 @@ amebots/                   -- le dépôt EST le mod
     actions.lua            --   placer / creuser / utiliser : UNIQUEMENT via garde.lua
     carte.lua              --   forceload borné, emerge
     taches.lua             --   machine à états, tâches = programmes d'étapes, budgets par pas
-  garde.lua                -- garde-fous (territoire, zones, protection, marges, listes, budgets) + journal d'annulation
+  garde.lua                -- garde-fous (territoire, zones, protection, marges, listes, budgets), jeton, journal
+  annulation.lua           -- journal d'annulation (mod storage) ; SEUL module qui écrit directement le monde
   sentinelle.lua           -- soupape indépendante : jetons, on_placenode/on_dignode, contrôle après étape et cycle Digtron
   disjoncteur.lua          -- refus graves/légers, quarantaine, signalements, alertes, incidents
   zones.lua                -- zones allouées par l'admin, repères, zones areas des bots
   esprit/                  -- l'« Esprit » (Ollama)
-    ollama.lua             --   client HTTP, file à priorités, délais, erreurs, mode dégradé
+    esprit.lua             --   orchestrateur : déclencheurs, file, prompt, appel, décision, outil, résultat
+    ollama.lua             --   client HTTP, délais, erreurs, suspension, vérification des modèles
+    file.lua               --   file à priorités : fusion par bot, plafond par minute, soupape de charge
     prompt.lua             --   assemblage : commun + persona + compétences + outils + état + événement
     decision.lua           --   schéma JSON, validation, une seule réparation
     memoire.lua            --   conversation entendue, souvenirs, consignes
@@ -145,7 +149,7 @@ amebots/                   -- le dépôt EST le mod
   modeles/                 -- LuaATC / luacontroller, Digtron, stations de télésiège : relus, paramétrés
   savoir.lua               -- recettes (registre réel) + base de connaissances (chester si présent)
   admin.lua                -- /amebots, mots-clés d'arrêt, consignes, validations, annulations
-  journal.lua              -- journal de décisions JSONL dans le monde, rotation
+  journal.lua              -- journal de décisions (mod storage, anneau par bot) ; /amebots journal
   bots/personas/*.md       -- fiches des personnages (données, lues au chargement)
   bots/competences/**/*.md -- compétences des bots (fragments de prompt, données)
   bots/generatif/*.md      -- prompts des appels génératifs (conception, rêverie, bilan)

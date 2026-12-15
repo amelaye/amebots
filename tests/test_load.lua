@@ -17,15 +17,20 @@ T.describe("chargement d'amebots", function()
 		for k in pairs(_G) do before[k] = true end
 		T.env()
 		local mock = { core = true, minetest = true, vector = true, dump = true, player_api = true, SecureRandom = true,
-			amebots = true }
+			ItemStack = true, amebots = true }
 		for k in pairs(_G) do
 			T.ok(before[k] or mock[k], "globale inattendue : " .. tostring(k))
 		end
 	end)
 
-	T.it("aucune requête HTTP, aucun message, aucune erreur au chargement", function()
+	T.it("modèles non réglés : aucune requête HTTP, aucun message, aucune erreur au chargement", function()
 		local env = T.env()
+		T.eq(env.http_api_requested, 1, "API HTTP demandée au chargement")
 		T.eq(#env.http_requests, 0, "requêtes HTTP")
+		T.eq(#env:logs_matching("modèles d'Ollama non réglés", "warning"), 1)
+		env:step(400)
+		T.eq(#env.http_requests, 0, "toujours aucune requête après 400 s")
+		T.eq(#env:logs_matching("modèles d'Ollama non réglés", "warning"), 1, "avertissement non répété")
 		T.eq(#env.chat, 0, "messages de chat")
 		T.eq(#env:logs_matching("", "error"), 0, "erreurs journalisées")
 	end)

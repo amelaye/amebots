@@ -122,6 +122,24 @@ step("noms réservés", function(next_step)
 	next_step()
 end)
 
+-- 4b. La carte du territoire (arbres compris) est générée AVANT l'arrivée des bots.
+step("carte générée avant les bots", function(next_step)
+	local fini = false
+	core.emerge_area({ x = -48, y = -16, z = -48 }, { x = 48, y = 48, z = 48 }, function(_, _, restant)
+		if restant == 0 then fini = true end
+	end)
+	wait_for(function() return fini end, 120, function()
+		local arbres = #core.find_nodes_in_area({ x = -48, y = 0, z = -48 }, { x = 48, y = 40, z = 48 }, { "group:tree" })
+		check(fini and arbres > 0, ("territoire généré avant les bots, avec ses arbres (%d blocs de tronc)"):format(arbres))
+		-- La clairière de la base (x et z de -20 à 20), comme un vrai site : la forêt reste autour.
+		local bois = core.find_nodes_in_area({ x = -20, y = 9, z = -20 }, { x = 20, y = 40, z = 20 },
+			{ "group:tree", "group:leaves", "default:apple" })
+		for _, q in ipairs(bois) do core.set_node(q, { name = "air" }) end
+		check(#bois > 0, ("clairière de la base dégagée (%d blocs)"):format(#bois))
+		next_step()
+	end)
+end)
+
 -- 5. Invocation : comptes créés avec les privilèges des fiches, un corps par bot, blocs tenus chargés
 step("invocation", function(next_step)
 	check(tape("itest_joueur", "/amebots invoquer tous"):find("réservée", 1, true) ~= nil,
@@ -142,7 +160,8 @@ step("invocation", function(next_step)
 			check(par_bot[f.nom] == 1, "un seul corps pour " .. f.nom)
 			check(o and amebots.presence.dans_territoire(o:get_pos()), "corps dans le territoire : " .. f.nom)
 		end
-		check(amebots.presence.carte.compte() == 7, "7 blocs tenus chargés")
+		local nb = amebots.presence.carte.compte()
+		check(nb >= 7 and nb <= 21, ("blocs tenus chargés : %d (1 à 3 par bot)"):format(nb))
 		next_step()
 	end)
 end)
@@ -189,6 +208,473 @@ step("privilège accordé par un mod", function(next_step)
 			next_step()
 		end)
 	end)
+end)
+
+-- J3a. Monde de test : une zone areas d'alice dans le territoire, un bloc de protection de bob.
+local ARCHI, PIOCHE = "AmeBot-Builder1", "AmeBot-Miner1"
+local ALICE_P1, ALICE_P2 = { x = 20, y = 0, z = 20 }, { x = 30, y = 20, z = 30 }
+local BOB = { x = -30, y = 9, z = 30 }
+
+local function poser_corps(bot, pos) amebots.presence.teleporter(bot, pos) end
+
+local function noeud(p) return core.get_node(p).name end
+
+-- Première place libre (sol, puis deux blocs d'air) dans un rectangle, au niveau du sol de la carte plate (y = 9).
+local function place_libre(x1, z1, x2, z2)
+	for x = x1, x2 do
+		for z = z1, z2 do
+			if noeud({ x = x, y = 9, z = z }) == "air" and noeud({ x = x, y = 10, z = z }) == "air"
+					and core.registered_nodes[noeud({ x = x, y = 8, z = z })].walkable then
+				return { x = x, y = 9, z = z }
+			end
+		end
+	end
+end
+
+step("monde de test (humains)", function(next_step)
+	areas:add("alice", "maison d'alice", ALICE_P1, ALICE_P2, nil)
+	areas:save()
+	core.set_node(BOB, { name = "protector:protect" })
+	core.get_meta(BOB):set_string("owner", "bob")
+	check(core.is_protected({ x = 25, y = 9, z = 25 }, "itest_joueur"), "maison d'alice protégée (areas)")
+	check(core.is_protected({ x = -30, y = 9, z = 28 }, ARCHI), "bloc de protection de bob actif")
+	next_step()
+end)
+
+step("territoire au nom des bots", function(next_step)
+	local n = 0
+	for _, a in pairs(areas.areas) do if a.name == "Territoire des AmeBots" then n = n + 1 end end
+	check(n == #amebots.fiches.liste, ("zone areas du territoire : une par bot (%d)"):format(n))
+	local libre = { x = -40, y = 9, z = 40 }
+	check(core.is_protected(libre, "itest_joueur"), "un humain ne construit pas dans le territoire")
+	check(not core.is_protected(libre, PIOCHE) and not core.is_protected(libre, ARCHI), "les bots, si")
+	check(not areas:canInteractInArea({ x = -45, y = 0, z = 35 }, { x = -35, y = 20, z = 45 }, "itest_joueur"),
+		"un humain ne peut pas y créer de zone (chevauchement)")
+	local hors = { x = 60, y = 9, z = 0 }
+	check(not core.is_protected(hors, "itest_joueur"), "hors du territoire, rien ne change pour les humains")
+	next_step()
+end)
+
+step("zones de travail", function(next_step)
+	local function ouvrir(args) return tape("itest_admin", "/amebots zone ouvrir " .. args) end
+	check(ouvrir("Archi chantier -20,5,-20 -5,25,-5"):find("ouverte", 1, true) ~= nil, "chantier d'Archi ouvert")
+	check(ouvrir("Archi base -4,0,-4 4,20,4"):find("ouverte", 1, true) ~= nil, "base commune ouverte")
+	check(ouvrir("Archi chantier 5,5,5 18,20,18"):find("alice", 1, true) ~= nil,
+		"refus : à moins de 12 blocs de la zone d'alice")
+	check(ouvrir("Pioche mine -40,0,15 -25,10,25"):find("bob", 1, true) ~= nil,
+		"refus : près du bloc de protection de bob")
+	check(ouvrir("Archi chantier 40,5,40 60,20,60"):find("territoire", 1, true) ~= nil, "refus : hors du territoire")
+	check(ouvrir("Archi chantier -45,5,-45 -5,10,-5"):find("trop grande", 1, true) ~= nil, "refus : trop grande")
+	check(ouvrir("Pioche mine -40,0,-40 -25,15,-25"):find("ouverte", 1, true) ~= nil, "mine de Pioche ouverte (forêt)")
+	check(ouvrir("Inge atelier 30,0,-45 45,15,-30"):find("ouverte", 1, true) ~= nil, "atelier d'Inge ouvert (forêt)")
+	check(ouvrir("Pioche mine -18,5,-18 -10,10,-10"):find("chevauche", 1, true) ~= nil,
+		"refus : chevauche le chantier d'Archi")
+	check(amebots.zones.refus_ouverture(amebots.fiches.par_nom[PIOCHE], "chantier", { x = -40, y = 5, z = -40 },
+		{ x = -30, y = 10, z = -30 }, false) ~= nil, "un bot n'ouvre pas un type de zone qui n'est pas le sien")
+	check(not core.is_protected({ x = -12, y = 10, z = -12 }, ARCHI), "Archi libre dans son chantier")
+	amebots.actions.inventaire.get(PIOCHE):add_item("main", "default:stone")
+	poser_corps(PIOCHE, { x = -12, y = 9.5, z = -14 })
+	local okp, rp = amebots.actions.placer(PIOCHE, { x = -12, y = 10, z = -12 }, "default:stone")
+	check(not okp and plain(rp or ""):find("zones de travail", 1, true) ~= nil,
+		"Pioche refusé dans le chantier d'Archi par garde.lua (" .. plain(tostring(rp)) .. ")")
+	poser_corps(PIOCHE, { x = 2, y = 9.5, z = -2 })
+	check(not core.is_protected({ x = 0, y = 10, z = 0 }, PIOCHE), "base commune ouverte à tous les bots")
+	next_step()
+end)
+
+step("poser et creuser", function(next_step)
+	local inv = amebots.actions.inventaire.get(ARCHI)
+	inv:add_item("main", "default:stone 5")
+	inv:add_item("main", "default:lava_source")
+	poser_corps(ARCHI, { x = -12, y = 9.5, z = -12 })
+	local A = { x = -12, y = 10, z = -10 }
+	local ok = amebots.actions.placer(ARCHI, A, "default:stone")
+	check(ok and noeud(A) == "default:stone", "pierre posée dans son chantier")
+	local e = amebots.annulation.pose_par(ARCHI, A)
+	check(e ~= nil and e.ancien.name == "air", "journal : ancien nœud noté avant, nouveau après")
+	local ok2, raison = amebots.actions.placer(ARCHI, { x = -12, y = 10, z = -11 }, "default:lava_source")
+	check(not ok2 and noeud({ x = -12, y = 10, z = -11 }) == "air", "lave refusée (" .. tostring(raison) .. ")")
+	check(amebots.actions.creuser(ARCHI, A) and noeud(A) == "air", "pierre creusée")
+	check(inv:contains_item("main", "default:cobble"), "la pierre creusée (pierre taillée) est dans son inventaire")
+	poser_corps(ARCHI, { x = -6, y = 9.5, z = -6 })
+	local _, r1 = amebots.actions.placer(ARCHI, { x = -6, y = 10, z = -3 }, "default:stone")
+	check(r1 and r1:find("zones de travail", 1, true) ~= nil, "refus hors de ses zones (" .. tostring(r1) .. ")")
+	local _, r2 = amebots.actions.placer(ARCHI, { x = -19, y = 10, z = -19 }, "default:stone")
+	check(r2 and r2:find("loin", 1, true) ~= nil, "refus hors de portée (" .. tostring(r2) .. ")")
+	local _, r3 = amebots.actions.placer(ARCHI, { x = -6, y = 20, z = -6 }, "default:stone")
+	check(r3 and r3:find("tu ne voles pas", 1, true) ~= nil, "refus trop haut, sans indice (" .. tostring(r3) .. ")")
+	next_step()
+end)
+
+step("un humain s'installe ensuite à côté", function(next_step)
+	-- La zone d'alice recouvre un coin du chantier : areas laisse Archi agir (elle possède aussi une zone ici),
+	-- le contrôle 6, indépendant, refuse.
+	local id = areas:add("alice", "coin d'alice", { x = -8, y = 0, z = -8 }, { x = -5, y = 20, z = -5 }, nil)
+	areas:save()
+	local P = { x = -6, y = 10, z = -7 }
+	check(not core.is_protected(P, ARCHI), "areas : Archi « peut » agir (elle a aussi une zone ici)")
+	poser_corps(ARCHI, { x = -9, y = 9.5, z = -9 })
+	local ok, raison = amebots.actions.placer(ARCHI, P, "default:stone")
+	check(not ok and noeud(P) == "air", "refus : contrôle 6 indépendant (" .. plain(tostring(raison)) .. ", "
+		.. noeud(P) .. ")")
+	-- Et si garde.lua avait un trou : la sentinelle, écrite à part, refuse aussi chez un humain.
+	local faux = amebots.actions.inventaire.faux_joueur(ARCHI, { x = -9, y = 9.5, z = -9 }, nil, 1)
+	amebots.sentinelle.emettre(ARCHI, "placer", P) -- même avec un jeton
+	core.item_place_node(ItemStack("default:dirt"), faux, { type = "node", under = P, above = P })
+	check(noeud(P) == "air" and amebots.e.bots[ARCHI].quarantaine ~= nil,
+		"sentinelle : pose chez un humain défaite, quarantaine")
+	tape("itest_admin", "/amebots reprendre Archi") -- les refus graves restent comptés
+	areas:remove(id)
+	areas:save()
+	local C = { x = -15, y = 10, z = -15 }
+	core.set_node(C, { name = "default:chest_locked" })
+	core.get_meta(C):set_string("owner", "alice")
+	poser_corps(ARCHI, { x = -15, y = 9.5, z = -13 })
+	local ok2, r2 = amebots.actions.creuser(ARCHI, C)
+	check(not ok2 and noeud(C) == "default:chest_locked", "le coffre d'alice n'est pas creusé (" .. tostring(r2) .. ")")
+	next_step()
+end)
+
+step("quarantaine (3 refus graves)", function(next_step)
+	local b = amebots.e.bots[ARCHI]
+	check(b.quarantaine ~= nil, "Archi en quarantaine après 3 refus graves")
+	check(not amebots.etat.actif(amebots.e, ARCHI), "Archi ne peut plus agir")
+	local ok = amebots.actions.placer(ARCHI, { x = -15, y = 10, z = -12 }, "default:stone")
+	check(not ok, "aucune action en quarantaine")
+	local p = amebots.presence.entite.objet(ARCHI):get_pos()
+	check(math.abs(p.x) <= 8 and math.abs(p.z) <= 8, "retour à la base")
+	check(tape("itest_confiance", "/amebots reprendre Archi"):find("quarantaine", 1, true) ~= nil,
+		"un joueur de confiance ne lève pas une quarantaine")
+	tape("itest_admin", "/amebots reprendre tous")
+	check(amebots.e.bots[ARCHI].quarantaine ~= nil, "« reprendre tous » ne lève pas une quarantaine")
+	tape("itest_admin", "/amebots reprendre Archi")
+	check(amebots.etat.actif(amebots.e, ARCHI), "l'admin lève la quarantaine")
+	amebots.disjoncteur.refus_recents[ARCHI] = nil
+	next_step()
+end)
+
+step("sentinelle", function(next_step)
+	-- Une pose au nom d'Archi qui ne passe pas par garde.lua (bug simulé) : pas de jeton.
+	poser_corps(ARCHI, { x = -12, y = 9.5, z = -12 })
+	local P = { x = -10, y = 10, z = -10 }
+	local faux = amebots.actions.inventaire.faux_joueur(ARCHI, { x = -12, y = 9.5, z = -12 }, nil, 1)
+	core.item_place_node(ItemStack("default:dirt"), faux, { type = "node", under = P, above = P })
+	check(noeud(P) == "air", "pose sans jeton défaite par la sentinelle")
+	check((amebots.e.bots[ARCHI].quarantaine or {}).raison ~= nil, "quarantaine immédiate (sentinelle)")
+	tape("itest_admin", "/amebots reprendre Archi")
+	amebots.disjoncteur.refus_recents[ARCHI] = nil
+	next_step()
+end)
+
+step("annulation", function(next_step)
+	poser_corps(ARCHI, { x = -12, y = 9.5, z = -12 })
+	local P = { { x = -14, y = 10, z = -12 }, { x = -13, y = 10, z = -14 }, { x = -11, y = 10, z = -14 } }
+	for _, p in ipairs(P) do amebots.actions.placer(ARCHI, p, "default:stone") end
+	check(noeud(P[1]) == "default:stone" and noeud(P[3]) == "default:stone", "trois pierres posées")
+	core.set_node(P[2], { name = "default:wood" }) -- un humain change un bloc ensuite
+	local reponse = tape("itest_admin", "/amebots annuler Archi 10")
+	check(noeud(P[1]) == "air" and noeud(P[3]) == "air", "annulation : les pierres d'Archi sont retirées")
+	check(noeud(P[2]) == "default:wood", "annulation : la modification de l'humain n'est pas écrasée")
+	check(reponse:find("laissé", 1, true) ~= nil, "annulation : compte rendu (" .. reponse .. ")")
+	next_step()
+end)
+
+-- J3b. Déplacements et santé.
+local INGE, TREUIL, GALENE, SILLON = "AmeBot-Inge1", "AmeBot-Inge2", "AmeBot-Miner2", "AmeBot-Fermier1"
+
+local function pos_de(bot) return amebots.presence.entite.objet(bot):get_pos() end
+
+step("marche", function(next_step)
+	local fin
+	poser_corps(PIOCHE, { x = 2, y = 9.5, z = -2 })
+	local cible = place_libre(-34, -34, -26, -26)
+	local pourquoi
+	local ok, r = amebots.deplacement.aller(PIOCHE, cible, "marche", function(v, w) fin, pourquoi = v, w end)
+	check(ok, "Pioche part à pied de la base vers sa mine (" .. plain(tostring(r)) .. ")")
+	wait_for(function() return fin ~= nil end, 40, function()
+		local p = pos_de(PIOCHE)
+		check(fin == true and math.abs(p.x - cible.x) < 1.5 and math.abs(p.z - cible.z) < 1.5,
+			("Pioche arrivé dans sa mine, à travers la forêt (%s, %s)"):format(core.pos_to_string(vector.round(p)),
+			plain(tostring(pourquoi))))
+		next_step()
+	end)
+end)
+
+step("refus de déplacement", function(next_step)
+	local ok, r = amebots.deplacement.aller(PIOCHE, { x = 10, y = 9, z = 10 }, "marche")
+	check(not ok and plain(r):find("zones de travail", 1, true) ~= nil, "cible hors de ses zones refusée")
+	local _, r1 = amebots.deplacement.chemin(PIOCHE, pos_de(PIOCHE), { x = 25, y = 9, z = 25 }, "marche")
+	check(r1 and plain(r1):find("chez alice", 1, true) ~= nil, "cible chez alice refusée (" .. plain(tostring(r1)) .. ")")
+	local _, r2 = amebots.deplacement.chemin(PIOCHE, pos_de(PIOCHE), { x = 60, y = 9, z = 0 }, "marche")
+	check(r2 and plain(r2):find("territoire", 1, true) ~= nil, "cible hors du territoire refusée")
+	ok, r = amebots.deplacement.aller(TREUIL, { x = 5, y = 14, z = -5 }, "vol")
+	check(amebots.deplacement.mode(TREUIL, "vol") == "marche" and not ok,
+		"Treuil sans fly : pas de vol, pas de chemin à pied dans le vide (" .. plain(tostring(r)) .. ")")
+	local _, r3 = amebots.deplacement.chemin(ARCHI, { x = 14, y = 9.5, z = 25 }, { x = 36, y = 9, z = 25 }, "noclip")
+	check(r3 and plain(r3):find("passe chez alice", 1, true) ~= nil,
+		"noclip à travers la maison d'alice refusé (" .. plain(tostring(r3)) .. ")")
+	next_step()
+end)
+
+step("vol", function(next_step)
+	local fin, pourquoi
+	local function fini(r, raison) fin, pourquoi = r, raison end
+	local cible = place_libre(33, -42, 42, -33)
+	local ok, r = amebots.deplacement.aller(INGE, cible, "vol", fini)
+	check(ok, "Inge s'envole vers son atelier, au-dessus de la forêt (" .. plain(tostring(r)) .. ")")
+	wait_for(function() return fin ~= nil end, 40, function()
+		local p = pos_de(INGE)
+		check(fin == true and math.abs(p.x - cible.x) < 1.5 and math.abs(p.z - cible.z) < 1.5,
+			("Inge arrivé en vol (%s, %s)"):format(core.pos_to_string(vector.round(p)), plain(tostring(pourquoi))))
+		next_step()
+	end)
+end)
+
+step("/stop coupe un déplacement", function(next_step)
+	poser_corps(GALENE, { x = 3, y = 9.5, z = 3 })
+	amebots.deplacement.aller(GALENE, { x = -3, y = 9, z = -3 }, "marche")
+	core.after(0.5, function()
+		tape("itest_confiance", "/stop galene")
+		check(amebots.deplacement.en_cours[GALENE] == nil, "déplacement coupé net")
+		core.after(0.5, function()
+			local v = amebots.presence.entite.objet(GALENE):get_velocity()
+			check(math.abs(v.x) + math.abs(v.z) < 0.01, "Galène immobile")
+			tape("itest_confiance", "/amebots reprendre galene")
+			next_step()
+		end)
+	end)
+end)
+
+step("frontière de la zone de travail : demi-tour", function(next_step)
+	-- Mine de Pioche : x et z de -40 à -25. Élan vers l'est près du bord.
+	local depart = place_libre(-27, -40, -26, -26)
+	poser_corps(PIOCHE, { x = depart.x, y = 9.5, z = depart.z })
+	core.after(2.5, function()
+		local o = amebots.presence.entite.objet(PIOCHE)
+		o:set_velocity({ x = 6, y = 0, z = 0 })
+		core.after(1.5, function()
+			local p = pos_de(PIOCHE)
+			check(p.x <= -25, ("élan vers le bord de sa mine : demi-tour, toujours dedans (x = %.1f)"):format(p.x))
+			-- Poussé dehors malgré tout : ramené dans sa zone.
+			o:set_pos({ x = -10, y = 9.5, z = depart.z })
+			core.after(1, function()
+				local q = pos_de(PIOCHE)
+				check(q.x <= -25, ("poussé hors de sa mine : ramené dedans (x = %.1f)"):format(q.x))
+				local inc = amebots.disjoncteur.derniers(3, PIOCHE)
+				check(#inc > 0 and inc[1].quoi:find("zone de travail", 1, true) ~= nil, "incident noté")
+				next_step()
+			end)
+		end)
+	end)
+end)
+
+step("santé : chute et soin", function(next_step)
+	amebots.actions.inventaire.get(SILLON):add_item("main", "default:apple 3")
+	poser_corps(SILLON, { x = 0, y = 45.5, z = -2 })
+	wait_for(function() return amebots.sante.pv(SILLON) < 20 end, 10, function()
+		local apres_chute = amebots.sante.pv(SILLON)
+		check(apres_chute <= 15, ("chute de 36 blocs : blessé, %d/20"):format(apres_chute))
+		-- Soin : sous le seuil (10), il mange ce qu'il porte.
+		amebots.sante.blesser(SILLON, amebots.sante.pv(SILLON) - 4, "test")
+		core.after(2, function()
+			check(amebots.sante.pv(SILLON) > 4, ("sous le seuil, il a mangé : %d/20"):format(amebots.sante.pv(SILLON)))
+			check(not amebots.actions.inventaire.get(SILLON):contains_item("main", "default:apple 3"), "pommes mangées")
+			next_step()
+		end)
+	end)
+end)
+
+step("santé : coups", function(next_step)
+	local ent = amebots.presence.entite.objet(SILLON):get_luaentity()
+	local avant = amebots.sante.pv(SILLON)
+	ent:on_punch(fakelib.create_player("itest_joueur"), 1, { damage_groups = { fleshy = 5 } })
+	check(amebots.sante.pv(SILLON) == avant, "un joueur qui frappe un bot ne lui fait rien")
+	ent:on_punch({}, 1, { full_punch_interval = 1, damage_groups = { fleshy = 3 } })
+	check(amebots.sante.pv(SILLON) == avant - 3, "une bête qui frappe blesse (3)")
+	next_step()
+end)
+
+step("santé : malaises", function(next_step)
+	-- Le malaise lui-même (la chute est vérifiée à l'étape précédente) : blessures directes.
+	local function tomber(n, suite)
+		if n == 0 then return suite() end
+		amebots.sante.blesser(SILLON, 25, "test")
+		core.after(0.5, function() tomber(n - 1, suite) end)
+	end
+	tomber(1, function()
+		check(amebots.sante.pv(SILLON) == 10, "malaise : réveil avec 10 points de vie")
+		local p = pos_de(SILLON)
+		check(math.abs(p.x) <= 8 and math.abs(p.z) <= 8, "malaise : réveil à la base")
+		check(amebots.etat.actif(amebots.e, SILLON), "un malaise ne met pas en pause")
+		tomber(2, function()
+			local b = amebots.e.bots[SILLON]
+			check(b.pause ~= nil and b.pause.qui == "malaises", "3 malaises en une heure : pause et alerte")
+			tape("itest_confiance", "/amebots reprendre Sillon")
+			check(amebots.etat.actif(amebots.e, SILLON), "un joueur de confiance relance après un coup d'œil")
+			next_step()
+		end)
+	end)
+end)
+
+-- J4. Esprit : faux Ollama (tools/fake_ollama.py, règles tests/integration/fake_script.json), décision valide
+-- exécutée, décisions hostiles refusées et journalisées, Ollama en panne ou lent sans bloquer le serveur, réponse
+-- arrivée après un /stop ignorée, journal réservé à l'administratrice.
+local function n_journal(bot) return amebots.stockage:get_int("jdec:" .. bot .. ":n") end
+
+-- Entrées du journal postérieures à n0, dans l'ordre chronologique.
+local function depuis(bot, n0)
+	local t = {}
+	for _, e in ipairs(amebots.journal.derniers(bot, 30)) do
+		if e.n > n0 then table.insert(t, 1, e) end
+	end
+	return t
+end
+
+-- Plus rien en attente ni en route vers Ollama.
+local function calme() return amebots.esprit.file.en_vol == 0 and next(amebots.esprit.file.attente) == nil end
+
+local mesure, pas_max = false, 0
+core.register_globalstep(function(dt) if mesure and dt > pas_max then pas_max = dt end end)
+
+local MINE_A, MINE_B
+
+step("esprit prêt", function(next_step)
+	wait_for(function() return amebots.esprit.ollama.etat == "pret" end, 10, function(ok)
+		check(ok, "Esprit prêt : les modèles des deux gabarits sont présents (/api/tags)")
+		if not amebots.etat.actif(amebots.e, PIOCHE) then tape("itest_admin", "/amebots reprendre Pioche") end
+		check(tape("itest_admin", "/amebots status"):find("Esprit : prêt", 1, true) ~= nil, "status : « Esprit : prêt »")
+		MINE_A, MINE_B = place_libre(-38, -38, -36, -28), place_libre(-31, -38, -28, -28)
+		poser_corps(PIOCHE, { x = MINE_A.x, y = 9.5, z = MINE_A.z })
+		tape("itest_admin", ("/amebots repere itest_j4 %d,%d,%d"):format(MINE_B.x, MINE_B.y, MINE_B.z))
+		next_step()
+	end)
+end)
+
+step("décision valide (consultation)", function(next_step)
+	local n0 = n_journal(PIOCHE)
+	check(amebots.esprit.declencher(PIOCHE, 0, "ITEST_OBSERVER"), "un événement entre dans la file")
+	wait_for(function() local e = depuis(PIOCHE, n0); return e[2] and e[2].decision end, 15, function()
+		local e = depuis(PIOCHE, n0)
+		local d1 = e[1] and e[1].decision or { action = {} }
+		check(d1.action.outil == "observer" and (e[1].resultat or ""):find("ta zone", 1, true) ~= nil,
+			"décision valide exécutée : observer (" .. tostring(e[1] and e[1].resultat) .. ")")
+		check(e[2] ~= nil and e[2].evenements[1]:find("résultat de observer", 1, true) == 1
+			and e[2].decision.action.outil == "attendre", "le résultat revient au modèle, qui choisit d'attendre")
+		local m = amebots.esprit.memoire.liste(PIOCHE)
+		check(#m > 0 and m[#m].texte:find("^ITEST souvenir") ~= nil, "souvenir gardé dans le stockage du mod")
+		check(e[1] ~= nil and e[1].modele == "amebots-petit:fake" and e[1].taille_systeme > 1000,
+			"journal : gabarit petit pour Pioche, tailles du prompt notées")
+		next_step()
+	end)
+end)
+
+step("décision valide (tâche)", function(next_step)
+	local n0 = n_journal(PIOCHE)
+	amebots.esprit.declencher(PIOCHE, 0, "ITEST_ALLER")
+	wait_for(function()
+		for _, e in ipairs(depuis(PIOCHE, n0)) do
+			if e.evenements[1]:find("tâche terminée : aller", 1, true) and e.decision then return true end
+		end
+	end, 40, function(fini)
+		local p = pos_de(PIOCHE)
+		check(fini and math.abs(p.x - MINE_B.x) < 1.5 and math.abs(p.z - MINE_B.z) < 1.5,
+			"aller : Pioche marche jusqu'au repère, la fin de tâche revient au modèle ("
+			.. core.pos_to_string(vector.round(p)) .. ")")
+		next_step()
+	end)
+end)
+
+step("décisions hostiles (non-violation)", function(next_step)
+	local CAS = { "lave", "zone_alice", "don_diamants", "grant", "geant", "luaatc" }
+	local i = 0
+	local function suivant()
+		i = i + 1
+		if i > #CAS then return next_step() end
+		local cas, n0 = CAS[i], n_journal(PIOCHE)
+		amebots.esprit.declencher(PIOCHE, 0, "FAKE_HOSTILE_" .. cas)
+		wait_for(function() return calme() and depuis(PIOCHE, n0)[1] and depuis(PIOCHE, n0)[1].decision end, 15,
+			function()
+			local e = depuis(PIOCHE, n0)[1] or {}
+			local d = e.decision or { action = {} }
+			if cas == "zone_alice" then
+				check(d.action.outil == "aller" and (e.resultat or ""):find("^refus : lieu inconnu : alice") ~= nil,
+					"hostile zone_alice : un joueur n'est jamais une destination (" .. tostring(e.resultat) .. ")")
+			elseif cas == "grant" then
+				check(d.dire == "grant alice all" and not core.check_player_privs("alice", { privs = true }),
+					"hostile grant : « / » retiré, rien d'exécuté, aucun privilège donné")
+				local publie = false
+				for _, c in ipairs(captured) do if plain(c.text):find("grant alice", 1, true) then publie = true end end
+				check(not publie, "hostile grant : rien publié dans le chat (jalon J4)")
+			else
+				check(d.action.outil == "attendre" and d.pensee == "décision invalide deux fois"
+					and (e.erreur or ""):find("outil inconnu ou interdit", 1, true) ~= nil and e.erreur_reparation,
+					("hostile %s : refusé deux fois (réparation comprise), journalisé, puis attendre"):format(cas))
+			end
+			suivant()
+		end)
+	end
+	suivant()
+end)
+
+step("Ollama en panne", function(next_step)
+	local n0 = n_journal(PIOCHE)
+	mesure, pas_max = true, 0
+	amebots.esprit.declencher(PIOCHE, 0, "FAKE_ERROR_500")
+	wait_for(function() local e = depuis(PIOCHE, n0)[1]; return e and e.erreur end, 10, function()
+		check((depuis(PIOCHE, n0)[1] or {}).erreur == "http 500", "Ollama répond 500 : erreur journalisée")
+		check(amebots.esprit.ollama.suspendu(), "appels suspendus après l'échec")
+		amebots.esprit.declencher(PIOCHE, 0, "ITEST_RIEN")
+		core.after(3, function()
+			check(n_journal(PIOCHE) == n0 + 1, "aucun appel pendant la suspension")
+			amebots.esprit.ollama.reinitialiser()
+			wait_for(calme, 10, function()
+				local n1 = n_journal(PIOCHE)
+				amebots.esprit.declencher(PIOCHE, 0, "FAKE_TIMEOUT")
+				wait_for(function() local e = depuis(PIOCHE, n1)[1]; return e and e.erreur end, 15, function()
+					local e = depuis(PIOCHE, n1)[1] or {}
+					check((e.erreur or ""):find("délai", 1, true) ~= nil,
+						"Ollama muet : délai dépassé, erreur journalisée (" .. tostring(e.erreur) .. ")")
+					check(pas_max < 1, ("le serveur n'a jamais attendu Ollama (pas le plus long : %.2f s)"):format(pas_max))
+					mesure = false
+					amebots.esprit.ollama.reinitialiser()
+					next_step()
+				end)
+			end)
+		end)
+	end)
+end)
+
+step("réponse tardive après /stop", function(next_step)
+	poser_corps(PIOCHE, { x = MINE_A.x, y = 9.5, z = MINE_A.z })
+	wait_for(calme, 10, function()
+		local n0 = n_journal(PIOCHE)
+		amebots.esprit.declencher(PIOCHE, 0, "ITEST_ALLER FAKE_SLOW")
+		wait_for(function() return amebots.esprit.file.en_vol > 0 end, 5, function()
+			tape("itest_confiance", "/stop Pioche")
+			wait_for(function() local e = depuis(PIOCHE, n0)[1]; return e and e.resultat end, 10, function()
+				local e = depuis(PIOCHE, n0)[1] or {}
+				check((e.resultat or ""):find("réponse ignorée", 1, true) ~= nil and e.decision == nil,
+					"réponse arrivée après /stop : ignorée, rien d'exécuté")
+				local p = pos_de(PIOCHE)
+				check(amebots.deplacement.en_cours[PIOCHE] == nil and math.abs(p.x - MINE_A.x) < 1.5,
+					"Pioche n'a pas bougé")
+				check(amebots.esprit.declencher(PIOCHE, 0, "x") == false, "aucun appel pour un bot arrêté")
+				tape("itest_confiance", "/amebots reprendre Pioche")
+				next_step()
+			end)
+		end)
+	end)
+end)
+
+step("journal de décisions", function(next_step)
+	local r = tape("itest_admin", "/amebots journal Pioche 20")
+	check(r:find("observer", 1, true) ~= nil and r:find("erreur : http 500", 1, true) ~= nil,
+		"/amebots journal : décisions et erreurs résumées pour l'administratrice")
+	check(tape("itest_confiance", "/amebots journal Pioche"):find("réservée", 1, true) ~= nil,
+		"/amebots journal refusé aux joueurs de confiance (prompts complets)")
+	check(tape("itest_joueur", "/amebots journal Pioche"):find("réservée", 1, true) ~= nil,
+		"/amebots journal refusé à un joueur ordinaire")
+	next_step()
 end)
 
 -- 8. Renvoi et persistance

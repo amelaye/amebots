@@ -27,6 +27,7 @@ local function etat_texte(nom)
 	local e = amebots.e
 	local b = e.bots[nom]
 	if not b or not b.present then return S("absent") end
+	if b.quarantaine then return S("QUARANTAINE (@1)", b.quarantaine.raison) end
 	if e.urgence then return S("arrêt d'urgence (@1)", e.urgence.qui) end
 	if b.pause then return S("en pause (@1)", b.pause.qui) end
 	return S("actif")
@@ -54,6 +55,7 @@ local RAISONS_REFUS = {
 	urgence = S("Arrêt d'urgence en cours : seule l'administratrice relance, avec /amebots reprendre tous."),
 	pause_admin = S("Ce bot a été mis en pause par l'administratrice : elle seule peut le relancer."),
 	pas_en_pause = S("Ce bot n'est pas en pause."),
+	quarantaine = S("Ce bot est en quarantaine : seule l'administratrice la lève (/amebots reprendre <bot>)."),
 }
 
 local sous = {}
@@ -68,6 +70,7 @@ function sous.status(_, _, args)
 		local ou = b and b.present and b.pos and core.pos_to_string(b.pos) or ""
 		lignes[#lignes + 1] = ("%s (%s) : %s %s"):format(f.surnom, f.nom, etat_texte(f.nom), ou)
 	end
+	lignes[#lignes + 1] = amebots.esprit.etat()
 	return true, table.concat(lignes, "\n")
 end
 
@@ -159,8 +162,113 @@ function sous.privs(_, _, args)
 	return true, S("Privilèges de @1 réappliqués depuis sa fiche.", f.nom)
 end
 
+local function point(s)
+	local x, y, z = (s or ""):gsub("[()%s]", ""):match("^(-?%d+),(-?%d+),(-?%d+)$")
+	return x and { x = tonumber(x), y = tonumber(y), z = tonumber(z) } or nil
+end
+
+-- Zones de travail (docs/SPEC.md §12.2) : l'admin les ouvre pour un bot (mêmes contrôles qu'un bot, sauf le type).
+function sous.zone(nom, _, args)
+	local quoi, reste = args:match("^(%S+)%s*(.-)$")
+	if quoi == "ouvrir" then
+		local qui, type, a, b, inv = reste:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)%s*(.-)$")
+		local f, p1, p2 = qui and amebots.trouver(qui), point(a), point(b)
+		if not (f and p1 and p2) then
+			return false, S("Usage : /amebots zone ouvrir <bot> <type> <x,y,z> <x,y,z> [invités]")
+		end
+		local invites = {}
+		if type == "base" then
+			for _, autre in ipairs(fiches().liste) do
+				if autre.nom ~= f.nom then invites[#invites + 1] = autre.nom end
+			end
+		else
+			for i in inv:gmatch("[^,%s]+") do
+				local g = amebots.trouver(i)
+				if not g then return false, S("Bot inconnu : @1", nettoyer(i, 40)) end
+				invites[#invites + 1] = g.nom
+			end
+		end
+		p1, p2 = amebots.zones.trier(p1, p2)
+		local refus = amebots.zones.refus_ouverture(f, type, p1, p2, true)
+		if refus then return false, S("Zone refusée : @1", refus) end
+		local z = amebots.zones.ouvrir(f, type, p1, p2, invites, nom)
+		return true, S("Zone @1 ouverte (@2) pour @3.", z.id, type, f.surnom)
+	elseif quoi == "liste" then
+		local filtre = reste ~= "" and amebots.trouver(reste)
+		local lignes = {}
+		for _, z in pairs(amebots.zones.zones()) do
+			if not filtre or z.bot == filtre.nom then
+				lignes[#lignes + 1] = ("%d %s %s %s → %s"):format(z.id, z.type, z.bot, core.pos_to_string(z.p1),
+					core.pos_to_string(z.p2))
+			end
+		end
+		table.sort(lignes)
+		return true, #lignes > 0 and table.concat(lignes, "\n") or S("Aucune zone.")
+	elseif quoi == "fermer" then
+		if not amebots.zones.fermer(tonumber(reste)) then return false, S("Zone inconnue : @1", nettoyer(reste, 20)) end
+		return true, S("Zone @1 fermée.", reste)
+	end
+	return false, S("Usage : /amebots zone ouvrir|liste|fermer …")
+end
+
+function sous.repere(_, _, args)
+	local a, b = args:match("^(%S+)%s*(.-)$")
+	if a == "liste" then
+		local t = {}
+		for n, p in pairs(amebots.zones.reperes()) do t[#t + 1] = n .. " " .. core.pos_to_string(p) end
+		table.sort(t)
+		return true, #t > 0 and table.concat(t, "\n") or S("Aucun repère.")
+	elseif a == "retirer" and b ~= "" then
+		amebots.zones.repere(b, nil)
+		return true, S("Repère @1 retiré.", b)
+	end
+	local p = point(b)
+	if not a or not a:match("^[%w_%-:]+$") or not p then return false, S("Usage : /amebots repere <nom> <x,y,z>") end
+	if not amebots.presence.dans_territoire(p) then return false, S("Hors du territoire des AmeBots.") end
+	amebots.zones.repere(a, p)
+	return true, S("Repère @1 : @2", a, core.pos_to_string(p))
+end
+
+-- Annulation large (docs/SPEC.md §10.7, point 5) et d'une zone : jamais d'écrasement d'une modification d'autrui.
+function sous.annuler(_, _, args)
+	local qui, minutes = args:match("^(%S+)%s+(%d+)$")
+	local f = qui and amebots.trouver(qui)
+	if not f then return false, S("Usage : /amebots annuler <bot> <minutes>") end
+	local faits, laisses = amebots.annulation.annuler(f.nom, os.time() - tonumber(minutes) * 60, nil)
+	return true, S("@1 bloc(s) remis, @2 laissé(s) car modifiés depuis par quelqu'un d'autre.", faits, laisses)
+end
+
+function sous.annuler_chantier(_, _, args)
+	local qui, id = args:match("^(%S+)%s+(%d+)$")
+	local f = qui and amebots.trouver(qui)
+	if not f then return false, S("Usage : /amebots annuler_chantier <bot> <zone>") end
+	local faits, laisses = amebots.annulation.annuler(f.nom, 0, tonumber(id))
+	return true, S("@1 bloc(s) remis, @2 laissé(s) car modifiés depuis par quelqu'un d'autre.", faits, laisses)
+end
+
+-- Journal de décisions (administratrice seulement) : un résumé par décision ; le détail complet (prompts, sorties
+-- brutes) reste dans le stockage du mod, exporté par l'outillage de dev (tools/server.sh journal).
+function sous.journal(_, _, args)
+	local qui, n = args:match("^(%S+)%s*(%d*)$")
+	local f = qui and amebots.trouver(qui)
+	if not f then return false, S("Usage : /amebots journal <bot> [nombre]") end
+	local liste = amebots.journal.derniers(f.nom, math.min(tonumber(n) or 5, 20))
+	if #liste == 0 then return true, S("Aucune décision.") end
+	local lignes = {}
+	for _, e in ipairs(liste) do
+		local d = e.decision
+		local quoi = d and (d.action.outil .. " " .. core.write_json(d.action.args)) or ("erreur : " .. tostring(e.erreur))
+		lignes[#lignes + 1] = nettoyer(("#%d %s p%d %.1fs [%s] %s -> %s"):format(e.n, os.date("%H:%M:%S", e.t),
+			e.priorite or 9, e.duree or 0, (e.evenements or {})[1] or "", quoi, e.resultat or ""), 300)
+	end
+	return true, table.concat(lignes, "\n")
+end
+
 local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous> | pause <bot|tous> | "
-	.. "reprendre <bot|tous> | stop | incidents [bot] | signaler <bot> [raison] | privs sync <bot>")
+	.. "reprendre <bot|tous> | stop | incidents [bot] | signaler <bot> [raison] | privs sync <bot> | "
+	.. "zone ouvrir <bot> <type> <x,y,z> <x,y,z> [invités] | zone liste [bot] | zone fermer <id> | "
+	.. "repere <nom> <x,y,z> | repere retirer <nom> | repere liste | annuler <bot> <minutes> | "
+	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre]")
 
 function M.init()
 	core.register_chatcommand("amebots", {

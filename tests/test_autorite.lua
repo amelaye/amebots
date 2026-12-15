@@ -90,7 +90,7 @@ T.describe("réglages (config.lua)", function()
 		T.eq(c.territoire.z2, 7389)
 		T.eq(table.concat(c.admins, ","), "amelaye")
 		T.eq(table.concat(c.confiance, ","), "Luffy0805,tanavit,turrican,Eolink")
-		T.eq(c.max_blocs_forces, 15)
+		T.eq(c.max_blocs_forces, 24)
 	end)
 
 	T.it("territoire ordonné, base, bornes ; invalide -> nil et erreur", function()

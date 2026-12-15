@@ -57,6 +57,9 @@ Machine : Xeon E3-1270 v6 (4c/8t), 64 Go, HDD, sans GPU ; Ollama partage le proc
    amebots_territoire = -5216,6709,-5017,6908                     # carré d'essai (étape 5), puis -5637,6228,-4596,7389
    ```
    Ne **pas** mettre amebots dans `secure.trusted_mods`.
+   Au premier démarrage, amebots crée la zone areas « Territoire des AmeBots » (une par bot, `/list_areas`) : les
+   joueurs n'y construisent plus. Une zone de joueur déjà présente dedans déclenche une alerte (à régler avant de
+   continuer). Pour l'éviter : `amebots_territoire_areas = false`.
 4. Redémarrer ; journal : `[amebots] … chargé`, territoire, modèles trouvés, aucune erreur `[amebots]`.
 5. **Mise en service prudente** (Q16 : oui) : pour les premiers jours, carré d'essai de 200 × 200 au centre du
    territoire, `amebots_territoire = -5216,6709,-5017,6908` ; puis territoire complet

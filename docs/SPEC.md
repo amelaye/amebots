@@ -100,7 +100,11 @@ tâche et toutes les 60 s. Pas de mort, pas de perte d'objets.
 ### 3.6 Carte chargée
 Le moteur ne fait vivre que les blocs proches des joueurs : un bot loin de tout joueur serait figé et
 `core.get_node` y renverrait `ignore`. Chaque bot actif **forceloade** (transitoire) le bloc où il se trouve et celui
-de sa tâche en cours ; tout est libéré à la pause. Budget global ≤ `amebots_max_blocs_forces` (défaut 15), à
+où il arrive d'après sa vitesse (deux au plus ; une entité qui entre dans un bloc inactif est gelée ou effacée,
+constaté au J3), puis celui de sa tâche. Un bot en route garde chargés son bloc, celui du point visé et un point
+à une quinzaine de blocs devant, et n'avance vers un point que si son bloc est **actif** (le moteur met jusqu'à 2 s
+à l'activer) ; au-dessus d'une carte non chargée (« ignore » n'est pas solide), il reste suspendu ; une
+téléportation charge d'abord sa destination ; tout est libéré à la pause. Budget global ≤ `amebots_max_blocs_forces` (défaut 15), à
 comparer avec `max_forceloaded_blocks` du serveur (défaut moteur 16 — recommander 32 à l'administratrice). Avant
 d'aller dans une zone jamais générée : `core.emerge_area` (asynchrone).
 
@@ -437,8 +441,8 @@ manger aux autres ». **La faim n'existe pas** (comme sur AIM, où manger rend d
 des **points de vie**, et la nourriture de Sillon les soigne.
 - **Points de vie** : 20, comme un joueur ; un compteur du mod, sauvegardé avec l'état du bot (l'entité reste
   `immortal` pour le moteur, qui ne la supprime donc jamais). Pas de guérison spontanée : on guérit en mangeant.
-- **Dégâts**, calculés par le Corps avec les règles des joueurs (le moteur ne les applique qu'aux joueurs : à
-  vérifier dans `lua_api.md` 5.15) : chute, nœuds qui blessent (`damage_per_second` : lave, feu, cactus…), noyade,
+- **Dégâts**, calculés par le Corps avec des règles proches de celles des joueurs (le moteur ne blesse pas une
+  entité `immortal`) : chute (vitesse d'impact donnée par le moteur, au-delà de 14 blocs/s 1 point par bloc/s), nœuds qui blessent (`damage_per_second` : lave, feu, cactus…), noyade,
   coups des bêtes et des monstres (ours, loups, araignées…). **Les coups des joueurs ne font rien** : serveur
   pacifique, personne ne tue un bot pour s'amuser (au plus une réplique fixe, sans modèle, délai 60 s).
 - **Soins automatiques** (déterministes, aucun appel au modèle) : sous `amebots_sante_soin` (10) points de vie, le
@@ -463,9 +467,11 @@ des **points de vie**, et la nourriture de Sillon les soigne.
 | Actions récentes | 5 dernières actions et résultats | 5 | non |
 | Souvenirs | faits retenus (champ `memoire` d'une décision, + automatiques : chantier fini, filon, gare) | 60 par bot, 200 car. chacun, importance 1–3 | mod storage |
 | Consignes | instructions permanentes de l'admin | 10 par bot + 10 pour tous | mod storage |
-| Journal de décisions | déclencheur, taille du prompt, sortie brute nettoyée, décision, résultat, durées | rotation à `amebots_journal_mo` | fichier JSONL dans le monde |
+| Journal de décisions | déclencheur, priorité, modèle, prompt complet et tailles, sortie brute, décision ou erreur, résultat, durées, tokens | anneau de `amebots_journal_entrees` (100) par bot | mod storage (un mod autorisé au HTTP ne peut pas écrire de fichier dans son dossier, constaté au J3) |
 
-Sélection des souvenirs : mots communs avec l'événement (normalisation FR) × importance × récence ; trié, top 6.
+Sélection des souvenirs : la pertinence (mots communs avec l'événement, normalisation FR, mots vides retirés)
+domine, puis l'importance, puis la récence (un vieux souvenir utile passe avant un récent sans rapport) ; trié,
+top 6.
 `/amebots oublie <bot>` efface les souvenirs (jamais les consignes).
 
 ## 9. Autorité : l'administratrice et les joueurs de confiance
@@ -580,11 +586,20 @@ Le prompt. Les compétences expliquent les règles aux bots pour qu'ils **propos
 comprennent les refus, mais aucune sécurité ne repose sur l'obéissance du modèle.
 
 ### 10.4 Journal d'annulation
-Chaque chantier (et chaque galerie) a son journal. `annuler_chantier` restaure l'ancien nœud **seulement si le
+Chaque modification est notée avant l'effet et complétée après, dans le mod storage (un mod autorisé au HTTP ne
+peut pas écrire dans son propre dossier). Les entrées de plus de `amebots_annulation_jours` (30, décision de
+l'administratrice) sont effacées au démarrage puis chaque heure. Chaque chantier (et chaque galerie) a son journal. `annuler_chantier` restaure l'ancien nœud **seulement si le
 nœud actuel est encore celui posé par le bot** (on n'écrase jamais une modification ultérieure d'un humain).
 
 ### 10.5 Noclip et vol (Archi, Inge)
-Noclip : traverser la roche et la terre hors des zones d'autrui ; dans la zone d'un humain, collision forcée et
+Un bot reste dans **ses zones de travail** (la sienne, celles où il est invité, la base ; à l'horizontale) : sa
+destination y est toujours ; il n'en sort que pour aller de l'une à l'autre ; à leur bord il fait demi-tour, et
+dehors malgré tout il y est ramené (demande de l'administratrice, 2026-12-15 ; sans aucune zone, le territoire en
+tient lieu). En forêt : la marche ne coupe pas les coins entre deux troncs, le vol monte et descend par des colonnes
+dégagées, un bot coincé recalcule son chemin (3 essais) avant d'abandonner.
+Un bot n'entre **jamais** dans la zone d'un humain (zone areas ou cube d'un bloc de protection), même pour passer :
+cible et chaque point du chemin sont vérifiés (plus strict que la règle du serveur). Noclip : traverser la roche
+et la terre hors des zones d'autrui ; dans la zone d'un humain, collision forcée et
 aucun arrêt à l'intérieur (règle du serveur : pas de glitch pour entrer chez quelqu'un). Vol : jamais de survol
 stationnaire au-dessus de la zone d'un humain.
 
@@ -683,13 +698,14 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
    l'administratrice lève une quarantaine (`/amebots reprendre <bot>`). Chaque refus grave est visible dans
    `/amebots incidents`.
 2. **Sentinelle** (`sentinelle.lua`, module séparé de `garde.lua`, relu à part). Elle écoute
-   `core.register_on_placenode` et `core.register_on_dignode` : toute pose ou fouille faite au nom d'un bot doit
+   `core.register_on_placenode` et `core.register_on_dignode` (et vérifie, avec son propre code, qu'aucune zone
+   d'humain n'est touchée) : toute pose ou fouille faite au nom d'un bot doit
    correspondre à un **jeton à usage unique** que `garde.lua` vient d'émettre pour cette position et cette opération,
    et se trouver dans le territoire, hors des zones et marges des humains. Sinon : **quarantaine immédiate** du bot,
    restauration du bloc, alerte. En plus, à la fin de chaque étape, elle compare les positions écrites dans le
-   journal d'annulation aux jetons émis. Points à vérifier en 5.15.1 : ces callbacks sont-ils appelés pour
-   `core.place_node`/`core.dig_node` avec un placer/digger, et pour les `on_place` des mods ? Là où ils ne le sont
-   pas, la comparaison de fin d'étape fait foi. Seule exception : `core.set_node` de la restauration (annulation),
+   journal d'annulation aux jetons émis. Vérifié en 5.15.1 : `core.item_place_node` et `core.node_dig`
+   appellent ces callbacks avec le faux joueur du bot (`builtin/game/item.lua`) ; un mod qui écrit sans eux est vu
+   par le contrôle de fin d'action (le bloc doit être celui annoncé). Seule exception : `core.set_node` de la restauration (annulation),
    cantonné au module du journal d'annulation ; un test vérifie qu'aucun autre fichier n'appelle `set_node`,
    `swap_node`, `remove_node` ou un VoxelManip en écriture.
 3. **Bouton rouge** : **`/stop <bot>`** et `/stop tous` (§9.2), `/amebots stop`, mots-clés d'arrêt (§9.3) ; en
@@ -738,15 +754,21 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
   est illimitée (jusqu'au fond du monde, -5000 sur Minerland). Réglage `amebots_territoire = -5637,6228,-4596,7389`
   (x1,z1,x2,z2).
 - **Limite dure** : aucune modification du monde hors du territoire (garde-fou 3, sentinelle) ; les bots ne s'y
-  déplacent pas non plus (sauf pour y revenir) ; une invocation hors territoire les place à leur base.
+  déplacent pas non plus : chemin refusé s'il en sort, **demi-tour** à la frontière s'ils y arrivent par élan ou poussés,
+  et retour au dernier point intérieur s'ils se retrouvent dehors malgré tout (demande de l'administratrice, J3) ; une invocation hors territoire les place à leur base.
 - **Carré d'essai** pour la mise en service (Q16) : x **-5216 à -5017**, z **6709 à 6908** (200 × 200, centré sur
   le territoire), réglage `amebots_territoire = -5216,6709,-5017,6908` ; on passe au territoire complet par simple
   changement du réglage et redémarrage.
-- Aucune construction de joueur dans le territoire aujourd'hui (Q15). Il n'est pourtant **pas** couvert d'un bloc
-  par une zone areas au nom des bots : un joueur pourrait y construire plus tard, et une zone areas des bots qui le
-  recouvrirait rendrait `core.is_protected` faux pour les bots **chez lui** (areas laisse agir quiconque possède une
-  zone à cette position). Les bots ne protègent que ce qu'ils ouvrent ; les contrôles 5 et 6 de §10.1 restent
-  indépendants l'un de l'autre.
+- Aucune construction de joueur dans le territoire aujourd'hui (Q15). **Le territoire appartient aux bots**
+  (décision de l'administratrice, 2026-12-15 ; réglage `amebots_territoire_areas`, vrai par défaut) : une zone
+  areas couvre tout le territoire, toute la hauteur, au nom du premier bot, avec une sous-zone pour chacun des
+  autres. Les humains ne peuvent plus y construire, ni y poser de bloc de protection, ni y créer de zone (areas
+  refuse une zone qui chevauche celle d'un autre) ; ils peuvent s'y promener ; l'administratrice (privilège
+  areas) garde la main. Conséquence voulue : areas ne distingue plus les bots entre eux dans le territoire — c'est
+  `garde.lua` (contrôle 3, zones de travail) qui le fait. Conséquence à connaître : une zone d'humain qui s'y
+  trouverait quand même (créée par l'admin, ou antérieure) n'est plus protégée des bots par areas ; elle l'est par
+  deux contrôles écrits à part : le contrôle 6 de `garde.lua` et celui de la sentinelle (vérifié dans le moteur).
+  Une telle zone est signalée par une alerte à la création du territoire.
 - Les règles du serveur s'appliquent aussi dedans (pas de gigantisme, machines raisonnables, voie à 2 blocs au moins
   au-dessus de l'eau, voies harmonieuses), **sauf** l'accord préalable pour chaque circuit de train : l'administratrice
   autorise d'avance les tracés du Chef dans le territoire (Q14). Hors territoire : rien, jamais.
@@ -779,7 +801,9 @@ territoire, et pour agir, que dans une zone du bot.
 ## 13. Observabilité (indispensable en headless)
 
 - `/amebots status` et, en dev, un fichier d'état `<monde>/amebots_state.json` réécrit toutes les 5 s.
-- Journal de décisions JSONL par bot (`<monde>/amebots/journal/<bot>.jsonl`).
+- Journal de décisions par bot dans le mod storage (anneau, §8) : `/amebots journal <bot> [n]` (administratrice
+  seulement : résumé par décision) ; en dev, exporté dans `<monde>/amebots_journal.json` par le mod de dev et lu
+  par `tools/server.sh journal <bot> [n] [--full]` (prompts et sorties brutes).
 - Rendu des constructions : export d'une région en JSON (mod de dev) puis image PNG (vue isométrique, plan, façades)
   lisible par un agent (`docs/TOOLING.md`) ; pour la ville, vue de dessus avec les parcelles et leur état.
 - `core.log("action", "[amebots] …")` : invocation, pause, arrêt, refus des garde-fous (résumés), validations.
@@ -822,14 +846,16 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_telesiege_longueur_max` | 64 | distance max entre les deux stations (sièges qui tombent : à mesurer) |
 | `amebots_savoir_exclus` | `tutoriels/tutoriels_telesieges.md` | documents de chester écartés (faux d'après le code) |
 | `amebots_max_trains` | 2 | trains mis en service par le Chef |
-| `amebots_max_blocs_forces` | 15 | forceload total |
+| `amebots_max_blocs_forces` | 24 | forceload total (3 blocs au plus par bot en route, 1 à l'arrêt) |
+| `amebots_territoire_areas` | true | le territoire appartient aux bots (zone areas), §12.1 |
+| `amebots_annulation_jours` | 30 | conservation du journal d'annulation, §10.4 |
 | `amebots_distance_teleport` | 300 | téléportation entre repères au-delà |
 | `amebots_mods_caches` | `friandises,paleocave` | jamais cités |
 | `amebots_sante_soin` | 10 | sous ce nombre de points de vie (sur 20), le bot mange pour se soigner (§7.6) |
 | `amebots_malaises_max` | 3 | malaises d'un bot en une heure avant pause et alerte (§10.7) |
 | `amebots_troupeau_espece_max` / `amebots_troupeau_max` | 8 / 24 | bêtes de Sillon par espèce / en tout |
 | `amebots_dons_actifs` | true | interrupteur général des dons (plafonds par caractère : §10.6, champ `generosite:` des fiches) |
-| `amebots_journal_mo` | 20 | taille max du journal de décisions par bot |
+| `amebots_journal_entrees` | 100 | décisions gardées par bot dans le journal (anneau) |
 
 ## 15. Hors périmètre de la phase 1
 

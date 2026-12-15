@@ -2,7 +2,7 @@
 -- Les modules arrivent jalon par jalon (docs/PLAN.md). Une seule globale : amebots.
 
 amebots = {
-	version = "0.2.0-dev",
+	version = "0.4.0-dev",
 	modpath = core.get_modpath("amebots"),
 	stockage = core.get_mod_storage(),
 }
@@ -46,12 +46,32 @@ amebots.disjoncteur.init(amebots.stockage)
 amebots.comptes = dofile(mp .. "/comptes.lua")
 amebots.comptes.init(amebots.fiches)
 amebots.presence = dofile(mp .. "/corps/presence.lua")
+
+-- Garde-fous (jalon J3) : zones et repères, journal d'annulation, sentinelle, garde.lua, actions du Corps
+amebots.zones = dofile(mp .. "/zones.lua")
+amebots.zones.init(amebots.stockage)
+amebots.annulation = dofile(mp .. "/annulation.lua")
+amebots.annulation.init(amebots.fiches, amebots.stockage)
+amebots.sentinelle = dofile(mp .. "/sentinelle.lua")
+amebots.sentinelle.init()
+amebots.garde = dofile(mp .. "/garde.lua")
+amebots.actions = dofile(mp .. "/corps/actions.lua")
+amebots.deplacement = dofile(mp .. "/corps/deplacement.lua")
+amebots.sante = dofile(mp .. "/sante.lua")
+
+-- Esprit (jalon J4) : journal de décisions, client Ollama, file, prompt, décisions. L'API HTTP se demande au
+-- chargement, dans ce fichier (secure.http_mods = amebots ; jamais trusted_mods).
+amebots.journal = dofile(mp .. "/journal.lua")
+amebots.esprit = dofile(mp .. "/esprit/esprit.lua")
+amebots.esprit.init(core.request_http_api and core.request_http_api())
+
 dofile(mp .. "/admin.lua").init()
 dofile(mp .. "/boucle.lua")
 
 -- Invocation au démarrage (amebots_invoques_au_demarrage : vide en production, « tous » en dev) : au premier pas,
 -- car les comptes ne peuvent pas être créés pendant le chargement.
 core.after(0, function()
+	amebots.zones.assurer_territoire()
 	if not amebots.cfg.territoire then return end
 	for _, qui in ipairs(amebots.cfg.invoques) do
 		local liste = amebots.normaliser(qui) == "tous" and amebots.fiches.liste or { amebots.trouver(qui) }

@@ -30,6 +30,20 @@ protéger l'appel (`if core.xxx then … end`) et noter dans `docs/PLAN.md`.
 - `SecureRandom()` (générateur sûr du système) pour les mots de passe des bots ; `PcgRandom` en repli.
 - `core.get_spawn_level(x, z)` : altitude de terre ferme d'après le générateur de carte (nil sur l'eau), sans
   charger la carte (`/dev_terre`).
+- **Mod HTTP** (`secure.http_mods`) : interdit d'écrire dans son propre dossier ; en dev le monde est dans le dépôt
+  → aucun fichier écrit par amebots, mod storage à la place (constaté au J3).
+- **Blocs actifs** : une entité qui entre dans un bloc inactif est gelée ou effacée (`static_save = false`) : garder
+  chargé le bloc où elle arrive ; une téléportation charge d'abord la destination (constaté au J3).
+- `on_step(self, dtime, moveresult)` : `moveresult.collisions[i].old_velocity` donne la vitesse d'impact (chute).
+- Pose : `def.on_place(stack, faux_joueur, { type = "node", under = pos, above = pos })` (ou `core.item_place`) ;
+  fouille : `def.on_dig(pos, node, faux_joueur)` (`core.node_dig` par défaut, qui vérifie lui-même la protection et
+  donne le butin à l'inventaire du faux joueur). Tous deux appellent `register_on_placenode`/`on_dignode` avec le
+  faux joueur (`builtin/game/item.lua`, vérifié au J3).
+- `areas:canInteract(pos, nom)` : vrai dès qu'UNE zone à cette position est au nom du joueur (ou ouverte), même si
+  une autre appartient à quelqu'un d'autre (`areas/api.lua:157`, vérifié au J3).
+- Traducteur : `S("… @1 … @1")` est refusé (« Escape sequences … not in the correct order ») : `@1`, `@2`, dans
+  l'ordre. Les raisons renvoyées contiennent des séquences de traduction : `core.get_translated_string` ou les
+  retirer avant de les montrer au modèle.
 - Sans compte, `check_player_privs` est faux pour tout privilège, même pour l'admin du réglage `name` : l'admin
   reçoit tous les privilèges `give_to_admin` **seulement si son compte existe** (`builtin/game/auth.lua`).
 - Les commandes de chat sont exécutées par un callback `register_on_chat_message` du moteur
