@@ -12,6 +12,12 @@ local ROTATIONS = {
 }
 M.ORIENTATIONS = { "nord", "sud", "est", "ouest" }
 
+-- (x, z) local -> (x, z) monde, sans translation ; nil si l'orientation est inconnue.
+function M.tourner(orientation, x, z)
+	local r = ROTATIONS[orientation]
+	if r then return r[1](x, z) end
+end
+
 -- plan : sortie d'un générateur ; palette : rôle -> nœud ; origine : position monde du coin local (0, 0, 0).
 -- Renvoie { {pos, nom, param2, role} … } dans l'ordre du plan (de bas en haut), ou nil, raison.
 function M.compiler(plan, palette, origine, orientation)

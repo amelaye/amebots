@@ -1,5 +1,6 @@
--- Le seul globalstep du mod (CLAUDE.md §3.11) : à chaque pas, les bots en route ; toutes les 0,5 s, la santé ;
--- chaque seconde, l'entretien des corps et le ménage des jetons de la sentinelle ; chaque minute, la sauvegarde.
+-- Le seul globalstep du mod (CLAUDE.md §3.11) : à chaque pas, les bots en route et en tâche ; toutes les 0,5 s, la
+-- santé ; chaque seconde, l'entretien des corps et le ménage des jetons de la sentinelle ; chaque minute, la
+-- sauvegarde.
 local acc, acc_sante, depuis_sauvegarde, depuis_purge = 0, 0, 0, 0
 
 -- Chaque bot qui a un corps reste dans le territoire (demi-tour à la frontière) ; chaque bot actif garde chargés
@@ -30,6 +31,7 @@ end
 core.register_globalstep(function(dtime)
 	if not amebots.cfg.actif then return end
 	amebots.deplacement.pas(dtime) -- seulement les bots en route
+	amebots.taches.pas(dtime) -- seulement les bots en tâche (construction…)
 	tenir()
 	acc_sante = acc_sante + dtime
 	if acc_sante >= 0.5 then

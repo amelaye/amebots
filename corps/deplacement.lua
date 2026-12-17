@@ -11,6 +11,7 @@ local S = core.get_translator("amebots")
 local VITESSE = { marche = 4, vol = 6, noclip = 6 }
 local BLOQUE_APRES = 2 -- secondes sans progrès avant de recalculer le chemin
 local ESSAIS = 3       -- chemins calculés au plus avant d'abandonner
+local ATTENTE_CARTE = 10 -- secondes d'attente au plus qu'un bloc de carte visé devienne actif
 
 local function solide(p)
 	local def = core.registered_nodes[core.get_node(p).name]
@@ -224,13 +225,15 @@ function M.pas(dtime)
 			local seuil = math.max(0.4, VITESSE[d.mode] * dtime * 1.5)
 			local proche = d.mode == "marche" and vector.length(plat) < seuil or vector.length(vers) < seuil
 			if proche then
-				d.i, d.progres, d.t = d.i + 1, math.huge, 0
+				d.i, d.progres, d.t, d.attente = d.i + 1, math.huge, 0, 0
 				if d.i > #d.chemin then arreter(bot, true) end
 			elseif not core.compare_block_status(cible, "active") then
-				-- Le bloc du point visé n'est pas encore actif : attendre sur place (sinon le corps y serait gelé).
+				-- Le bloc du point visé n'est pas encore actif : attendre sur place (sinon le corps y serait gelé),
+				-- mais pas indéfiniment (constaté au J6 : un chantier bloqué pour toujours sous son toit).
 				local v = obj:get_velocity()
 				obj:set_velocity({ x = 0, y = d.mode == "marche" and v.y or 0, z = 0 })
-				d.t = 0
+				d.t, d.attente = 0, (d.attente or 0) + dtime
+				if d.attente > ATTENTE_CARTE then arreter(bot, false, S("carte pas chargée là-bas")) end
 			else
 				local v = VITESSE[d.mode]
 				if d.mode == "marche" then

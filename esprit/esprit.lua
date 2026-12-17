@@ -12,6 +12,7 @@ local prompt = dofile(mp .. "/esprit/prompt.lua")
 local memoire = dofile(mp .. "/esprit/memoire.lua")
 local ollama = dofile(mp .. "/esprit/ollama.lua")
 local communs = dofile(mp .. "/outils/communs.lua")
+local construction = dofile(mp .. "/outils/construction.lua")
 
 local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision }
 local f = file_mod.nouvelle()
@@ -55,6 +56,12 @@ function M.outils(fiche)
 		if voulus.communs or voulus[nom] then
 			t.liste[#t.liste + 1] = nom
 			t.defs[nom] = communs.defs[nom]
+		end
+	end
+	for _, nom in ipairs(construction.liste) do -- outils de métier écrits (J6 : Archi)
+		if voulus[nom] then
+			t.liste[#t.liste + 1] = nom
+			t.defs[nom] = construction.defs[nom]
 		end
 	end
 	return t

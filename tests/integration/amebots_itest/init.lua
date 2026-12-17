@@ -570,11 +570,68 @@ core.register_globalstep(function(dt) if mesure and dt > pas_max then pas_max = 
 
 local MINE_A, MINE_B
 
+-- J6. Archi construit une maison dans son chantier, bloc à bloc, par les garde-fous (avant l'Esprit : aucune décision
+-- ne vient la déplacer). Repère : sol à y = 8 ; maison 7 × 5 centrée en (−12, −12), façade au sud.
+step("construction d'une maison (J6)", function(next_step)
+	tape("itest_admin", "/amebots reprendre Archi")
+	poser_corps(ARCHI, { x = -12, y = 9.5, z = -12 })
+	local outil = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.construire_plan
+	check(outil ~= nil, "Archi a l'outil construire_plan")
+	local hors = outil.executer(ARCHI, { plan = "maison", style = "rustique", lieu = { x = 30, y = 9, z = 30 } },
+		function() end)
+	check(not hors.ok and plain(hors.resume):find("zones", 1, true) ~= nil,
+		"refus avant le premier bloc : hors de ses zones (" .. plain(tostring(hors.resume)) .. ")")
+	local function graves() return #((amebots.disjoncteur.refus_recents[ARCHI] or {}).graves or {}) end
+	local graves0 = graves()
+	local fin, pourquoi
+	local debut = os.time()
+	local r = outil.executer(ARCHI, { plan = "maison", style = "medieval", largeur = 7, profondeur = 5, etages = 1,
+		lieu = { x = -12, y = 9, z = -12 }, orientation = "sud" }, function(ok, raison) fin, pourquoi = ok, raison end)
+	check(r.ok and r.duree == "tache", "chantier lancé (" .. plain(tostring(r.resume)) .. ")")
+	wait_for(function() return fin ~= nil end, 300, function()
+		local t = amebots.taches.en_cours[ARCHI] or {}
+		check(fin == true, ("maison finie en %d s (%s ; tâche : étape %s/%s, en route %s, dernier refus %s)")
+			:format(os.time() - debut, plain(tostring(pourquoi)), tostring(t.i), tostring(t.etapes and #t.etapes),
+			tostring(t.en_route), plain(tostring(t.derniere))))
+		local function n2(p) local n = core.get_node(p); return n.name, n.param2 end
+		local c = (core.parse_json(amebots.stockage:get_string("chantiers")) or {}).liste or {}
+		local ch = c["1"] or {}
+		check(ch.etat == "fini" and ch.bot == ARCHI, ("chantier 1 enregistré : %s, %s blocs, %s sautés, origine %s")
+			:format(tostring(ch.etat), tostring(ch.faites), tostring(ch.sautees),
+			ch.origine and core.pos_to_string(ch.origine) or "?"))
+		local o = ch.origine or { x = 0, y = 0, z = 0 }
+		local function L(x, y, z) return { x = o.x + x, y = o.y + y, z = o.z + z } end -- repère du plan
+		check(o.x == -15 and o.z == -14, "centré sur le lieu demandé (coin sud-ouest en −15, −14)")
+		check(n2(L(3, 1, 0)):find("^doors:door_wood") ~= nil, "porte dans l'axe de la façade sud")
+		local nom, p2 = n2(L(3, 5, -1))
+		check(nom == "stairs:stair_junglewood" and p2 == 0, ("pan sud du toit : escalier qui monte vers le nord (%s, %d)")
+			:format(nom, p2))
+		nom, p2 = n2(L(3, 5, 5))
+		check(nom == "stairs:stair_junglewood" and p2 == 2, ("pan nord : monte vers le sud (%s, %d)"):format(nom, p2))
+		check(n2(L(3, 8, 2)) == "stairs:slab_junglewood", "faîtage en dalles")
+		nom, p2 = n2(L(0, 2, 2))
+		check(nom == "xpanes:bar_flat" and p2 % 2 == 1, -- 1 ou 3 : le long de z (xpanes réajuste à la pose)
+			("vitre du mur ouest, dans le plan du mur (%s, %d)"):format(nom, p2))
+		check(n2(L(3, 0, -1)) == "stairs:stair_mossycobble", "marche devant la porte")
+		local murs = 0
+		for x = 0, 6 do
+			for _, z in ipairs({ 0, 4 }) do if n2(L(x, 3, z)) ~= "air" then murs = murs + 1 end end
+		end
+		check(murs == 14, ("façades sud et nord pleines à mi-hauteur (%d/14)"):format(murs))
+		check(amebots.annulation.pose_par(ARCHI, L(0, 1, 0)) ~= nil, "journal d'annulation tenu")
+		check(amebots.e.bots[ARCHI].quarantaine == nil and graves() == graves0,
+			"aucune quarantaine, aucun refus grave")
+		next_step()
+	end)
+end)
+
 step("esprit prêt", function(next_step)
 	wait_for(function() return amebots.esprit.ollama.etat == "pret" end, 10, function(ok)
 		check(ok, "Esprit prêt : les modèles des bots sont présents (/api/tags)")
 		if not amebots.etat.actif(amebots.e, PIOCHE) then tape("itest_admin", "/amebots reprendre Pioche") end
 		check(tape("itest_admin", "/amebots status"):find("Esprit : prêt", 1, true) ~= nil, "status : « Esprit : prêt »")
+		-- la mine a pu être déchargée pendant le chantier d'Archi (J6) : la recharger avant de chercher une place
+		core.load_area({ x = -40, y = 0, z = -40 }, { x = -25, y = 20, z = -25 })
 		MINE_A, MINE_B = place_libre(-38, -38, -36, -28), place_libre(-31, -38, -28, -28)
 		poser_corps(PIOCHE, { x = MINE_A.x, y = 9.5, z = MINE_A.z })
 		tape("itest_admin", ("/amebots repere itest_j4 %d,%d,%d"):format(MINE_B.x, MINE_B.y, MINE_B.z))

@@ -62,6 +62,7 @@ amebots.sentinelle.init()
 amebots.garde = dofile(mp .. "/garde.lua")
 amebots.actions = dofile(mp .. "/corps/actions.lua")
 amebots.deplacement = dofile(mp .. "/corps/deplacement.lua")
+amebots.taches = dofile(mp .. "/corps/taches.lua")
 amebots.sante = dofile(mp .. "/sante.lua")
 
 -- Esprit (jalon J4) : journal de décisions, client Ollama, file, prompt, décisions. L'API HTTP se demande au

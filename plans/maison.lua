@@ -116,7 +116,9 @@ function M.generer(params, style)
 					elseif fenetre and y == y0 + 1 then
 						role = r.allege -- allège
 					end
-					if role then poser(x, y, z, role, role == "porte" and 0 or nil) end
+					-- vitre plate : dans le plan du mur (facedir 0 : le long de x ; 1 : le long de z)
+					local p2 = role == "verre" and (f.nom == "gauche" or f.nom == "droite") and 1 or nil
+					if role then poser(x, y, z, role, p2) end
 				end
 				if fenetre then meta.fenetres = meta.fenetres + 1 end
 				if fenetre and r.appui then

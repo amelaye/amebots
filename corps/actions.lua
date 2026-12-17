@@ -28,8 +28,11 @@ local function direction(bot, pos)
 	return vector.direction({ x = p.x, y = p.y + 1.5, z = p.z }, pos)
 end
 
--- Pose `objet` (pris dans l'inventaire du bot) en pos. Renvoie true | false, raison.
-function M.placer(bot, pos, objet)
+-- Pose `objet` (pris dans l'inventaire du bot) en pos. param2 (facultatif) : orientation exacte d'un nœud orientable
+-- (escaliers, dalles, vitres d'un plan) — posé alors par core.item_place_node, qui appelle les mêmes callbacks que la
+-- pose d'un joueur ; une porte garde sa propre pose (deux nœuds, orientée d'après le regard du bot).
+-- Renvoie true | false, raison.
+function M.placer(bot, pos, objet, param2)
 	pos = vector.round(pos)
 	local loin = hors_de_portee(bot, pos)
 	if loin then
@@ -45,7 +48,15 @@ function M.placer(bot, pos, objet)
 	local inv = inventaire.get(bot)
 	local pile = inv:get_stack("main", case)
 	local def = core.registered_items[objet]
-	local reste = (def.on_place or core.item_place)(pile, faux, { type = "node", under = pos, above = pos })
+	local pointe = { type = "node", under = pos, above = pos }
+	local oriente = param2 and (def.paramtype2 == "facedir" or def.paramtype2 == "4dir")
+		and core.get_item_group(objet, "door") == 0
+	local reste
+	if oriente then
+		reste = core.item_place_node(pile, faux, pointe, param2)
+	else
+		reste = (def.on_place or core.item_place)(pile, faux, pointe)
+	end
 	if reste then inv:set_stack("main", case, reste) end
 	amebots.annulation.completer(bot, entree)
 	local change = amebots.sentinelle.apres_action(bot, "placer", pos, entree.ancien, objet)

@@ -52,7 +52,10 @@ def main():
     # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in chat}
-    check(enums == {("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")}, f"outils proposés : {sorted(enums)}")
+    communs = ("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")
+    check(all(t[:7] == communs and set(t[7:]) <= {"se_fournir", "construire_plan"} for t in enums)
+          and communs + ("se_fournir", "construire_plan") in enums,
+          f"outils proposés : les communs, et ceux de construction pour Archi (J6) : {sorted(enums)}")
     def lieux(r):
         for v in r["format"]["properties"]["action"]["anyOf"]:
             if v["properties"]["outil"]["enum"] == ["aller"]:

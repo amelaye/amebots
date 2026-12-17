@@ -33,6 +33,7 @@ end
 local function schema_arg(d, lieux)
 	if d.type == "number" then return { type = "number" } end
 	if d.type == "string" then return { type = "string", maxLength = d.max } end
+	if d.type == "enum" then return { type = "string", enum = d.valeurs } end
 	if d.type == "lieu" then
 		return { anyOf = {
 			{ type = "string", enum = lieux },
@@ -81,7 +82,8 @@ function M.schema(outils, repondre, defs, lieux)
 	}
 end
 
--- Arguments d'un outil contre leur définition : { nom = { type = "number"|"string"|"lieu", min, max, requis } }.
+-- Arguments d'un outil contre leur définition : { nom = { type = "number"|"string"|"enum"|"lieu", min, max, valeurs,
+-- requis } }.
 -- Renvoie les arguments propres (seuls les arguments connus), ou nil, erreur.
 function M.valider_args(defs, args)
 	if type(args) ~= "table" then return nil, "args doit être un objet" end
@@ -99,6 +101,11 @@ function M.valider_args(defs, args)
 		elseif d.type == "string" then
 			if type(v) ~= "string" then return nil, nom .. " doit être un texte" end
 			propres[nom] = M.nettoyer(v, d.max or 120)
+		elseif d.type == "enum" then
+			local ok = false
+			for _, val in ipairs(d.valeurs) do ok = ok or v == val end
+			if not ok then return nil, ("%s : une valeur parmi %s"):format(nom, table.concat(d.valeurs, ", ")) end
+			propres[nom] = v
 		elseif d.type == "lieu" then
 			if type(v) == "string" then
 				propres[nom] = M.nettoyer(v, 40)

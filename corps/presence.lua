@@ -80,6 +80,7 @@ function M.renvoyer(fiche)
 	if obj then b.pos = vector.round(obj:get_pos()) end
 	b.present = false
 	amebots.esprit.vider(fiche.nom)
+	amebots.taches.annuler(fiche.nom)
 	entite.retirer(fiche.nom)
 	carte.liberer(fiche.nom)
 	amebots.sauver()
@@ -179,6 +180,7 @@ end
 -- Quarantaine (disjoncteur, sentinelle) : déplacement coupé, retour immédiat à la base, puis plus rien de tenu.
 function M.quarantaine(nom)
 	amebots.esprit.vider(nom)
+	amebots.taches.annuler(nom)
 	amebots.deplacement.annuler(nom)
 	M.retour_base(nom)
 	carte.liberer(nom)
@@ -187,12 +189,14 @@ end
 -- Pause ou arrêt : le déplacement s'arrête net, le corps reste où il est, plus rien ne garde son bloc chargé.
 function M.geler(nom)
 	amebots.esprit.vider(nom)
+	amebots.taches.annuler(nom)
 	amebots.deplacement.annuler(nom)
 	carte.liberer(nom)
 end
 
 function M.geler_tout()
 	amebots.esprit.vider_tout()
+	for _, f in ipairs(amebots.fiches.liste) do amebots.taches.annuler(f.nom) end
 	amebots.deplacement.annuler_tout()
 	carte.liberer_tout()
 end
