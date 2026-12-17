@@ -26,6 +26,34 @@ T.describe("comptes", function()
 		T.eq(env.forceloads, 1, "un bloc tenu chargé")
 	end)
 
+	T.it("coiffe 3D : accrochée au corps à l'apparition, retirée avec lui ; casquette à visière pour Treuil", function()
+		local env = T.env({ settings = REGLAGES })
+		env.auth.amelaye = { password = "x", privileges = {} }
+		cmd(env, "amelaye", "/amebots invoquer Pioche")
+		cmd(env, "amelaye", "/amebots invoquer Treuil")
+		env:step(2)
+		local enfants = amebots.presence.entite.objet("AmeBot-Miner1"):get_children()
+		T.eq(#enfants, 1, "une coiffe")
+		T.eq(enfants[1]:get_luaentity().name, "amebots:coiffe")
+		T.eq(enfants[1].props.mesh, "amebots_coiffe_miner1.obj")
+		T.eq(enfants[1].props.textures[1], "amebots_coiffe_miner1.png")
+		local parent, os, position = enfants[1]:get_attach()
+		T.ok(parent == amebots.presence.entite.objet("AmeBot-Miner1") and os == "" and position.y == 0,
+			"accrochée à la racine du corps")
+		local treuil = amebots.presence.entite.objet("AmeBot-Inge2"):get_children()
+		T.ok(#treuil == 1 and treuil[1].props.mesh == "amebots_coiffe_inge2.obj", "Treuil : casquette à visière")
+		cmd(env, "amelaye", "/amebots renvoyer Pioche")
+		local restantes, orphelines = 0, 0
+		for _, e in pairs(env.core.luaentities) do
+			if e.name == "amebots:coiffe" then
+				restantes = restantes + 1
+				if not e.object:get_attach() then orphelines = orphelines + 1 end
+			end
+		end
+		T.eq(orphelines, 0, "aucune coiffe orpheline après le renvoi")
+		T.eq(restantes, 1, "seule celle de Treuil, toujours là")
+	end)
+
 	T.it("un privilège accordé par un mod est retiré au pas suivant, avec alerte", function()
 		local env = T.env({ settings = REGLAGES })
 		env.auth.amelaye = { password = "x", privileges = {} }

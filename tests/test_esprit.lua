@@ -27,13 +27,22 @@ local function pret(reponses, reglages)
 	local r = {}
 	for k, v in pairs(REGLAGES) do r[k] = v end
 	for k, v in pairs(reglages or {}) do r[k] = v end
+	local poste = false -- la prise de poste reçoit « attendre » et n'entre pas dans la liste des corps reçus
 	local env = T.env({ settings = r, ollama = function(_, body)
+		if body.messages[2].content:find("PRISE DE POSTE", 1, true) then
+			poste = true
+			return require("tests.json").encode(decision("attendre", { secondes = 600 }))
+		end
 		recus[#recus + 1] = body
 		local v = reponses[math.min(#recus, #reponses)]
 		if type(v) == "table" and not v.code then return amebots.esprit.ollama and require("tests.json").encode(v) end
 		return v
 	end })
 	cmd(env, "amelaye", "/amebots invoquer Pioche")
+	for _ = 1, 10 do
+		if poste then break end
+		env:step(1)
+	end
 	env:step(1)
 	return env, recus
 end
@@ -74,6 +83,20 @@ T.describe("esprit : décision du modèle (hostile par défaut)", function()
 		T.eq(valider(decision("aller", { cible = "/base" })).action.args.cible, "base")
 		local c = valider(decision("aller", { cible = { x = 1.6, y = 2, z = -3.5 } })).action.args.cible
 		T.eq(c.x .. "," .. c.y .. "," .. c.z, "2,2,-3")
+	end)
+
+	T.it("schéma : arguments de chaque outil et lieux connus imposés au modèle (pas de lieu inventé)", function()
+		local defs = { attendre = outils.attendre, aller = outils.aller, rentrer = { args = {} } }
+		local v = D.schema({ "attendre", "aller", "rentrer" }, false, defs, { "base", "ici", "Galène" })
+			.properties.action.anyOf
+		T.eq(#v, 3)
+		T.eq(v[1].properties.outil.enum[1], "attendre")
+		T.eq(table.concat(v[1].properties.args.required, ","), "secondes")
+		T.eq(v[1].properties.args.properties.raison.maxLength, 120)
+		T.eq(table.concat(v[2].properties.args.properties.cible.anyOf[1].enum, ","), "base,ici,Galène")
+		T.eq(table.concat(v[2].properties.args.properties.cible.anyOf[2].required, ","), "x,y,z")
+		T.eq(v[3].properties.args.properties, nil, "outil sans argument : objet vide imposé")
+		T.eq(v[3].properties.args.additionalProperties, false)
 	end)
 
 	T.it("schéma : l'énumération des outils est celle du bot", function()
@@ -211,6 +234,13 @@ T.describe("esprit : mémoire et client", function()
 		local avec = amebots.esprit.ollama.corps("petit:fake", {}, amebots.esprit.decision.schema({ "attendre" }, true))
 		T.contains(avec, '"minLength":2', "borne du schéma en entier (Ollama : HTTP 400 sur 2.0)")
 		T.not_contains(avec, '"minLength":2.0')
+		local defs = { attendre = { args = { secondes = { type = "number", requis = true },
+			raison = { type = "string", max = 120 } } }, rentrer = { args = {} } }
+		local plein = amebots.esprit.ollama.corps("petit:fake", { { role = "user", content = "x" } },
+			amebots.esprit.decision.schema({ "attendre", "rentrer" }, true, defs, { "base" }))
+		T.not_contains(plein, "null", "aucune table vide écrite en null (schéma refusé)")
+		T.contains(plein, '"maxLength":120,')
+		T.ok(env.core.parse_json(plein).format.properties.action.anyOf, "JSON valide")
 	end)
 
 	T.it("modèle absent d'Ollama : Esprit éteint, erreur claire, aucune décision", function()
@@ -319,11 +349,16 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		T.eq(#recus, 3, "pas de boucle")
 	end)
 
-	T.it("consultations enchaînées : 3 au plus, puis répit", function()
-		local env, recus = pret({ decision("inventaire") }, { amebots_max_appels_minute = "60" })
+	T.it("consultations enchaînées : 3 au plus, puis la réflexion d'inactivité (pas 60 s)", function()
+		local env, recus = pret({ decision("inventaire") },
+			{ amebots_max_appels_minute = "60", amebots_reflexion_inactif = "300" })
 		amebots.esprit.declencher(PIOCHE, 3, "x")
 		env:step(10)
 		T.eq(#recus, 3)
+		env:step(200)
+		T.eq(#recus, 3, "aucune relance au bout de 60 s")
+		env:step(150)
+		T.ok(#recus > 3, "réflexion d'inactivité au bout de 300 s")
 	end)
 
 	T.it("Ollama en panne : rien ne bloque, appels suspendus 30 s puis repris", function()
@@ -370,9 +405,30 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		T.eq(#recus, 1)
 	end)
 
+	T.it("prise de poste : lâché, le bot se met au travail tout de suite ; de même après une pause", function()
+		local recus = {}
+		local env = T.env({ settings = REGLAGES, ollama = function(req, body)
+			recus[#recus + 1] = { req = req, body = body }
+			return require("tests.json").encode(decision("attendre", { secondes = 600 }))
+		end })
+		cmd(env, "amelaye", "/amebots invoquer Pioche")
+		env:step(3)
+		T.eq(#recus, 1, "une décision tout de suite, sans attendre la réflexion d'inactivité (3600 s)")
+		T.contains(recus[1].body.messages[2].content, "PRISE DE POSTE")
+		T.eq(recus[1].req.timeout, 600, "premier appel du modèle (cache froid) : délai long")
+		T.eq(amebots.journal.derniers(PIOCHE, 1)[1].priorite, 3, "priorité 3 : jamais abandonnée comme une réflexion")
+		cmd(env, "amelaye", "/amebots pause Pioche")
+		env:step(2)
+		cmd(env, "amelaye", "/amebots reprendre Pioche")
+		env:step(3)
+		T.eq(#recus, 2, "de retour de pause : il reprend son poste")
+		T.contains(recus[2].body.messages[2].content, "PRISE DE POSTE")
+		T.eq(recus[2].req.timeout, 180, "modèle chaud : délai ordinaire")
+	end)
+
 	T.it("réflexion d'inactivité : un bot sans rien à faire finit par réfléchir", function()
 		local env, recus = pret({ decision("attendre", { secondes = 600 }) }, { amebots_reflexion_inactif = "30" })
-		env:step(60)
+		env:step(660) -- la prise de poste a répondu « attendre 600 s »
 		T.eq(#recus, 1)
 		T.contains(recus[1].messages[2].content, "Rien de prévu")
 		T.not_contains(recus[1].messages[2].content, "(avant)", "une seule réflexion en attente")

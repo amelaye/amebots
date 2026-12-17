@@ -264,6 +264,21 @@ function Mock.new(opts)
 		function obj.set_velocity(o, v) o._vel = v end
 		function obj.set_yaw() end
 		function obj.remove(o) o._removed = true; core.luaentities[o] = nil end
+		function obj.is_valid(o) return o._removed == nil end
+		function obj.set_attach(o, parent, bone, position, rotation)
+			o._attach = { parent = parent, bone = bone, position = position, rotation = rotation }
+			parent._enfants = parent._enfants or {}
+			table.insert(parent._enfants, o)
+		end
+		function obj.get_attach(o)
+			local a = o._attach
+			if a and a.parent._removed == nil then return a.parent, a.bone, a.position, a.rotation end
+		end
+		function obj.get_children(o)
+			local t = {}
+			for _, e in ipairs(o._enfants or {}) do if e._removed == nil then t[#t + 1] = e end end
+			return t
+		end
 		function obj.get_luaentity() return ent end
 		function obj.set_properties(o, p) o.props = p end
 		function obj.set_armor_groups() end

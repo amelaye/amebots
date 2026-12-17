@@ -159,6 +159,7 @@ amebots/                   -- le dépôt EST le mod
   bots/competences/**/*.md -- compétences des bots (fragments de prompt, données)
   bots/generatif/*.md      -- prompts des appels génératifs (conception, rêverie, bilan)
   textures/                -- peaux amebots_<role>.png (docs/PEAUX.md : tenue de métier, visage blanc uni)
+  models/                  -- coiffes 3D amebots_coiffe_<role>.obj (rebords, visières ; générées par make skins)
   locale/                  -- messages fixes (S())
 ```
 Principe : **l'Esprit choisit, le Corps exécute et refuse**. Le modèle ne donne jamais de coordonnée bloc par bloc ;

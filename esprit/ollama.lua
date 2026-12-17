@@ -126,24 +126,32 @@ function M.corps(modele, messages, schema, num_predict)
 end
 
 -- Appel. rappel(true, contenu, meta) ou rappel(false, raison, meta). meta : durées et compteurs d'Ollama.
+-- Modèles qui ont déjà répondu depuis le démarrage : leur prompt est en cache dans Ollama. Le premier appel (cache
+-- froid : tout le prompt à lire sur le processeur) a un délai long, amebots_ollama_timeout_premier ; un modèle 8 B
+-- dépassait les 180 s (vrai Ollama, J5). Un délai dépassé le refroidit (Ollama a pu redémarrer).
+M.chauds = {}
+
 function M.appeler(modele, systeme, utilisateur, schema, rappel)
 	local debut = core.get_us_time()
+	local cfg = amebots.cfg
 	http.fetch({
-		url = amebots.cfg.ollama_url .. "/api/chat",
+		url = cfg.ollama_url .. "/api/chat",
 		method = "POST",
-		timeout = amebots.cfg.ollama_timeout,
+		timeout = M.chauds[modele] and cfg.ollama_timeout or math.max(cfg.ollama_timeout, cfg.ollama_timeout_premier),
 		post_data = M.corps(modele, { { role = "system", content = systeme }, { role = "user", content = utilisateur } },
 			schema),
 		extra_headers = { "Content-Type: application/json" },
 	}, function(res)
 		local meta = { duree = (core.get_us_time() - debut) / 1e6, code = res.code, delai = res.timeout }
 		if not res.succeeded or res.code ~= 200 then
+			if res.timeout then M.chauds[modele] = nil end
 			echec()
 			core.log("warning", ("[amebots] Ollama : échec (code %s%s), appels suspendus %d s"):format(tostring(res.code),
 				res.timeout and ", délai dépassé" or "", suspension))
 			return rappel(false, "http " .. tostring(res.code) .. (res.timeout and " (délai)" or ""), meta)
 		end
 		reussite()
+		M.chauds[modele] = true
 		local ok, data = pcall(core.parse_json, res.data or "")
 		local contenu = ok and type(data) == "table" and type(data.message) == "table" and data.message.content
 		if type(contenu) ~= "string" then return rappel(false, "réponse illisible", meta) end

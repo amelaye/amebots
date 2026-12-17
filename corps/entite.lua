@@ -35,6 +35,44 @@ core.register_entity(NOM, {
 	end,
 })
 
+-- Coiffe en 3D (docs/PEAUX.md §6) : la tête du modèle est un cube ; visière, bord de chapeau, rebord et lampe de
+-- casque sont un maillage généré par tools/make_skins.py (models/amebots_coiffe_<rôle>.obj et sa texture), accroché à
+-- la racine du corps (le modèle n'anime jamais la tête seule). Ni frappable, ni sauvegardée ; orpheline, elle s'en va.
+local COIFFE = "amebots:coiffe"
+
+core.register_entity(COIFFE, {
+	initial_properties = {
+		visual = "mesh",
+		mesh = "amebots_coiffe_inge.obj",
+		textures = { "amebots_coiffe_inge.png" },
+		visual_size = { x = 1, y = 1 },
+		physical = false,
+		collide_with_objects = false,
+		pointable = false,
+		static_save = false,
+		backface_culling = false,
+	},
+	on_punch = function() return true end,
+	on_step = function(self, dtime)
+		self._t = (self._t or 0) + dtime
+		if self._t < 5 then return end
+		self._t = 0
+		if not self.object:get_attach() then self.object:remove() end
+	end,
+})
+
+-- Nom de base des fichiers de la coiffe 3D d'un bot (d'après sa peau), ou nil si le fichier manque.
+local coiffes = {}
+local function coiffe(fiche)
+	if coiffes[fiche.nom] == nil then
+		local base = fiche.peau:gsub("^amebots_", "amebots_coiffe_"):gsub("%.png$", "")
+		local f = io.open(amebots.modpath .. "/models/" .. base .. ".obj", "rb")
+		if f then f:close() end
+		coiffes[fiche.nom] = f and base or false
+	end
+	return coiffes[fiche.nom] or nil
+end
+
 local function animation(nom)
 	local modele = player_api.registered_models[MODELE]
 	return modele and modele.animations[nom], modele and modele.animation_speed or 30
@@ -64,6 +102,12 @@ function M.apparaitre(fiche, pos)
 	obj:set_acceleration({ x = 0, y = -9.81, z = 0 })
 	local anim, vitesse = animation("stand")
 	if anim then obj:set_animation(anim, vitesse, 0, true) end
+	local base = coiffe(fiche)
+	local c = base and core.add_entity(pos, COIFFE)
+	if c then
+		c:set_properties({ mesh = base .. ".obj", textures = { base .. ".png" } })
+		c:set_attach(obj, "", { x = 0, y = 0, z = 0 }, { x = 0, y = 0, z = 0 })
+	end
 	M.objets[fiche.nom] = obj
 	core.log("action", ("[amebots] %s apparaît en %s"):format(fiche.nom, core.pos_to_string(vector.round(pos))))
 	return obj
@@ -77,7 +121,10 @@ end
 
 function M.retirer(bot)
 	local o = M.objet(bot)
-	if o then o:remove() end
+	if o then
+		for _, enfant in ipairs(o:get_children()) do enfant:remove() end -- la coiffe
+		o:remove()
+	end
 	M.objets[bot] = nil
 end
 

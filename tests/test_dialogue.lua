@@ -31,11 +31,20 @@ local function pret(repondre, reglages)
 	local r = {}
 	for k, v in pairs(REGLAGES) do r[k] = v end
 	for k, v in pairs(reglages or {}) do r[k] = v end
+	local postes = 0 -- prises de poste (une par bot lâché) : « attendre », hors de la liste des corps reçus
 	local env = T.env({ settings = r, ollama = function(_, body)
+		if body.messages[2].content:find("PRISE DE POSTE", 1, true) then
+			postes = postes + 1
+			return decision("attendre", { secondes = 600 })
+		end
 		recus[#recus + 1] = body
 		return repondre and repondre(body) or decision("attendre", { secondes = 600 })
 	end })
 	cmd(env, "amelaye", "/amebots invoquer tous")
+	for _ = 1, 20 do
+		if postes >= #amebots.fiches.liste then break end
+		env:step(1)
+	end
 	env:step(1)
 	return env, recus
 end
@@ -234,6 +243,15 @@ T.describe("dialogue : autorité avant le modèle", function()
 		T.contains(table.concat(publics(env), "\n"), amebots.fiches.par_nom[PIOCHE].repli)
 	end)
 
+	T.it("réponse réduite au nom de l'interlocuteur : la phrase de repli la remplace", function()
+		local env = pret(function() return decision("attendre", { secondes = 600 }, { dire = "Luffy0805 !" }) end)
+		env:say("Luffy0805", "Pioche, ça va ?")
+		env:step(3)
+		local p = publics(env)
+		T.eq(#p, 1)
+		T.contains(p[1], amebots.fiches.par_nom[PIOCHE].repli)
+	end)
+
 	T.it("réponse anglaise demandée à un joueur de confiance anglophone ; filtre en anglais", function()
 		local env, recus = pret(function()
 			return decision("attendre", { secondes = 600 }, { dire = "I'm human, of course." })
@@ -294,6 +312,9 @@ T.describe("dialogue : consignes, ordres, validations", function()
 		local u = utilisateur(recus[1])
 		T.contains(u, "# Consignes de la Reine")
 		T.contains(u, "- Ne construisez rien près du lac.\n- Pas de galerie sous la gare.")
+		local apres = u:sub((u:find("# Événement", 1, true)))
+		T.contains(apres, "# Rappel : consignes de la Reine", "rappel après l'événement, juste avant la réponse")
+		T.contains(apres, "- Pas de galerie sous la gare.")
 		T.contains(cmd(env, "amelaye", "/amebots consignes Pioche"), "2 [AmeBot-Miner1] Pas de galerie")
 		T.contains(cmd(env, "amelaye", "/amebots consigne retirer 1"), "retirée")
 		T.eq(#amebots.consignes.pour(PIOCHE), 1)
@@ -306,8 +327,11 @@ T.describe("dialogue : consignes, ordres, validations", function()
 		env:say("Luffy0805", "Pioche, note : toujours éclairer les galeries")
 		env:step(3)
 		T.eq(#amebots.consignes.pour(PIOCHE), 0, "refusé pour un joueur de confiance")
-		T.contains(amebots.journal.derniers(PIOCHE, 5)[#amebots.journal.derniers(PIOCHE, 5)].resultat,
-			"seulement quand la Reine")
+		local refus = false
+		for _, e in ipairs(amebots.journal.derniers(PIOCHE, 5)) do
+			refus = refus or tostring(e.resultat):find("seulement quand la Reine", 1, true) ~= nil
+		end
+		T.ok(refus, "refus journalisé : seulement quand la Reine le demande")
 		env:step(70)
 		env:say("amelaye", "Pioche, note : toujours éclairer les galeries")
 		env:step(3)

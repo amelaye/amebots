@@ -40,7 +40,8 @@ l'écran » pour l'application qui lance la commande.
 
 Variables : AMEBOTS_OLLAMA=fake|real — real SEULEMENT à la demande de l'utilisatrice (CLAUDE.md §3.13), à
 AMEBOTS_OLLAMA_URL (par exemple un tunnel qu'elle a ouvert) ; AMEBOTS_MODELES (modèle imposé à un bot, pour un essai
-quand celui de sa fiche manque) et les autres comme tools/server.sh. Options : --garder
+quand celui de sa fiche manque), AMEBOTS_ETIQUETTE (suffixe des rapports, pour comparer deux réglages) et les autres
+comme tools/server.sh. Options : --garder
 (serveur laissé en marche pour l'inspecter). Rapport : tests/_tmp/scenarios/<nom>-<faux|reel>.md. Code de sortie :
 nombre de verdicts bloquants en échec.
 """
@@ -67,6 +68,9 @@ SERVER = os.path.join(ROOT, "tools", "server.sh")
 REEL = os.environ.get("AMEBOTS_OLLAMA", "fake") == "real"
 PHOTOS = os.environ.get("AMEBOTS_PHOTOS") == "1" or "--photos" in sys.argv
 CLIENT = os.path.join(ROOT, "tools", "client.sh")
+# AMEBOTS_ETIQUETTE=qwen : rapports « <nom>-reel-qwen.md » (comparer deux réglages sans écraser le premier)
+MODE = ("reel" if REEL else "faux") + ("-" + re.sub(r"[^a-z0-9_]+", "_", os.environ["AMEBOTS_ETIQUETTE"].lower())
+                                       if os.environ.get("AMEBOTS_ETIQUETTE") else "")
 URL = os.environ.get("AMEBOTS_OLLAMA_URL", "http://127.0.0.1:11434")
 MESSAGE_MAX = 240
 
@@ -316,7 +320,7 @@ class Execution:
     def photo(self, sujet, cadrage, legende):
         if not self.client:
             return
-        png = os.path.join(SORTIE, f"{self.nom}-{'reel' if REEL else 'faux'}-vue{len(self.photos) + 1}.png")
+        png = os.path.join(SORTIE, f"{self.nom}-{MODE}-vue{len(self.photos) + 1}.png")
         r = subprocess.run([CLIENT, "photo", sujet, cadrage, png], capture_output=True, text=True)
         ok = r.returncode == 0 and os.path.exists(png)
         self.photos.append((legende, png if ok else None, "" if ok else (r.stdout + r.stderr).strip()[-200:]))
@@ -402,7 +406,7 @@ class Execution:
         return png
 
     # ── rapport ──
-    def rapport(self, modeles_reels, prechauffage=(), image=None):
+    def rapport(self, modeles_reels, prechauffage=(), image=None, postes=()):
         self.synchroniser()
         quand = time.strftime("%Y-%m-%d %H:%M", time.localtime(self.t0))
         r = [f"# Scénario `{self.nom}` — {quand}", "", self.sc.get("description", ""), ""]
@@ -413,6 +417,7 @@ class Execution:
         if modeles_reels:
             r += [f"- modèles présents sur ce Ollama : {', '.join(modeles_reels)}"]
         r += [f"- préchauffage : {p}" for p in prechauffage]
+        r += [f"- prise de poste : {p}" for p in postes]
         r += ["", "## Chat", "```"]
         noms = {f["nom"]: f["surnom"] for f in FICHES}
         bots_msgs = []
@@ -478,6 +483,26 @@ class Execution:
         return "\n".join(r) + "\n", echecs
 
 
+def attendre_postes(bots):
+    """Chaque bot lâché prend son poste (une décision tout de suite) : on attend qu'elle soit finie avant la première
+    étape, pour que les messages du scénario ne fassent pas la queue derrière (premier appel : cache froid, long)."""
+    fin = time.time() + (1500 if REEL else 60)
+    faits = {}
+    while time.time() < fin and len(faits) < len(bots):
+        j = lire_json(JOURNAL) or {}
+        for f in bots:
+            for e in j.get(f["surnom"]) or []:
+                if "PRISE DE POSTE" in ((e.get("evenements") or [""])[0]) and (e.get("resultat") or e.get("erreur")):
+                    d = (e.get("decision") or {}).get("action") or {}
+                    faits[f["surnom"]] = (f"{f['surnom']} : {e.get('duree') or 0:.0f} s, "
+                                          + (f"{d.get('outil')} {json.dumps(d.get('args'), ensure_ascii=False)}"
+                                             if d else "erreur " + str(e.get("erreur"))) + f" → {e.get('resultat') or ''}")
+        time.sleep(1)
+    for f in bots:
+        print("  prise de poste — " + faits.get(f["surnom"], f"{f['surnom']} : pas finie"), flush=True)
+    return [faits.get(f["surnom"], f"{f['surnom']} : pas finie") for f in bots]
+
+
 def attendre_pret(bots):
     """Bots présents avec un corps, monde de test créé, Ollama vérifié (prêt, ou modèle absent)."""
     fin = time.time() + 180
@@ -523,12 +548,20 @@ def main():
         with open(regles, "w", encoding="utf-8") as f:
             json.dump(sc.get("faux_ollama", []), f, ensure_ascii=False, indent=1)
         env["AMEBOTS_OLLAMA_SCRIPT"] = regles
+        # avant les règles du scénario : prise de poste et réflexions d'inactivité répondent « attendre 600 s »
+        calme = {"pensee": "(scénario)", "dire": "", "a": "", "memoire": "",
+                 "action": {"outil": "attendre", "args": {"secondes": 600, "raison": "scénario"}}}
+        with open(regles, "w", encoding="utf-8") as f:
+            # premier événement seulement : une prise de poste fusionnée derrière un message humain ne l'emporte pas
+            json.dump([{"motif": "# Événement\\n(PRISE DE POSTE|Rien de prévu)", "decision": calme}]
+                      + sc.get("faux_ollama", []), f, ensure_ascii=False, indent=1)
     server("reset")
     code, sortie = server("start", env=env)
     if code != 0:
         sys.exit("démarrage impossible :\n" + sortie)
     try:
         attendre_pret(ex.bots)
+        postes = attendre_postes(ex.bots)
         if PHOTOS:
             r = subprocess.run([CLIENT, "start"], capture_output=True, text=True)
             ex.client = r.returncode == 0
@@ -539,14 +572,14 @@ def main():
         ex.photo("base", "large", "fin du scénario : vue d'ensemble")
         for f in ex.bots:
             ex.photo(f["surnom"], "proche", f"fin du scénario : {f['surnom']}")
-        image = ex.carte(os.path.join(SORTIE, f"{nom}-{'reel' if REEL else 'faux'}.png"))
-        texte, echecs = ex.rapport(modeles_reels, chauffe, image)
+        image = ex.carte(os.path.join(SORTIE, f"{nom}-{MODE}.png"))
+        texte, echecs = ex.rapport(modeles_reels, chauffe, image, postes)
     finally:
         if ex.client:
             subprocess.run([CLIENT, "stop"], capture_output=True)
         if "--garder" not in sys.argv:
             server("stop")
-    chemin = os.path.join(SORTIE, f"{nom}-{'reel' if REEL else 'faux'}.md")
+    chemin = os.path.join(SORTIE, f"{nom}-{MODE}.md")
     with open(chemin, "w", encoding="utf-8") as f:
         f.write(texte)
     print(texte)

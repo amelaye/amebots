@@ -16,18 +16,20 @@ local communs = dofile(mp .. "/outils/communs.lua")
 local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision }
 local f = file_mod.nouvelle()
 M.file = f
-local bots = {} -- [nom] = { prochaine, generation, occupe, dernier_refus, recents = { … } }
+local bots = {} -- [nom] = { prochaine, generation, occupe, dernier_refus, en_poste, recents = { … } }
+
+-- Événement de prise de poste : dès qu'un bot est lâché (invoqué, de retour d'une pause ou d'une quarantaine, serveur
+-- redémarré), il se met au travail sans attendre sa première réflexion d'inactivité (demande de l'administratrice).
+M.PRISE_DE_POSTE = "PRISE DE POSTE : tu arrives au travail. Mets-toi au travail tout de suite : choisis une action "
+	.. "utile de ton métier, dans tes zones."
 
 local function maintenant() return core.get_us_time() / 1e6 end
 local function texte(s) return core.get_translated_string("fr", s or "") end
 
 local function b(nom)
 	if not bots[nom] then
-		local i = 1
-		for k, fi in ipairs(amebots.fiches.liste) do if fi.nom == nom then i = k end end
-		-- premières réflexions étalées : les sept bots n'appellent pas Ollama en même temps
-		bots[nom] = { prochaine = maintenant() + amebots.cfg.reflexion_inactif * (0.2 + 0.1 * i), generation = 0,
-			recents = {} }
+		-- la prise de poste vient d'abord (M.pas) ; la file envoie les appels un par un, par priorité
+		bots[nom] = { prochaine = maintenant() + amebots.cfg.reflexion_inactif, generation = 0, recents = {} }
 	end
 	return bots[nom]
 end
@@ -128,9 +130,23 @@ local function contexte(meta)
 	return { origine = "initiative" }
 end
 
+-- Une réponse à un humain qui n'est que son nom (« Luffy0805 ») ne dit rien : la phrase de repli la remplace.
+local function sans_contenu(texte_dit, interlocuteur)
+	local n = amebots.normaliser(texte_dit or "")
+	local i = amebots.normaliser(interlocuteur or "")
+	if i ~= "" then n = n:gsub(i:gsub("%p", "%%%0"), "") end
+	return not n:find("%w")
+end
+
 -- Publie la phrase d'une décision (ou la phrase de repli) et le note au journal.
 local function dire(nom, texte_dit, a, meta, entree)
 	if texte_dit == "" then return end
+	if (meta.statut == "ADMIN" or meta.statut == "CONFIANCE") and sans_contenu(texte_dit, meta.interlocuteur) then
+		local fiche = amebots.fiches.par_nom[nom]
+		texte_dit = (meta.langue == "en" and fiche.repli_en or fiche.repli) or ""
+		entree.filtre = "réponse vide remplacée par la phrase de repli"
+		if texte_dit == "" then return end
+	end
 	local ok, s, filtre = amebots.dialogue.parler(nom, texte_dit, a, contexte(meta))
 	entree[ok and "parole" or "parole_retenue"] = s
 	if filtre then entree.filtre = "jamais humain" end
@@ -193,14 +209,32 @@ function M.executer(nom, d, entree, meta)
 	if suite and e.enchaines < ENCHAINES_MAX then
 		M.declencher(nom, 3, suite)
 	else
-		-- Même refus deux fois de suite, ou trop de décisions sans tâche ni attente : 60 s de répit avant la
-		-- prochaine réflexion (docs/OUTILS.md §2 ; pas de boucle d'appels).
-		e.enchaines, e.dernier_refus, e.prochaine = 0, nil, maintenant() + 60
+		-- Même refus deux fois de suite : 60 s de répit (docs/OUTILS.md §2). Trois décisions sans tâche ni attente
+		-- (consultations qui tournent en rond) : le bot est inactif, il attend sa réflexion d'inactivité ; avec 60 s,
+		-- un petit modèle relançait inventaire et observer sans fin (vrai Ollama, J5 : une décision toutes les 50 s).
+		local repit = (not r.ok and suite == nil) and 60 or amebots.cfg.reflexion_inactif
+		e.enchaines, e.dernier_refus, e.prochaine = 0, nil, maintenant() + repit
 	end
 end
 
 local ATTENDRE = { pensee = "décision invalide deux fois", dire = "", a = "", memoire = "",
 	action = { outil = "attendre", args = { secondes = 60 } } }
+
+-- Lieux que le bot peut nommer (schéma de la décision) : base, ici, repères, autres bots présents ; 30 au plus.
+local function lieux_connus(nom)
+	local t = { "base", "ici" }
+	local reperes = {}
+	for r in pairs(amebots.zones.reperes()) do
+		if r ~= "base" then reperes[#reperes + 1] = r end
+	end
+	table.sort(reperes)
+	for _, r in ipairs(reperes) do t[#t + 1] = r end
+	for _, fi in ipairs(amebots.fiches.liste) do
+		if fi.nom ~= nom and amebots.presence.entite.objet(fi.nom) then t[#t + 1] = fi.surnom end
+	end
+	while #t > 30 do table.remove(t) end
+	return t
+end
 
 local function envoyer(a)
 	local nom, meta = a.bot, a.meta or {}
@@ -215,7 +249,8 @@ local function envoyer(a)
 	local usr = prompt.utilisateur(etat, amebots.consignes.pour(nom),
 		memoire.selectionner(memoire.liste(nom), a.evenements[1], os.time(), 6),
 		amebots.dialogue.conversation_texte(meta.ligne), evenements)
-	local schema = decision.schema(outils.liste, meta.statut == "ADMIN" or meta.statut == "CONFIANCE")
+	local schema = decision.schema(outils.liste, meta.statut == "ADMIN" or meta.statut == "CONFIANCE", outils.defs,
+		lieux_connus(nom))
 	local modele = amebots.cfg.modeles[nom]
 	local gen = b(nom).generation
 	local entree = amebots.journal.noter(nom, { t = os.time(), priorite = a.priorite, evenements = a.evenements,
@@ -282,8 +317,15 @@ function M.pas()
 	if cfg.actif_sans_joueur or #core.get_connected_players() > 0 then
 		for _, fiche in ipairs(amebots.fiches.liste) do
 			local nom, e = fiche.nom, b(fiche.nom)
-			if t >= e.prochaine and not e.occupe and not f.attente[nom] and not amebots.deplacement.en_cours[nom]
-					and pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom) then
+			local la = pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
+			if not la then
+				e.en_poste = nil -- absent, en pause, en quarantaine : il reprendra son poste en revenant
+			elseif not e.en_poste then
+				-- priorité 3 (événement de tâche) : au démarrage, sept premiers appels lents se suivent, et une demande
+				-- de priorité 4 serait abandonnée après 2 minutes dans la file
+				e.en_poste, e.prochaine = true, t + cfg.reflexion_inactif
+				file_mod.ajouter(f, nom, 3, M.PRISE_DE_POSTE, t)
+			elseif t >= e.prochaine and not e.occupe and not f.attente[nom] and not amebots.deplacement.en_cours[nom] then
 				e.prochaine = t + cfg.reflexion_inactif
 				file_mod.ajouter(f, nom, 4, "Rien de prévu depuis un moment. Que fais-tu ?", t)
 			end

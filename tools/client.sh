@@ -53,9 +53,11 @@ fullscreen = false
 enable_sound = false
 mute_sound = true
 sound_volume = 0
-viewing_range = 100
-fps_max = 25
-fps_max_unfocused = 25
+viewing_range = 70
+fps_max = 10
+fps_max_unfocused = 5
+enable_clouds = false
+enable_particles = false
 enable_minimap = false
 show_nametag_backgrounds = true
 camera_smoothing = 0
@@ -88,7 +90,8 @@ cmd_photo() {
 	id=$(fenetre)
 	[ -n "$id" ] || { echo "fenêtre du client introuvable"; exit 1; }
 	mkdir -p "$(dirname "$png")"
-	screencapture -x -o -l "$id" "$png" || { echo "capture refusée (autorisation Enregistrement de l'écran ?)"; exit 1; }
+	err=$(screencapture -x -o -l "$id" "$png" 2>&1) || { echo "capture refusée (fenêtre $id : $err)"; exit 1; }
+	[ -s "$png" ] || { echo "capture vide (fenêtre $id : autorisation Enregistrement de l'écran ?)"; exit 1; }
 	echo "$png"
 }
 

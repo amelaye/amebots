@@ -167,6 +167,11 @@ d'aller dans une zone jamais générée : `core.emerge_area` (asynchrone).
 ### 4.2 L'Esprit (Ollama)
 - Appelé seulement sur événement : interpellation (humain, bot, admin), fin/échec de tâche, commande reçue,
   minuterie d'inactivité (`amebots_reflexion_inactif`, défaut 300 s : le processeur est partagé, §5.4).
+- **Prise de poste** (demande de l'administratrice, 2026-12-17) : dès qu'un bot est lâché (invoqué, serveur
+  redémarré, fin de pause ou de quarantaine), il reçoit aussitôt l'événement « PRISE DE POSTE : mets-toi au travail »,
+  en priorité 3, sans attendre sa minuterie d'inactivité. Le premier appel à chaque modèle (cache froid : tout le
+  prompt à lire sur le processeur) a un délai long, `amebots_ollama_timeout_premier` (600 s) ; c'est d'ordinaire
+  cette prise de poste, que personne n'attend, et qui remplit le cache pour les réponses suivantes.
 - **Une décision par appel**, au format JSON contraint (`docs/OUTILS.md` §1) : une pensée courte (journalisée,
   jamais affichée), éventuellement une phrase à dire, **une** action, éventuellement un souvenir.
 - Le modèle ne place jamais un bloc : il choisit un outil de haut niveau (« construire une maison à colombages de
@@ -243,7 +248,7 @@ acceptable : un bâtiment conçu se construit en 20 à 40 minutes.
 - Une seule file pour tout le mod, `amebots_ollama_paralleles` requêtes en vol (défaut 1 : serveur sans GPU, §5.4 ;
   deux requêtes simultanées ne vont pas plus vite sur 4 cœurs).
 - Priorités : 0 ordre ou recadrage de l'admin, 1 joueur de confiance qui interpelle, 2 bot qui interpelle,
-  3 événement de tâche, 4 réflexion d'inactivité. Un joueur ordinaire ne déclenche **jamais** d'appel (§6.3).
+  3 événement de tâche ou prise de poste, 4 réflexion d'inactivité. Un joueur ordinaire ne déclenche **jamais** d'appel (§6.3).
 - **Au plus une demande en attente par bot** : un nouvel événement remplace l'ancien (fusion des événements).
   Les réflexions d'inactivité trop vieilles (> 2 min dans la file) sont abandonnées.
 - Plafond global `amebots_max_appels_minute` (défaut 3) ; au-delà, seules les priorités 0 et 1 passent.

@@ -16,10 +16,10 @@ bots:            ## fiches des bots et configuration Claude Code (hook, bloc com
 i18n:            ## messages fixes traduits (locale/amebots.en.tr à jour) ; sans --check : met à jour le modèle
 	@python3 -I tools/i18n.py --check
 
-skins:           ## (re)dessine les peaux (textures/) et leurs aperçus (tests/_tmp/peaux/planches.png)
+skins:           ## (re)dessine les peaux et les coiffes 3D (textures/, models/) ; aperçus dans tests/_tmp/peaux/
 	@python3 -I tools/make_skins.py
 
-skins-check:     ## contrôle les peaux livrées (visage blanc uni, zones de peau, couleur du métier)
+skins-check:     ## contrôle peaux et coiffes 3D livrées (visage blanc uni, zones de peau, couleurs, = générées)
 	@python3 -I tools/make_skins.py --check
 
 fake-check:      ## autotest du faux Ollama (contrat de l'API, mots magiques, script)

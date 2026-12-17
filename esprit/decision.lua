@@ -24,10 +24,51 @@ function M.nettoyer(texte, max)
 end
 
 -- Schéma JSON de la décision pour ce bot : l'énumération des outils est la sienne (outils disponibles seulement).
--- repondre : un humain (administratrice, joueur de confiance) attend une réponse ; « dire » est alors exigé et
--- non vide, contrainte que la grammaire d'Ollama impose au modèle (minLength, vérifié le 2026-12-17 : sans elle, un
--- petit modèle laisse souvent « dire » vide).
-function M.schema(outils, repondre)
+-- La grammaire d'Ollama l'impose au modèle (vérifié le 2026-12-17) : ce qui n'y entre pas ne peut pas être produit.
+-- repondre : un humain (administratrice, joueur de confiance) attend une réponse ; « dire » est alors exigé et non vide
+-- (sans cela, un petit modèle laisse souvent « dire » vide).
+-- defs, lieux (facultatifs) : arguments de chaque outil, et lieux connus du bot ; chaque outil a alors ses arguments
+-- typés, et un lieu est un nom de la liste ou {x, y, z} (un petit modèle inventait « nord-est », « basement »).
+-- Jamais de liste vide : le moteur écrit une table vide en null, schéma refusé.
+local function schema_arg(d, lieux)
+	if d.type == "number" then return { type = "number" } end
+	if d.type == "string" then return { type = "string", maxLength = d.max } end
+	if d.type == "lieu" then
+		return { anyOf = {
+			{ type = "string", enum = lieux },
+			{ type = "object", required = { "x", "y", "z" }, additionalProperties = false,
+				properties = { x = { type = "number" }, y = { type = "number" }, z = { type = "number" } } } } }
+	end
+	return { type = "string" }
+end
+
+local function schema_action(outils, defs, lieux)
+	if not defs then
+		return { type = "object", required = { "outil", "args" },
+			properties = { outil = { enum = outils }, args = { type = "object" } } }
+	end
+	local variantes = {}
+	for _, nom in ipairs(outils) do
+		local args = { type = "object", additionalProperties = false }
+		local noms = {}
+		for n in pairs(defs[nom].args or {}) do noms[#noms + 1] = n end
+		table.sort(noms)
+		for _, n in ipairs(noms) do
+			local d = defs[nom].args[n]
+			args.properties = args.properties or {}
+			args.properties[n] = schema_arg(d, lieux)
+			if d.requis then
+				args.required = args.required or {}
+				args.required[#args.required + 1] = n
+			end
+		end
+		variantes[#variantes + 1] = { type = "object", required = { "outil", "args" }, additionalProperties = false,
+			properties = { outil = { type = "string", enum = { nom } }, args = args } }
+	end
+	return { anyOf = variantes }
+end
+
+function M.schema(outils, repondre, defs, lieux)
 	return {
 		type = "object",
 		required = repondre and { "pensee", "dire", "action" } or { "pensee", "action" },
@@ -35,8 +76,7 @@ function M.schema(outils, repondre)
 			pensee = { type = "string" }, dire = repondre and { type = "string", minLength = 2 } or { type = "string" },
 			a = { type = "string" },
 			memoire = { type = "string" },
-			action = { type = "object", required = { "outil", "args" },
-				properties = { outil = { enum = outils }, args = { type = "object" } } },
+			action = schema_action(outils, defs, lieux),
 		},
 	}
 end

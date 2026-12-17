@@ -259,7 +259,21 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   (2) `"base"` = la place du bot à la base (OUTILS §3), cible de marche recalée au sol (≤ 3 dessous, 1 dessus) ;
   (3) **réponse imposée** : quand l'administratrice ou un joueur de confiance attend, le schéma exige `dire` non vide
   (`minLength`, appliqué par la grammaire d'Ollama, vérifié) ; bornes du schéma écrites en entiers (HTTP 400 sur 2.0 ;
-  le faux Ollama le refuse aussi) ; (4) consigne de langue alignée sur SPEC §6.5 (« LANGUE : réponds en anglais »).
+  le faux Ollama le refuse aussi) ; (4) consigne de langue alignée sur SPEC §6.5 (« LANGUE : réponds en anglais ») ;
+  (5) répit après 3 décisions sans tâche ni attente = réflexion d'inactivité (et non plus 60 s, qui laissait un petit
+  modèle consulter sans fin) ; « même refus deux fois » garde ses 60 s (OUTILS §2). Remplace le point (3) du J4.
+- 2026-12-17 — **Prise de poste** (demande de l'administratrice : « dès qu'ils sont lâchés, ils commencent à
+  bosser ») : décision immédiate en priorité 3 à l'invocation, au redémarrage, en fin de pause ou de quarantaine
+  (SPEC §4.2) ; premier appel d'un modèle avec `amebots_ollama_timeout_premier` (600 s) : il remplace un
+  préchauffage séparé. **Arguments imposés par la grammaire** : chaque outil a ses arguments typés dans le schéma, et
+  un lieu est un nom de la liste du bot (base, ici, repères, bots présents) ou {x, y, z} ; vérifié avec le vrai
+  Ollama (« nord-est » n'est plus possible). **Consignes rappelées** juste avant la réponse (petits modèles).
+  Réponse à un humain réduite à son nom → phrase de repli.
+- 2026-12-17 — **Peaux v0.4 et coiffes en 3D** (demandes de l'administratrice) : vêtement de métier sur le torse
+  (gilets jaunes, orange, violet ; salopettes bleu de travail), couleur personnelle sur la coiffe et les manches,
+  matières texturées ; la tête étant un cube, visières, bords de chapeau, rebords et lampes sont des pièces 3D
+  (`models/amebots_coiffe_<rôle>.obj`, entité `amebots:coiffe` accrochée à la racine du corps). Mesures prises dans
+  `character.b3d` : la couche chapeau est affichée. Orientation à confirmer en jeu avec un client.
 - 2026-12-17 — **Images automatiques** (demande de l'administratrice) : vue de dessus à la fin de chaque scénario, et
   vues du jeu par un client « photo » (`tools/client.sh`, `AMEBOTS_PHOTOS=1`).
 

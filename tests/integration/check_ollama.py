@@ -49,8 +49,22 @@ def main():
     taille = max((len(s) for s in sysm), default=0)
     check(0 < taille < 12000, f"prompt système le plus long : {taille} caractères (< 12000)")
     check(any("ERREUR dans ta réponse précédente" in u for u in usrm), "réparation envoyée après une décision invalide")
-    enums = {tuple(r["format"]["properties"]["action"]["properties"]["outil"]["enum"]) for r in chat}
+    # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
+    enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
+             for r in chat}
     check(enums == {("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")}, f"outils proposés : {sorted(enums)}")
+    def lieux(r):
+        for v in r["format"]["properties"]["action"]["anyOf"]:
+            if v["properties"]["outil"]["enum"] == ["aller"]:
+                return v["properties"]["args"]["properties"]["cible"]["anyOf"][0]["enum"]
+        return []
+    check(all(lieux(r)[:2] == ["base", "ici"] for r in chat), "lieux imposés au modèle : liste fermée (base, ici, …)")
+    postes = sorted({m.group(1) for r in chat if "PRISE DE POSTE" in "".join(
+        x["content"] for x in r["messages"] if x["role"] == "user") for m in [re.search(r"Tu es (.+?) \(", systeme(r))] if m})
+    premier = "".join(x["content"] for x in chat[0]["messages"] if x["role"] == "user") if chat else ""
+    check("# Événement\nPRISE DE POSTE" in premier and postes,
+          f"prise de poste dès l'invocation (réflexion d'inactivité à 3600 s) : première requête ; "
+          f"{len(postes)} bot(s) avant leurs pauses de test ({', '.join(postes)})")
     check(not any(re.search(r"anneau|\bring\b|goops|c[ée]leste", x, re.I) for x in sysm + usrm),
           "aucune allusion à l'anneau de vol")
     check(not any(x in u for u in usrm for x in ("donne-moi du fer", "where is the iron", "chez alice")),

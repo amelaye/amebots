@@ -11,7 +11,9 @@ produire et vérifier.
 ## Règles non négociables
 - **Visage blanc uni** `#F4F4F4` : ni yeux, ni bouche, ni cheveux, ni ombre qui suggère des traits ; la coiffe
   mord au plus sur les 2 rangées du haut de la face. Mains blanches ou gantées, jamais couleur de peau.
-- Couleur du métier = couleur du nametag (`couleur:` de la fiche), dominante sur le haut du corps.
+- Vêtement de métier dominant sur le torse (v0.3, demande de l'administratrice) : gilet jaune fluo (mineurs),
+  salopette bleu de travail (ingénieurs), gilet orange fluo (cheminot), gilet violet (bâtisseuse) ; couleur
+  personnelle = couleur du nametag (`couleur:` de la fiche) sur la coiffe ou les manches.
 - 64 × 32, gabarit classique de `player_api` ; tenue **symétrique** (bras et jambe gauches réutilisent les droits).
 - Dessins originaux, CC BY-SA 4.0. Jamais une peau existante copiée ou « retouchée ».
 
@@ -21,13 +23,14 @@ produire et vérifier.
   clair +20 %), contour d'ombre d'un pixel aux bords des vêtements.
 - Écriture et lecture PNG sans dépendance (zlib, struct : Pillow n'est pas installé). Exécuter avec `python3 -I`.
   Couleur du métier et nom du fichier lus dans la fiche ; tenue décrite dans `tenue()` du script.
-- Sorties : `textures/amebots_<role>.png` ; aperçus dans `tests/_tmp/peaux/` : texture ×8 et planche face / dos /
-  profil reconstituée depuis les zones du gabarit.
+- Sorties : `textures/amebots_<role>.png` ; aperçus dans `tests/_tmp/peaux/` : texture ×8, planche face / dos /
+  profil reconstituée depuis les zones du gabarit, rendu en trois quarts `<peau>_3d.png` et `equipe.png` (les sept).
+  Les montrer à l'administratrice sans attendre qu'elle les demande.
 
 ## Vérifier
 1. Contrôles automatiques du script (`make skins-check`, dans `make check`) : taille, face blanche unie sous la
    coiffe, côtés et dos de la tête blancs, couche chapeau transparente sur le visage, avant-bras nus blancs, mains
-   blanches ou gantées, couleur du métier visible sur le torse. (Un détecteur de « tons chair » global a été écarté au
+   blanches ou gantées, couleur personnelle sur la coiffe ou les manches, vêtement de métier dominant sur le torse. (Un détecteur de « tons chair » global a été écarté au
    J2 : il prenait l'ocre, le rouge, la paille et le cuir pour de la peau.)
 2. **Regarder** les aperçus (Read sur les PNG) : silhouette humaine lisible, métier reconnaissable de loin (coiffe,
    couleur), visage blanc sans aucun trait. Décrire ce qu'on voit, critère par critère ; ne jamais valider sans avoir

@@ -124,6 +124,7 @@ function M.lire(get)
 		modele_grand = modeles.grand,
 		modele_petit = modeles.petit,
 		ollama_timeout = borne(tonumber(get("amebots_ollama_timeout")) or 180, 3, 600),
+		ollama_timeout_premier = borne(tonumber(get("amebots_ollama_timeout_premier")) or 600, 60, 1800),
 		ollama_num_ctx = math.floor(borne(tonumber(get("amebots_ollama_num_ctx")) or 8192, 2048, 32768)),
 		ollama_num_predict = math.floor(borne(tonumber(get("amebots_ollama_num_predict")) or 300, 50, 2000)),
 		ollama_threads = math.floor(borne(tonumber(get("amebots_ollama_threads")) or 3, 1, 16)),

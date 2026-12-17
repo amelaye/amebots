@@ -67,6 +67,21 @@ local function privs_attendus(fiche)
 	return core.privs_to_string(p, ",")
 end
 
+-- Coiffes 3D en jeu (amebots:coiffe), et combien sont accrochées à un corps.
+local function coiffes()
+	local n, accrochees = 0, 0
+	for _, ent in pairs(core.luaentities) do
+		if ent.name == "amebots:coiffe" then
+			n = n + 1
+			local parent = ent.object:get_attach()
+			if parent and parent:get_luaentity() and parent:get_luaentity().name == "amebots:corps" then
+				accrochees = accrochees + 1
+			end
+		end
+	end
+	return n, accrochees
+end
+
 local function corps()
 	local n, par_bot = 0, {}
 	for _, ent in pairs(core.luaentities) do
@@ -168,6 +183,17 @@ step("invocation", function(next_step)
 		end
 		local nb = amebots.presence.carte.compte()
 		check(nb >= 7 and nb <= 21, ("blocs tenus chargés : %d (1 à 3 par bot)"):format(nb))
+		-- coiffes 3D (docs/PEAUX.md §6) : une par bot, accrochée à la racine de son corps
+		local nc, acc = coiffes()
+		check(nc == 7 and acc == 7, ("coiffes 3D : %d, dont %d accrochées à un corps (7 attendues)"):format(nc, acc))
+		local inge = amebots.presence.entite.objet("AmeBot-Inge1")
+		local enfant = inge and inge:get_children()[1]
+		local p = enfant and enfant:get_properties()
+		check(p and p.mesh == "amebots_coiffe_inge.obj" and p.textures[1] == "amebots_coiffe_inge.png"
+			and p.pointable == false and p.static_save == false, "coiffe d'Inge : maillage, texture, ni frappable ni sauvée")
+		local treuil = amebots.presence.entite.objet("AmeBot-Inge2")
+		local ct = treuil and treuil:get_children()[1]
+		check(ct and ct:get_properties().mesh == "amebots_coiffe_inge2.obj", "Treuil : casquette à visière")
 		next_step()
 	end)
 end)
@@ -828,6 +854,7 @@ step("renvoi", function(next_step)
 	tape("itest_admin", "/amebots renvoyer tous")
 	wait_for(function() return corps() == 0 end, 5, function()
 		check(corps() == 0, "renvoyer tous : plus aucun corps")
+		check(coiffes() == 0, "renvoyer tous : aucune coiffe orpheline")
 		check(amebots.presence.carte.compte() == 0, "renvoyer tous : plus aucun bloc tenu")
 		local sauve = core.parse_json(amebots.stockage:get_string("etat")) or {}
 		local b = (sauve.bots or {})["AmeBot-Builder1"] or {}

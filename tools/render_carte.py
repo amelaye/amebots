@@ -197,7 +197,7 @@ def rendre(carte, sortie, titre=""):
         img.ligne(x - 6, y, x + 6, y, BLANC, 2)
         img.ligne(x, y - 6, x, y + 6, BLANC, 2)
         img.texte(x + 8, y + 4, nom, BLANC)  # sous le repère : le nom d'un bot posé là s'écrit au-dessus
-    for b in carte.get("bots", []):
+    for j, b in enumerate(carte.get("bots", [])):
         c = rgb(b.get("couleur"))
         trajet = [ecran(p[0], p[1]) for p in b.get("trajet", [])]
         for (ax, ay), (bx, by) in zip(trajet, trajet[1:]):
@@ -212,7 +212,7 @@ def rendre(carte, sortie, titre=""):
             x, y = ecran(b["pos"]["x"], b["pos"]["z"])
             img.disque(x, y, 6, NOIR)
             img.disque(x, y, 5, c)
-            img.texte(x + 8, y - 12, b.get("surnom", ""), c)
+            img.texte(x + 8, y - 12 if j % 2 == 0 else y + 4, b.get("surnom", ""), c)  # voisins : dessus, dessous
 
     img.rect(0, 0, img.w - 1, haut - 1, (25, 25, 30))
     img.texte(4, 5, titre or "vue de dessus", BLANC, contour=None)
