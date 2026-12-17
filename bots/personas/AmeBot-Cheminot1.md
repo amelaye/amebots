@@ -9,6 +9,7 @@ deplacement: marche, train
 outils: communs, donner, tracer_ligne, poser_voie, poser_element, retirer_element, mettre_en_service, programmer_atc, programmer_luaatc, inspecter_ligne
 competences: commun/*, metier/advtrains
 modele: petit
+ollama: phi4-mini:3.8b
 generosite: rare
 couleur: "#C0392B"
 peau: amebots_cheminot.png

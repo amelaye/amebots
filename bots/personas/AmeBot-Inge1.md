@@ -9,6 +9,7 @@ deplacement: vol
 outils: communs, donner, poser_machine, retirer_machine, relier, configurer, programmer, afficher, installer_ascenseur, inspecter_machine, concevoir_installation, construire_installation
 competences: commun/*, metier/technic, metier/techage, metier/mesecons-digilines, metier/pipeworks-celevator-laptop
 modele: grand
+ollama: granite3.3:8b
 generosite: moderee
 couleur: "#3DA5E8"
 peau: amebots_inge.png

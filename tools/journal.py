@@ -68,9 +68,13 @@ def main():
             args = json.dumps(nombres(d["action"].get("args") or {}), ensure_ascii=False)
             print(f"   décision : {d['action']['outil']} {args} — pensée : {d.get('pensee', '')}")
             if d.get("dire"):
-                print(f"   dirait (non publié au J4) : {d['dire']}")
+                print(f"   voulait dire : {d['dire']}")
             if d.get("memoire"):
                 print(f"   retient : {d['memoire']}")
+        if e.get("parole"):
+            print(f"   publié : {e['parole']}" + (" (filtre « jamais humain »)" if e.get("filtre") else ""))
+        if e.get("parole_retenue"):
+            print(f"   parole retenue : {e['parole_retenue']}")
         if e.get("resultat"):
             print(f"   résultat : {e['resultat']}")
 

@@ -27,7 +27,7 @@ amebots.fiches, erreurs = fiches.charger(mp .. "/bots/personas", function(d) ret
 	end)
 for _, err in ipairs(erreurs) do core.log("error", "[amebots] fiche refusée : " .. err) end
 amebots.normaliser = fiches.normaliser
--- Modèle d'Ollama de chaque bot : son réglage propre s'il existe, sinon celui de son gabarit
+-- Modèle d'Ollama de chaque bot : celui de sa fiche, sauf réglage de l'administratrice (bot, puis gabarit)
 amebots.cfg.modeles, erreurs = config.modeles(reglage, amebots.cfg, amebots.fiches.liste, fiches.normaliser)
 for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
 function amebots.trouver(texte) return fiches.trouver(amebots.fiches, texte) end

@@ -10,7 +10,7 @@ Référence : `docs/SPEC.md` §4–5 et `docs/OUTILS.md` §1–2. Ce skill dit *
 ## Requête
 `POST {amebots_ollama_url}/api/chat`, `stream: false`, en-tête `Content-Type: application/json`.
 ```json
-{ "model": "<modèle du gabarit du bot>", "stream": false, "keep_alive": -1,
+{ "model": "<modèle du bot (sa fiche)>", "stream": false, "keep_alive": -1,
   "format": { "type": "object", "required": ["pensee", "action"], "properties": { "…": "…" } },
   "options": { "temperature": 0.6, "num_ctx": 8192, "num_predict": 300, "num_thread": 3 },
   "messages": [ { "role": "system", "content": "…" }, { "role": "user", "content": "…" } ] }
@@ -67,29 +67,34 @@ lancer de conception quand un échange avec l'admin ou un joueur de confiance es
   dans les blocs stables.
 - Budget total visé ≤ ~4 000 tokens d'entrée (estimation des fiches actuelles : ~2 300 stables + ~1 400 variables) ;
   sortie ≤ 400. Tout ajout au bloc commun se paie 5 fois.
-- `keep_alive` long pour éviter de recharger le modèle ; ne pas changer de modèle entre bots.
+- `keep_alive` long pour éviter de recharger le modèle ; chaque bot garde toujours le même modèle (le sien).
 
-## La machine et les deux gabarits (SPEC §5.4)
+## La machine, les gabarits et un modèle par bot (SPEC §5.4)
 Xeon E3-1270 v6 4c/8t, 64 Go DDR4-2400, HDD, **sans GPU**, processeur partagé avec Luanti.
 - Génération limitée par la bande passante mémoire : ~4–6 tokens/s (7–8 B Q4), ~10–14 (3–4 B) ; lecture du prompt
   quelques dizaines (7–8 B) à une centaine (3–4 B) de tokens/s. **Ordres de grandeur à mesurer**, jamais à promettre.
-- Gabarit par personnage (champ `modele:` de la fiche) : `grand` (Archi, Inge) → `amebots_ollama_modele_grand` ;
-  `petit` (le Chef, Pioche, Galène, Sillon, Treuil) → `amebots_ollama_modele_petit`. Réglage facultatif
-  `amebots_ollama_modele_<surnom>` (archi, inge, treuil, le_chef, pioche, galene, sillon) : modèle propre au bot, avant
-  son gabarit (`config.modeles` → `amebots.cfg.modeles[nom]`). Vérification par bot : un modèle absent ne fait taire
-  que les bots qui l'utilisent.
+- **Un modèle différent par bot (exigence)** : champ `ollama:` de la fiche (nom avec étiquette), dans la classe de
+  taille du gabarit (`modele:` grand 7–8 B : Archi, Inge ; petit 3–4 B : les autres) ; deux fiches n'ont jamais le
+  même modèle (`tools/check_bots.py`, `test_fiches`). Ordre (`config.modeles` → `amebots.cfg.modeles[nom]`) :
+  `amebots_ollama_modele_<surnom>` (archi, inge, treuil, le_chef, pioche, galene, sillon), puis
+  `amebots_ollama_modele_grand` / `_petit` (imposent un modèle à tout un gabarit : essais, faux Ollama), puis la
+  fiche. Vérification par bot : un modèle absent ne fait taire que les bots qui l'utilisent ; `x:latest` dans
+  `/api/tags` vaut aussi pour un réglage `x`.
 - `num_thread` = `amebots_ollama_threads` (3) dans `options` : un cœur reste à Luanti.
-- `keep_alive: -1` : les deux modèles restent chargés (le HDD rend un rechargement très lent).
-- Cache : côté serveur `OLLAMA_NUM_PARALLEL=7` (un emplacement par bot) ; côté mod, une requête à la fois et un
-  préfixe stable par bot (commun → persona → outils), compétences métier après. Vérifier au J11 que le préfixe est
+- `keep_alive: -1` : les sept modèles restent chargés (le HDD rend un rechargement très lent).
+- Cache : un modèle par bot, donc `OLLAMA_NUM_PARALLEL=1` suffit (un emplacement par modèle = par bot) ; côté mod,
+  une requête à la fois et un préfixe stable par bot (commun → persona → outils), compétences métier après. Vérifier au J11 que le préfixe est
   bien réutilisé (`prompt_eval_count` faible au deuxième appel d'un même bot).
 - Modèles à réflexion (familles qui « pensent ») : réflexion **désactivée** (`think: false` si la version d'Ollama
   le prend en charge) ; sur ce processeur, des centaines de tokens de réflexion coûteraient des minutes.
 - Soupape de charge : pas de nouvel appel si `core.get_server_max_lag()` > `amebots_lag_max`.
 
 ## Choisir les modèles (jalon J11, avec l'utilisatrice)
-Candidats (SPEC §5.4) — grand : `qwen3:8b`, `ministral-3:8b`, `mistral:7b` ; petit : `gemma3:4b`, `qwen3:4b`,
-`ministral-3:3b`. Noms à vérifier dans la bibliothèque Ollama le jour venu (de meilleurs auront pu sortir).
+Choix actuel, un par bot (SPEC §5.4, fiches) — Archi `ministral-3:8b`, Inge `granite3.3:8b`, le Chef
+`phi4-mini:3.8b`, Pioche `llama3.2:3b`, Galène `gemma3:4b`, Sillon `ministral-3:3b`, Treuil
+`qwen3:4b-instruct-2507-q4_K_M`. Modèles **sans réflexion** seulement (le mod n'envoie pas `think`). Remplacer un
+modèle qui déçoit dans la fiche, par un modèle de la même classe de taille qu'aucun autre bot n'a ; nom vérifié dans
+la bibliothèque Ollama, avec son étiquette.
 Mesurer sur les mêmes scénarios : % de décisions valides du premier coup, qualité du français (accords selon le
 genre du bot, ton), voix des personnages, faits inventés, latence médiane et p95, lag de Luanti pendant l'inférence,
 mémoire. Rapport `sim-analyst`. Aucun nom de modèle n'est écrit dans le code.

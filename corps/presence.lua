@@ -163,14 +163,17 @@ function M.suspendre_si_vide(nom, obj)
 	end
 end
 
+-- Place du bot à la base, où il apparaît et revient (au sol, praticable), ou nil tant que la carte n'est pas prête.
+function M.place_base(nom)
+	for i, f in ipairs(amebots.fiches.liste) do
+		if f.nom == nom then return place_a_la_base(i) end
+	end
+end
+
 -- Retour immédiat à la base (quarantaine, malaise).
 function M.retour_base(nom)
-	for i, f in ipairs(amebots.fiches.liste) do
-		if f.nom == nom then
-			local pos = place_a_la_base(i)
-			if pos then M.teleporter(nom, { x = pos.x, y = pos.y + 0.5, z = pos.z }) end
-		end
-	end
+	local pos = M.place_base(nom)
+	if pos then M.teleporter(nom, { x = pos.x, y = pos.y + 0.5, z = pos.z }) end
 end
 
 -- Quarantaine (disjoncteur, sentinelle) : déplacement coupé, retour immédiat à la base, puis plus rien de tenu.

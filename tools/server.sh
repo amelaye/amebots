@@ -19,9 +19,13 @@
 # Variables :
 #   AMEBOTS_OLLAMA=fake|real   fake (défaut) : faux Ollama local ; real : vrai Ollama, SEULEMENT à la demande de
 #                              l'utilisatrice (CLAUDE.md §3.13), à AMEBOTS_OLLAMA_URL (défaut 127.0.0.1:11434)
-#   AMEBOTS_MODELE_GRAND, AMEBOTS_MODELE_PETIT   modèles du vrai Ollama (mode real seulement)
+#   AMEBOTS_MODELE_GRAND, AMEBOTS_MODELE_PETIT   mode real seulement : modèle imposé à tout un gabarit ; vides,
+#                              chaque bot prend le modèle de sa fiche (champ ollama:)
+#   AMEBOTS_MODELES=pioche=qwen2.5:3b,archi=mistral:7b-instruct   mode real seulement : modèle imposé à un bot
+#                              (clé = surnom sans accent ni espace : archi, inge, treuil, le_chef, pioche, galene, sillon)
 #   AMEBOTS_OLLAMA_SCRIPT=…    règles de réponse du faux Ollama (JSON, voir tools/fake_ollama.py)
 #   AMEBOTS_REFLEXION=300      secondes entre deux réflexions d'un bot inactif
+#   AMEBOTS_INVOQUES=tous      bots invoqués au démarrage (surnoms ou comptes, séparés par des virgules)
 #   AMEBOTS_PORT=30002         port UDP du serveur (chester utilise 30001)
 #   AMEBOTS_OLLAMA_PORT=11435  port du faux Ollama (jamais 11434)
 #   AMEBOTS_LAN=1              écoute sur toutes les interfaces (sinon 127.0.0.1)
@@ -66,10 +70,12 @@ EOF
 	if [ "$MODE" = real ]; then
 		ollama_url=${AMEBOTS_OLLAMA_URL:-http://127.0.0.1:11434}
 		grand=${AMEBOTS_MODELE_GRAND:-}; petit=${AMEBOTS_MODELE_PETIT:-}
-		[ -n "$grand" ] && [ -n "$petit" ] || echo "AMEBOTS_MODELE_GRAND et AMEBOTS_MODELE_PETIT non réglés : Esprit éteint"
+		[ -n "$grand$petit" ] || echo "AMEBOTS_MODELE_GRAND et _PETIT non réglés : chaque bot prend le modèle de sa fiche"
+		par_bot=$(printf '%s' "${AMEBOTS_MODELES:-}" | tr ',' '\n' |
+			sed -n 's/^ *\([a-z_]*\) *= *\([A-Za-z0-9._:\/-]*\) *$/amebots_ollama_modele_\1 = \2/p')
 	else
 		ollama_url="http://127.0.0.1:$OLLAMA_PORT"
-		grand=amebots-grand:fake; petit=amebots-petit:fake
+		grand=amebots-grand:fake; petit=amebots-petit:fake; par_bot=""
 	fi
 	bind="127.0.0.1"; [ "${AMEBOTS_LAN:-0}" = 1 ] && bind="0.0.0.0"
 	cat > "$CONF" <<EOF
@@ -88,11 +94,12 @@ secure.http_mods = amebots
 amebots_ollama_url = $ollama_url
 amebots_ollama_modele_grand = $grand
 amebots_ollama_modele_petit = $petit
+$par_bot
 amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
 amebots_territoire = -96,-96,96,96
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)
 amebots_base = 8,7,0
-amebots_invoques_au_demarrage = tous
+amebots_invoques_au_demarrage = ${AMEBOTS_INVOQUES:-tous}
 amebots_dev.enabled = true
 EOF
 }

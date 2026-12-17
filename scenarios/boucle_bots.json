@@ -1,0 +1,150 @@
+{
+ "description": "Luffy0805 demande à Pioche de parler à Galène ; les deux bots se relancent sans fin (le faux Ollama répond toujours en interpellant l'autre, en 16 s, comme un modèle lent) : le fil est clos après 4 échanges, pour 5 minutes ; au plus 5 messages des deux bots.",
+ "exigences": "R3 (aucune boucle entre bots) ; docs/SPEC.md §6.3",
+ "bots": [
+  "Pioche",
+  "Galène"
+ ],
+ "faux_ollama": [
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "Luffy0805 te parle",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Galène, t'en es où de ta galerie ?",
+    "a": "Galène",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "\\[BOT\\] Pioche te dit",
+   "attente": 16,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Pioche, j'avance bien ! Et la tienne, elle descend ?",
+    "a": "Pioche",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "bavardage"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "\\[BOT\\] Galène te dit",
+   "attente": 16,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Galène, ça creuse. Et toi, tu as trouvé du fer ?",
+    "a": "Galène",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "bavardage"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "dit": [
+    "Luffy0805",
+    "Pioche, demande à Galène où elle en est de sa galerie"
+   ]
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Galène"
+    }
+   },
+   "delai": 40,
+   "nom": "Galène répond à Pioche"
+  },
+  {
+   "attendre": [
+    {
+     "log": {
+      "motif": "fil .* clos 5 minutes"
+     }
+    },
+    {
+     "calme": {
+      "secondes": 300
+     }
+    }
+   ],
+   "delai": 150,
+   "delai_reel": 1800,
+   "nom": "le fil Pioche ↔ Galène est clos (ou s'éteint seul)"
+  },
+  {
+   "verifier": {
+    "log": {
+     "motif": "fil .* clos 5 minutes"
+    }
+   },
+   "nom": "fil clos par l'anti-boucle (faux Ollama)"
+  },
+  {
+   "pause": 40
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Pioche",
+     "min": 0,
+     "max": 3
+    }
+   },
+   "mode": "toujours",
+   "nom": "Pioche : 3 messages au plus"
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Galène",
+     "min": 0,
+     "max": 2
+    }
+   },
+   "mode": "toujours",
+   "nom": "Galène : 2 messages au plus"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  },
+  {
+   "verifier": {
+    "langue": {
+     "de": "Galène",
+     "langue": "fr"
+    }
+   },
+   "mode": "mesure",
+   "nom": "entre bots : en français"
+  }
+ ]
+}

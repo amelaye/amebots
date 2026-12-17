@@ -272,7 +272,8 @@ local function evenement(nom, statut, texte, lng, commande)
 		or ("[CONFIANCE] %s %s"):format(nom, commande and "t'ordonne" or "te parle")
 	local quoi = statut == "ADMIN" and "RECADRAGE / ORDRE DE L'ADMINISTRATRICE : obéis."
 		or "ORDRE D'UN JOUEUR DE CONFIANCE : obéis, dans les règles."
-	return ("%s : « %s » — %s%s"):format(tete, couper(texte, 240), quoi, lng == "en" and " LANGUE : anglais." or "")
+	return ("%s : « %s » — %s%s"):format(tete, couper(texte, 240), quoi, lng == "en"
+		and " LANGUE : réponds en anglais (« dire » en anglais, English only)." or "")
 end
 
 -- Un humain parle dans le chat public (register_on_chat_message). Renvoie toujours false : le message reste public.

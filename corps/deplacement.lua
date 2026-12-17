@@ -22,6 +22,16 @@ local function libre(p)
 	return not solide(p) and not solide({ x = p.x, y = p.y + 1, z = p.z })
 end
 
+-- Marche : place debout (sol praticable, pieds et tête libres) dans la colonne, au plus 3 blocs sous la cible ou 1
+-- au-dessus. Un repère peut flotter d'un bloc ou deux (amebots_base vient souvent de core.get_spawn_level, une
+-- estimation du générateur de carte : constaté au J5) ; un point vraiment en l'air reste inaccessible à pied.
+local function au_sol(p)
+	for _, d in ipairs({ 0, -1, 1, -2, -3 }) do
+		local q = { x = p.x, y = p.y + d, z = p.z }
+		if libre(q) and solide({ x = p.x, y = q.y - 1, z = p.z }) then return q end
+	end
+end
+
 local function chez_un_humain(pos)
 	if areas then
 		for _, a in pairs(areas:getAreasAtPos(pos)) do
@@ -112,6 +122,7 @@ end
 -- Chemin vers la cible, ou nil, raison.
 function M.chemin(bot, depart, cible, mode)
 	cible = vector.round(cible)
+	if mode == "marche" then cible = au_sol(cible) or cible end
 	if not amebots.presence.dans_territoire(cible) then return nil, S("hors du territoire des AmeBots") end
 	local qui = chez_un_humain(cible)
 	if qui then return nil, S("c'est chez @1", qui) end

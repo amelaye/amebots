@@ -117,6 +117,7 @@ local function etat_texte(nom)
 end
 
 local ENCHAINES_MAX = 3 -- décisions de suite sans tâche ni attente (consultations, refus)
+local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 
 -- Contexte de parole d'une décision : réponse à un humain, à un bot, ou parole spontanée.
 local function contexte(meta)
@@ -150,13 +151,23 @@ function M.executer(nom, d, entree, meta)
 	dire(nom, d.dire, d.a, meta, entree)
 	local outil = d.action.outil
 	local def = M.outils(amebots.fiches.par_nom[nom]).defs[outil]
-	local gen = e.generation
+	local gen, debut = e.generation, maintenant()
 	local r = def.executer(nom, d.action.args, function(ok, raison)
 		if b(nom).generation ~= gen then return end
 		e.occupe = nil
 		local fin = (ok and "tâche terminée : " or "tâche échouée : ") .. outil
 			.. (raison and (" (" .. texte(raison) .. ")") or "")
 		noter_recent(nom, fin)
+		-- Des tâches qui finissent aussitôt relancent chacune une décision : sans ce compte, un bot qui « rentre » à la
+		-- base où il est déjà boucle sans fin (constaté avec le vrai Ollama au J5 : 18 décisions de suite). Après 3, la
+		-- fin d'une tâche courte ne déclenche plus rien : le bot attend sa prochaine réflexion d'inactivité.
+		e.courtes = maintenant() - debut < TACHE_COURTE and (e.courtes or 0) + 1 or 0
+		if e.courtes >= COURTES_MAX then
+			e.courtes, e.prochaine = COURTES_MAX - 1, maintenant() + amebots.cfg.reflexion_inactif
+			core.log("action", ("[amebots] %s : %d tâches trop courtes de suite, plus de relance avant sa prochaine "
+				.. "réflexion"):format(nom, COURTES_MAX))
+			return
+		end
 		M.declencher(nom, 3, fin)
 	end, { meta = meta })
 	entree.resultat = (r.ok and "" or "refus : ") .. texte(r.resume)
@@ -204,7 +215,7 @@ local function envoyer(a)
 	local usr = prompt.utilisateur(etat, amebots.consignes.pour(nom),
 		memoire.selectionner(memoire.liste(nom), a.evenements[1], os.time(), 6),
 		amebots.dialogue.conversation_texte(meta.ligne), evenements)
-	local schema = decision.schema(outils.liste)
+	local schema = decision.schema(outils.liste, meta.statut == "ADMIN" or meta.statut == "CONFIANCE")
 	local modele = amebots.cfg.modeles[nom]
 	local gen = b(nom).generation
 	local entree = amebots.journal.noter(nom, { t = os.time(), priorite = a.priorite, evenements = a.evenements,

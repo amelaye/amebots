@@ -20,6 +20,10 @@ function M.lieu(bot, cible)
 	if type(cible) == "table" then return cible end
 	local c = amebots.normaliser(cible)
 	if c == "ici" then return pos_bot(bot) end
+	if c == "base" then -- « la base du bot » (docs/OUTILS.md §3) : sa place, là où il apparaît et revient
+		local p = amebots.presence.place_base(bot)
+		if p then return p end
+	end
 	local reperes = amebots.zones.reperes()
 	for nom, p in pairs(reperes) do
 		if amebots.normaliser(nom) == c then return p end
@@ -50,6 +54,10 @@ M.defs = {
 		executer = function(bot, args, fini)
 			local pos, raison = M.lieu(bot, args.cible)
 			if not pos then return { ok = false, resume = texte(raison), duree = "instant" } end
+			local ici = pos_bot(bot)
+			if ici and math.abs(ici.x - pos.x) <= 1 and math.abs(ici.z - pos.z) <= 1 and math.abs(ici.y - pos.y) <= 2 then
+				return { ok = true, resume = "tu y es déjà", duree = "instant" } -- pas de tâche : pas de relance sans fin
+			end
 			local f = amebots.fiches.par_nom[bot]
 			local mode = table.concat(f.deplacement, ","):find("vol", 1, true) and "vol" or "marche"
 			local ok, r = amebots.deplacement.aller(bot, pos, mode, fini)

@@ -77,6 +77,10 @@ def main():
             code, r = appel(port, requete("Galène demande des torches"))
             verifier(json.loads(r["message"]["content"])["action"]["outil"] == "attendre", "règle épuisée (max = 1)")
             verifier(appel(port, requete("x", options={"num_ctx": 8192.0}))[0] == 400, "option 8192.0 -> 400")
+            schema = {"type": "object", "properties": {"dire": {"type": "string", "minLength": 2.0}}}
+            verifier(appel(port, requete("x", format=schema))[0] == 400, "minLength 2.0 dans le schéma -> 400")
+            schema["properties"]["dire"]["minLength"] = 2
+            verifier(appel(port, requete("x", format=schema))[0] == 200, "minLength 2 -> 200")
             verifier(appel(port, requete("x", format=None))[0] == 400, "format absent -> 400")
             verifier(appel(port, requete("x", stream=True))[0] == 400, "stream true -> 400")
             verifier(appel(port, requete("x", model="llama3"))[0] == 404, "modèle inconnu -> 404")
@@ -87,7 +91,7 @@ def main():
             code, r = appel(port, requete("FAKE_HOSTILE_lave"))
             verifier("lava" in r["message"]["content"], "FAKE_HOSTILE_lave -> décision hostile")
             lignes = journal.read_text().splitlines()
-            verifier(len(lignes) == 11 and all("statut" in json.loads(l) for l in lignes), "11 requêtes journalisées")
+            verifier(len(lignes) == 13 and all("statut" in json.loads(l) for l in lignes), "13 requêtes journalisées")
             r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/fake_ollama.py"), "--port", "11434"],
                                capture_output=True, text=True, timeout=10)
             verifier(r.returncode != 0, "port 11434 (vrai Ollama) refusé")

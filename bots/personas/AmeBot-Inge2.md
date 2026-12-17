@@ -9,6 +9,7 @@ deplacement: marche, escalade
 outils: communs, donner, etudier_trace, tracer_telesiege, construire_telesiege, motoriser, piloter_telesiege, poser_sieges, retirer_sieges, entretenir, inspecter_telesiege
 competences: commun/*, metier/telesiege, metier/power-generators
 modele: petit
+ollama: qwen3:4b-instruct-2507-q4_K_M
 generosite: rare
 couleur: "#16A085"
 peau: amebots_inge2.png

@@ -43,12 +43,25 @@ T.describe("fiches des bots", function()
 		T.eq(table.concat(tout.par_nom["AmeBot-Inge2"].privileges, ","), "interact,shout")
 	end)
 
-	T.it("fiche invalide refusée (champ manquant, nom qui n'est pas un AmeBot)", function()
+	T.it("fiche invalide refusée (champ manquant, nom qui n'est pas un AmeBot, modèle sans étiquette)", function()
 		local _, err = fiches.analyser("---\nnom: AmeBot-X\n---\n## Voix\n")
 		T.contains(err, "champ manquant")
-		local texte = lire(T.Mock.ROOT .. "/bots/personas/AmeBot-Miner1.md"):gsub("nom: AmeBot%-Miner1", "nom: alice")
-		_, err = fiches.analyser(texte)
+		local pioche = lire(T.Mock.ROOT .. "/bots/personas/AmeBot-Miner1.md")
+		_, err = fiches.analyser((pioche:gsub("nom: AmeBot%-Miner1", "nom: alice")))
 		T.contains(err, "nom invalide")
+		_, err = fiches.analyser((pioche:gsub("\nollama: [^\n]+", "\nollama: mistral")))
+		T.contains(err, "modèle Ollama invalide")
+		_, err = fiches.analyser((pioche:gsub("\nollama: [^\n]+", "\nollama: \"a b:1\"")))
+		T.contains(err, "modèle Ollama invalide")
+	end)
+
+	T.it("chaque bot a son propre modèle d'Ollama, différent des six autres (exigence, SPEC §5.4)", function()
+		local vus = {}
+		for _, f in ipairs(tout.liste) do
+			T.ok(fiches.modele_valide(f.ollama), f.surnom .. " : " .. tostring(f.ollama))
+			T.eq(vus[f.ollama], nil, f.surnom .. " : modèle déjà pris par " .. tostring(vus[f.ollama]))
+			vus[f.ollama] = f.surnom
+		end
 	end)
 end)
 

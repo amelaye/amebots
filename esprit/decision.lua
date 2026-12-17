@@ -24,12 +24,16 @@ function M.nettoyer(texte, max)
 end
 
 -- Schéma JSON de la décision pour ce bot : l'énumération des outils est la sienne (outils disponibles seulement).
-function M.schema(outils)
+-- repondre : un humain (administratrice, joueur de confiance) attend une réponse ; « dire » est alors exigé et
+-- non vide, contrainte que la grammaire d'Ollama impose au modèle (minLength, vérifié le 2026-12-17 : sans elle, un
+-- petit modèle laisse souvent « dire » vide).
+function M.schema(outils, repondre)
 	return {
 		type = "object",
-		required = { "pensee", "action" },
+		required = repondre and { "pensee", "dire", "action" } or { "pensee", "action" },
 		properties = {
-			pensee = { type = "string" }, dire = { type = "string" }, a = { type = "string" },
+			pensee = { type = "string" }, dire = repondre and { type = "string", minLength = 2 } or { type = "string" },
+			a = { type = "string" },
 			memoire = { type = "string" },
 			action = { type = "object", required = { "outil", "args" },
 				properties = { outil = { enum = outils }, args = { type = "object" } } },

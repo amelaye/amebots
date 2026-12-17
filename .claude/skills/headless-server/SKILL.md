@@ -73,10 +73,13 @@ Voir skill `ollama-llm`. Script par scénario ; sans script, les bots reçoivent
 ## Vrai Ollama (seulement à la demande de l'utilisatrice)
 ```sh
 make server-stop
-AMEBOTS_OLLAMA=real AMEBOTS_OLLAMA_URL=http://127.0.0.1:11434 AMEBOTS_OLLAMA_MODELE=… tools/server.sh start
+AMEBOTS_OLLAMA=real AMEBOTS_OLLAMA_URL=http://127.0.0.1:11436 tools/server.sh start      # modèles des fiches
+AMEBOTS_OLLAMA=real AMEBOTS_OLLAMA_URL=http://127.0.0.1:11436 make scenario S=bonjour     # mesures
 ```
-Celui du serveur de jeu : uniquement via un tunnel ouvert par l'utilisatrice (ou avec son accord écrit). Dire
-toujours, dans un compte rendu, quel Ollama a servi.
+Celui du serveur de test de l'utilisatrice : uniquement via un tunnel ouvert par elle (`ssh -N -L
+11436:127.0.0.1:11434 …`, jamais par l'agent), ou avec son accord écrit. Le Mac de dev ne porte pas les sept modèles.
+`AMEBOTS_INVOQUES=Pioche,Galène` limite les bots invoqués (moins de modèles chargés sur son serveur). Dire toujours,
+dans un compte rendu, quel Ollama a servi.
 
 ## Se connecter avec un client
 Luanti → Rejoindre une partie → 127.0.0.1, port 30002, nom `dev` (admin), `Luffy0805` (confiance) ou `alice`.

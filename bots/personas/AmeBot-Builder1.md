@@ -9,6 +9,7 @@ deplacement: vol, noclip
 outils: communs, etudier_terrain, se_fournir, terrasser, construire_plan, construire_formes, concevoir_batiment, construire_conception, creer_style, decorer, inspecter_chantier, demolir_chantier, concevoir_ville
 competences: commun/*, metier/construction, metier/chantier, metier/urbanisme
 modele: grand
+ollama: ministral-3:8b
 generosite: aucune
 couleur: "#E8A33D"
 peau: amebots_builder.png

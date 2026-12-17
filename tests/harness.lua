@@ -76,12 +76,13 @@ function T.env(opts)
 	opts = opts or {}
 	local env = Mock.new({ settings = opts.settings or {}, http = opts.http, mods = opts.mods })
 	env.http_handler = function(req)
-		if req.url:match("/api/tags$") then -- modèles présents : tous ceux des réglages (sauf opts.tags)
+		if req.url:match("/api/tags$") then -- modèles présents : ceux des réglages et des fiches (sauf opts.tags)
 			local s, models = env.settings, {}
 			local noms = opts.tags
 			if not noms then
 				noms = {}
 				for k, v in pairs(s) do if k:match("^amebots_ollama_modele_") then noms[#noms + 1] = v end end
+				for _, f in ipairs(amebots.fiches.liste) do noms[#noms + 1] = f.ollama end
 			end
 			for _, m in ipairs(noms) do models[#models + 1] = { name = m } end
 			return { succeeded = true, code = 200, data = env.core.write_json({ models = models }) }

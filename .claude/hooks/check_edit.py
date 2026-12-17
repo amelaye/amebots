@@ -6,7 +6,7 @@ Adapté de ../chester/.claude/hooks/check_edit.py.
 - .py   : compilation Python (py_compile).
 - .json : JSON valide.
 - .sh   : `sh -n` (syntaxe).
-- bots/personas/*.md     : en-tête complet (modele, generosite valides), nom = nom du fichier, sections ## Voix,
+- bots/personas/*.md     : en-tête complet (modele, ollama, generosite valides), nom = nom du fichier, sections ## Voix,
                            ## Exemples, ## Occupé et ## Occupé (en) (>= 3 phrases fixes chacune), texte injecté
                            (Voix + Exemples) <= 1400 caractères (skill personas-prompts).
 - bots/competences/**.md : en-tête complet, corps <= 1600 caractères, aucun identifiant mod:objet dans le corps.
@@ -22,8 +22,10 @@ import subprocess
 import sys
 
 PERSONA_FIELDS = ("nom", "surnom", "genre", "metier", "privileges", "deplacement", "outils", "competences",
-                  "modele", "generosite", "couleur", "repli", "repli_en")
+                  "modele", "ollama", "generosite", "couleur", "repli", "repli_en")
 MODELES = ("grand", "petit")  # gabarits de modèle Ollama (docs/SPEC.md §5.4)
+# Modèle d'Ollama propre au bot, avec son étiquette (fiches.lua, modele_valide).
+OLLAMA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*:[A-Za-z0-9][A-Za-z0-9._-]*$")
 GENEROSITES = ("aucune", "rare", "moderee", "genereuse")  # dons aux joueurs (docs/SPEC.md §10.6)
 COMPETENCE_FIELDS = ("titre", "pour", "quand", "mots", "source")
 MAX_PERSONA = 1400
@@ -114,6 +116,9 @@ elif re.match(r"bots/personas/[^/]+\.md$", rel.replace(os.sep, "/")):
     modele = re.search(r"^modele:\s*(\S+)", head, re.M).group(1)
     if modele not in MODELES:
         fail(f"{rel} : « modele: {modele} » doit valoir {' ou '.join(MODELES)} (gabarit Ollama, SPEC §5.4).")
+    ollama = re.search(r"^ollama:\s*(\S+)", head, re.M).group(1)
+    if len(ollama) > 100 or not OLLAMA.match(ollama):
+        fail(f"{rel} : « ollama: {ollama} » : modèle d'Ollama avec son étiquette attendu (ex. gemma3:4b, SPEC §5.4).")
     generosite = re.search(r"^generosite:\s*(\S+)", head, re.M).group(1)
     if generosite not in GENEROSITES:
         fail(f"{rel} : « generosite: {generosite} » doit valoir {', '.join(GENEROSITES)} (dons, SPEC §10.6).")

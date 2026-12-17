@@ -5,6 +5,7 @@
   .claude/hooks/check_edit.py (champs, tailles, phrases « occupé », aucun identifiant mod:objet injecté…).
 - Bloc commun du prompt (compétences « quand: toujours ») ≤ 3 500 caractères (docs/SPEC.md §4.3).
 - Outils des fiches présents dans docs/OUTILS.md ; compétences des fiches existantes.
+- Chaque bot a son propre modèle d'Ollama (champ ollama:), différent de celui des autres (docs/SPEC.md §5.4).
 
 Usage : python3 -I tools/check_bots.py
 """
@@ -76,6 +77,14 @@ def main():
                 ok = (ROOT / "bots/competences" / (comp + ".md")).is_file()
             if comp and not ok:
                 erreurs.append(f"{f.name} : compétence « {comp} » introuvable dans bots/competences/")
+
+    modeles = {}
+    for f in fiches:
+        modele = champ(f.read_text(encoding="utf-8"), "ollama")
+        if modele in modeles:
+            erreurs.append(f"{f.name} : modèle d'Ollama « {modele} » déjà pris par {modeles[modele]} (un modèle "
+                           "différent par bot, SPEC §5.4)")
+        modeles.setdefault(modele, f.name)
 
     for e in erreurs:
         print("ÉCHEC", e)

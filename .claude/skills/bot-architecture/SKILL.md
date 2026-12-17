@@ -19,7 +19,7 @@ haut niveau, un souvenir. Tout ce qui touche au monde est du Lua déterministe e
 | Où vit le caractère ? | fiche `bots/personas/` |
 | Où vit une décision d'autorité (stop, pause, occupé) ? | `admin.lua` / `dialogue.lua`, déterministe, **avant** la file |
 | Où vit la détection d'un comportement anormal ? | `disjoncteur.lua` (refus répétés → quarantaine) et `sentinelle.lua` (modification sans jeton) — jamais dans `garde.lua` ni dans le modèle |
-| Où vit le choix du modèle d'un bot ? | `amebots_ollama_modele_<surnom>` s'il est réglé, sinon champ `modele:` de sa fiche (grand / petit) → réglage du gabarit ; calculé une fois au chargement (`config.modeles` → `amebots.cfg.modeles`) |
+| Où vit le choix du modèle d'un bot ? | champ `ollama:` de sa fiche (un modèle différent par bot, exigence) ; avant lui, les réglages `amebots_ollama_modele_<surnom>` puis `_grand` / `_petit` (selon `modele:`) ; calculé une fois au chargement (`config.modeles` → `amebots.cfg.modeles`) |
 
 ## Flux d'un événement
 1. **Source** : chat (`dialogue.lua`), bus des bots, fin/échec de tâche (`corps/taches.lua`), commande reçue
@@ -28,7 +28,7 @@ haut niveau, un souvenir. Tout ce qui touche au monde est du Lua déterministe e
    joueur ordinaire → phrase « occupé » fixe et **fin** ; budgets de parole ; fil entre bots clos ?
 3. **File** (`esprit/ollama.lua`) : priorité, fusion par bot, plafonds.
 4. **Prompt** (`esprit/prompt.lua`) : blocs dans l'ordre fixe de SPEC §4.3 (commun → persona → outils → compétences
-   métier → variable), chacun borné, tri avant troncature ; requête envoyée au modèle du gabarit du bot.
+   métier → variable), chacun borné, tri avant troncature ; requête envoyée au modèle du bot (le sien, SPEC §5.4).
 5. **Décision** (`esprit/decision.lua`) : décodage, schéma, outil permis, arguments → une réparation au plus.
 6. **Effets** : `dire` → `dialogue.lua` (nettoyage, budgets, chat + bus) ; `action` → outil (`outils/*`) → tâche ;
    `memoire` → `esprit/memoire.lua`.

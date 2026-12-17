@@ -66,12 +66,178 @@ local function chat(name, message)
 	core.chat_send_all("<" .. name .. "> " .. message)
 end
 
+-- Trajets des bots pour la vue de dessus (tools/render_carte.py) : une position par seconde quand le bot a changé de
+-- colonne, 2 000 au plus par bot.
+local trajets = {}
+local function noter_trajets()
+	for _, f in ipairs(amebots.fiches.liste) do
+		local o = amebots.presence.entite.objet(f.nom)
+		if o then
+			local p = vector.round(o:get_pos())
+			local t = trajets[f.nom] or {}
+			trajets[f.nom] = t
+			local d = t[#t]
+			if not d or d[1] ~= p.x or d[2] ~= p.z then
+				t[#t + 1] = { p.x, p.z }
+				if #t > 2000 then table.remove(t, 1) end
+			end
+		end
+	end
+end
+
+-- « carte<TAB>rayon » : vue de dessus autour de la base -> <monde>/amebots_carte.json (sol de chaque colonne, zones,
+-- blocs de protection, repères, bots et trajets). La région est d'abord générée (emerge), puis lue d'un bloc.
+local function exporter_carte(rayon)
+	rayon = math.max(8, math.min(tonumber(rayon) or 40, 96))
+	local c = amebots.cfg.base or amebots.presence.centre()
+	local x1, x2, z1, z2, y1, y2 = c.x - rayon, c.x + rayon, c.z - rayon, c.z + rayon, c.y - 32, c.y + 48
+	local p1, p2 = { x = x1, y = y1, z = z1 }, { x = x2, y = y2, z = z2 }
+	core.emerge_area(p1, p2, function(_, _, restant)
+		if restant > 0 then return end
+		local vm = core.get_voxel_manip()
+		local e1, e2 = vm:read_from_map(p1, p2)
+		local zone = VoxelArea:new({ MinEdge = e1, MaxEdge = e2 })
+		local data = vm:get_data()
+		local air, ignore = core.get_content_id("air"), core.get_content_id("ignore")
+		local noeuds, index, sol = {}, {}, {}
+		for z = z1, z2 do
+			for x = x1, x2 do
+				local col = false -- colonne vide ou non chargée
+				for y = y2, y1, -1 do
+					local id = data[zone:index(x, y, z)]
+					if id ~= air and id ~= ignore then
+						local nom = core.get_name_from_content_id(id)
+						if not index[nom] then noeuds[#noeuds + 1] = nom; index[nom] = #noeuds - 1 end
+						col = { y, index[nom] }
+						break
+					end
+				end
+				sol[#sol + 1] = col
+			end
+		end
+		local zones = {}
+		if areas then
+			local ids = {}
+			for id in pairs(areas.areas) do ids[#ids + 1] = id end
+			table.sort(ids)
+			for _, id in ipairs(ids) do
+				local a = areas.areas[id]
+				local humain = not amebots.fiches.par_nom[a.owner]
+				if humain and amebots.zones.chevauche(a.pos1, a.pos2, p1, p2) then
+					zones[#zones + 1] = { owner = a.owner, nom = a.name, p1 = a.pos1, p2 = a.pos2, humain = true }
+				end
+			end
+		end
+		local ids = {}
+		for id in pairs(amebots.zones.zones()) do ids[#ids + 1] = tonumber(id) end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local z = amebots.zones.zones()[tostring(id)]
+			if amebots.zones.chevauche(z.p1, z.p2, p1, p2) then
+				zones[#zones + 1] = { owner = z.bot, nom = z.type, p1 = z.p1, p2 = z.p2, humain = false }
+			end
+		end
+		local protecteurs = {}
+		for _, p in ipairs(core.find_nodes_in_area(p1, p2, amebots.zones.PROTECTEURS)) do
+			protecteurs[#protecteurs + 1] = { x = p.x, z = p.z, owner = core.get_meta(p):get_string("owner") }
+		end
+		local bots = {}
+		for _, f in ipairs(amebots.fiches.liste) do
+			local o = amebots.presence.entite.objet(f.nom)
+			if o or trajets[f.nom] then
+				bots[#bots + 1] = { nom = f.nom, surnom = f.surnom, couleur = f.couleur,
+					pos = o and vector.round(o:get_pos()) or nil, trajet = trajets[f.nom] or {} }
+			end
+		end
+		local fh = io.open(world .. "/amebots_carte.json", "w")
+		if fh then
+			fh:write(core.write_json({ x1 = x1, z1 = z1, x2 = x2, z2 = z2, noeuds = noeuds, sol = sol, zones = zones,
+				protecteurs = protecteurs, reperes = amebots.zones.reperes(), bots = bots }))
+			fh:close()
+		end
+		core.log("action", ("[amebots_dev] carte écrite (%d × %d colonnes)"):format(x2 - x1 + 1, z2 - z1 + 1))
+	end)
+end
+
+-- Vues des bots « comme si on les voyait jouer » (tools/client.sh) : le joueur « photo » est un client du jeu sans
+-- privilège. Il se tient à plus de 16 blocs du sujet, hors de portée de l'outil observer (les bots ne le voient pas,
+-- leur comportement ne change pas), et cadre au téléobjectif ; interface masquée, chat visible.
+local PHOTO = "photo"
+
+core.register_on_joinplayer(function(joueur)
+	if joueur:get_player_name() ~= PHOTO then return end
+	joueur:hud_set_flags({ hotbar = false, healthbar = false, crosshair = false, wielditem = false, breathbar = false,
+		minimap = false, minimap_radar = false })
+	joueur:set_physics_override({ speed = 0, jump = 0, gravity = 0 })
+	joueur:set_properties({ pointable = false, is_visible = false, makes_footstep_sound = false })
+	joueur:set_armor_groups({ immortal = 1 })
+	core.log("action", "[amebots_dev] photo prêt")
+end)
+
+local function libre(p)
+	local n = core.get_node(p).name
+	return n == "air"
+end
+
+-- Point de vue dégagé sur la cible : 16 directions, quelques hauteurs ; position des yeux, ou nil.
+local function point_de_vue(cible, large)
+	local dist = large and 34 or 18
+	local tete = { x = cible.x, y = cible.y + 1.2, z = cible.z }
+	for _, h in ipairs(large and { 14, 20, 26 } or { 3, 6, 9, 12 }) do
+		for i = 0, 15 do
+			local a = i * math.pi / 8
+			local oeil = { x = cible.x + dist * math.cos(a), y = cible.y + h, z = cible.z + dist * math.sin(a) }
+			if libre(vector.round(oeil)) and libre(vector.round({ x = oeil.x, y = oeil.y - 1, z = oeil.z }))
+					and core.line_of_sight(oeil, tete) then
+				return oeil, tete
+			end
+		end
+	end
+end
+
+-- « photo<TAB>sujet<TAB>cadrage » : sujet = surnom d'un bot, « A+B » (entre deux bots) ou « base ». Réponse dans
+-- <monde>/amebots_photo.txt : « ok … » ou la raison.
+local function photo(sujet, cadrage)
+	local function repondre(s)
+		local f = io.open(world .. "/amebots_photo.txt", "w")
+		if f then f:write(s, "\n"); f:close() end
+	end
+	local joueur = core.get_player_by_name(PHOTO)
+	if not joueur then return repondre("joueur photo absent") end
+	local points = {}
+	for nom in (sujet or ""):gmatch("[^+]+") do
+		local f = amebots.trouver(nom)
+		local o = f and amebots.presence.entite.objet(f.nom)
+		if o then
+			points[#points + 1] = o:get_pos()
+		elseif amebots.normaliser(nom) == "base" then
+			points[#points + 1] = amebots.cfg.base or amebots.presence.centre()
+		end
+	end
+	if #points == 0 then return repondre("sujet introuvable : " .. tostring(sujet)) end
+	local c = { x = 0, y = 0, z = 0 }
+	for _, p in ipairs(points) do c = vector.add(c, vector.divide(p, #points)) end
+	local large = cadrage == "large"
+	local oeil, tete = point_de_vue(c, large)
+	if not oeil then return repondre("pas de point de vue dégagé") end
+	local d = vector.subtract(tete, oeil)
+	joueur:set_pos({ x = oeil.x, y = oeil.y - joueur:get_properties().eye_height, z = oeil.z })
+	joueur:set_look_horizontal(math.atan2(-d.x, d.z))
+	joueur:set_look_vertical(-math.atan2(d.y, math.sqrt(d.x * d.x + d.z * d.z)))
+	joueur:set_fov(large and 60 or (#points > 1 and 30 or 22), false)
+	repondre(("ok %s %s"):format(core.pos_to_string(vector.round(oeil)), large and "large" or "proche"))
+end
+
 local function run_line(line)
 	local kind, a, b = line:match("^(%w+)\t([^\t]*)\t?(.*)$")
 	if kind == "say" and a ~= "" and b ~= "" then
 		chat(a, b)
 	elseif kind == "admin" and a ~= "" then
 		chat("dev", "/amebots " .. a)
+	elseif kind == "carte" then
+		exporter_carte(a)
+	elseif kind == "photo" and a ~= "" then
+		photo(a, b)
 	else
 		core.log("warning", "[amebots_dev] ligne ignorée : " .. line)
 	end
@@ -114,6 +280,7 @@ core.register_globalstep(function(dtime)
 	if acc < 0.5 then return end
 	depuis_etat = depuis_etat + acc
 	acc = 0
+	noter_trajets()
 	if depuis_etat >= 5 then depuis_etat = 0; ecrire_etat(); ecrire_journal() end
 	local f = io.open(INBOX, "r")
 	if not f then return end
@@ -204,6 +371,24 @@ core.register_chatcommand("dev_terre", {
 			end
 		end
 		return false, "pas de terre ferme à moins de 400 blocs"
+	end,
+})
+
+-- « /dev_colonne <x> <z> [y] » : nœuds d'une colonne autour de y (défaut : hauteur d'amebots_base), pour comprendre un
+-- refus de déplacement sur la carte de dev.
+core.register_chatcommand("dev_colonne", {
+	params = "<x> <z> [y]",
+	description = "dev : nœuds d'une colonne",
+	privs = { server = true },
+	func = function(_, param)
+		local x, z, y = param:match("^(%-?%d+)%s+(%-?%d+)%s*(%-?%d*)$")
+		if not x then return false, "usage : /dev_colonne <x> <z> [y]" end
+		y = tonumber(y) or (amebots.cfg.base or { y = 8 }).y
+		local t = {}
+		for yy = y + 6, y - 10, -1 do
+			t[#t + 1] = yy .. " " .. core.get_node({ x = tonumber(x), y = yy, z = tonumber(z) }).name
+		end
+		return true, table.concat(t, ", ")
 	end,
 })
 

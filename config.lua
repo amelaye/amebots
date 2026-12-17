@@ -50,18 +50,23 @@ function M.cle_bot(surnom, normaliser)
 	return (normaliser(surnom):gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", ""))
 end
 
--- Modèle de chaque bot : amebots_ollama_modele_<clé> s'il est réglé (choix de l'administratrice, pour un bot
--- précis), sinon celui de son gabarit (champ modele: de la fiche). Renvoie { [nom] = modèle ou "" }, erreurs.
+-- Modèle de chaque bot (docs/SPEC.md §5.4) : chaque personnage a le sien, différent des autres (champ ollama: de
+-- sa fiche). Les réglages de l'administratrice passent avant : amebots_ollama_modele_<clé> pour un bot précis, puis
+-- amebots_ollama_modele_grand / _petit, qui imposent un même modèle à tout un gabarit (essais, faux Ollama, mémoire).
+-- Renvoie { [nom] = modèle ou "" }, erreurs.
 function M.modeles(get, cfg, fiches, normaliser)
 	local t, erreurs = {}, {}
 	for _, f in ipairs(fiches) do
 		local cle = "amebots_ollama_modele_" .. M.cle_bot(f.surnom, normaliser)
 		local propre = M.nom_de_modele(get(cle))
-		if not propre then erreurs[#erreurs + 1] = cle .. " invalide : modèle du gabarit utilisé" end
+		if not propre then erreurs[#erreurs + 1] = cle .. " invalide : réglage ignoré" end
+		local gabarit = f.modele == "grand" and cfg.modele_grand or cfg.modele_petit
 		if propre and propre ~= "" then
 			t[f.nom] = propre
+		elseif gabarit ~= "" then
+			t[f.nom] = gabarit
 		else
-			t[f.nom] = f.modele == "grand" and cfg.modele_grand or cfg.modele_petit
+			t[f.nom] = f.ollama or ""
 		end
 	end
 	return t, erreurs

@@ -273,34 +273,45 @@ Conséquences (ordres de grandeur **à mesurer au J11**, pas des promesses) :
   (`keep_alive: -1`).
 - Sortie courte : `pensee` limitée à une phrase (≤ 120 car.) — chaque token généré coûte ~0,2 s sur un 8 B.
 
-**Deux gabarits, attribués par personnage** (champ `modele:` de la fiche, réglages `amebots_ollama_modele_grand` et
-`amebots_ollama_modele_petit`) :
+**Un modèle différent par bot** (exigence de l'administratrice, 2026-12-16) : chaque personnage a son propre modèle
+d'Ollama, écrit dans sa fiche (champ `ollama:`, avec son étiquette), et deux bots n'ont jamais le même (`make check`
+et les tests le vérifient). Le gabarit (champ `modele:` : grand ou petit) reste la classe de taille, qui guide le
+choix :
 
-| Gabarit | Bots | Pourquoi | Candidats à départager au J11 |
-|---|---|---|---|
-| grand (7–8 B) | Archi, Inge | composition architecturale (plans, styles, formes en coordonnées relatives) ; chaînes de machines aux paramètres nombreux. Leurs décisions sont rares (tâches longues) : la lenteur se voit peu. | `qwen3:8b` (réflexion désactivée), `ministral-3:8b`, `mistral:7b` |
-| petit (3–4 B) | le Chef, Pioche, Galène, Sillon, Treuil | procédures cadrées par les outils (tracé → pose → signaux ; galerie, filon, livraison) ; phrases courtes ; plus réactifs pour le dialogue | `gemma3:4b`, `qwen3:4b` (réflexion désactivée), `ministral-3:3b` |
+| Bot | Gabarit | Modèle (fiche) | Taille | Pourquoi |
+|---|---|---|---|---|
+| Archi | grand (7–8 B) | `ministral-3:8b` (Mistral AI) | 6,0 Go | conception générative (plans, styles, formes) ; français natif, accords au féminin |
+| Inge | grand (7–8 B) | `granite3.3:8b` (IBM) | 4,9 Go | conçu pour l'appel d'outils et les sorties structurées : chaînes de machines aux paramètres nombreux |
+| le Chef | petit (3–4 B) | `phi4-mini:3.8b` (Microsoft) | 2,5 Go | raisonnement par étapes (tracé → pose → signaux) ; deux phrases au plus |
+| Pioche | petit (3–4 B) | `llama3.2:3b` (Meta) | 2,0 Go | le plus léger : phrases très courtes, souvent silencieux |
+| Galène | petit (3–4 B) | `gemma3:4b` (Google) | 3,3 Go | meilleur français des petits ; répond souvent à Inge et au Chef |
+| Sillon | petit (3–4 B) | `ministral-3:3b` (Mistral AI) | 3,0 Go | français naturel ; le plus en contact avec les joueurs débutants (dons) |
+| Treuil | petit (3–4 B) | `qwen3:4b-instruct-2507-q4_K_M` (Alibaba) | 2,5 Go | version sans réflexion ; le plus solide des petits en sorties structurées (tracé, boucle du câble) |
 
-La sortie structurée (`format`) contraint le JSON pour **n'importe quel** modèle : le choix porte sur la qualité du
-français, des voix et des décisions. Les noms exacts se vérifient dans la bibliothèque Ollama et par `ollama list`
-le jour de l'installation (de meilleurs modèles seront sans doute disponibles). Un personnage peut changer de
-gabarit sans toucher au code (fiche).
+Grand : décisions rares (tâches longues), la lenteur se voit peu. Petit : procédures cadrées par les outils, phrases
+courtes, plus réactif pour le dialogue. Uniquement des modèles **sans réflexion** (le mod n'envoie pas `think`).
+Noms vérifiés dans la bibliothèque Ollama le 2026-12-16 ; `ministral-3` demande Ollama ≥ 0.13.1. La sortie
+structurée (`format`) contraint le JSON pour **n'importe quel** modèle : le choix porte sur la qualité du français,
+des voix et des décisions, **à mesurer au J11** (un modèle décevant se remplace dans la fiche, toujours par un
+modèle qu'aucun autre bot n'a).
 
-**Modèle propre à un bot** (souhait de l'administratrice, 2026-12-15) : un réglage facultatif par bot,
-`amebots_ollama_modele_<surnom>` (surnom sans accents ni espaces : `archi`, `inge`, `treuil`, `le_chef`, `pioche`,
-`galene`, `sillon`), passe avant le gabarit — pour essayer un autre modèle sur un personnage, ou mieux distinguer
-des voix. Le caractère vient d'abord de la fiche (voix, exemples) : deux bots sur le même modèle parlent déjà
-différemment. Chaque modèle distinct reste chargé (`OLLAMA_MAX_LOADED_MODELS` = nombre de modèles distincts ; un
-petit modèle ≈ 3 Go de mémoire, un grand ≈ 5 Go). Au démarrage puis toutes les 5 minutes tant qu'il en manque,
-`/api/tags` vérifie le modèle de **chaque** bot : un bot dont le modèle est absent ne réfléchit pas (erreur qui le
-nomme), les autres continuent. `/amebots status` affiche le modèle de chacun.
+**Réglages de l'administratrice** (elle a le dernier mot) : `amebots_ollama_modele_<surnom>` (surnom sans accents ni
+espaces : `archi`, `inge`, `treuil`, `le_chef`, `pioche`, `galene`, `sillon`) remplace le modèle d'un bot ;
+`amebots_ollama_modele_grand` / `_petit` imposent un même modèle à tout un gabarit (essais, faux Ollama, mémoire).
+Vides en production, pour que chaque bot garde le sien. Un réglage sans étiquette (`mistral`) vaut `mistral:latest`.
+Au démarrage puis toutes les 5 minutes tant qu'il en manque, `/api/tags` vérifie le modèle de **chaque** bot : un
+bot dont le modèle est absent ne réfléchit pas (erreur qui le nomme), les autres continuent. `/amebots status`
+affiche le modèle de chacun.
 
-Réglages du service Ollama recommandés (par l'administratrice, skill `release-deploy`) : `OLLAMA_NUM_PARALLEL=7`
-(un emplacement de cache par bot, pour garder en mémoire le préfixe stable de chacun — sélection de l'emplacement au
-plus long préfixe commun **à vérifier** sur la version installée ; le mod n'envoie qu'une requête à la fois),
-`OLLAMA_MAX_LOADED_MODELS=2` (davantage si des bots ont leur propre modèle), `OLLAMA_KEEP_ALIVE=-1`, écoute sur 127.0.0.1 seulement, service lancé avec une priorité
-basse (`Nice=10`) pour que Luanti reste prioritaire ; le mod envoie `num_thread: 3` (`amebots_ollama_threads`) pour
-laisser un cœur au serveur. Mémoire : deux modèles (~8 Go) et leurs caches tiennent largement dans 64 Go.
+Réglages du service Ollama recommandés (par l'administratrice, skill `release-deploy`) :
+`OLLAMA_MAX_LOADED_MODELS=7` (les sept modèles restent chargés : le HDD rend un rechargement très lent),
+`OLLAMA_NUM_PARALLEL=1` (un modèle par bot : un seul emplacement de cache par modèle suffit à garder le préfixe stable
+du bot ; davantage multiplierait la mémoire du contexte par modèle), `OLLAMA_KEEP_ALIVE=-1`, écoute sur 127.0.0.1
+seulement, service lancé avec une priorité basse (`Nice=10`) pour que Luanti reste prioritaire ; le mod envoie
+`num_thread: 3` (`amebots_ollama_threads`) pour laisser un cœur au serveur. Le mod n'envoie qu'**une requête à la
+fois** : un seul modèle calcule à un instant donné ; sept modèles chargés coûtent de la mémoire, pas du processeur.
+Mémoire : les sept modèles pèsent ~24 Go, ~30 Go avec leurs contextes (8 192 tokens chacun) — à mesurer au J11 ;
+cela tient dans 64 Go à côté de Luanti. Premier chargement depuis le HDD : quelques minutes, une seule fois.
 
 ## 6. Dialogue
 
@@ -316,8 +327,11 @@ laisser un cœur au serveur. Mémoire : deux modèles (~8 Go) et leurs caches ti
   par ce biais).
 
 ### 6.2 Être interpellé
-Un message interpelle un bot s'il contient son nom, son nom court, son surnom ou `@nom` ; ou s'il répond, dans les
-60 s, à une phrase que ce bot vient d'adresser à son auteur. « Les bots », « AmeBots », « les robots » : **un seul**
+Un message interpelle un bot s'il contient son nom de compte (`AmeBot-Miner1`, n'importe où), ou son surnom ou un de
+ses appels (`appels:` de la fiche) **en apostrophe** : en tête de phrase (éventuellement après une salutation ou
+d'autres noms de bots : « Salut Pioche », « Pioche et Galène, venez »), après `@`, ou détaché par une virgule en fin
+de phrase (« merci, Pioche ! ») ; « j'ai cassé ma pioche » n'interpelle personne. Il interpelle aussi le bot qui,
+dans les 60 s, vient d'adresser une phrase à son auteur. « Les bots », « AmeBots », « les robots » : **un seul**
 bot répond (le plus concerné par les mots du message selon les mots-clés métier, sinon à tour de rôle).
 
 ### 6.3 Qui répond, quand (règles déterministes, avant le modèle)
@@ -829,8 +843,8 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_territoire` | `-5637,6228,-4596,7389` | x1,z1,x2,z2 du territoire, toute la hauteur (§12.1) ; mise en service : carré d'essai `-5216,6709,-5017,6908` |
 | `amebots_max_zones_bot` | 4 | zones de travail ouvertes par bot |
 | `amebots_ollama_url` | `http://127.0.0.1:11434` | Ollama |
-| `amebots_ollama_modele_grand` / `amebots_ollama_modele_petit` | (choisis au J11, §5.4) | modèles des deux gabarits |
-| `amebots_ollama_modele_<surnom>` | (vide) | modèle propre à un bot, avant son gabarit (§5.4) |
+| `amebots_ollama_modele_grand` / `amebots_ollama_modele_petit` | (vides) | modèle imposé à tout un gabarit (essais) ; vides : le modèle de chaque fiche (§5.4) |
+| `amebots_ollama_modele_<surnom>` | (modèle de la fiche, recopié) | réglé dans minetest.conf, remplace le modèle de ce bot, avant tout le reste (§5.4) |
 | `amebots_ollama_timeout` | 180 | secondes |
 | `amebots_ollama_num_ctx` / `amebots_ollama_num_predict` | 8192 / 300 | contexte, longueur de décision |
 | `amebots_ollama_threads` | 3 | cœurs laissés à Ollama (un pour Luanti) |

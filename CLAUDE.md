@@ -9,15 +9,15 @@ Mod Luanti **`amebots`** pour le serveur pacifique et semi-roleplay *Amelaye in 
 connaissent les mods et les recettes, et **collaborent**. Les décisions sont prises par un modèle local
 (**Ollama**, installé sur le serveur de jeu) ; tout ce qui touche au monde est exécuté **et contrôlé** en Lua.
 
-| Bot | Surnom | Métier | Privilèges | Modèle |
+| Bot | Surnom | Métier | Privilèges | Modèle (gabarit) |
 |---|---|---|---|---|
-| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions | défaut + `give`, `fly`, `noclip` | grand |
-| AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | grand |
-| AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | petit |
-| AmeBot-Miner1 | Pioche | mineur (pioche et Digtron) | défaut | petit |
-| AmeBot-Miner2 | Galène | mineuse, exploratrice (pioche et Digtron) | défaut | petit |
-| AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | petit |
-| AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | petit |
+| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions | défaut + `give`, `fly`, `noclip` | `ministral-3:8b` (grand) |
+| AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | `granite3.3:8b` (grand) |
+| AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | `phi4-mini:3.8b` (petit) |
+| AmeBot-Miner1 | Pioche | mineur (pioche et Digtron) | défaut | `llama3.2:3b` (petit) |
+| AmeBot-Miner2 | Galène | mineuse, exploratrice (pioche et Digtron) | défaut | `gemma3:4b` (petit) |
+| AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | `qwen3:4b-instruct-2507-q4_K_M` (petit) |
+| AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | `ministral-3:3b` (petit) |
 
 Territoire des AmeBots : x -5637 → -4596, z 6228 → 7389, profondeur illimitée, vide de constructions de joueurs ;
 mise en service sur un carré d'essai de 200 × 200 au centre (x -5216 → -5017, z 6709 → 6908) ; tracés de train
@@ -36,9 +36,10 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
 
 - Production : **Luanti 5.15.1**, serveur Linux, `/home/minetest/luanti5_15_1/mods/` (non accessible depuis le poste).
   **Ollama** tourne sur la même machine (`http://127.0.0.1:11434`) : Xeon E3-1270 v6 4c/8t, 64 Go, HDD, **sans GPU**,
-  processeur partagé avec Luanti. Deux gabarits de modèle (grand 7–8 B, petit 3–4 B) choisis par personnage,
-  et un réglage facultatif par bot (`amebots_ollama_modele_<surnom>`) qui passe avant ; modèles exacts fixés au
-  jalon J11 (`docs/SPEC.md` §5.4).
+  processeur partagé avec Luanti. **Un modèle différent par bot (exigence)** : champ `ollama:` de la fiche, dans
+  son gabarit (grand 7–8 B, petit 3–4 B) ; deux fiches n'ont jamais le même modèle (`make check`). Les réglages
+  `amebots_ollama_modele_<surnom>` puis `_grand` / `_petit` de l'administratrice passent avant ; qualité mesurée au
+  jalon J11 (`docs/SPEC.md` §5.4). Aucun nom de modèle dans le code : seulement dans les fiches.
 - Développement : **headless** sur le poste (serveur sans client, faux Ollama), moteur 5.15.1 de préférence.
 - Jeu : minetest_game. Dépendances prévues : `default`, `player_api`, `fakelib`. Facultatives : `areas`, `protector`,
   `advtrains` (+ `advtrains_interlocking`, `advtrains_luaautomation`), `technic`, `techage`, `mesecons`, `digilines`,
@@ -139,6 +140,9 @@ amebots/                   -- le dépôt EST le mod
     memoire.lua            --   conversation entendue, souvenirs, consignes
     generatif.lua          --   appels longs : conception (bâtiment, installation), rêverie, bilan ; carnets
   dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique
+  langue.lua               -- détection locale de la langue (français, anglais), jamais par le modèle
+  consignes.lua            -- consignes permanentes de l'administratrice (toujours dans le prompt)
+  validations.lua          -- demandes de validation des bots, décidées par l'administratrice
   collab.lua               -- tableau des commandes (objets et travaux), livraisons, projets
   ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
   sante.lua                -- points de vie des bots, dégâts, soins par la nourriture, malaise (SPEC §7.6)

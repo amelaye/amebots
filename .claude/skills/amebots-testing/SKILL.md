@@ -17,7 +17,7 @@ l'étendre, relire aussi `../chester/tests/harness.lua`,
 2. **Intégration** (`tests/integration/`, `make itest`) : vrai serveur Luanti headless, monde jetable, mods réels
    (areas, protector, fakelib, advtrains…), faux Ollama en Python. Seul niveau qui autorise « testé dans le moteur ».
 3. **Non-violation** : simulés **et** intégration ; obligatoires pour tout ce qui touche le monde ou l'autorité.
-4. **Scénarios** (`scenarios/*.yaml`, `make scenario`) : comportement collectif, mesuré ; bloquants seulement sur
+4. **Scénarios** (`scenarios/*.json`, `make scenario`) : comportement collectif, mesuré ; bloquants seulement sur
    les verdicts déterministes (refus, budgets, aucun appel pour un joueur ordinaire).
 Citer les sorties ; ne jamais annoncer un résultat non exécuté.
 
@@ -123,6 +123,7 @@ Contrôles côté faux Ollama (requêtes reçues, priorités, absence de requêt
 à la fin de `run.sh`. Les `ERROR[CurlFetch]` provoqués exprès sont ignorés ; toute autre erreur Lua fait échouer.
 
 ## Scénarios
-YAML : `faux_ollama` (règles bot + motif → décision), étapes `say`, `admin`, `wait_for`, `expect` (chat contient /
+JSON (`tools/scenario.py`, format dans son en-tête) : `faux_ollama` (règles bot + motif → décision, `attente` pour un
+modèle lent), étapes `dit`, `admin`, `pause`, `attendre`, `verifier` (chat contient /
 ne contient pas, refus attendus, état, nombre de requêtes Ollama, région inchangée). Rapport : chat, décisions,
 refus, budgets, verdicts.

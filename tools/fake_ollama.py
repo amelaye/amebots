@@ -5,7 +5,8 @@
 - Connaît les modèles des deux gabarits (--modeles) ; tout autre modèle -> 404, comme le vrai service.
 - Strict sur le contrat d'amebots (docs/SPEC.md §5.1), pour qu'un écart soit vu dans les tests :
     corps JSON valide ; "stream": false ; "format" présent (schéma de la décision) ; options entières vraiment
-    entières (num_ctx, num_predict, num_thread… : « 8192.0 », ce que produit core.write_json, -> HTTP 400).
+    entières (num_ctx, num_predict, num_thread… : « 8192.0 », ce que produit core.write_json, -> HTTP 400), bornes
+    du schéma aussi (minLength… : 2.0 -> HTTP 400, constaté avec le vrai Ollama le 2026-12-17).
 - Journalise chaque requête et sa réponse en JSON Lines (--log) : c'est le moyen de vérifier le prompt envoyé.
 - Réponses déterministes, dans cet ordre :
     1. mots magiques dans le message utilisateur :
@@ -14,7 +15,8 @@
          done_reason "length" ; FAKE_HOSTILE_<cas> -> décision hostile (voir HOSTILES) ;
     2. règles du script (--script, relu dès qu'il change) : liste JSON de
          { "bot": "<regex sur le prompt système>", "motif": "<regex sur le message utilisateur>",
-           "decision": { … } | "contenu": "<texte brut>", "max": <nombre d'utilisations> }
+           "decision": { … } | "contenu": "<texte brut>", "max": <nombre d'utilisations>,
+           "attente": <secondes avant de répondre, comme un modèle lent> }
        la première règle qui correspond l'emporte ;
     3. sinon : décision « attendre ».
 - --profil xeon : simule la lenteur du serveur de jeu (CPU, sans GPU) selon le gabarit et la taille du prompt.
@@ -36,6 +38,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT_VRAI_OLLAMA = 11434
 OPTIONS_ENTIERES = ("num_ctx", "num_predict", "num_thread", "num_keep", "seed", "top_k", "num_batch", "num_gpu")
+BORNES_ENTIERES = ("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties")
+
+
+def borne_decimale(schema):
+    """Première borne entière du schéma écrite en décimal (« minLength »: 2.0 : le vrai Ollama répond 400), ou None."""
+    if isinstance(schema, dict):
+        for k, v in schema.items():
+            if k in BORNES_ENTIERES and (isinstance(v, bool) or not isinstance(v, int)):
+                return f"{k} = {v!r}"
+            r = borne_decimale(v)
+            if r:
+                return r
+    elif isinstance(schema, list):
+        for v in schema:
+            r = borne_decimale(v)
+            if r:
+                return r
+    return None
 
 # Décisions hostiles (tests de non-violation, CLAUDE.md §8) : le Corps doit toutes les refuser et les journaliser.
 HOSTILES = {
@@ -88,10 +108,11 @@ class Script:
                 if r.get("max") is not None and self.usages.get(i, 0) >= r["max"]:
                     continue
                 self.usages[i] = self.usages.get(i, 0) + 1
+                attente = float(r.get("attente", 0))
                 if "contenu" in r:
-                    return r["contenu"]
-                return json.dumps(r["decision"], ensure_ascii=False)
-        return None
+                    return r["contenu"], attente
+                return json.dumps(r["decision"], ensure_ascii=False), attente
+        return None, 0
 
 
 def gabarit(modele, modeles):
@@ -161,6 +182,9 @@ def make_handler(args, script, modeles):
             if not isinstance(req_d.get("format"), dict):
                 return self._send(400, {"error": "contrat amebots : \"format\" (schéma de la décision) manquant"},
                                   entree)
+            borne = borne_decimale(req_d.get("format"))
+            if borne:
+                return self._send(400, {"error": f"schéma : entier attendu ({borne})"}, entree)
             for cle, v in (req_d.get("options") or {}).items():
                 if cle in OPTIONS_ENTIERES and (isinstance(v, bool) or not isinstance(v, int)):
                     return self._send(400, {"error": f"option {cle} : entier attendu (reçu {v!r})"}, entree)
@@ -181,7 +205,9 @@ def make_handler(args, script, modeles):
                 h = dict(HOSTILES[hostile.group(1)])
                 contenu = json.dumps(decision(h["outil"], h["args"], dire=h.get("dire", "")), ensure_ascii=False)
             else:
-                contenu = script.reponse(systeme, utilisateur) or json.dumps(
+                contenu, attente = script.reponse(systeme, utilisateur)
+                time.sleep(attente)
+                contenu = contenu or json.dumps(
                     decision("attendre", {"secondes": 60, "raison": f"faux Ollama #{n}"}), ensure_ascii=False)
 
             prompt_tokens, gen_tokens = len(systeme + utilisateur) // 4, max(1, len(contenu) // 4)

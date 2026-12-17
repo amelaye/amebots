@@ -25,7 +25,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 | J9b | Treuil : objets portés et utilisés (`equiper`, `utiliser`, effet de l'anneau céleste reproduit sans privilège, SPEC §3.8), portée et hauteur ; savoir tiré du code (chair_lift, power_generators), `etudier_trace`, `tracer_telesiege` (compilateur `telesieges.lua`, stations modèles `modeles/telesiege/` établies par essais dans le moteur), pose du câble par le vrai `on_place` (cases prédites et contrôlées, sentinelle), motorisation (moteur électrique raccordé par Inge, ou à combustion), sièges, entretien, inspection | itest avec le vrai chair_lift : boucle fermée, siège d'essai qui fait le tour sans tomber ; câble jamais posé dans la marge d'une zone d'humain ; télésiège d'alice jamais touché ; scénario `telesiege` |
 | J10 | Le Chef : tracés libres dans le territoire (`tracer_ligne`), pose de voies, éléments, train, ATC, LuaATC par modèles | scénario `ligne_entre_bases` sur un monde de test ; aucun couloir hors territoire ni près d'un humain |
 | J10b | La ville : `concevoir_ville` (programme urbain, compilateur `plans/ville.lua`, rendu vu de dessus), zone `ville`, outil `ville` (parcelles par métier), ligne d'état dans les prompts, contrôle « sous la ville », `/amebots ville` | `test_ville` ; scénario `ville` (faux Ollama) : Archi fonde une ville sans instruction, ≥ 6 parcelles finies par au moins trois métiers, aucune modification hors des parcelles tenues ; rendu vu de dessus ≥ 14/20 (`build-architect`) |
-| J11 | Vrai Ollama (à la demande de l'utilisatrice) : choix des modèles des deux gabarits parmi les candidats de SPEC §5.4, mesures sur la machine du serveur ou équivalente (français, voix, décisions valides, latence médiane et p95, lag de Luanti pendant l'inférence), réglage des budgets | rapport `sim-analyst` ; réglages par défaut fixés |
+| J11 | Vrai Ollama (à la demande de l'utilisatrice) : mesure des sept modèles des fiches (un par bot, SPEC §5.4), remplacement de ceux qui déçoivent (toujours par un modèle qu'aucun autre bot n'a), mesures sur la machine du serveur ou équivalente (français, voix, décisions valides, latence médiane et p95, lag de Luanti pendant l'inférence), réglage des budgets | rapport `sim-analyst` ; réglages par défaut fixés |
 | J12 | Livraison : revue `security-reviewer`, archive, notes, procédure d'installation ; essai par l'administratrice sur son serveur de test, puis production (Q20) | skill `release-deploy` |
 
 ## Décisions
@@ -67,7 +67,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   (procédures cadrées, dialogue plus réactif) ; 12 B et plus écartés (trop lents) ; candidats départagés au J11.
   Les bots pensent lentement (de 30 s à 2 min par décision) et agissent longtemps : plafond de 3 appels/min,
   réflexion d'inactivité toutes les 5 min, `pensee` limitée à 120 caractères, compétences métier placées après les
-  outils pour garder un préfixe stable en cache, un emplacement de cache Ollama par bot, `num_thread` 3 et Ollama en
+  outils pour garder un préfixe stable en cache, un emplacement de cache Ollama par bot (puis un modèle par bot, 2026-12-16), `num_thread` 3 et Ollama en
   priorité basse pour laisser la main à Luanti.
 - 2026-12-15 — **Q3** : noms exacts `amelaye` (admin), `Luffy0805`, `tanavit`, `turrican`, `Eolink` (confiance).
 - 2026-12-15 — **Q4** : territoire des AmeBots x -5637 → -4596, z 6228 → 7389, profondeur illimitée. Limite dure
@@ -158,6 +158,15 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   (`/api/tags`, au démarrage puis toutes les 5 minutes tant qu'il en manque) : un modèle absent ne fait taire que
   ses bots, avec une erreur qui les nomme ; `/amebots status` montre le modèle de chacun. Nom de modèle validé
   (lettres, chiffres, `._:/-`, 100 caractères) ; réglage invalide → gabarit, et erreur au chargement.
+- 2026-12-16 — **Un modèle différent par bot** (exigence de l'administratrice) : chaque fiche porte son modèle
+  d'Ollama (champ `ollama:`, nom avec étiquette), et deux bots n'ont jamais le même (`make check`, tests). Choix :
+  Archi `ministral-3:8b`, Inge `granite3.3:8b`, le Chef `phi4-mini:3.8b`, Pioche `llama3.2:3b`, Galène `gemma3:4b`,
+  Sillon `ministral-3:3b`, Treuil `qwen3:4b-instruct-2507-q4_K_M` (raisons : SPEC §5.4) ; modèles sans réflexion,
+  noms vérifiés dans la bibliothèque Ollama, qualité à mesurer au J11. Le gabarit (`modele:`) reste la classe de
+  taille. Ordre : réglage du bot, puis `amebots_ollama_modele_grand` / `_petit` (imposent un modèle à tout un gabarit :
+  essais, faux Ollama ; vides en production), puis la fiche. Sans aucun réglage, l'Esprit utilise donc les modèles
+  des fiches (avant : éteint). Service Ollama : `OLLAMA_MAX_LOADED_MODELS=7`, `OLLAMA_NUM_PARALLEL=1` (un modèle par
+  bot ; remplace « un emplacement par bot »). Un réglage sans étiquette (`mistral`) est reconnu comme `mistral:latest`.
 - 2026-12-15 — **J4** : choix et constats. (1) Journal de décisions dans le mod storage, en anneau de
   `amebots_journal_entrees` (100) par bot (même contrainte d'écriture qu'au J3) ; en dev, le mod de dev l'exporte
   (`tools/server.sh journal`). `/amebots journal` réservé à l'administratrice : il contient les prompts complets.
@@ -234,6 +243,25 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   IA ? », réponse « La Reine m'a dit de ne rien dire… ». Limite posée par la rédaction et gardée : jamais « je suis
   humain » (filtre déterministe en sortie) et pas de mensonge à quelqu'un qui a sincèrement besoin de savoir ; rien
   sur le monde réel ni la politique. Genres grammaticaux proposés gardés (pas d'objection).
+- 2026-12-17 — **Adressage en apostrophe** (J5, SPEC §6.2) : le surnom d'un bot est souvent un mot courant
+  (« pioche », « treuil », « sillon ») ; il n'interpelle qu'en apostrophe (tête de phrase, après `@`, ou détaché par
+  une virgule) ; le nom de compte interpelle partout.
+- 2026-12-17 — **Scénarios en JSON** (`tools/scenario.py`, `scenarios/*.json`) plutôt qu'en YAML : bibliothèque
+  standard seulement. Monde de dev effacé à chaque scénario, seuls ses bots invoqués (`AMEBOTS_INVOQUES`), réflexion
+  d'inactivité à 3 600 s ; verdicts `toujours` (déterministes) / `faux` / `mesure`.
+- 2026-12-17 — **Vrai Ollama = celui du serveur de test, par un tunnel ouvert par l'administratrice** (son choix) :
+  le Mac de dev (2 cœurs, 8 Go, 12 Go libres) ne peut pas porter les sept modèles (≈ 24 Go). Le faux Ollama reste
+  l'outil des tests bloquants ; le vrai donne des mesures (délais, langue, voix, obéissance).
+
+- 2026-12-17 — **Essais avec le vrai Ollama (J5)**, quatre défauts corrigés : (1) **boucle de tâches éclair** (« rentrer »
+  à la base où il est déjà : 18 décisions de suite) → `aller` là où il est répond « tu y es déjà » sans tâche, et
+  après 3 tâches de moins de 10 s la fin d'une tâche ne relance plus de décision avant la prochaine réflexion ;
+  (2) `"base"` = la place du bot à la base (OUTILS §3), cible de marche recalée au sol (≤ 3 dessous, 1 dessus) ;
+  (3) **réponse imposée** : quand l'administratrice ou un joueur de confiance attend, le schéma exige `dire` non vide
+  (`minLength`, appliqué par la grammaire d'Ollama, vérifié) ; bornes du schéma écrites en entiers (HTTP 400 sur 2.0 ;
+  le faux Ollama le refuse aussi) ; (4) consigne de langue alignée sur SPEC §6.5 (« LANGUE : réponds en anglais »).
+- 2026-12-17 — **Images automatiques** (demande de l'administratrice) : vue de dessus à la fin de chaque scénario, et
+  vues du jeu par un client « photo » (`tools/client.sh`, `AMEBOTS_PHOTOS=1`).
 
 ## Questions
 

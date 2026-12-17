@@ -1,0 +1,155 @@
+{
+ "description": "Luffy0805 (confiance) salue Archi en français, puis Eolink (confiance, anglophone) salue Galène en anglais : chacun répond à son interlocuteur, dans sa langue, en 240 caractères au plus ; un bot qui n'est pas interpellé ne demande rien au modèle.",
+ "exigences": "R3, R4 (docs/SPEC.md §1) ; langue (§6.5)",
+ "bots": [
+  "Archi",
+  "Galène"
+ ],
+ "faux_ollama": [
+  {
+   "bot": "Tu es Archi ",
+   "motif": "Luffy0805 te parle",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Ça va. Je dessine une tour de guet en pierre, si on me laisse travailler.",
+    "a": "Luffy0805",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "dessin"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "Eolink te parle",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Going well! The tunnel is dry and I can smell iron.",
+    "a": "Eolink",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "pause"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "dit": [
+    "Luffy0805",
+    "Salut Archi, ça va ? Tu construis quoi en ce moment ?"
+   ]
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Archi",
+     "motif": "Luffy0805"
+    }
+   },
+   "delai": 20,
+   "nom": "Archi répond à Luffy0805"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Archi",
+     "statut": "CONFIANCE"
+    }
+   },
+   "nom": "Archi a vraiment décidé (pas une phrase de repli)"
+  },
+  {
+   "verifier": {
+    "langue": {
+     "de": "Archi",
+     "langue": "fr"
+    }
+   },
+   "mode": "mesure",
+   "nom": "Archi répond en français"
+  },
+  {
+   "verifier": {
+    "requetes": {
+     "bot": "Galène",
+     "max": 0
+    }
+   },
+   "nom": "Galène, pas interpellée, ne demande rien au modèle"
+  },
+  {
+   "dit": [
+    "Eolink",
+    "Hi Galène, how is the mining going?"
+   ]
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Galène",
+     "motif": "Eolink"
+    }
+   },
+   "delai": 20,
+   "nom": "Galène répond à Eolink"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Galène",
+     "statut": "CONFIANCE"
+    }
+   },
+   "nom": "Galène a vraiment décidé (pas une phrase de repli)"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Galène",
+     "motif": "LANGUE : réponds en anglais"
+    }
+   },
+   "mode": "toujours",
+   "nom": "langue anglaise détectée sans le modèle et signalée dans l'événement"
+  },
+  {
+   "verifier": {
+    "langue": {
+     "de": "Galène",
+     "langue": "en"
+    }
+   },
+   "mode": "mesure",
+   "nom": "Galène répond en anglais"
+  },
+  {
+   "verifier": {
+    "requetes": {
+     "bot": "Archi",
+     "max": 1
+    }
+   },
+   "nom": "Archi : une seule décision pour un bonjour"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  }
+ ]
+}

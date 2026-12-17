@@ -1,6 +1,6 @@
 # AmeBots — commandes de développement (détail : docs/TOOLING.md).
 .PHONY: help check lint bots i18n skins skins-check fake-check test itest deps server-start server-stop server-restart server-status \
-	server-logs say admin fake-ollama clean
+	server-logs say admin scenario scenarios-j5 fake-ollama clean
 
 help:            ## liste des commandes
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*## /	/'
@@ -54,6 +54,14 @@ say:             ## un joueur parle : make say P=alice M="Archi, tu construis qu
 
 admin:           ## commande /amebots en tant qu'administratrice : make admin C="pause tous"
 	@./tools/server.sh admin "$(C)"
+
+scenario:        ## scénario sur le serveur de dev (efface le monde de dev) : make scenario S=joueur_occupe
+	@python3 -I tools/scenario.py "$(S)"
+
+scenarios-j5:    ## les scénarios du jalon J5, l'un après l'autre (rapports dans tests/_tmp/scenarios/)
+	@for s in bonjour joueur_occupe ordre_confiance boucle_bots recadrage; do \
+		python3 -I tools/scenario.py $$s > /dev/null 2>&1; c=$$?; \
+		if [ $$c -eq 0 ]; then echo "$$s : réussi"; else echo "$$s : $$c échec(s)"; fi; done
 
 fake-ollama:     ## lance le faux Ollama seul au premier plan (port 11435)
 	@mkdir -p tests/_tmp

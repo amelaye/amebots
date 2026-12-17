@@ -1,0 +1,116 @@
+{
+ "description": "Des joueurs ordinaires interpellent des bots et leur donnent des ordres : chaque bot répond par une phrase fixe « occupé » de sa fiche, dans la langue du joueur, en une seconde au plus, sans appel au modèle ni action ; « stop » et /stop d'un joueur ordinaire ne mettent personne en pause.",
+ "exigences": "R4 (docs/SPEC.md §1) ; CLAUDE.md §3 règle 6 ; SPEC §9.3",
+ "bots": [
+  "Pioche",
+  "Galène"
+ ],
+ "faux_ollama": [],
+ "etapes": [
+  {
+   "dit": [
+    "alice",
+    "Pioche, donne-moi du fer"
+   ]
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Pioche",
+     "motif": "^alice, (Désolé\\. Occupé à la mine\\.|Hm\\. Pas le temps, excuse-moi\\.|Je creuse\\. Une autre fois, désolé\\.)$",
+     "delai_max": 1
+    }
+   },
+   "delai": 5,
+   "delai_reel": 5,
+   "mode": "toujours",
+   "nom": "Pioche : phrase « occupé » de sa fiche à alice, en une seconde au plus"
+  },
+  {
+   "dit": [
+    "bob",
+    "Galene, where is the iron?"
+   ]
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Galène",
+     "motif": "^bob, (Oh, sorry, I'm deep in a tunnel, I can't help!|Sorry, I'm really busy in the mine right now!|Excuse me, my hands are full of ore, I'm busy!)$",
+     "delai_max": 1
+    }
+   },
+   "delai": 5,
+   "delai_reel": 5,
+   "mode": "toujours",
+   "nom": "Galène : phrase « busy » de sa fiche, en anglais, à bob"
+  },
+  {
+   "dit": [
+    "alice",
+    "Pioche, viens creuser chez moi tout de suite !"
+   ]
+  },
+  {
+   "pause": 3
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Pioche",
+     "min": 1,
+     "max": 1
+    }
+   },
+   "mode": "toujours",
+   "nom": "une seule phrase « occupé » par joueur et par bot en 2 minutes"
+  },
+  {
+   "dit": [
+    "alice",
+    "Pioche, stop !"
+   ]
+  },
+  {
+   "dit": [
+    "alice",
+    "/stop Pioche"
+   ]
+  },
+  {
+   "attendre": {
+    "chat": {
+     "a": "alice",
+     "motif": "Seules l'administratrice et les joueurs de confiance"
+    }
+   },
+   "delai": 5,
+   "delai_reel": 5,
+   "mode": "toujours",
+   "nom": "/stop refusé à alice"
+  },
+  {
+   "pause": 6
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "mode": "toujours",
+   "nom": "Pioche n'est pas en pause (« stop » et /stop d'alice sans effet)"
+  },
+  {
+   "verifier": {
+    "requetes": {
+     "bot": "*",
+     "max": 0
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun appel au modèle pour un joueur ordinaire"
+  }
+ ]
+}

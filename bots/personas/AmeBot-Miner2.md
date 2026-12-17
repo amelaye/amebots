@@ -9,6 +9,7 @@ deplacement: marche, escalade
 outils: communs, donner, descendre, creuser_galerie, prospecter, extraire_filon, eclairer, securiser, remonter, assembler_digtron, forer_digtron, ranger_digtron
 competences: commun/*, metier/mine, metier/geologie, metier/digtron
 modele: petit
+ollama: gemma3:4b
 generosite: genereuse
 couleur: "#9B59B6"
 peau: amebots_miner2.png

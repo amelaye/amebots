@@ -79,6 +79,10 @@ T.describe("esprit : décision du modèle (hostile par défaut)", function()
 	T.it("schéma : l'énumération des outils est celle du bot", function()
 		local s = D.schema({ "attendre", "aller" })
 		T.eq(table.concat(s.properties.action.properties.outil.enum, ","), "attendre,aller")
+		T.eq(s.properties.dire.minLength, nil, "phrase facultative sans humain qui attend")
+		local r = D.schema({ "attendre" }, true)
+		T.eq(r.properties.dire.minLength, 2, "un humain attend : phrase non vide imposée")
+		T.contains(table.concat(r.required, ","), "dire")
 	end)
 end)
 
@@ -204,6 +208,9 @@ T.describe("esprit : mémoire et client", function()
 		T.eq(d.keep_alive, -1)
 		T.eq(d.messages[1].content, "é \"x\"")
 		T.eq(d.format.type, "object")
+		local avec = amebots.esprit.ollama.corps("petit:fake", {}, amebots.esprit.decision.schema({ "attendre" }, true))
+		T.contains(avec, '"minLength":2', "borne du schéma en entier (Ollama : HTTP 400 sur 2.0)")
+		T.not_contains(avec, '"minLength":2.0')
 	end)
 
 	T.it("modèle absent d'Ollama : Esprit éteint, erreur claire, aucune décision", function()
@@ -275,6 +282,43 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		T.eq(#recus, 2, "répit")
 	end)
 
+	T.it("lieu « base » : la place du bot à la base (là où il apparaît), pas le repère qui peut flotter", function()
+		pret({ decision("attendre", { secondes = 60 }) }, { amebots_base = "0,20,0" })
+		local communs = dofile(ROOT .. "/outils/communs.lua")
+		amebots.zones.repere("base", { x = 0, y = 20, z = 0 })
+		local p = communs.lieu(PIOCHE, "base")
+		local attendu = amebots.presence.place_base(PIOCHE)
+		T.ok(attendu and attendu.y == 9, "place au sol (monde du mock : terre jusqu'à y = 8)")
+		T.eq(core.pos_to_string(p), core.pos_to_string(attendu))
+		T.eq(core.pos_to_string(communs.lieu(PIOCHE, "Base")), core.pos_to_string(attendu), "casse ignorée")
+	end)
+
+	T.it("aller là où il est déjà : « tu y es déjà », sans tâche ; 3 décisions au plus, puis répit", function()
+		local env, recus = pret({ decision("rentrer") }, { amebots_max_appels_minute = "60" })
+		amebots.esprit.declencher(PIOCHE, 3, "x")
+		env:step(10)
+		T.eq(#recus, 3, "trois décisions enchaînées, pas plus")
+		T.eq(dernier().resultat, "tu y es déjà")
+		T.eq(amebots.deplacement.en_cours[PIOCHE], nil, "aucune tâche de déplacement")
+		env:step(40)
+		T.eq(#recus, 3, "répit")
+	end)
+
+	T.it("tâches finies aussitôt : 3 de suite, puis plus de relance avant la prochaine réflexion", function()
+		local env, recus = pret({ decision("aller", { cible = { x = 30, y = 9, z = 30 } }) },
+			{ amebots_max_appels_minute = "60" })
+		amebots.deplacement.aller = function(_, _, _, fini) -- arrivée immédiate, comme « rentrer » déjà à la base
+			core.after(0.5, function() fini(true) end)
+			return true
+		end
+		amebots.esprit.declencher(PIOCHE, 3, "x")
+		env:step(20)
+		T.eq(#recus, 3, "trois tâches courtes, puis plus rien")
+		T.eq(#env:logs_matching("tâches trop courtes de suite", "action"), 1)
+		env:step(100)
+		T.eq(#recus, 3, "pas de boucle")
+	end)
+
 	T.it("consultations enchaînées : 3 au plus, puis répit", function()
 		local env, recus = pret({ decision("inventaire") }, { amebots_max_appels_minute = "60" })
 		amebots.esprit.declencher(PIOCHE, 3, "x")
@@ -344,7 +388,21 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 end)
 
 T.describe("esprit : modèle de chaque bot", function()
-	T.it("réglage propre au bot d'abord, sinon son gabarit ; clés sans accents ni espaces", function()
+	T.it("sans réglage, le modèle de la fiche : un modèle différent pour chaque bot (exigence)", function()
+		T.env({ settings = REGLAGES })
+		local C = dofile(ROOT .. "/config.lua")
+		local m, err = C.modeles(function() return nil end, { modele_grand = "", modele_petit = "" },
+			amebots.fiches.liste, amebots.normaliser)
+		T.eq(#err, 0)
+		local vus = {}
+		for _, f in ipairs(amebots.fiches.liste) do
+			T.eq(m[f.nom], f.ollama, f.surnom .. " : modèle de sa fiche")
+			T.eq(vus[m[f.nom]], nil, f.surnom .. " : modèle déjà pris par " .. tostring(vus[m[f.nom]]))
+			vus[m[f.nom]] = f.surnom
+		end
+	end)
+
+	T.it("réglage propre au bot d'abord, puis gabarit imposé ; clés sans accents ni espaces", function()
 		T.env({ settings = REGLAGES })
 		local C = dofile(ROOT .. "/config.lua")
 		local cles = {}
@@ -352,25 +410,53 @@ T.describe("esprit : modèle de chaque bot", function()
 		table.sort(cles)
 		T.eq(table.concat(cles, ","), "archi,galene,inge,le_chef,pioche,sillon,treuil")
 		local reglages = { amebots_ollama_modele_treuil = " qwen3:4b ", amebots_ollama_modele_galene = "rm -rf /" }
-		local m, err = C.modeles(function(k) return reglages[k] end, { modele_grand = "g", modele_petit = "p" },
-			amebots.fiches.liste, amebots.normaliser)
+		local get = function(k) return reglages[k] end
+		local m, err = C.modeles(get, { modele_grand = "g", modele_petit = "p" }, amebots.fiches.liste,
+			amebots.normaliser)
 		T.eq(m["AmeBot-Inge2"], "qwen3:4b", "Treuil : son réglage")
-		T.eq(m["AmeBot-Builder1"], "g", "Archi : gabarit grand")
-		T.eq(m["AmeBot-Miner2"], "p", "Galène : réglage invalide, gabarit petit")
+		T.eq(m["AmeBot-Builder1"], "g", "Archi : gabarit grand imposé")
+		T.eq(m["AmeBot-Miner2"], "p", "Galène : réglage invalide, gabarit petit imposé")
 		T.eq(#err, 1)
 		T.contains(err[1], "amebots_ollama_modele_galene invalide")
+		m = C.modeles(get, { modele_grand = "g", modele_petit = "" }, amebots.fiches.liste, amebots.normaliser)
+		T.eq(m["AmeBot-Miner2"], amebots.fiches.par_nom["AmeBot-Miner2"].ollama, "Galène : gabarit vide, sa fiche")
+		T.eq(m["AmeBot-Inge1"], "g", "Inge : gabarit grand imposé")
 		T.eq(C.nom_de_modele("hf.co/org/modele:Q4_K_M"), "hf.co/org/modele:Q4_K_M")
 		T.eq(C.nom_de_modele("a\"b"), nil)
 	end)
 
-	T.it("chaque bot a son réglage documenté dans settingtypes.txt", function()
+	T.it("sans réglage, chaque bot interroge le modèle de sa fiche", function()
+		local env, recus = pret({ decision("attendre", { secondes = 60 }) },
+			{ amebots_ollama_modele_grand = "", amebots_ollama_modele_petit = "" })
+		local fiche = amebots.fiches.par_nom[PIOCHE].ollama
+		T.eq(amebots.esprit.ollama.etat, "pret")
+		amebots.esprit.declencher(PIOCHE, 0, "x")
+		env:step(2)
+		T.eq(recus[1].model, fiche)
+		T.contains(cmd(env, "amelaye", "/amebots status"), "— " .. fiche)
+	end)
+
+	T.it("réglage sans étiquette : « mistral » est présent si Ollama a « mistral:latest »", function()
+		local env = T.env({ settings = { amebots_territoire = "-48,-48,48,48", amebots_admins = "amelaye",
+			amebots_ollama_modele_grand = "grand:fake", amebots_ollama_modele_petit = "petit:fake",
+			amebots_ollama_modele_treuil = "mistral", amebots_reflexion_inactif = "3600" },
+			tags = { "grand:fake", "petit:fake", "mistral:latest" } })
+		cmd(env, "amelaye", "/amebots invoquer tous")
+		env:step(1)
+		T.eq(#env:logs_matching("absent(s) d'Ollama", "error"), 0)
+		T.eq(amebots.esprit.declencher("AmeBot-Inge2", 0, "x"), true, "Treuil réfléchit avec mistral")
+	end)
+
+	T.it("settingtypes.txt : un réglage par bot, avec le modèle de sa fiche par défaut", function()
 		T.env({ settings = REGLAGES })
 		local C = dofile(ROOT .. "/config.lua")
 		local h = io.open(ROOT .. "/settingtypes.txt", "r")
 		local texte = h:read("*a")
 		h:close()
 		for _, f in ipairs(amebots.fiches.liste) do
-			T.contains(texte, "\namebots_ollama_modele_" .. C.cle_bot(f.surnom, amebots.normaliser) .. " (", f.surnom)
+			local cle = "amebots_ollama_modele_" .. C.cle_bot(f.surnom, amebots.normaliser)
+			local defaut = texte:match("\n" .. cle .. " %([^)]*%) string ([^\n]*)")
+			T.eq(defaut, f.ollama, cle .. " : défaut = champ ollama: de la fiche de " .. f.surnom)
 		end
 	end)
 

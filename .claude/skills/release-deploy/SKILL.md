@@ -1,6 +1,6 @@
 ---
 name: release-deploy
-description: Préparer une livraison d'amebots (vérifications, archive, notes de version) et rédiger la procédure que l'administratrice applique en production (service Ollama sur le Xeon sans GPU, modèles des deux gabarits, réglages minetest.conf, territoire, forceload, invocation progressive, soupapes, retour arrière). À utiliser avant de livrer une version ou pour rédiger les instructions d'installation.
+description: Préparer une livraison d'amebots (vérifications, archive, notes de version) et rédiger la procédure que l'administratrice applique en production (service Ollama sur le Xeon sans GPU, un modèle Ollama par bot, réglages minetest.conf, territoire, forceload, invocation progressive, soupapes, retour arrière). À utiliser avant de livrer une version ou pour rédiger les instructions d'installation.
 ---
 
 # Livraison
@@ -36,24 +36,34 @@ Machine : Xeon E3-1270 v6 (4c/8t), 64 Go, HDD, sans GPU ; Ollama partage le proc
    ```
    [Service]
    Environment="OLLAMA_HOST=127.0.0.1:11434"
-   Environment="OLLAMA_NUM_PARALLEL=7"        # un emplacement de cache par bot (une requête à la fois côté mod)
-   Environment="OLLAMA_MAX_LOADED_MODELS=2"   # les deux gabarits restent chargés (+1 par modèle propre à un bot)
+   Environment="OLLAMA_NUM_PARALLEL=1"        # un modèle par bot : un emplacement de cache par modèle suffit
+   Environment="OLLAMA_MAX_LOADED_MODELS=7"   # les sept modèles (un par bot) restent chargés, ~30 Go
    Environment="OLLAMA_KEEP_ALIVE=-1"         # jamais déchargés (rechargement lent depuis le HDD)
    Nice=10                                    # Luanti reste prioritaire
    IOSchedulingClass=idle
    ```
-   Télécharger les deux modèles retenus au jalon J11 (`ollama pull …`) ; `ollama list` les affiche ;
-   `curl http://127.0.0.1:11434/api/tags` répond.
+   Télécharger le modèle de chaque bot (champ `ollama:` des fiches, un différent par bot ; Ollama ≥ 0.13.1 pour
+   `ministral-3`) :
+   ```
+   ollama pull ministral-3:8b                  # Archi
+   ollama pull granite3.3:8b                   # Inge
+   ollama pull phi4-mini:3.8b                  # le Chef
+   ollama pull llama3.2:3b                     # Pioche
+   ollama pull gemma3:4b                       # Galène
+   ollama pull ministral-3:3b                  # Sillon
+   ollama pull qwen3:4b-instruct-2507-q4_K_M   # Treuil
+   ```
+   `ollama list` les affiche ; `curl http://127.0.0.1:11434/api/tags` répond.
 2. Copier l'archive dans `/home/minetest/luanti5_15_1/mods/amebots/` ; activer `amebots` (et `fakelib` s'il ne l'est
    pas) dans `world.mt`.
 3. `minetest.conf` :
    ```
    secure.http_mods = amebots          # ajouter à la liste existante (chester y est déjà)
    max_forceloaded_blocks = 32         # les bots maintiennent leur bloc et leur chantier chargés
-   amebots_ollama_modele_grand = …     # Archi, Inge
-   amebots_ollama_modele_petit = …     # le Chef, Pioche, Galène, Sillon, Treuil
-   # facultatif, un bot précis : amebots_ollama_modele_treuil = …  (archi, inge, treuil, le_chef, pioche, galene,
-   # sillon) ; ce modèle doit aussi être téléchargé (ollama pull) ; /amebots status montre le modèle de chacun
+   # modèles : ceux des fiches (un par bot). Ne PAS régler amebots_ollama_modele_grand / _petit (ils imposeraient
+   # un même modèle à tout un gabarit). Facultatif, remplacer le modèle d'un bot : amebots_ollama_modele_treuil = …
+   # (archi, inge, treuil, le_chef, pioche, galene, sillon) ; ce modèle doit aussi être téléchargé (ollama pull) ;
+   # /amebots status montre le modèle de chacun
    amebots_admins = amelaye
    amebots_joueurs_confiance = Luffy0805,tanavit,turrican,Eolink   # casse exacte
    amebots_territoire = -5216,6709,-5017,6908                     # carré d'essai (étape 5), puis -5637,6228,-4596,7389

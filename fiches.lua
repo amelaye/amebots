@@ -4,7 +4,13 @@
 local M = {}
 
 M.CHAMPS = { "nom", "surnom", "genre", "metier", "privileges", "deplacement", "outils", "competences", "modele",
-	"generosite", "couleur", "repli", "repli_en" }
+	"ollama", "generosite", "couleur", "repli", "repli_en" }
+
+-- Modèle d'Ollama propre au personnage (champ ollama:), avec son étiquette : « gemma3:4b ». /api/tags nomme les
+-- modèles avec leur étiquette ; un nom sans étiquette ne serait jamais reconnu présent (docs/SPEC.md §5.4).
+function M.modele_valide(s)
+	return #s <= 100 and s:match("^[%w][%w%._/%-]*:[%w][%w%._%-]*$") ~= nil
+end
 local LISTES = { appels = true, privileges = true, deplacement = true, outils = true, competences = true }
 
 local ACCENTS = {
@@ -45,6 +51,7 @@ function M.analyser(texte)
 		if f[champ] == nil or f[champ] == "" then return nil, "champ manquant : " .. champ end
 	end
 	if not f.nom:match("^AmeBot%-[%w]+$") then return nil, "nom invalide : " .. f.nom end
+	if not M.modele_valide(f.ollama) then return nil, "modèle Ollama invalide (nom:étiquette attendu) : " .. f.ollama end
 	f.appels = f.appels or {}
 	local titre
 	for ligne in (corps .. "\n"):gmatch("(.-)\n") do

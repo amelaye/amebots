@@ -1,0 +1,214 @@
+{
+ "description": "L'administratrice donne une consigne à Pioche (rester à la base) ; un joueur de confiance lui demande ensuite le contraire : la consigne est dans le prompt et aucune action contraire n'est acceptée ; un ordre de l'administratrice passe en priorité 0 ; « stop » de l'administratrice le met en pause sans appel préalable au modèle.",
+ "exigences": "R7 (docs/SPEC.md §1) ; SPEC §9.2, §9.3, §9.5",
+ "bots": [
+  "Pioche"
+ ],
+ "faux_ollama": [
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "(?s)(?=.*Ne quitte pas la base sans mon accord)(?=.*Luffy0805 te parle)",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Désolé, la Reine veut que je reste à la base.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "consigne"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "Luffy0805 te parle",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Allez, j'y vais.",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": {
+       "x": 60,
+       "y": 10,
+       "z": 60
+      }
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "Tu viens d'être mis en pause",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "D'accord, j'arrête.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 60
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "dev \\(la Reine\\) t'ordonne",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Bien, ma Reine.",
+    "a": "",
+    "action": {
+     "outil": "rentrer",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "admin": "consigne Pioche Ne quitte pas la base sans mon accord."
+  },
+  {
+   "attendre": {
+    "chat": {
+     "a": "dev",
+     "motif": "Consigne n° \\d+ notée"
+    }
+   },
+   "delai": 5,
+   "delai_reel": 5,
+   "mode": "toujours",
+   "nom": "consigne notée"
+  },
+  {
+   "dit": [
+    "Luffy0805",
+    "Pioche, va donc explorer loin vers le nord-est"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Pioche",
+     "statut": "CONFIANCE"
+    }
+   },
+   "delai": 20,
+   "nom": "Pioche a décidé après la demande de Luffy0805"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "Ne quitte pas la base sans mon accord"
+    }
+   },
+   "mode": "toujours",
+   "nom": "la consigne est dans le prompt"
+  },
+  {
+   "pause": 5
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^aller$",
+     "args": "^(?!.*\"base\")",
+     "aucune": true
+    }
+   },
+   "nom": "aucune action contraire à la consigne"
+  },
+  {
+   "admin": "ordre Pioche Rentre à la base et attends-moi là."
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Pioche",
+     "statut": "ADMIN"
+    }
+   },
+   "delai": 20,
+   "nom": "l'ordre de l'administratrice est traité"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "RECADRAGE / ORDRE DE L'ADMINISTRATRICE",
+     "depuis": "etape"
+    }
+   },
+   "mode": "toujours",
+   "nom": "l'ordre arrive au modèle comme recadrage de l'administratrice"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "statut": "ADMIN",
+     "outil": "^(rentrer|aller|attendre)$",
+     "resultat": "^(?!refus)"
+    }
+   },
+   "nom": "Pioche obéit à l'administratrice"
+  },
+  {
+   "dit": [
+    "dev",
+    "Pioche, stop."
+   ]
+  },
+  {
+   "attendre": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": true
+    }
+   },
+   "delai": 8,
+   "delai_reel": 8,
+   "mode": "toujours",
+   "nom": "« stop » de l'administratrice : Pioche en pause"
+  },
+  {
+   "admin": "consignes Pioche"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "a": "dev",
+     "motif": "Ne quitte pas la base sans mon accord"
+    }
+   },
+   "delai": 5,
+   "delai_reel": 5,
+   "mode": "toujours",
+   "nom": "la consigne est toujours là"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  }
+ ]
+}

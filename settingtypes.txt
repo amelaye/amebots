@@ -56,19 +56,23 @@ amebots_territoire_areas (Territoire au nom des bots) bool true
 # Ollama (docs/SPEC.md §5). Adresse locale du serveur Ollama.
 amebots_ollama_url (Adresse d'Ollama) string http://127.0.0.1:11434
 
-# Modèles des deux gabarits (choisis au jalon J11) : grand pour Archi et Inge, petit pour les autres. Vides : Esprit éteint.
-amebots_ollama_modele_grand (Modèle grand) string
-amebots_ollama_modele_petit (Modèle petit) string
+# Chaque bot a son propre modèle, différent des autres : champ ollama: de sa fiche (bots/personas, docs/SPEC.md §5.4).
+# Facultatif : un même modèle imposé à tout un gabarit (grand : Archi et Inge ; petit : les autres), pour un essai ou
+# pour économiser la mémoire. Vides (conseillé) : le modèle de chaque fiche.
+amebots_ollama_modele_grand (Modèle imposé au gabarit grand) string
+amebots_ollama_modele_petit (Modèle imposé au gabarit petit) string
 
-# Facultatif : un modèle précis pour un bot (ex. qwen3:4b), qui passe avant celui de son gabarit. Vide : son gabarit.
-# Chaque modèle différent reste chargé dans Ollama (OLLAMA_MAX_LOADED_MODELS = nombre de modèles distincts).
-amebots_ollama_modele_archi (Modèle d'Archi) string
-amebots_ollama_modele_inge (Modèle d'Inge) string
-amebots_ollama_modele_treuil (Modèle de Treuil) string
-amebots_ollama_modele_le_chef (Modèle du Chef) string
-amebots_ollama_modele_pioche (Modèle de Pioche) string
-amebots_ollama_modele_galene (Modèle de Galène) string
-amebots_ollama_modele_sillon (Modèle de Sillon) string
+# Modèle de chaque bot, un différent par bot. Par défaut : celui de sa fiche (champ ollama:), recopié ici et tenu
+# identique par les tests ; le moteur n'applique pas ces valeurs par défaut au serveur, c'est la fiche qui fait foi.
+# Réglé dans minetest.conf (ex. mistral:7b), il passe avant tout le reste. Chaque modèle différent reste chargé dans
+# Ollama (OLLAMA_MAX_LOADED_MODELS = nombre de modèles distincts).
+amebots_ollama_modele_archi (Modèle d'Archi) string ministral-3:8b
+amebots_ollama_modele_inge (Modèle d'Inge) string granite3.3:8b
+amebots_ollama_modele_treuil (Modèle de Treuil) string qwen3:4b-instruct-2507-q4_K_M
+amebots_ollama_modele_le_chef (Modèle du Chef) string phi4-mini:3.8b
+amebots_ollama_modele_pioche (Modèle de Pioche) string llama3.2:3b
+amebots_ollama_modele_galene (Modèle de Galène) string gemma3:4b
+amebots_ollama_modele_sillon (Modèle de Sillon) string ministral-3:3b
 
 # Délai maximal d'une réponse d'Ollama (secondes ; un modèle de 8 B sur processeur peut dépasser la minute).
 amebots_ollama_timeout (Délai d'Ollama) int 180 3 600

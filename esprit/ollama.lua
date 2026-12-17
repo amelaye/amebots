@@ -39,7 +39,7 @@ local constat -- dernier constat journalisé : pas de message répété à chaqu
 -- Le modèle de ce bot est-il utilisable ?
 function M.modele_pret(modele) return M.pret() and modele ~= nil and modele ~= "" and M.presents[modele] == true end
 
--- Les modèles des bots (amebots.cfg.modeles : réglage propre au bot, sinon son gabarit) sont-ils présents ?
+-- Les modèles des bots (amebots.cfg.modeles : celui de la fiche, sauf réglage) sont-ils présents ?
 -- Asynchrone : au démarrage, puis toutes les 5 minutes tant qu'il en manque (esprit.pas). Un bot dont le modèle
 -- manque ne réfléchit pas ; les autres, si.
 function M.verifier_modeles()
@@ -57,7 +57,7 @@ function M.verifier_modeles()
 	end
 	if next(requis) == nil then
 		if constat ~= "aucun" then
-			core.log("warning", "[amebots] modèles d'Ollama non réglés (amebots_ollama_modele_grand / _petit) : "
+			core.log("warning", "[amebots] aucun modèle d'Ollama (fiches ou réglages amebots_ollama_modele_…) : "
 				.. "Esprit éteint, les corps et les commandes marchent")
 		end
 		constat, M.etat = "aucun", "indisponible"
@@ -68,7 +68,12 @@ function M.verifier_modeles()
 		local joignable = res.succeeded and res.code == 200 and ok and type(data) == "table"
 		local presents = {}
 		for _, m in ipairs(joignable and data.models or {}) do
-			if type(m) == "table" and type(m.name) == "string" then presents[m.name] = true end
+			if type(m) == "table" and type(m.name) == "string" then
+				presents[m.name] = true
+				-- « mistral:latest » répond aussi au nom « mistral » (réglage écrit sans étiquette)
+				local court = m.name:match("^(.+):latest$")
+				if court then presents[court] = true end
+			end
 		end
 		local prets, manquants = {}, {}
 		for m, qui in pairs(requis) do
@@ -101,13 +106,19 @@ function M.verifier_modeles()
 	end)
 end
 
+-- Schéma en JSON : ses bornes entières (minLength…) remises en entiers, pour la même raison (HTTP 400 constaté le
+-- 2026-12-17 avec « minLength »: 2.0).
+local function schema_json(schema)
+	return (core.write_json(schema):gsub('("m[ai][nx]%a+"):%s*(%-?%d+)%.0+([,}%]])', "%1:%2%3"))
+end
+
 -- Corps JSON : nombres entiers écrits à la main (core.write_json écrit 8192 en 8192.0, vérifié dans le moteur au J1 ;
--- Ollama refuse un décimal dans un champ entier) ; textes et schéma par core.write_json.
+-- Ollama refuse un décimal dans un champ entier) ; textes par core.write_json.
 function M.corps(modele, messages, schema, num_predict)
 	local cfg = amebots.cfg
 	return table.concat({
 		'{"model":', core.write_json(modele),
-		',"stream":false,"keep_alive":-1,"format":', core.write_json(schema),
+		',"stream":false,"keep_alive":-1,"format":', schema_json(schema),
 		(',"options":{"temperature":%.2f,"num_ctx":%d,"num_predict":%d,"num_thread":%d}'):format(cfg.ollama_temperature,
 			cfg.ollama_num_ctx, num_predict or cfg.ollama_num_predict, cfg.ollama_threads),
 		',"messages":', core.write_json(messages), "}",
