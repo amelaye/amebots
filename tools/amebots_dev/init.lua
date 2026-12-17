@@ -357,6 +357,23 @@ core.register_on_mods_loaded(function()
 	end
 	f:close()
 	core.log("action", ("[amebots_dev] %d objets listés dans registered_items.txt"):format(#names))
+	-- Textures, forme et orientation de chaque nœud : rendus des constructions sans client (tools/render_build.py).
+	local nodes = {}
+	for _, name in ipairs(names) do
+		local def = core.registered_nodes[name]
+		if def then
+			local tiles = {}
+			for i, tile in ipairs(def.tiles or {}) do
+				tiles[i] = type(tile) == "table" and (tile.name or tile.image or "") or tostring(tile)
+			end
+			nodes[name] = { tiles = tiles, drawtype = def.drawtype or "normal", paramtype2 = def.paramtype2 or "none" }
+		end
+	end
+	local fn = io.open(world .. "/registered_nodes.json", "w")
+	if fn then
+		fn:write(core.write_json(nodes))
+		fn:close()
+	end
 end)
 
 -- « /dev_terre » : première colonne de terre ferme en spirale autour de l'origine (core.get_spawn_level, sans

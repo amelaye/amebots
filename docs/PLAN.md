@@ -269,6 +269,13 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   un lieu est un nom de la liste du bot (base, ici, repères, bots présents) ou {x, y, z} ; vérifié avec le vrai
   Ollama (« nord-est » n'est plus possible). **Consignes rappelées** juste avant la réponse (petits modèles).
   Réponse à un humain réduite à son nom → phrase de repli.
+- 2026-12-17 — **J6 commencé** (branche `j6-archi`), dans cet ordre : (1) palettes et plans en logique pure, jugés sur
+  rendu PNG hors moteur (`tools/plan.lua` + `tools/render_build.py`) ; (2) construction réelle (tâches en étapes,
+  fournitures, `construire_plan` via les garde-fous, `inspecter_chantier`, `etudier_terrain`, `terrasser`) ; (3)
+  conception générative. Palettes : seulement des nœuds vérifiés (minetest_game) ; ceux de la production après un
+  relevé de son registre. Fait : `palettes.lua` (rustique, médiéval, colombages), `plans/maison.lua` (travées
+  symétriques, poteaux, bandeaux, fenêtres encadrées, porte dans l'axe, toit à deux pans débordant, pignons,
+  cheminée, abords), `plans/orienter.lua`, `tests/test_plans.lua` ; rendus de la maison dans les trois styles.
 - 2026-12-17 — **Peaux v0.4 et coiffes en 3D** (demandes de l'administratrice) : vêtement de métier sur le torse
   (gilets jaunes, orange, violet ; salopettes bleu de travail), couleur personnelle sur la coiffe et les manches,
   matières texturées ; la tête étant un cube, visières, bords de chapeau, rebords et lampes sont des pièces 3D
