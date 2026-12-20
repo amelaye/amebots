@@ -288,6 +288,20 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   yeux semblaient hors du poste : aller-retour sans fin, sans refus compté) ; après **3 arrivées au poste** sans pouvoir
   agir, l'étape est sautée et comptée comme refus, donc une tâche finit toujours (`tests/test_taches.lua`, qui
   reproduit la boucle avec l'ancien code). `make itest` : 3 passes sur 3, maison finie (272 blocs, 0 sauté).
+- 2026-12-20 — **Terrain et inspection d'Archi** (`etudier_terrain`, `terrasser`, `inspecter_chantier`) : logique pure
+  dans `plans/terrain.lua` et `plans/mesures.lua` (testée sans moteur, `tests/test_chantier.lua`), lecture du monde
+  par VoxelManip en lecture seule. Le **sol** n'est jamais un arbre, des feuilles ni ce qu'on recouvre en bâtissant
+  (couche de neige : en forêt enneigée, elle couvre aussi la cime des sapins). Terrassement : refusé d'avance si un
+  liquide, un bloc façonné ou un dessus de colonne qui n'est pas du terrain est dans le volume (jamais de remblai sur
+  un toit) ; 1 024 blocs au plus ; remblai = ce que donne le sol dominant (terre pour de l'herbe). L'inspection
+  régénère le plan du chantier (rôles compris) et le compare au monde ; les matériaux se comptent sur l'enveloppe
+  (ni plancher ni abords), un escalier ou une dalle avec son bloc. **Sac plein : un bloc n'est pas creusé** (le moteur
+  jetterait le reste par terre). Une étape sautée est journalisée avec sa raison, rendue au modèle en fin de tâche.
+- 2026-12-20 — **Déplacement : arrivée à 0,4 bloc, sans élan perdu**. Le seuil d'arrivée grandissait avec la durée du
+  pas (4,5 blocs pour un pas de 0,5 s : bot « arrivé » hors de portée, étape de terrassement sautée) ; il est fixe et
+  la vitesse est réduite près du point pour ne jamais le dépasser. Un point atteint est passé dans le même pas, la
+  vitesse visant aussitôt le suivant (l'élan gardé vers un point dépassé a mené le corps d'Inge dans un bloc pas
+  encore actif, qui l'a effacé). `make itest` : 233 contrôles, 2 passes sur 2.
 
 ## Questions
 

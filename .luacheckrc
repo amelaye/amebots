@@ -9,7 +9,7 @@ allow_defined_top = false
 globals = { "amebots" }
 
 read_globals = {
-	"core", "minetest", "vector", "dump", "ItemStack", "VoxelArea", "PseudoRandom", "PcgRandom", "SecureRandom",
+	"core", "minetest", "vector", "dump", "ItemStack", "VoxelArea", "VoxelManip", "PseudoRandom", "PcgRandom", "SecureRandom",
 	string = { fields = { "split", "trim" } },
 	table = { fields = { "copy", "indexof", "insert_all", "key_value_swap" } },
 	-- mods tiers (lecture seule, intégrations facultatives)

@@ -200,6 +200,17 @@ T.describe("esprit : prompt", function()
 		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
 		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer,noter_consigne,demander_validation")
 	end)
+
+	T.it("Archi : outils de construction (J6), et son bloc d'outils tient dans le budget du prompt", function()
+		T.env({ settings = REGLAGES })
+		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
+		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer,noter_consigne,demander_validation,"
+			.. "etudier_terrain,se_fournir,terrasser,construire_plan,inspecter_chantier")
+		local lignes = {}
+		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end
+		local n = #table.concat(lignes, "\n")
+		T.ok(n <= 1800, ("bloc des outils : %d octets, 1800 au plus (sinon des outils sont coupés)"):format(n))
+	end)
 end)
 
 T.describe("esprit : mémoire et client", function()

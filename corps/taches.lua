@@ -19,14 +19,10 @@ local function pieds(bot)
 	return o and o:get_pos()
 end
 
--- Terrain naturel qu'un chantier peut creuser : sol, pierre, sable, arbres, feuilles, plantes.
-function M.naturel(nom)
-	local def = core.registered_nodes[nom]
-	if not def then return false end
-	local g = def.groups or {}
-	return def.is_ground_content ~= false or (g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.flora or 0) > 0
-		or (g.grass or 0) > 0 or (g.snowy or 0) > 0
-end
+local terrain = dofile(amebots.modpath .. "/plans/terrain.lua")
+
+-- Terrain naturel qu'un chantier peut creuser : sol, pierre, sable, arbres, feuilles, plantes (plans/terrain.lua).
+function M.naturel(nom) return terrain.naturel(core.registered_nodes[nom]) end
 
 -- Lance une tâche ; rappel(ok, raison) à la fin. Remplace une tâche en cours du même bot.
 function M.lancer(bot, nom, etapes, rappel, fournir)
@@ -99,7 +95,9 @@ local function approcher(bot, t, e)
 	return true
 end
 
-local function sauter(t, raison)
+local function sauter(bot, t, e, raison)
+	core.log("action", ("[amebots] %s : %s, étape %d sautée (%s %s) : %s"):format(bot, t.nom, t.i, e.op,
+		core.pos_to_string(e.pos), core.get_translated_string("fr", tostring(raison))))
 	t.i, t.sautees, t.refus, t.derniere, t.approches = t.i + 1, t.sautees + 1, t.refus + 1, raison, 0
 end
 
@@ -125,12 +123,18 @@ function M.pas(dtime)
 					t.budget = t.budget - 1
 				elseif quoi == "approcher" then
 					t.approches = t.approches + 1
-					local ok, r = false, S("impossible d'approcher")
-					if t.approches <= APPROCHES_MAX then ok, r = approcher(f.nom, t, e) end
-					if not ok then sauter(t, r) end
+					local ok, r
+					if t.approches <= APPROCHES_MAX then
+						ok, r = approcher(f.nom, t, e)
+					else
+						local p = pieds(f.nom) or e.pos
+						ok, r = false, S("impossible d'approcher (à @1 blocs)",
+							("%.1f"):format(vector.distance({ x = p.x, y = p.y + 1.5, z = p.z }, e.pos)))
+					end
+					if not ok then sauter(f.nom, t, e, r) end
 					break
 				else
-					sauter(t, raison)
+					sauter(f.nom, t, e, raison)
 					t.budget = t.budget - 1
 				end
 				if t.refus > REFUS_MAX then

@@ -53,8 +53,8 @@ def main():
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in chat}
     communs = ("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")
-    check(all(t[:7] == communs and set(t[7:]) <= {"se_fournir", "construire_plan"} for t in enums)
-          and communs + ("se_fournir", "construire_plan") in enums,
+    archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "inspecter_chantier")
+    check(all(t[:7] == communs and set(t[7:]) <= set(archi) for t in enums) and communs + archi in enums,
           f"outils proposés : les communs, et ceux de construction pour Archi (J6) : {sorted(enums)}")
     def lieux(r):
         for v in r["format"]["properties"]["action"]["anyOf"]:

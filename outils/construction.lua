@@ -1,11 +1,15 @@
--- Outils de construction d'Archi (docs/OUTILS.md §5 ; skill build-design) — jalon J6 : se_fournir, construire_plan.
--- Le modèle choisit un plan, un style, des dimensions bornées, un lieu et une orientation ; le Lua génère le bâtiment
--- (plans/), le pose sur le terrain (fondations jusqu'au sol, terrain naturel déblayé), vérifie d'avance tout le
--- chantier (zones du bot, territoire, humains), puis construit bloc à bloc par une tâche (corps/taches.lua) : chaque
--- bloc passe par les garde-fous, le journal d'annulation et la sentinelle. Rien n'est posé d'un coup.
+-- Outils de construction d'Archi (docs/OUTILS.md §5 ; skill build-design) — jalon J6 : etudier_terrain, se_fournir,
+-- terrasser, construire_plan, inspecter_chantier. Le modèle choisit un plan, un style, des dimensions bornées, un lieu
+-- et une orientation ; le Lua génère le bâtiment (plans/), le pose sur le terrain (fondations jusqu'au sol, terrain
+-- naturel déblayé), vérifie d'avance tout le chantier (zones du bot, territoire, humains), puis construit bloc à bloc
+-- par une tâche (corps/taches.lua) : chaque bloc passe par les garde-fous, le journal d'annulation et la sentinelle.
+-- Rien n'est posé d'un coup. Étudier et inspecter ne touchent aucun bloc (lecture seule, VoxelManip) ; terrasser est
+-- une tâche, comme une construction.
 local mp = amebots.modpath
 local palettes = dofile(mp .. "/palettes.lua")
 local orienter = dofile(mp .. "/plans/orienter.lua")
+local terrain = dofile(mp .. "/plans/terrain.lua")
+local mesures = dofile(mp .. "/plans/mesures.lua")
 local communs = dofile(mp .. "/outils/communs.lua")
 
 local M = { palettes = palettes }
@@ -14,8 +18,58 @@ local PLANS = { maison = dofile(mp .. "/plans/maison.lua") }
 local FOURNITURES_HEURE = 4000 -- objets reçus par heure au plus (SPEC §10.6 : plafond horaire)
 local PENTE_MAX = 4            -- écart de hauteur du terrain sous le bâtiment, au-delà : terrasser d'abord
 local NORMALE_AVANT = { x = 0, z = -1 } -- façade avant du repère local (plans/)
+local VOLUME_TERRASSEMENT = 1024 -- blocs creusés et remblayés par terrassement, au plus (docs/OUTILS.md §5)
 
 local function texte(s) return core.get_translated_string("fr", s or "") end
+
+local function def_noeud(nom) return core.registered_nodes[nom] end
+
+local function lire_noeud(x, y, z)
+	local n = core.get_node_or_nil({ x = x, y = y, z = z })
+	return n and n.name
+end
+
+-- Lecture rapide d'une région (VoxelManip, lecture seule : blocs pris dans la carte chargée ou dans la base) :
+-- lire(x, y, z) -> nom, ou nil hors de la région ou là où la carte n'est pas générée.
+local function lecteur(p1, p2)
+	local vm = VoxelManip()
+	local e1, e2 = vm:read_from_map(p1, p2)
+	local zone = VoxelArea:new({ MinEdge = e1, MaxEdge = e2 })
+	local data, noms = vm:get_data(), {}
+	return function(x, y, z)
+		if not zone:contains(x, y, z) then return nil end
+		local c = data[zone:index(x, y, z)]
+		if c == core.CONTENT_IGNORE then return nil end
+		noms[c] = noms[c] or core.get_name_from_content_id(c)
+		return noms[c]
+	end
+end
+
+-- Nom d'un nœud tel qu'un joueur le voit en jeu (traduit en français s'il existe une traduction).
+local function lisible(nom)
+	local d = core.registered_nodes[nom]
+	return (texte(d and d.description or nom):gsub("\n.*", ""))
+end
+
+-- Nom d'un matériau : son bloc plutôt que son escalier ou sa dalle (stairs:slab_junglewood -> default:junglewood).
+local function nom_materiau(exemple)
+	if exemple:find("^stairs:") then
+		local fin, blocs = ":" .. mesures.famille(exemple), {}
+		for nom in pairs(core.registered_nodes) do
+			if nom:sub(-#fin) == fin and not nom:find("^stairs:") then blocs[#blocs + 1] = nom end
+		end
+		table.sort(blocs)
+		if blocs[1] then return lisible(blocs[1]) end
+	end
+	return lisible(exemple)
+end
+
+local function arrondi(v) return math.floor(v + 0.5) end
+
+-- Fin d'une tâche : la dernière raison d'une étape sautée, s'il y en a (le modèle sait quoi reprendre).
+local function sautes(t)
+	return t.sautees > 0 and (" ; dernière étape sautée : " .. texte(tostring(t.derniere))) or ""
+end
 
 local function noms_plans()
 	local t = {}
@@ -65,16 +119,31 @@ local function ecrire_chantiers(d) amebots.stockage:set_string("chantiers", core
 
 function M.chantier(id) return lire_chantiers().liste[tostring(id)] end
 
--- Surface du terrain d'une colonne (premier nœud praticable sous y_haut, arbres et plantes ignorés), ou nil (pas de
+-- Surface du terrain d'une colonne (premier nœud praticable sous y_haut, arbres et feuilles ignorés), ou nil (pas de
 -- sol, ou carte pas générée).
-local function surface(x, z, y_haut, y_bas)
-	for y = y_haut, y_bas, -1 do
-		local n = core.get_node_or_nil({ x = x, y = y, z = z })
-		if not n then return nil end
-		local def = core.registered_nodes[n.name] or {}
-		local g = def.groups or {}
-		if def.walkable and (g.tree or 0) == 0 and (g.leaves or 0) == 0 then return y end
+local function surface(x, z, y_haut, y_bas) return terrain.surface(lire_noeud, def_noeud, x, z, y_haut, y_bas) end
+
+-- Rectangle au sol (coins) dans le territoire, dans ses zones de travail et loin des humains : nil, ou la raison.
+local function refus_rectangle(bot, r, y)
+	for _, c in ipairs({ { r.x0, r.z0 }, { r.x1, r.z0 }, { r.x0, r.z1 }, { r.x1, r.z1 } }) do
+		local p = { x = c[1], y = y, z = c[2] }
+		if not amebots.presence.dans_territoire(p) then return S("le chantier sort du territoire") end
+		if not amebots.zones.dans_ses_zones_xz(bot, p) then return S("le chantier sort de tes zones de travail") end
+		local proche, qui = amebots.zones.humain_proche(p)
+		if proche then return S("trop près de chez @1", qui or "?") end
 	end
+end
+
+-- Remblai : ce que donne le sol dominant quand on le creuse (de la terre pour de l'herbe), s'il s'agit d'un terrain
+-- naturel praticable ; sinon de la terre.
+local function remblai_de(sol)
+	if sol and core.registered_nodes[sol] then
+		local drop = core.get_node_drops(sol, "")[1]
+		local n = drop and ItemStack(drop):get_name()
+		local d = n and core.registered_nodes[n]
+		if d and d.walkable and terrain.naturel(d) and not terrain.liquide(d) then return n end
+	end
+	return "default:dirt"
 end
 
 -- Prépare un bâtiment : génère, oriente, pose sur le terrain. Renvoie { etapes, origine, y0, emprise, plan } ou nil,
@@ -177,7 +246,7 @@ function M.preparer(bot, args, lieu)
 end
 
 -- Outils -----------------------------------------------------------------------------------------------------------
-M.liste = { "se_fournir", "construire_plan" }
+M.liste = { "etudier_terrain", "se_fournir", "terrasser", "construire_plan", "inspecter_chantier" }
 
 M.defs = {
 	se_fournir = {
@@ -223,10 +292,118 @@ M.defs = {
 					c.etat, c.faites, c.sautees = ok and "fini" or "abandonne", t.faites, t.sautees
 					ecrire_chantiers(dd)
 				end
-				fini(ok, ok and S("chantier @1 fini (@2 blocs, @3 sautés)", id, t.faites, t.sautees) or pourquoi)
+				fini(ok, ok and S("chantier @1 fini (@2 blocs, @3 sautés)", id, t.faites, t.sautees) .. sautes(t)
+					or pourquoi)
 			end, function(b, objet) return M.fournir(b, objet) end)
 			return { ok = true, resume = ("chantier %d : %s %s %d × %d, %d étage(s), commencé"):format(id, args.plan,
 				args.style, p.largeur, p.profondeur, p.etages), duree = "tache" }
+		end,
+	},
+	etudier_terrain = {
+		args = { lieu = { type = "lieu", requis = true }, largeur = { type = "number", min = 3, max = 32 },
+			profondeur = { type = "number", min = 3, max = 32 } },
+		ligne = "etudier_terrain(lieu, largeur, profondeur ≤ 32) — pente, sol, eau, arbres : constructible ?",
+		executer = function(bot, args)
+			local lieu, raison = communs.lieu(bot, args.lieu)
+			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+			local larg, prof, y = arrondi(args.largeur or 9), arrondi(args.profondeur or 9), arrondi(lieu.y)
+			local r = terrain.rectangle(lieu.x, lieu.z, larg, prof)
+			if not amebots.presence.dans_territoire({ x = lieu.x, y = y, z = lieu.z }) then
+				return { ok = false, resume = texte(S("le chantier sort du territoire")), duree = "instant" }
+			end
+			local e = terrain.etudier(lecteur({ x = r.x0, y = y - 13, z = r.z0 }, { x = r.x1, y = y + 13, z = r.z1 }),
+				def_noeud, r, y)
+			if e.manquantes == e.colonnes then
+				return { ok = false, resume = texte(S("carte pas chargée là-bas")), duree = "instant" }
+			end
+			local t, contre = { ("%d × %d"):format(larg, prof) }, {}
+			t[#t + 1] = e.pente == 0 and ("plat, sol en y = %d"):format(e.max)
+				or ("pente de %d bloc(s), sol entre y = %d et y = %d"):format(e.pente, e.min, e.max)
+			t[#t + 1] = "sol : " .. lisible(e.sol)
+			local biome = core.get_biome_data and core.get_biome_data(lieu)
+			if biome then t[#t + 1] = "biome : " .. (core.get_biome_name(biome.biome) or "?") end
+			t[#t + 1] = e.arbres > 0 and ("%d arbre(s), abattus par le chantier"):format(e.arbres) or "aucun arbre"
+			if e.bati > 0 then contre[#contre + 1] = ("déjà bâti sur %d colonne(s)"):format(e.bati) end
+			if e.eau > 0 then contre[#contre + 1] = ("de l'eau sur %d colonne(s)"):format(e.eau) end
+			if e.manquantes > 0 then contre[#contre + 1] = ("%d colonne(s) sans sol connu"):format(e.manquantes) end
+			if e.pente and e.pente > PENTE_MAX then
+				contre[#contre + 1] = ("trop en pente (%d au plus) : terrasser d'abord"):format(PENTE_MAX)
+			end
+			local refus = refus_rectangle(bot, r, y)
+			if refus then contre[#contre + 1] = texte(refus) end
+			t[#t + 1] = #contre == 0 and "constructible" or ("pas constructible : " .. table.concat(contre, ", "))
+			return { ok = true, resume = table.concat(t, " ; "), duree = "instant",
+				donnees = { pente = e.pente, sol = e.sol, eau = e.eau, arbres = e.arbres, constructible = #contre == 0 } }
+		end,
+	},
+	terrasser = {
+		args = { lieu = { type = "lieu", requis = true }, largeur = { type = "number", min = 3, max = 32, requis = true },
+			profondeur = { type = "number", min = 3, max = 32, requis = true },
+			niveau = { type = "number", min = -3, max = 3 } },
+		ligne = "terrasser(lieu, largeur, profondeur ≤ 32, niveau −3..3) — aplanir le sol de ton chantier",
+		executer = function(bot, args, fini)
+			local lieu, raison = communs.lieu(bot, args.lieu)
+			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+			local y = arrondi(lieu.y)
+			local r = terrain.rectangle(lieu.x, lieu.z, arrondi(args.largeur), arrondi(args.profondeur))
+			local refus = refus_rectangle(bot, r, y)
+			if refus then return { ok = false, resume = texte(refus), duree = "instant" } end
+			local h = terrain.HAUT + 12
+			local lire = lecteur({ x = r.x0, y = y - h, z = r.z0 }, { x = r.x1, y = y + h, z = r.z1 })
+			-- niveau visé : le sol au lieu demandé, plus ou moins `niveau`
+			local s = terrain.surface(lire, def_noeud, arrondi(lieu.x), arrondi(lieu.z), y + 12, y - 12)
+			if not s then return { ok = false, resume = texte(S("carte pas chargée là-bas")), duree = "instant" } end
+			local cible = s + arrondi(args.niveau or 0)
+			local remblai = remblai_de(terrain.etudier(lire, def_noeud, r, s).sol)
+			local etapes, stats, ou = terrain.terrasser(lire, def_noeud, r, cible, remblai)
+			if not etapes then
+				local pourquoi = stats == "carte" and S("carte pas chargée là-bas")
+					or S("autre chose que du terrain ici : @1", lisible(ou.nom))
+				return { ok = false, resume = texte(pourquoi), duree = "instant" }
+			end
+			if #etapes == 0 then return { ok = true, resume = "déjà plat à ce niveau : rien à faire", duree = "instant" } end
+			if #etapes > VOLUME_TERRASSEMENT then
+				return { ok = false, resume = texte(S("trop de terre à remuer (@1 blocs, @2 au plus) : terrasse plus petit",
+					#etapes, VOLUME_TERRASSEMENT)), duree = "instant" }
+			end
+			for _, e in ipairs(etapes) do
+				if not amebots.zones.zone_de_travail(bot, e.pos) then
+					return { ok = false, resume = texte(S("le chantier sort de tes zones de travail")), duree = "instant" }
+				end
+			end
+			core.log("action", ("[amebots] %s : terrassement en y = %d (%d creusés, %d remblayés) autour de %s"):format(
+				bot, cible, stats.creuses, stats.remblais, core.pos_to_string({ x = lieu.x, y = cible, z = lieu.z }, 0)))
+			amebots.taches.lancer(bot, "terrasser", etapes, function(ok, pourquoi, t)
+				fini(ok, ok and ("terrain aplani en y = %d (%d blocs, %d sautés)"):format(cible, t.faites, t.sautees)
+					.. sautes(t) or pourquoi)
+			end, function(b, objet) return M.fournir(b, objet) end)
+			return { ok = true, resume = ("terrassement commencé : %d bloc(s) à creuser, %d à remblayer (%s), sol final "
+				.. "en y = %d"):format(stats.creuses, stats.remblais, lisible(remblai), cible), duree = "tache" }
+		end,
+	},
+	inspecter_chantier = {
+		args = { chantier = { type = "number", min = 1, max = 100000, requis = true } },
+		ligne = "inspecter_chantier(chantier) — mesurer un bâtiment : blocs, matériaux, façades, toit, lumières",
+		executer = function(_, args)
+			local c = M.chantier(arrondi(args.chantier))
+			local gen = c and PLANS[c.plan]
+			if not gen then
+				return { ok = false, resume = ("pas de chantier n° %d"):format(arrondi(args.chantier)), duree = "instant" }
+			end
+			local palette = palettes.resoudre(c.style, function(n) return core.registered_items[n] ~= nil end)
+			if not palette then return { ok = false, resume = "style inconnu : " .. tostring(c.style), duree = "instant" } end
+			local plan = gen.generer({ largeur = c.largeur, profondeur = c.profondeur, etages = c.etages }, c.style)
+			local o, e1, e2 = c.origine, c.emprise[1], c.emprise[2]
+			local lire = lecteur({ x = e1.x - 1, y = e1.y - 2, z = e1.z - 1 }, { x = e2.x + 1, y = e2.y + 1, z = e2.z + 1 })
+			local function monde(x, y, z)
+				local wx, wz = orienter.tourner(c.orientation, x, z)
+				return lire(o.x + wx, o.y + y, o.z + wz)
+			end
+			local m = mesures.mesurer(plan, palette, monde, def_noeud, nom_materiau)
+			return { ok = true, resume = ("chantier %d (%s %s, %s) : %s"):format(c.id, c.plan, c.style,
+				c.etat == "fini" and "fini" or "pas fini", table.concat(m.phrases, " ; ")), duree = "instant",
+				donnees = { faits = m.faits, total = m.total, materiaux = m.materiaux, mur_plat = m.mur_plat,
+					debord = m.debord, flottantes = m.flottantes, lumieres = m.lumieres, lumieres_ext = m.lumieres_ext } }
 		end,
 	},
 }

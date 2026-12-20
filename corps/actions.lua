@@ -65,6 +65,16 @@ function M.placer(bot, pos, objet, param2)
 	return true
 end
 
+-- Le sac a-t-il la place pour ce que donnera ce nœud ? (sinon le moteur jette le reste par terre : jamais d'objets
+-- semés autour d'un chantier ou d'une mine)
+local function place_pour(bot, node)
+	local inv = inventaire.get(bot)
+	for _, objet in ipairs(core.get_node_drops(node, "")) do
+		if not inv:room_for_item("main", objet) then return false end
+	end
+	return true
+end
+
 -- Creuse en pos ; ce qui tombe va dans l'inventaire du bot. Renvoie true | false, raison.
 function M.creuser(bot, pos)
 	pos = vector.round(pos)
@@ -73,10 +83,11 @@ function M.creuser(bot, pos)
 		amebots.disjoncteur.refus(bot, "leger", loin)
 		return false, loin
 	end
+	local node = core.get_node(pos)
+	if not place_pour(bot, node) then return false, S("ton sac est plein") end
 	local ok, entree_ou_raison = amebots.garde.verifier(bot, "creuser", pos)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison
-	local node = core.get_node(pos)
 	local def = core.registered_nodes[node.name] or {}
 	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), 1)
 	local creuser = def.on_dig or core.node_dig

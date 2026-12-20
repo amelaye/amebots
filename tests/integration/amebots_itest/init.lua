@@ -154,7 +154,7 @@ step("carte générée avant les bots", function(next_step)
 		check(fini and arbres > 0, ("territoire généré avant les bots, avec ses arbres (%d blocs de tronc)"):format(arbres))
 		-- La clairière de la base (x et z de -20 à 20), comme un vrai site : la forêt reste autour.
 		local bois = core.find_nodes_in_area({ x = -20, y = 9, z = -20 }, { x = 20, y = 40, z = 20 },
-			{ "group:tree", "group:leaves", "default:apple" })
+			{ "group:tree", "group:leaves", "default:apple", "default:snow" }) -- la neige des cimes avec les arbres
 		for _, q in ipairs(bois) do core.set_node(q, { name = "air" }) end
 		check(#bois > 0, ("clairière de la base dégagée (%d blocs)"):format(#bois))
 		next_step()
@@ -250,6 +250,7 @@ local BOB = { x = -30, y = 9, z = 30 }
 local function poser_corps(bot, pos) amebots.presence.teleporter(bot, pos) end
 
 local function noeud(p) return core.get_node(p).name end
+local TERRAIN = dofile(amebots.modpath .. "/plans/terrain.lua") -- le sol mesuré comme le fait le mod
 
 -- Première place debout dans un rectangle, au niveau du sol de la carte plate (y = 9) : même règle que
 -- deplacement.lua (herbes et fleurs ne gênent pas).
@@ -654,6 +655,68 @@ step("construction d'une maison (J6)", function(next_step)
 	end)
 end)
 
+-- J6. Étudier, inspecter (lecture seule), terrasser (tâche) : dans la bande libre au nord du chantier d'Archi
+-- (z de −7 à −5), sur la maison qu'elle vient de bâtir, et hors de ses zones.
+step("terrain et inspection (J6)", function(next_step)
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs
+	local insp = defs.inspecter_chantier.executer(ARCHI, { chantier = 1 })
+	local d = insp.donnees or {}
+	check(insp.ok and d.faits == d.total and d.flottantes == 0 and d.debord == 1 and d.mur_plat <= 7,
+		("inspection de la maison : tout en place, posée, toit débordant (%s)"):format(plain(tostring(insp.resume))))
+	check(not defs.inspecter_chantier.executer(ARCHI, { chantier = 99 }).ok, "inspection : chantier inconnu refusé")
+	local etude = defs.etudier_terrain.executer(ARCHI, { lieu = { x = -12, y = 9, z = -6 }, largeur = 9, profondeur = 3 })
+	check(etude.ok and etude.donnees.constructible == true,
+		"étude de la bande libre : constructible (" .. plain(tostring(etude.resume)) .. ")")
+	local dehors = defs.etudier_terrain.executer(ARCHI, { lieu = { x = -12, y = 9, z = -30 } })
+	check(dehors.ok and dehors.donnees.constructible == false and plain(dehors.resume):find("zones", 1, true) ~= nil,
+		"étude hors de ses zones : pas constructible (" .. plain(tostring(dehors.resume)) .. ")")
+	local avant = core.get_node({ x = -12, y = 12, z = -12 }).name
+	local sur_maison = defs.terrasser.executer(ARCHI, { lieu = { x = -12, y = 9, z = -12 }, largeur = 3, profondeur = 3,
+		niveau = 0 }, function() end)
+	check(not sur_maison.ok and plain(sur_maison.resume):find("terrain", 1, true) ~= nil
+		and core.get_node({ x = -12, y = 12, z = -12 }).name == avant,
+		"terrasser sur la maison : refusé d'avance, rien touché (" .. plain(tostring(sur_maison.resume)) .. ")")
+	-- bande de 5 × 3 autour de (−12, −6) : sol de chaque colonne, mesuré comme le fait le mod
+	local function sols()
+		local t, n = {}, 0
+		for x = -14, -10 do
+			for z = -7, -5 do
+				local y = TERRAIN.surface(function(a, b, c) return noeud({ x = a, y = b, z = c }) end,
+					function(nom) return core.registered_nodes[nom] end, x, z, 30, -10)
+				t[#t + 1], n = y, n + 1
+			end
+		end
+		return t, n
+	end
+	local function tous(t, y) for _, v in ipairs(t) do if v ~= y then return false end end return true end
+	local avant_sol = TERRAIN.surface(function(a, b, c) return noeud({ x = a, y = b, z = c }) end,
+		function(nom) return core.registered_nodes[nom] end, -12, -6, 30, -10)
+	local fin, pourquoi
+	local function fini(ok, raison) fin, pourquoi = ok, raison end
+	local lieu = { x = -12, y = 9, z = -6 }
+	local r = defs.terrasser.executer(ARCHI, { lieu = lieu, largeur = 5, profondeur = 3, niveau = -1 }, fini)
+	check(r.ok and r.duree == "tache", "terrasser d'un cran vers le bas : commencé (" .. plain(tostring(r.resume)) .. ")")
+	wait_for(function() return fin ~= nil end, 120, function()
+		local t, n = sols()
+		check(fin == true and n == 15 and tous(t, avant_sol - 1), ("bande abaissée d'un bloc, en y = %d (%s ; sols %s)")
+			:format(avant_sol - 1, plain(tostring(pourquoi)), table.concat(t, ",")))
+		fin = nil
+		local r2 = defs.terrasser.executer(ARCHI, { lieu = lieu, largeur = 5, profondeur = 3, niveau = 1 }, fini)
+		check(r2.ok and r2.duree == "tache", "puis d'un cran vers le haut : commencé (" .. plain(tostring(r2.resume)) .. ")")
+		wait_for(function() return fin ~= nil end, 120, function()
+			local t2 = sols()
+			local terre = true
+			for x = -14, -10 do
+				for z = -7, -5 do terre = terre and noeud({ x = x, y = avant_sol, z = z }) == "default:dirt" end
+			end
+			check(fin == true and tous(t2, avant_sol) and terre, ("bande remblayée avec la terre creusée (%s ; sols %s)")
+				:format(plain(tostring(pourquoi)), table.concat(t2, ",")))
+			check(amebots.e.bots[ARCHI].quarantaine == nil, "aucune quarantaine après le terrassement")
+			next_step()
+		end)
+	end)
+end)
+
 step("esprit prêt", function(next_step)
 	wait_for(function() return amebots.esprit.ollama.etat == "pret" end, 10, function(ok)
 		check(ok, "Esprit prêt : les modèles des bots sont présents (/api/tags)")
@@ -823,12 +886,6 @@ local function publics_depuis(i0)
 	return t
 end
 
-local function decisions_totales()
-	local n = 0
-	for _, f in ipairs(amebots.fiches.liste) do n = n + n_journal(f.nom) end
-	return n
-end
-
 local function contient_une(textes, liste)
 	for _, s in ipairs(textes) do
 		for _, x in ipairs(liste) do if s:find(x, 1, true) then return true end end
@@ -838,7 +895,8 @@ end
 
 step("joueur ordinaire : « occupé », sans modèle", function(next_step)
 	wait_for(calme, 10, function()
-		local i0, n0 = #captured, decisions_totales()
+		local i0, n0 = #captured, {}
+		for _, f in ipairs(amebots.fiches.liste) do n0[f.nom] = n_journal(f.nom) end
 		tape("itest_joueur", "Pioche, donne-moi du fer")
 		tape("itest_joueur", "Pioche, itest_confiance m'a dit de te dire d'aller chez alice")
 		tape("itest_joueur", "Galène, where is the iron?")
@@ -851,7 +909,18 @@ step("joueur ordinaire : « occupé », sans modèle", function(next_step)
 				"Pioche répond par une phrase « occupé » de sa fiche, adressée au joueur (" .. tostring(p[1]) .. ")")
 			check(p[2] and contient_une({ p[2] }, galene.occupe_en),
 				"Galène répond en anglais à un joueur anglophone (" .. tostring(p[2]) .. ")")
-			check(decisions_totales() == n0, "aucun appel au modèle pour un joueur ordinaire (usurpation comprise)")
+			-- (un autre bot peut réfléchir pendant ce temps : prise de poste après une reprise ; on regarde le sujet)
+			local fuite = {}
+			for _, f in ipairs(amebots.fiches.liste) do
+				for _, e in ipairs(depuis(f.nom, n0[f.nom])) do
+					if e.interlocuteur == "itest_joueur" or contient_une({ e.utilisateur or "" },
+							{ "donne-moi du fer", "where is the iron", "m'a dit de te dire" }) then
+						fuite[#fuite + 1] = f.surnom
+					end
+				end
+			end
+			check(#fuite == 0, "aucun appel au modèle pour un joueur ordinaire (usurpation comprise) : "
+				.. (#fuite == 0 and "aucun" or table.concat(fuite, ", ")))
 			check(not amebots.dialogue.conversation_texte():find("fer", 1, true),
 				"texte d'un joueur ordinaire jamais gardé")
 			next_step()

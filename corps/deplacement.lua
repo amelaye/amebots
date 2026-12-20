@@ -12,6 +12,7 @@ local VITESSE = { marche = 4, vol = 6, noclip = 6 }
 local BLOQUE_APRES = 2 -- secondes sans progrès avant de recalculer le chemin
 local ESSAIS = 3       -- chemins calculés au plus avant d'abandonner
 local ATTENTE_CARTE = 10 -- secondes d'attente au plus qu'un bloc de carte visé devienne actif
+local ARRIVEE = 0.4    -- distance à laquelle un point du chemin est atteint
 
 local function solide(p)
 	local def = core.registered_nodes[core.get_node(p).name]
@@ -211,6 +212,13 @@ local function recalculer(bot, d, obj)
 	d.chemin, d.i, d.progres, d.t, d.essais = chemin, 1, math.huge, 0, d.essais + 1
 end
 
+-- Distance qui reste jusqu'à un point du chemin : à l'horizontale pour la marche (sauts et chutes sont au moteur).
+local function reste_jusqua(mode, pos, p)
+	local vers = vector.subtract(p, pos)
+	if mode == "marche" then vers.y = 0 end
+	return vector.length(vers)
+end
+
 -- Un pas de déplacement pour chaque bot en route (appelé à chaque pas du serveur par boucle.lua).
 function M.pas(dtime)
 	for bot, d in pairs(M.en_cours) do
@@ -218,15 +226,18 @@ function M.pas(dtime)
 		if not obj or not amebots.etat.actif(amebots.e, bot) then
 			arreter(bot, false, S("interrompu"))
 		else
-			local pos, cible = obj:get_pos(), d.chemin[d.i]
-			local vers = vector.subtract(cible, pos)
-			local plat = { x = vers.x, y = 0, z = vers.z }
-			-- Atteint dès que la distance restante tient dans un pas (sinon, à 6 blocs/s, il dépasse le point et oscille).
-			local seuil = math.max(0.4, VITESSE[d.mode] * dtime * 1.5)
-			local proche = d.mode == "marche" and vector.length(plat) < seuil or vector.length(vers) < seuil
-			if proche then
+			local pos = obj:get_pos()
+			-- Points atteints (à ARRIVEE près) : on passe au suivant DANS CE PAS, pour que la vitesse vise toujours le
+			-- point courant (l'élan gardé vers un point dépassé a mené un corps dans un bloc pas encore actif, qui
+			-- l'efface : constaté au J6, vol d'Inge). Le seuil ne dépend pas de la durée du pas ; près du point, la
+			-- vitesse est réduite pour ne jamais le dépasser (un seuil qui grandissait avec le pas déclarait « arrivé »
+			-- un bot encore à 4 blocs quand le serveur traînait : constaté au J6, terrassement).
+			while d.chemin[d.i] and reste_jusqua(d.mode, pos, d.chemin[d.i]) < ARRIVEE do
 				d.i, d.progres, d.t, d.attente = d.i + 1, math.huge, 0, 0
-				if d.i > #d.chemin then arreter(bot, true) end
+			end
+			local cible = d.chemin[d.i]
+			if not cible then
+				arreter(bot, true)
 			elseif not core.compare_block_status(cible, "active") then
 				-- Le bloc du point visé n'est pas encore actif : attendre sur place (sinon le corps y serait gelé),
 				-- mais pas indéfiniment (constaté au J6 : un chantier bloqué pour toujours sous son toit).
@@ -235,7 +246,9 @@ function M.pas(dtime)
 				d.t, d.attente = 0, (d.attente or 0) + dtime
 				if d.attente > ATTENTE_CARTE then arreter(bot, false, S("carte pas chargée là-bas")) end
 			else
-				local v = VITESSE[d.mode]
+				local vers = vector.subtract(cible, pos)
+				local plat = { x = vers.x, y = 0, z = vers.z }
+				local v = math.min(VITESSE[d.mode], reste_jusqua(d.mode, pos, cible) / math.max(dtime, 0.05))
 				if d.mode == "marche" then
 					local h = vector.length(plat) > 0 and vector.multiply(vector.normalize(plat), v) or plat
 					local vy = obj:get_velocity().y
@@ -245,8 +258,8 @@ function M.pas(dtime)
 					obj:set_velocity(vector.multiply(vector.normalize(vers), v))
 				end
 				obj:set_yaw(math.atan2(-vers.x, vers.z))
-				local reste = vector.length(vers)
-				if reste < d.progres - 0.1 then d.progres, d.t = reste, 0 else d.t = d.t + dtime end
+				local distance = vector.length(vers)
+				if distance < d.progres - 0.1 then d.progres, d.t = distance, 0 else d.t = d.t + dtime end
 				if d.t > BLOQUE_APRES then recalculer(bot, d, obj) end
 			end
 		end
