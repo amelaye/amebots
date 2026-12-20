@@ -53,7 +53,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
 | `make skins` / `make skins-check` | J2 : `tools/make_skins.py` (dessine les peaux et leurs aperçus) / contrôle des peaux livrées (dans `make check`) |
 | `make fake-check` | J1 : `tests/fake_ollama_check.py`, autotest du faux Ollama (contrat, mots magiques, script) |
 | `make test` | J1 : `luajit tests/run.lua` (un fichier : `luajit tests/run.lua load`) |
-| `make itest` | J1 : `tests/integration/run.sh` : vrai serveur headless + faux Ollama, monde jetable |
+| `make itest` | J1 : `tests/integration/run.sh` : vrai serveur headless + faux Ollama, monde jetable ; J6 : rendu de la maison bâtie par Archi dans le moteur, `tests/_tmp/itest/maison_j6.png` (non bloquant) |
 | `make deps` | J1 : `tools/fetch_deps.sh` : prépare `.deps/` |
 | `make server-start` / `server-stop` / `server-restart` / `server-status` / `server-logs` | J1 : serveur de dev |
 | `make say P=<joueur> M="…"` | J1 : un joueur (fictif) parle dans le chat, sans client ; chat affiché 5 s (`AMEBOTS_ATTENTE`) |

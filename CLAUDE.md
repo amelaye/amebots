@@ -26,8 +26,10 @@ pas) ; un bot n'en sort jamais (demi-tour à la frontière) (`docs/SPEC.md` §12
 remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
 test avant la production.
 
-État au 2026-12-15 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
-actions, soupapes, déplacement, santé) et J4 (Esprit : Ollama, file, décisions, prompt, journal) faits** ; le reste arrive jalon par jalon (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
+État au 2026-12-20 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
+actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions, prompt, journal) et J5 (dialogue,
+autorité, langue, secret) faits** ; J6 (Archi : plans, construction) en cours ; le reste arrive jalon par jalon
+(`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
 `bots/competences/`.

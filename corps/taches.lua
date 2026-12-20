@@ -4,17 +4,19 @@
 -- corps/actions.lua, donc par les garde-fous, le journal d'annulation et la sentinelle. Le bot se rapproche du bloc
 -- (portée des actions), se fournit s'il en a le droit (fournir, donné par l'outil), creuse ce qui gêne s'il s'agit du
 -- terrain naturel. Une pause, un arrêt ou une quarantaine coupent la tâche (taches.annuler, appelé par presence).
-local M = { en_cours = {} } -- [bot] = { nom, etapes, i, rappel, fournir, budget, en_route, faites, sautees, refus }
+local M = { en_cours = {} } -- [bot] = { nom, etapes, i, rappel, fournir, budget, en_route, faites, sautees, refus,
+                            --           approches }
 local S = core.get_translator("amebots")
 
 local PORTEE = 4      -- sous la portée de 4,5 des actions
 local REFUS_MAX = 12  -- refus d'étapes tolérés avant d'abandonner (le disjoncteur compte de son côté)
+-- Arrivées au poste d'une même étape sans pouvoir agir (poussé hors du poste en retombant : constaté au J6, la porte
+-- d'une maison), avant de sauter l'étape : une tâche finit toujours.
+local APPROCHES_MAX = 3
 
-local function oeil(bot)
+local function pieds(bot)
 	local o = amebots.presence.entite.objet(bot)
-	if not o then return nil end
-	local p = o:get_pos()
-	return { x = p.x, y = p.y + 1.5, z = p.z }
+	return o and o:get_pos()
 end
 
 -- Terrain naturel qu'un chantier peut creuser : sol, pierre, sable, arbres, feuilles, plantes.
@@ -30,7 +32,7 @@ end
 function M.lancer(bot, nom, etapes, rappel, fournir)
 	if M.en_cours[bot] then M.annuler(bot, S("autre tâche")) end
 	M.en_cours[bot] = { nom = nom, etapes = etapes, i = 1, rappel = rappel, fournir = fournir, budget = 1,
-		faites = 0, sautees = 0, refus = 0 }
+		faites = 0, sautees = 0, refus = 0, approches = 0 }
 end
 
 local function finir(bot, ok, raison)
@@ -46,7 +48,8 @@ function M.annuler(bot, raison)
 	end
 end
 
--- Point d'où travailler : le point « depuis » de l'étape (porte : devant), sinon deux blocs au-dessus du bloc.
+-- Point d'où travailler : le point « depuis » de l'étape (porte : devant ; les pieds du bot y sont, à 1,5 près),
+-- sinon deux blocs au-dessus du bloc (les yeux du bot à portée).
 local function poste(e)
 	if e.depuis then return e.depuis end
 	return { x = e.pos.x, y = e.pos.y + 2, z = e.pos.z }
@@ -58,9 +61,10 @@ local function etape(bot, t, e)
 	if not n then return "approcher" end
 	if e.op == "placer" and n.name == e.nom then return "suivante" end
 	if e.op == "creuser" and n.name == "air" then return "suivante" end
-	local o = oeil(bot)
-	if not o then return "echec", S("tu n'es pas là") end
-	if vector.distance(o, e.pos) > PORTEE or (e.depuis and vector.distance(o, e.depuis) > 1.5) then
+	local p = pieds(bot)
+	if not p then return "echec", S("tu n'es pas là") end
+	local oeil = { x = p.x, y = p.y + 1.5, z = p.z }
+	if vector.distance(oeil, e.pos) > PORTEE or (e.depuis and vector.distance(p, e.depuis) > 1.5) then
 		return "approcher"
 	end
 	local actions = amebots.actions
@@ -95,6 +99,10 @@ local function approcher(bot, t, e)
 	return true
 end
 
+local function sauter(t, raison)
+	t.i, t.sautees, t.refus, t.derniere, t.approches = t.i + 1, t.sautees + 1, t.refus + 1, raison, 0
+end
+
 -- Chaque pas (boucle.lua) : les bots en tâche, dans l'ordre des fiches.
 function M.pas(dtime)
 	if not next(M.en_cours) then return end
@@ -111,16 +119,18 @@ function M.pas(dtime)
 				end
 				local quoi, raison = etape(f.nom, t, e)
 				if quoi == "suivante" then
-					t.i, t.faites = t.i + 1, t.faites + 1
+					t.i, t.faites, t.approches = t.i + 1, t.faites + 1, 0
 					t.budget = t.budget - 1
 				elseif quoi == "attendre" then
 					t.budget = t.budget - 1
 				elseif quoi == "approcher" then
-					local ok, r = approcher(f.nom, t, e)
-					if not ok then t.i, t.sautees, t.refus, t.derniere = t.i + 1, t.sautees + 1, t.refus + 1, r end
+					t.approches = t.approches + 1
+					local ok, r = false, S("impossible d'approcher")
+					if t.approches <= APPROCHES_MAX then ok, r = approcher(f.nom, t, e) end
+					if not ok then sauter(t, r) end
 					break
 				else
-					t.i, t.sautees, t.refus, t.derniere = t.i + 1, t.sautees + 1, t.refus + 1, raison
+					sauter(t, raison)
 					t.budget = t.budget - 1
 				end
 				if t.refus > REFUS_MAX then

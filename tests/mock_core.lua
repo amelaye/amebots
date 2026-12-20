@@ -299,6 +299,7 @@ function Mock:load()
 		add = function(a, b) return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z } end,
 		subtract = function(a, b) return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z } end,
 		multiply = function(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end,
+		distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end,
 	}
 	_G.dump = function(v) return tostring(v) end
 	_G.vector.round = function(p)

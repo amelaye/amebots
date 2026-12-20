@@ -1,0 +1,82 @@
+-- Tâches en étapes (corps/taches.lua) : le bot rejoint son poste, agit, saute ce qu'il ne peut pas faire, et une tâche
+-- finit toujours. Corps, déplacement et actions simulés ; le vrai mouvement : tests/integration (maison du J6).
+local T = ...
+
+local ARCHI = "AmeBot-Builder1"
+
+-- Banc : aller(cible) « arrive » au pas suivant, les pieds en cible + decalage (là où il retombe).
+local function banc(decalage)
+	T.env({ settings = { amebots_territoire = "-48,-48,48,48" } })
+	local b = { allers = 0, pos = { x = 0, y = 9, z = -10 }, monde = {} }
+	local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
+	core.registered_nodes.air.buildable_to = true
+	core.get_node_or_nil = function(p)
+		return { name = b.monde[cle(p)] or (p.y <= 8 and "default:dirt" or "air") }
+	end
+	amebots.presence.entite.objet = function() return { get_pos = function() return b.pos end } end
+	amebots.deplacement.aller = function(_, cible, _, rappel)
+		b.allers = b.allers + 1
+		b.arrivee = function()
+			b.pos = vector.add(cible, decalage)
+			rappel(true)
+		end
+		return true
+	end
+	amebots.deplacement.annuler = function() end
+	amebots.actions.inventaire.case_de = function() return 1 end
+	amebots.actions.placer = function(_, pos, nom)
+		b.monde[cle(pos)] = nom
+		return true
+	end
+	function b.lancer(etapes)
+		amebots.taches.lancer(ARCHI, "test", etapes, function(ok, raison, t) b.fin, b.raison, b.t = ok, raison, t end)
+	end
+	function b.tourner(n)
+		for _ = 1, n do
+			amebots.taches.pas(1)
+			local arrivee = b.arrivee
+			b.arrivee = nil
+			if arrivee then arrivee() end
+		end
+	end
+	return b, cle
+end
+
+T.describe("tâches en étapes", function()
+	T.it("bloc ordinaire : le bot monte à son poste, au-dessus du bloc, et le pose", function()
+		local b, cle = banc({ x = 0, y = 0, z = 0 })
+		b.lancer({ { op = "placer", pos = { x = 0, y = 9, z = 0 }, nom = "default:wood" } })
+		b.tourner(5)
+		T.eq(b.fin, true)
+		T.eq(b.monde[cle({ x = 0, y = 9, z = 0 })], "default:wood")
+		T.eq(b.allers, 1)
+	end)
+
+	T.it("porte : pieds poussés sur la marche à son poste devant la façade, elle est posée (blocage du J6)", function()
+		-- Poste (0, 11, −2) ; il retombe sur la marche voisine : pieds en (0, 11, −1,3), yeux à 12,5. Contrôlé aux yeux,
+		-- le poste semblait hors d'atteinte (1,66 > 1,5) et le bot y retournait sans fin.
+		local b, cle = banc({ x = 0, y = 0, z = 0.7 })
+		b.lancer({ { op = "placer", pos = { x = 0, y = 12, z = 0 }, nom = "doors:door_wood",
+			depuis = { x = 0, y = 11, z = -2 } } })
+		b.tourner(5)
+		T.eq(b.fin, true)
+		T.eq(b.monde[cle({ x = 0, y = 12, z = 0 })], "doors:door_wood")
+		T.eq(b.allers, 1, "une seule approche")
+	end)
+
+	T.it("poste jamais tenu : l'étape est sautée après 3 approches, la tâche finit quand même", function()
+		local b, cle = banc({ x = 0, y = 0, z = 3 })
+		b.lancer({
+			{ op = "placer", pos = { x = 0, y = 12, z = 0 }, nom = "doors:door_wood", depuis = { x = 0, y = 11, z = -2 } },
+			{ op = "placer", pos = { x = 0, y = 9, z = 1 }, nom = "default:wood" },
+		})
+		b.tourner(20)
+		T.eq(b.allers, 3, "trois approches de la porte, puis plus rien pour elle")
+		T.eq(b.fin, true, "tâche finie")
+		T.eq(b.t.sautees, 1)
+		T.eq(b.t.faites, 1)
+		T.contains(tostring(b.t.derniere), "impossible d'approcher")
+		T.eq(b.monde[cle({ x = 0, y = 12, z = 0 })], nil, "pas de porte")
+		T.eq(b.monde[cle({ x = 0, y = 9, z = 1 })], "default:wood", "l'étape suivante est faite")
+	end)
+end)

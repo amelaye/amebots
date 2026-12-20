@@ -44,7 +44,8 @@ function M.fournir(bot, objet, quantite)
 	local donne = quantite - reste:get_count()
 	if donne == 0 then return false, S("ton sac est plein") end
 	r.n = r.n + donne
-	local f = core.parse_json(amebots.stockage:get_string("fournitures")) or {}
+	local lu = amebots.stockage:get_string("fournitures")
+	local f = lu ~= "" and core.parse_json(lu) or {}
 	f[bot] = f[bot] or {}
 	f[bot][objet] = (f[bot][objet] or 0) + donne
 	amebots.stockage:set_string("fournitures", core.write_json(f))
@@ -54,7 +55,8 @@ end
 
 -- Chantiers ----------------------------------------------------------------------------------------------------------
 local function lire_chantiers()
-	local d = core.parse_json(amebots.stockage:get_string("chantiers")) or {}
+	local lu = amebots.stockage:get_string("chantiers")
+	local d = lu ~= "" and core.parse_json(lu) or {}
 	d.suivant, d.liste = d.suivant or 1, d.liste or {}
 	return d
 end
@@ -163,12 +165,12 @@ function M.preparer(bot, args, lieu)
 	-- étapes : déblai, fondations, puis le plan de bas en haut ; la porte se pose de dehors, face à la façade
 	local nx, nz = orienter.tourner(orientation, NORMALE_AVANT.x, NORMALE_AVANT.z)
 	local etapes = {}
-	for _, e in ipairs(deblai) do etapes[#etapes + 1] = e end
-	for _, e in ipairs(fondations) do etapes[#etapes + 1] = e end
+	for _, d in ipairs(deblai) do etapes[#etapes + 1] = d end
+	for _, f in ipairs(fondations) do etapes[#etapes + 1] = f end
 	for _, n in ipairs(noeuds) do
-		local e = { op = "placer", pos = n.pos, nom = n.nom, param2 = n.param2 }
-		if n.role == "porte" then e.depuis = { x = n.pos.x + 2 * nx, y = y0, z = n.pos.z + 2 * nz } end
-		etapes[#etapes + 1] = e
+		local etape = { op = "placer", pos = n.pos, nom = n.nom, param2 = n.param2 }
+		if n.role == "porte" then etape.depuis = { x = n.pos.x + 2 * nx, y = y0, z = n.pos.z + 2 * nz } end
+		etapes[#etapes + 1] = etape
 	end
 	return { etapes = etapes, origine = { x = ox, y = y0, z = oz }, y0 = y0, emprise = { min, max }, plan = plan,
 		orientation = orientation }

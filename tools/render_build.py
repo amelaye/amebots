@@ -293,10 +293,19 @@ def assembler(toiles, legende, titre):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    args, titre, brut = [], "", sys.argv[1:]
+    while brut:
+        a = brut.pop(0)
+        if a == "--titre" and brut:
+            titre = brut.pop(0)
+        elif not a.startswith("--"):
+            args.append(a)
     if len(args) != 2:
         sys.exit(__doc__)
     bat = json.load(open(args[0], encoding="utf-8"))
+    # un export du moteur (core.write_json) écrit les nombres en flottants : -16.0
+    bat["noeuds"] = [[int(round(n[0])), int(round(n[1])), int(round(n[2])), n[3], int(n[4] if len(n) > 4 else 0)]
+                     + list(n[5:]) for n in bat["noeuds"]]
     noeuds_def = json.load(open(NODES_JSON, encoding="utf-8")) if os.path.exists(NODES_JSON) else {}
     indexer_textures()
     cubes = sous_cubes(bat["noeuds"], noeuds_def)
@@ -305,7 +314,7 @@ def main():
         comptes[n[3]] = comptes.get(n[3], 0) + 1
     legende = [(nom, couleurs(nom, noeuds_def)[1], c) for nom, c in sorted(comptes.items(), key=lambda x: -x[1])]
     toiles = [vue_iso(cubes, 3, False), vue_iso(cubes, 3, True), elevation(cubes, 3)]
-    img = assembler(toiles, legende, "")
+    img = assembler(toiles, legende, titre)
     ecrire_png(args[1], img.w, img.h, img.px)
     print(f"{args[1]} : {len(bat['noeuds'])} nœuds, {len(comptes)} matériaux")
     for nom, _, c in legende:

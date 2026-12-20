@@ -98,5 +98,11 @@ fi
 # l'anneau de vol (Treuil le découvre seul), rien du modèle dans le journal du serveur.
 python3 -I "$ROOT/tests/integration/check_ollama.py" "$WORK/fake_ollama.jsonl" "$LOG" || fails=$((fails + 1))
 
+# Rendu de la maison bâtie par Archi dans le moteur (J6), à relire : non bloquant.
+if [ -f "$W/maison_j6.json" ]; then
+	python3 -I "$ROOT/tools/render_build.py" "$W/maison_j6.json" "$WORK/maison_j6.png" >/dev/null 2>&1 \
+		&& echo "  rendu : $WORK/maison_j6.png"
+fi
+
 if [ "$fails" -eq 0 ]; then echo "INTÉGRATION : OK (journaux dans $WORK)"; else echo "INTÉGRATION : ÉCHEC (journaux dans $WORK)"; fi
 exit "$fails"

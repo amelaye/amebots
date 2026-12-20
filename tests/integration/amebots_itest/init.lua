@@ -251,12 +251,17 @@ local function poser_corps(bot, pos) amebots.presence.teleporter(bot, pos) end
 
 local function noeud(p) return core.get_node(p).name end
 
--- Première place libre (sol, puis deux blocs d'air) dans un rectangle, au niveau du sol de la carte plate (y = 9).
+-- Première place debout dans un rectangle, au niveau du sol de la carte plate (y = 9) : même règle que
+-- deplacement.lua (herbes et fleurs ne gênent pas).
 local function place_libre(x1, z1, x2, z2)
+	local function solide(p)
+		local def = core.registered_nodes[noeud(p)]
+		return def == nil or def.walkable
+	end
 	for x = x1, x2 do
 		for z = z1, z2 do
-			if noeud({ x = x, y = 9, z = z }) == "air" and noeud({ x = x, y = 10, z = z }) == "air"
-					and core.registered_nodes[noeud({ x = x, y = 8, z = z })].walkable then
+			if not solide({ x = x, y = 9, z = z }) and not solide({ x = x, y = 10, z = z })
+					and solide({ x = x, y = 8, z = z }) then
 				return { x = x, y = 9, z = z }
 			end
 		end
@@ -621,6 +626,30 @@ step("construction d'une maison (J6)", function(next_step)
 		check(amebots.annulation.pose_par(ARCHI, L(0, 1, 0)) ~= nil, "journal d'annulation tenu")
 		check(amebots.e.bots[ARCHI].quarantaine == nil and graves() == graves0,
 			"aucune quarantaine, aucun refus grave")
+		-- La maison telle que le moteur l'a bâtie, pour le rendu PNG (run.sh, tools/render_build.py) ; ni plantes ni
+		-- neige (la clairière du monde de test laisse en l'air celle qui couvrait les arbres).
+		local e = ch.emprise
+		if e then
+			local bas = { x = e[1].x, y = e[1].y - 2, z = e[1].z } -- fondations comprises
+			core.load_area(bas, e[2])
+			local noeuds = {}
+			for x = e[1].x, e[2].x do
+				for y = bas.y, e[2].y do
+					for z = e[1].z, e[2].z do
+						local n = core.get_node({ x = x, y = y, z = z })
+						local g = (core.registered_nodes[n.name] or {}).groups or {}
+						if n.name ~= "air" and n.name ~= "ignore" and (g.flora or 0) + (g.grass or 0) + (g.snowy or 0) == 0 then
+							noeuds[#noeuds + 1] = { x, y, z, n.name, n.param2 }
+						end
+					end
+				end
+			end
+			local f = io.open(core.get_worldpath() .. "/maison_j6.json", "w")
+			if f then
+				f:write(core.write_json({ noeuds = noeuds }))
+				f:close()
+			end
+		end
 		next_step()
 	end)
 end)
