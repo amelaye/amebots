@@ -759,7 +759,13 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 
 ## 11. Connaissance
 
-- **Recettes** : registre réel (`core.get_all_craft_recipes`, groupes expliqués) au moment de la question.
+- **Recettes** : registre réel (`core.get_all_craft_recipes`, groupes expliqués) au moment de la question, et les
+  types de recettes ajoutés par les mods dans unified_inventory (fours, machines) s'il est présent.
+- **Objets du serveur** (J6b) : les bots les parcourent comme un joueur dans **unified_inventory** (`parcourir_objets` :
+  objets avec description, hors `not_in_creative_inventory`, catégories, recherche dans l'identifiant, la description
+  et sa traduction ; 20 par page). Ils en choisissent **de leur propre initiative** (prise de poste, réflexion
+  d'inactivité, projets), cherchent la recette, fabriquent ou se fournissent, et gardent en souvenir ce qu'ils ont
+  découvert. Jamais la liste complète des mods dans le prompt ; l'état cite les mods de leur métier présents.
 - **Savoir** : si `chester` est présent, réutiliser son index (registre bilingue, base `knowledge/`, profondeurs des
   minerais tirées de `core.registered_ores`) via une petite API stable à exposer par chester (Q6 : accepté par
   l'administratrice ; modification à faire dans le dépôt de chester, séparément). Sinon, index minimal propre à
