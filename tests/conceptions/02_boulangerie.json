@@ -1,0 +1,11 @@
+{"nom": "Boulangerie de la Place",
+ "materiaux": {"base": "default:stonebrick", "mur": "default:brick", "accent": "default:stone_block", "poutre": "default:pine_tree",
+               "toit": "default:pine_wood", "sol": "default:pine_wood", "verre": "default:glass", "lumiere": "default:meselamp"},
+ "volumes": [{"nom": "boutique", "largeur": 11, "profondeur": 7, "etages": 2, "toit": {"type": "deux_pans", "debord": 1},
+              "ouvertures": [{"facade": "sud", "type": "arcades"}, {"facade": "sud", "type": "porte", "position": "centre"},
+                             {"facade": "sud", "type": "fenetres", "etage": "etages"}, {"facade": "nord", "type": "fenetres", "etage": "tous"}]},
+             {"nom": "fournil", "x": 8, "z": 2, "largeur": 5, "profondeur": 7, "etages": 1, "toit": {"type": "croupe", "debord": 1},
+              "ouvertures": [{"facade": "est", "type": "fenetres", "etage": "tous"}]}],
+ "ornements": [{"type": "cheminee", "volume": 2, "facade": "est"}, {"type": "auvent", "facade": "sud"}],
+ "abords": [{"type": "chemin", "cote": "sud"}, {"type": "lanternes", "cote": "sud"}, {"type": "banc", "cote": "sud"}],
+ "interieur": "four à pain, comptoir, étagères"}

@@ -82,6 +82,15 @@ amebots_ollama_timeout (Délai d'Ollama) int 180 3 600
 # poste du bot, que personne n'attend.
 amebots_ollama_timeout_premier (Délai du premier appel d'un modèle) int 600 60 1800
 
+# Mods cachés (comme chester) : jamais nommés, jamais proposés aux bots (catalogue des conceptions, savoir), séparés
+# par des virgules.
+amebots_mods_caches (Mods cachés) string friandises,paleocave
+
+# Appels génératifs (conception d'un bâtiment par Archi) : délai maximal (secondes ; plusieurs minutes sur le
+# grand modèle sans GPU) et longueur maximale de la réponse (tokens). Ils passent après tout appel plus urgent.
+amebots_ollama_timeout_generatif (Délai d'un appel génératif) int 900 60 3600
+amebots_ollama_num_predict_generatif (Longueur d'un appel génératif) int 1500 200 4000
+
 # Contexte, longueur maximale d'une décision (tokens), cœurs laissés à Ollama, créativité.
 amebots_ollama_num_ctx (Contexte) int 8192 2048 32768
 amebots_ollama_num_predict (Longueur d'une décision) int 300 50 2000

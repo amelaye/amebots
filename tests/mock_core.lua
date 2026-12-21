@@ -35,7 +35,7 @@ function Mock.new(opts)
 	env.http_handler = opts.http_handler
 
 	local core = {
-		registered_nodes = {}, registered_items = {}, registered_chatcommands = {},
+		registered_nodes = {}, registered_items = {}, registered_aliases = {}, registered_chatcommands = {},
 		registered_on_chat_messages = {}, registered_globalsteps = {}, registered_entities = {},
 		registered_on_joinplayers = {}, registered_on_leaveplayers = {}, registered_privileges = {},
 	}

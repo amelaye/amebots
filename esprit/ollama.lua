@@ -131,15 +131,17 @@ end
 -- dépassait les 180 s (vrai Ollama, J5). Un délai dépassé le refroidit (Ollama a pu redémarrer).
 M.chauds = {}
 
-function M.appeler(modele, systeme, utilisateur, schema, rappel)
+-- options (facultatif, appels génératifs) : { timeout, num_predict }.
+function M.appeler(modele, systeme, utilisateur, schema, rappel, options)
 	local debut = core.get_us_time()
 	local cfg = amebots.cfg
+	local delai = M.chauds[modele] and cfg.ollama_timeout or math.max(cfg.ollama_timeout, cfg.ollama_timeout_premier)
 	http.fetch({
 		url = cfg.ollama_url .. "/api/chat",
 		method = "POST",
-		timeout = M.chauds[modele] and cfg.ollama_timeout or math.max(cfg.ollama_timeout, cfg.ollama_timeout_premier),
+		timeout = options and options.timeout and math.max(options.timeout, delai) or delai,
 		post_data = M.corps(modele, { { role = "system", content = systeme }, { role = "user", content = utilisateur } },
-			schema),
+			schema, options and options.num_predict),
 		extra_headers = { "Content-Type: application/json" },
 	}, function(res)
 		local meta = { duree = (core.get_us_time() - debut) / 1e6, code = res.code, delai = res.timeout }

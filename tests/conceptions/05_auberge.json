@@ -1,0 +1,10 @@
+{"nom": "Auberge du Pic",
+ "materiaux": {"base": "default:cobble", "mur": "default:wood", "mur2": "default:pine_wood", "accent": "default:tree",
+               "poutre": "default:tree", "toit": "farming:straw", "sol": "default:pine_wood", "verre": "default:glass",
+               "lumiere": "default:meselamp"},
+ "volumes": [{"nom": "salle", "largeur": 13, "profondeur": 9, "etages": 2, "toit": {"type": "croupe", "debord": 1},
+              "ouvertures": [{"facade": "sud", "type": "porte", "position": "centre"}]}],
+ "ornements": [{"type": "balcon", "facade": "sud"}, {"type": "cheminee", "facade": "est"}, {"type": "cheminee", "facade": "ouest"},
+               {"type": "jardinieres", "facade": "sud"}],
+ "abords": [{"type": "chemin", "cote": "sud"}, {"type": "lanternes", "cote": "sud"}, {"type": "haie", "cote": "sud"}, {"type": "banc", "cote": "sud"}],
+ "interieur": "grande salle, cheminées, chambres à l'étage"}

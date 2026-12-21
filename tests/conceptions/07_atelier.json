@@ -1,0 +1,85 @@
+{
+ "nom": "Atelier des Machines",
+ "materiaux": {
+  "base": "default:silver_sandstone_block",
+  "mur": "default:brick",
+  "accent": "default:silver_sandstone_brick",
+  "poutre": "default:pine_tree",
+  "toit": "default:stonebrick",
+  "sol": "moreblocks:checker_stone_tile",
+  "verre": "moreblocks:clean_glass",
+  "lumiere": "default:meselamp",
+  "mur2": "default:silver_sandstone_block"
+ },
+ "volumes": [
+  {
+   "nom": "atelier",
+   "largeur": 11,
+   "profondeur": 9,
+   "etages": 1,
+   "hauteur_etage": 5,
+   "toit": {
+    "type": "plat"
+   },
+   "ouvertures": [
+    {
+     "facade": "sud",
+     "type": "porte",
+     "position": "gauche"
+    },
+    {
+     "facade": "sud",
+     "type": "fenetres"
+    },
+    {
+     "facade": "est",
+     "type": "fenetres"
+    },
+    {
+     "facade": "ouest",
+     "type": "fenetres"
+    },
+    {
+     "facade": "nord",
+     "type": "fenetres"
+    }
+   ]
+  }
+ ],
+ "ornements": [
+  {
+   "type": "corniche"
+  },
+  {
+   "type": "auvent",
+   "facade": "sud"
+  },
+  {
+   "type": "cheminee",
+   "facade": "nord"
+  },
+  {
+   "type": "lanterne",
+   "facade": "sud"
+  },
+  {
+   "type": "jardinieres",
+   "facade": "sud"
+  }
+ ],
+ "abords": [
+  {
+   "type": "chemin",
+   "cote": "sud"
+  },
+  {
+   "type": "lanternes",
+   "cote": "sud"
+  },
+  {
+   "type": "jardin",
+   "cote": "sud"
+  }
+ ],
+ "interieur": "établis, machines, grandes vitres"
+}

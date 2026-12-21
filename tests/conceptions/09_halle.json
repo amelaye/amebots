@@ -1,0 +1,52 @@
+{
+ "nom": "Halle du Marché",
+ "materiaux": {
+  "base": "default:stone_block",
+  "mur": "default:stonebrick",
+  "accent": "default:tree",
+  "poutre": "default:tree",
+  "toit": "default:pine_wood",
+  "sol": "moreblocks:checker_stone_tile",
+  "verre": "default:glass",
+  "lumiere": "default:meselamp"
+ },
+ "volumes": [
+  {
+   "nom": "halle",
+   "largeur": 15,
+   "profondeur": 9,
+   "etages": 1,
+   "hauteur_etage": 5,
+   "toit": {
+    "type": "deux_pans",
+    "debord": 1
+   },
+   "ouvert": true
+  }
+ ],
+ "ornements": [
+  {
+   "type": "lanterne",
+   "facade": "sud"
+  },
+  {
+   "type": "lanterne",
+   "facade": "nord"
+  }
+ ],
+ "abords": [
+  {
+   "type": "chemin",
+   "cote": "sud"
+  },
+  {
+   "type": "lanternes",
+   "cote": "sud"
+  },
+  {
+   "type": "banc",
+   "cote": "sud"
+  }
+ ],
+ "interieur": "étals du marché"
+}

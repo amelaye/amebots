@@ -59,7 +59,12 @@ schema_arg = function(d, lieux)
 		return { type = "object", required = { "x", "y", "z" }, additionalProperties = false,
 			properties = { x = { type = "number" }, y = { type = "number" }, z = { type = "number" } } }
 	end
-	if d.type == "objets" then -- liste typée : une variante par valeur de la clé (ex. « forme »)
+	if d.type == "objet" then return schema_objet(d.champs, lieux) end
+	if d.type == "objets" then
+		if d.element then -- liste homogène
+			return { type = "array", minItems = 1, maxItems = d.max, items = schema_objet(d.element, lieux) }
+		end
+		-- liste typée : une variante par valeur de la clé (ex. « forme »)
 		local noms, variantes = {}, {}
 		for n in pairs(d.variantes) do noms[#noms + 1] = n end
 		table.sort(noms)
@@ -103,9 +108,13 @@ function M.schema(outils, repondre, defs, lieux)
 	}
 end
 
+-- Schéma JSON d'un objet aux arguments typés (programme architectural d'un appel génératif, par exemple).
+function M.schema_de(defs) return schema_objet(defs, {}) end
+
 -- Arguments d'un outil contre leur définition : { nom = { type = "number"|"string"|"enum"|"lieu"|"bool"|"vec"|
--- "objets", min, max, valeurs, requis, (objets :) cle, variantes } }. Un vecteur est arrondi et borné coordonnée par
--- coordonnée ; une liste d'objets est bornée, chaque objet validé contre sa variante.
+-- "objet"|"objets", min, max, valeurs, requis, (objet :) champs, (objets :) element, ou cle et variantes } }. Un
+-- vecteur est arrondi et borné coordonnée par coordonnée ; un objet est validé contre ses champs ; une liste d'objets
+-- est bornée, chaque objet validé contre l'élément ou sa variante.
 -- Renvoie les arguments propres (seuls les arguments connus), ou nil, erreur.
 function M.valider_args(defs, args)
 	if type(args) ~= "table" then return nil, "args doit être un objet" end
@@ -151,16 +160,20 @@ function M.valider_args(defs, args)
 				p[k] = math.floor(c + 0.5)
 			end
 			propres[nom] = p
+		elseif d.type == "objet" then
+			local propre, err = M.valider_args(d.champs, v)
+			if not propre then return nil, nom .. " : " .. err end
+			propres[nom] = propre
 		elseif d.type == "objets" then
 			if type(v) ~= "table" or #v == 0 then return nil, nom .. " : une liste non vide" end
 			if #v > d.max then return nil, ("%s : %d au plus"):format(nom, d.max) end
 			local liste = {}
 			for i, o in ipairs(v) do
-				local variante = type(o) == "table" and type(o[d.cle]) == "string" and d.variantes[o[d.cle]]
-				if not variante then return nil, ("%s n° %d : %s inconnu"):format(nom, i, d.cle) end
+				local variante = d.element or (type(o) == "table" and type(o[d.cle]) == "string" and d.variantes[o[d.cle]])
+				if not variante then return nil, ("%s n° %d : %s inconnu"):format(nom, i, tostring(d.cle)) end
 				local propre, err = M.valider_args(variante, o)
-				if not propre then return nil, ("%s n° %d (%s) : %s"):format(nom, i, o[d.cle], err) end
-				propre[d.cle] = o[d.cle]
+				if not propre then return nil, ("%s n° %d : %s"):format(nom, i, err) end
+				if d.cle then propre[d.cle] = o[d.cle] end
 				liste[i] = propre
 			end
 			propres[nom] = liste

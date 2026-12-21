@@ -375,7 +375,12 @@ core.register_on_mods_loaded(function()
 			for i, tile in ipairs(def.tiles or {}) do
 				tiles[i] = type(tile) == "table" and (tile.name or tile.image or "") or tostring(tile)
 			end
-			nodes[name] = { tiles = tiles, drawtype = def.drawtype or "normal", paramtype2 = def.paramtype2 or "none" }
+			-- et de quoi construire le catalogue des conceptions hors du moteur (plans/catalogue.lua)
+			nodes[name] = { tiles = tiles, drawtype = def.drawtype or "normal", paramtype2 = def.paramtype2 or "none",
+				groups = def.groups, light_source = def.light_source, walkable = def.walkable,
+				is_ground_content = def.is_ground_content, liquidtype = def.liquidtype,
+				interactif = def.on_construct ~= nil or def.on_rightclick ~= nil,
+				description = strip(def.description or ""):gsub("\n.*", "") }
 		end
 	end
 	local fn = io.open(world .. "/registered_nodes.json", "w")

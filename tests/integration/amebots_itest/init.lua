@@ -156,7 +156,7 @@ step("carte générée avant les bots", function(next_step)
 		local bois = core.find_nodes_in_area({ x = -20, y = 9, z = -20 }, { x = 20, y = 40, z = 20 },
 			{ "group:tree", "group:leaves", "default:apple", "default:snow" }) -- la neige des cimes avec les arbres
 		-- et celle du second chantier d'Archi (fontaine, formes) : des chantiers courts (la forêt : tests simulés)
-		local bois2 = core.find_nodes_in_area({ x = 8, y = 9, z = -24 }, { x = 28, y = 40, z = -8 },
+		local bois2 = core.find_nodes_in_area({ x = 8, y = 9, z = -28 }, { x = 28, y = 40, z = -8 },
 			{ "group:tree", "group:leaves", "default:apple", "default:snow" })
 		for _, q in ipairs(bois) do core.set_node(q, { name = "air" }) end
 		for _, q in ipairs(bois2) do core.set_node(q, { name = "air" }) end
@@ -774,7 +774,7 @@ end)
 -- J6. Une fontaine dans un second chantier d'Archi : margelle et colonne d'abord, l'eau en tout dernier ; une fois
 -- l'eau installée, pas une goutte hors de la margelle. Puis un plan au même endroit : refusé d'avance (place prise).
 step("fontaine (J6)", function(next_step)
-	check(tape("itest_admin", "/amebots zone ouvrir Archi chantier 8,5,-24 28,20,-8"):find("ouverte", 1, true) ~= nil,
+	check(tape("itest_admin", "/amebots zone ouvrir Archi chantier 8,5,-28 28,20,-8"):find("ouverte", 1, true) ~= nil,
 		"second chantier d'Archi ouvert")
 	local outil = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.construire_plan
 	local fin, pourquoi
@@ -843,6 +843,44 @@ step("esprit prêt", function(next_step)
 		poser_corps(PIOCHE, { x = MINE_A.x, y = 9.5, z = MINE_A.z })
 		tape("itest_admin", ("/amebots repere itest_j4 %d,%d,%d"):format(MINE_B.x, MINE_B.y, MINE_B.z))
 		next_step()
+	end)
+end)
+
+-- J6. Conception générative de bout en bout : le faux Ollama joue Archi qui conçoit (règle du script : un petit
+-- programme) ; le Lua le valide contre le catalogue des nœuds réels, le compile, le note, le garde au carnet ; puis
+-- construire_conception le bâtit et l'inspection le vérifie.
+step("conception générative (J6)", function(next_step)
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs
+	check(defs.concevoir_batiment ~= nil and defs.creer_style ~= nil,
+		"Archi a concevoir_batiment et creer_style (catalogue de matériaux réels)")
+	local lieu = { x = 13, y = 9, z = -24 }
+	local fin, pourquoi
+	local r = defs.concevoir_batiment.executer(ARCHI, { brief = "une petite maison d'essai", lieu = lieu, largeur = 11,
+		profondeur = 11 }, function(ok, raison) fin, pourquoi = ok, raison end)
+	check(r.ok and r.duree == "tache", "conception demandée (" .. plain(tostring(r.resume)) .. ")")
+	wait_for(function() return fin ~= nil end, 60, function()
+		local id = tonumber(tostring(pourquoi):match("conception n° (%d+)"))
+		check(fin == true and id ~= nil,
+			"programme reçu, validé, compilé, noté, au carnet (" .. plain(tostring(pourquoi)) .. ")")
+		local entree = amebots.journal.derniers(ARCHI, 5)[1] or {}
+		check(entree.sorte == "conception" and entree.brut ~= nil, "appel de conception au journal de décisions")
+		local fin2, pourquoi2
+		local r2 = defs.construire_conception.executer(ARCHI, { conception = id or 0, lieu = lieu, orientation = "sud" },
+			function(ok, raison) fin2, pourquoi2 = ok, raison end)
+		check(r2.ok and r2.duree == "tache", "conception lancée (" .. plain(tostring(r2.resume)) .. ")")
+		wait_for(function() return fin2 ~= nil end, 180, function()
+			check(fin2 == true, "conception bâtie (" .. plain(tostring(pourquoi2)) .. ")")
+			local n = tonumber(tostring(r2.resume):match("chantier (%d+)"))
+			local insp = defs.inspecter_chantier.executer(ARCHI, { chantier = n or 0 })
+			local d = insp.donnees or {}
+			check(insp.ok and d.faits == d.total and d.flottantes == 0 and d.debord == 1,
+				"inspection de la conception : tout en place, posée, toit débordant (" .. plain(tostring(insp.resume)) .. ")")
+			local style = defs.creer_style.executer(ARCHI, { nom = "itest", materiaux = { base = "default:cobble",
+				mur = "default:brick", toit = "default:brick" } })
+			check(style.ok and amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.construire_plan.args.style_carnet,
+				"style gardé au carnet, utilisable par construire_plan (" .. plain(tostring(style.resume)) .. ")")
+			next_step()
+		end)
 	end)
 end)
 

@@ -26,6 +26,9 @@ def main():
     with open(sys.argv[2], encoding="utf-8", errors="replace") as f:
         journal = f.read()
     chat = [r for r in reqs if r.get("path") == "/api/chat"]
+    # décisions (schéma avec « action ») et appels génératifs (conception : schéma du programme architectural)
+    decisions = [r for r in chat if "action" in ((r.get("format") or {}).get("properties") or {})]
+    generatifs = [r for r in chat if r not in decisions]
     check(len(chat) >= 15, f"faux Ollama : {len(chat)} requêtes /api/chat reçues")
     check(all(r.get("statut") in (200, 500) for r in chat), "aucune requête refusée pour rupture du contrat (400, 404)")
     check(all(r["stream"] is False and r["keep_alive"] == -1 and isinstance(r["format"], dict) for r in chat),
@@ -43,17 +46,25 @@ def main():
           f"modèle propre à Treuil : ses {len(treuil)} requête(s), et seulement les siennes")
     sysm = [m["content"] for r in chat for m in r["messages"] if m["role"] == "system"]
     usrm = [m["content"] for r in chat for m in r["messages"] if m["role"] == "user"]
-    check(all(s.startswith("# Règles communes") and "\n# Toi\n" in s and "\n# Tes outils" in s for s in sysm),
+    sysd = [m["content"] for r in decisions for m in r["messages"] if m["role"] == "system"]
+    usrd = [m["content"] for r in decisions for m in r["messages"] if m["role"] == "user"]
+    check(all(s.startswith("# Règles communes") and "\n# Toi\n" in s and "\n# Tes outils" in s for s in sysd),
           "prompt système : règles communes, personnage, outils")
-    check(all("# État" in u and "# Événement" in u for u in usrm), "message utilisateur : état, événement")
-    taille = max((len(s) for s in sysm), default=0)
+    check(all("# État" in u and "# Événement" in u for u in usrd), "message utilisateur : état, événement")
+    taille = max((len(s) for s in sysd), default=0)
     check(0 < taille < 12000, f"prompt système le plus long : {taille} caractères (< 12000)")
-    check(any("ERREUR dans ta réponse précédente" in u for u in usrm), "réparation envoyée après une décision invalide")
+    check(any("ERREUR dans ta réponse précédente" in u for u in usrd), "réparation envoyée après une décision invalide")
+    # J6 : conception générative — prompt dédié, catalogue de matériaux réels, schéma du programme, réponse longue
+    check(any("On te demande de CONCEVOIR" in systeme(r) and "# Catalogue" in systeme(r)
+              and "volumes" in r["format"].get("properties", {})
+              and (r.get("options") or {}).get("num_predict") == 1500 for r in generatifs),
+          f"appel de conception : prompt, catalogue, schéma du programme, réponse longue ({len(generatifs)} appel(s))")
     # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
-             for r in chat}
+             for r in decisions}
     communs = ("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")
-    archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier")
+    archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
+             "concevoir_batiment", "construire_conception", "creer_style")
     check(all(t[:7] == communs and set(t[7:]) <= set(archi) for t in enums) and communs + archi in enums,
           f"outils proposés : les communs, et ceux de construction pour Archi (J6) : {sorted(enums)}")
     def lieux(r):
@@ -61,7 +72,8 @@ def main():
             if v["properties"]["outil"]["enum"] == ["aller"]:
                 return v["properties"]["args"]["properties"]["cible"]["anyOf"][0]["enum"]
         return []
-    check(all(lieux(r)[:2] == ["base", "ici"] for r in chat), "lieux imposés au modèle : liste fermée (base, ici, …)")
+    check(all(lieux(r)[:2] == ["base", "ici"] for r in decisions),
+          "lieux imposés au modèle : liste fermée (base, ici, …)")
     postes = sorted({m.group(1) for r in chat if "PRISE DE POSTE" in "".join(
         x["content"] for x in r["messages"] if x["role"] == "user") for m in [re.search(r"Tu es (.+?) \(", systeme(r))] if m})
     premier = "".join(x["content"] for x in chat[0]["messages"] if x["role"] == "user") if chat else ""

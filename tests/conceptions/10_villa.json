@@ -1,0 +1,79 @@
+{
+ "nom": "Villa des Pins",
+ "materiaux": {
+  "base": "default:desert_stone_block",
+  "mur": "default:silver_sandstone_block",
+  "accent": "default:desert_stonebrick",
+  "poutre": "default:pine_tree",
+  "toit": "default:stonebrick",
+  "sol": "default:pine_wood",
+  "verre": "moreblocks:clean_glass",
+  "lumiere": "default:meselamp"
+ },
+ "volumes": [
+  {
+   "nom": "corps",
+   "largeur": 11,
+   "profondeur": 9,
+   "etages": 2,
+   "toit": {
+    "type": "croupe",
+    "debord": 1
+   },
+   "ouvertures": [
+    {
+     "facade": "sud",
+     "type": "porte"
+    }
+   ]
+  },
+  {
+   "nom": "aile est",
+   "x": 8,
+   "z": 1,
+   "largeur": 5,
+   "profondeur": 7,
+   "etages": 1,
+   "toit": {
+    "type": "croupe",
+    "debord": 1
+   }
+  },
+  {
+   "nom": "aile ouest",
+   "x": -8,
+   "z": 1,
+   "largeur": 5,
+   "profondeur": 7,
+   "etages": 1,
+   "toit": {
+    "type": "croupe",
+    "debord": 1
+   }
+  }
+ ],
+ "ornements": [
+  {
+   "type": "portique",
+   "facade": "sud"
+  },
+  {
+   "type": "corniche"
+  }
+ ],
+ "abords": [
+  {
+   "type": "chemin",
+   "cote": "sud"
+  },
+  {
+   "type": "jardin",
+   "cote": "sud"
+  },
+  {
+   "type": "lanternes",
+   "cote": "sud"
+  }
+ ],
+ "interieur": "salon, bibliothèque, chambres"
+}

@@ -21,7 +21,7 @@ for _, nom in ipairs({ "maison", "tour", "kiosque", "fontaine", "jardin" }) do
 end
 local FOURNITURES_HEURE = 4000 -- objets reçus par heure au plus (SPEC §10.6 : plafond horaire)
 local PENTE_MAX = 4            -- écart de hauteur du terrain sous le bâtiment, au-delà : terrasser d'abord
-local NORMALE_AVANT = { x = 0, z = -1 } -- façade avant du repère local (plans/)
+local RUE = { [0] = { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } } -- facedir -> (x, z) : d'où une porte se pose
 local VOLUME_TERRASSEMENT = 1024 -- blocs creusés et remblayés par terrassement, au plus (docs/OUTILS.md §5)
 
 local function texte(s) return core.get_translated_string("fr", s or "") end
@@ -165,8 +165,9 @@ end
 -- Prépare un bâtiment (plan d'un générateur ou compilé de formes) : oriente, pose sur le terrain. Renvoie { etapes,
 -- origine, y0, emprise, plan } ou nil, raison. Logique séparée de l'exécution : le chantier entier est vérifié avant
 -- le premier bloc.
-function M.preparer(bot, args, lieu, plan)
-	local palette, remplaces = palettes.resoudre(args.style, reel)
+function M.preparer(bot, args, lieu, plan, palette_donnee)
+	local palette, remplaces = palette_donnee, {}
+	if not palette then palette, remplaces = palettes.resoudre(args.style, reel) end
 	if not palette then return nil, remplaces end
 	for _, r in ipairs(remplaces) do
 		core.log("action", ("[amebots] palette %s : %s remplacé par %s"):format(r.style, r.role, r.noeud))
@@ -269,15 +270,18 @@ function M.preparer(bot, args, lieu, plan)
 			end
 		end
 	end
-	-- étapes : déblai, fondations, puis le plan de bas en haut ; la porte se pose de dehors, face à la façade ; l'eau
-	-- en tout dernier, une fois margelles et colonnes posées (sinon elle coulerait par une brèche, hors du chantier)
-	local nx, nz = orienter.tourner(orientation, NORMALE_AVANT.x, NORMALE_AVANT.z)
+	-- étapes : déblai, fondations, puis le plan de bas en haut ; une porte se pose de dehors, du côté de la rue (son
+	-- param2 : facedir de la rue, tourné avec le bâtiment) ; l'eau en tout dernier, une fois margelles et colonnes
+	-- posées (sinon elle coulerait par une brèche, hors du chantier)
 	local etapes, eau = {}, {}
 	for _, d in ipairs(deblai) do etapes[#etapes + 1] = d end
 	for _, f in ipairs(fondations) do etapes[#etapes + 1] = f end
 	for _, n in ipairs(noeuds) do
 		local etape = { op = "placer", pos = n.pos, nom = n.nom, param2 = n.param2 }
-		if n.role == "porte" then etape.depuis = { x = n.pos.x + 2 * nx, y = y0, z = n.pos.z + 2 * nz } end
+		if n.role == "porte" then
+			local rue = RUE[(n.param2 or 2) % 4]
+			etape.depuis = { x = n.pos.x + 2 * rue[1], y = y0, z = n.pos.z + 2 * rue[2] }
+		end
 		if n.role == "eau" then eau[#eau + 1] = etape else etapes[#etapes + 1] = etape end
 	end
 	for _, s in ipairs(eau) do etapes[#etapes + 1] = s end
@@ -287,21 +291,22 @@ end
 
 -- Lance un chantier : le plan posé sur le terrain et vérifié en entier, enregistré (de quoi le recompiler pour
 -- l'inspecter : fiche), puis bâti bloc à bloc par une tâche.
-local function lancer_chantier(bot, args, fini, plan, fiche)
+-- palette (facultatif) : celle d'une conception ou d'un style du carnet, au lieu du style nommé.
+local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 	local lieu, raison = communs.lieu(bot, args.lieu)
 	if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
-	local prep, err = M.preparer(bot, args, lieu, plan)
+	local prep, err = M.preparer(bot, args, lieu, plan, palette)
 	if not prep then return { ok = false, resume = texte(err), duree = "instant" } end
 	local d = lire_chantiers()
 	local id = d.suivant
 	d.suivant = id + 1
-	fiche.id, fiche.bot, fiche.style, fiche.orientation, fiche.origine, fiche.emprise = id, bot, args.style,
+	fiche.id, fiche.bot, fiche.style, fiche.orientation, fiche.origine, fiche.emprise = id, bot, fiche.style or args.style,
 		prep.orientation, prep.origine, prep.emprise
 	fiche.etapes, fiche.etat, fiche.t = #prep.etapes, "en_cours", os.time()
 	d.liste[tostring(id)] = fiche
 	ecrire_chantiers(d)
 	core.log("action", ("[amebots] %s : chantier %d (%s %s %d × %d, %d étapes) en %s"):format(bot, id, fiche.plan,
-		args.style, plan.largeur, plan.profondeur, #prep.etapes, core.pos_to_string(prep.origine)))
+		tostring(fiche.style), plan.largeur, plan.profondeur, #prep.etapes, core.pos_to_string(prep.origine)))
 	amebots.taches.lancer(bot, "construire_" .. (fiche.plan == "formes" and "formes" or "plan"), prep.etapes,
 		function(ok, pourquoi, t)
 			local dd = lire_chantiers()
@@ -313,7 +318,19 @@ local function lancer_chantier(bot, args, fini, plan, fiche)
 			fini(ok, ok and S("chantier @1 fini (@2 blocs, @3 sautés)", id, t.faites, t.sautees) .. sautes(t) or pourquoi)
 		end, function(b, objet) return M.fournir(b, objet) end)
 	return { ok = true, resume = ("chantier %d : %s %s %d × %d, %d étage(s), commencé"):format(id, fiche.plan,
-		args.style, plan.largeur, plan.profondeur, fiche.etages), duree = "tache" }
+		tostring(fiche.style), plan.largeur, plan.profondeur, fiche.etages), duree = "tache" }
+end
+M.lancer_chantier = lancer_chantier
+M.reel = function(n) return reel(n) end
+M.lisible = function(n) return lisible(n) end
+
+-- Style du carnet d'Archi (creer_style), s'il est demandé : sa palette, ou un refus s'il n'y est pas.
+local function palette_du_carnet(bot, args)
+	if not args.style_carnet then return nil end
+	local p = M.palette_carnet and M.palette_carnet(bot, args.style_carnet)
+	if p then return p end
+	return nil, { ok = false, resume = ("pas de style « %s » dans ton carnet"):format(args.style_carnet),
+		duree = "instant" }
 end
 
 -- Arguments des formes de construire_formes (docs/OUTILS.md §5.2) : coordonnées relatives au lieu, rôles de palette.
@@ -360,9 +377,10 @@ M.defs = {
 			etages = { type = "number", min = 1, max = 3 },
 			lieu = { type = "lieu", requis = true },
 			orientation = { type = "enum", valeurs = orienter.ORIENTATIONS },
+			style_carnet = { type = "string", max = 24 },
 		},
-		ligne = "construire_plan(plan, style, largeur 5–17, profondeur 5–13, etages 1–3, lieu, orientation de la "
-			.. "façade) — bâtir un bâtiment dans ton chantier",
+		ligne = "construire_plan(plan, style ou style_carnet, largeur 5–17, profondeur 5–13, etages 1–3, lieu, "
+			.. "orientation) — bâtir un bâtiment",
 		executer = function(bot, args, fini)
 			local gen = PLANS[args.plan]
 			if not gen then
@@ -370,8 +388,10 @@ M.defs = {
 			end
 			local plan = gen.generer({ largeur = args.largeur, profondeur = args.profondeur, etages = args.etages },
 				args.style)
+			local palette, erreur = palette_du_carnet(bot, args)
+			if erreur then return erreur end
 			return lancer_chantier(bot, args, fini, plan, { plan = args.plan, largeur = plan.largeur,
-				profondeur = plan.profondeur, etages = plan.etages })
+				profondeur = plan.profondeur, etages = plan.etages, style_carnet = args.style_carnet }, palette)
 		end,
 	},
 	construire_formes = {
@@ -380,13 +400,16 @@ M.defs = {
 			style = { type = "enum", valeurs = palettes.noms(), requis = true },
 			lieu = { type = "lieu", requis = true },
 			orientation = { type = "enum", valeurs = orienter.ORIENTATIONS },
+			style_carnet = { type = "string", max = 24 },
 		},
 		ligne = "construire_formes(formes ≤ 30, style, lieu, orientation) — bâtir librement : bloc, boite, toit, arche…",
 		executer = function(bot, args, fini)
 			local plan, err = formes.compiler(args.formes)
 			if not plan then return { ok = false, resume = err, duree = "instant" } end
+			local palette, erreur = palette_du_carnet(bot, args)
+			if erreur then return erreur end
 			return lancer_chantier(bot, args, fini, plan, { plan = "formes", formes = args.formes, largeur = plan.largeur,
-				profondeur = plan.profondeur, etages = 1 })
+				profondeur = plan.profondeur, etages = 1, style_carnet = args.style_carnet }, palette)
 		end,
 	},
 	etudier_terrain = {
@@ -476,16 +499,19 @@ M.defs = {
 		ligne = "inspecter_chantier(chantier) — mesurer un bâtiment : blocs, matériaux, façades, toit, lumières",
 		executer = function(_, args)
 			local c = M.chantier(arrondi(args.chantier))
-			local plan
+			local plan, palette
 			if c and c.plan == "formes" then
 				plan = formes.compiler(c.formes)
+			elseif c and c.plan == "conception" and M.plan_conception then
+				plan, palette = M.plan_conception(c)
 			elseif c and PLANS[c.plan] then
 				plan = PLANS[c.plan].generer({ largeur = c.largeur, profondeur = c.profondeur, etages = c.etages }, c.style)
 			end
 			if not plan then
 				return { ok = false, resume = ("pas de chantier n° %d"):format(arrondi(args.chantier)), duree = "instant" }
 			end
-			local palette = palettes.resoudre(c.style, reel)
+			if c.style_carnet and M.palette_carnet then palette = M.palette_carnet(c.bot, c.style_carnet) end
+			palette = palette or palettes.resoudre(c.style, reel)
 			if not palette then return { ok = false, resume = "style inconnu : " .. tostring(c.style), duree = "instant" } end
 			local o, e1, e2 = c.origine, c.emprise[1], c.emprise[2]
 			local lire = lecteur({ x = e1.x - 1, y = e1.y - 2, z = e1.z - 1 }, { x = e2.x + 1, y = e2.y + 1, z = e2.z + 1 })

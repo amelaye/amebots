@@ -118,7 +118,9 @@ function M.generer(params, style)
 						role = r.allege -- allège
 					end
 					-- vitre plate : dans le plan du mur (facedir 0 : le long de x ; 1 : le long de z)
-					local p2 = role == "verre" and (f.nom == "gauche" or f.nom == "droite") and 1 or nil
+					-- porte : facedir de la rue (2 : −Z, au sud), d'où le bot la pose
+					local p2 = role == "verre" and (f.nom == "gauche" or f.nom == "droite") and 1 or (role == "porte" and 2)
+						or nil
 					if role then poser(x, y, z, role, p2) end
 				end
 				if fenetre then meta.fenetres = meta.fenetres + 1 end

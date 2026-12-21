@@ -342,6 +342,23 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   le moteur l'expulsait des feuilles) ; un bloc de carte déchargé est relu (`core.load_area`) avant de conclure qu'il
   faut s'approcher (des étapes à portée étaient sautées). Le monde de test dégage le second chantier d'Archi : la
   forêt est vérifiée par les tests simulés, l'itest reste court. Garde-temps de `run.sh` porté à 900 s.
+- 2026-12-21 — **Conception générative d'Archi** (fin du J6 ; OUTILS §5.3, §5.5). Le modèle écrit un **programme**
+  (volumes, toits, ouvertures, ornements, abords, matériaux), jamais des blocs ; `plans/conception.lua` le compile
+  de façon déterministe en formes (`plans/formes.lua`) en appliquant les principes de `build-design`. Les matériaux
+  sont des **énumérations** du catalogue (`plans/catalogue.lua` : nœuds réels, pleins, posables, ni meuble, ni
+  machine, ni glace, ni minerai ; liste noire et mods cachés `amebots_mods_caches` exclus ; quotas par rôle) : la
+  grammaire imposée à Ollama ne laisse sortir aucun autre identifiant, et le Lua revalide. Les pentes, angles,
+  dalles et marches sont tirés du toit et de la base ; les rôles non choisis viennent du style rustique. **Appel
+  génératif** à part (`esprit/generatif.lua`) : un seul en attente par bot, envoyé quand aucune décision n'attend et
+  hors lag, dans le même plafond de requêtes ; délai `amebots_ollama_timeout_generatif` (900 s), réponse
+  `amebots_ollama_num_predict_generatif` (1 500) ; prompt et réponse au journal de décisions ; pause, arrêt et
+  quarantaine l'annulent. La conception est **notée sur 20 avant d'être bâtie** par les mesures
+  d'`inspecter_chantier`, note et défauts rendus au modèle ; **carnet** en mod storage (20 conceptions, 10 styles de
+  `creer_style`, que `construire_plan` et `construire_formes` prennent par `style_carnet`). Critère du J6 : 10
+  programmes de briefs variés (`tests/conceptions/*.json`) compilés, rendus, notés 14 à 16/20 par `build-architect`.
+  En passant : une **porte** se pose du côté de sa rue, lu dans son param2 (et non plus toujours depuis la façade
+  avant : portes des ailes, façades est et ouest) ; la **tour** a une échelle d'étage en étage jusqu'aux créneaux
+  (rôle `echelle`, wallmounted tourné avec le bâtiment, posé par `actions.placer`).
 
 ## Questions
 

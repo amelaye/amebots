@@ -3,8 +3,8 @@
 -- bandeau à chaque étage, une fenêtre étroite de 2 rangs au milieu de chaque façade et à chaque étage (au
 -- rez-de-chaussée de la façade avant, la porte dans l'axe, avec son linteau), appuis dehors ; au sommet, créneaux sur
 -- un encorbellement d'un bloc, une lumière à chaque coin de la plate-forme (médiéval), ou toit en pyramide qui
--- déborde d'un bloc (rustique, colombages) ; une lumière au plafond de chaque étage ; auvent sur la porte, marche,
--- chemin et lumières devant. Repère : plans/commun.lua.
+-- déborde d'un bloc (rustique, colombages) ; une lumière au plafond de chaque étage ; une échelle d'étage en étage
+-- (jusqu'aux créneaux) ; auvent sur la porte, marche, chemin et lumières devant. Repère : plans/commun.lua.
 local racine = rawget(_G, "amebots") and amebots.modpath or "."
 local commun = dofile(racine .. "/plans/commun.lua")
 
@@ -64,7 +64,7 @@ function M.generer(params, style)
 					elseif i == axe and (y == y0 + 2 or y == y0 + 3) then
 						role = "verre"
 					end
-					if role then c.poser(x, y, z, role, role == "verre" and cote and 1 or nil) end
+					if role then c.poser(x, y, z, role, role == "verre" and cote and 1 or (role == "porte" and 2) or nil) end
 				end
 				if i == axe and not porte then
 					meta.fenetres = meta.fenetres + 1
@@ -73,6 +73,11 @@ function M.generer(params, style)
 			end
 		end
 	end
+
+	-- échelle contre le mur nord, dans l'angle ouest (loin des fenêtres) : à travers chaque plancher, jusqu'à la
+	-- plate-forme des créneaux ou jusqu'au dernier étage sous la pyramide (wallmounted 4 : portée par le mur au nord)
+	local dernier = r.sommet == "creneaux" and haut or (etages - 1) * H
+	for y = 1, dernier do c.poser(1, y, m - 1, "echelle", 4) end
 
 	-- sommet
 	local sommet

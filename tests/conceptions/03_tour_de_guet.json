@@ -1,0 +1,67 @@
+{
+ "nom": "Tour de Guet du Col",
+ "materiaux": {
+  "base": "default:mossycobble",
+  "mur": "default:stonebrick",
+  "accent": "default:desert_stonebrick",
+  "poutre": "default:tree",
+  "toit": "default:stonebrick",
+  "sol": "default:wood",
+  "verre": "default:obsidian_glass",
+  "lumiere": "default:meselamp",
+  "mur2": "default:stone_block"
+ },
+ "volumes": [
+  {
+   "nom": "tour",
+   "largeur": 7,
+   "profondeur": 7,
+   "etages": 4,
+   "toit": {
+    "type": "plat"
+   },
+   "ouvertures": [
+    {
+     "facade": "sud",
+     "type": "porte"
+    },
+    {
+     "facade": "sud",
+     "type": "fenetres",
+     "etage": "etages"
+    },
+    {
+     "facade": "nord",
+     "type": "fenetres",
+     "etage": "etages"
+    },
+    {
+     "facade": "est",
+     "type": "fenetres",
+     "etage": "etages"
+    },
+    {
+     "facade": "ouest",
+     "type": "fenetres",
+     "etage": "etages"
+    }
+   ]
+  }
+ ],
+ "ornements": [
+  {
+   "type": "corniche"
+  },
+  {
+   "type": "lanterne",
+   "facade": "sud"
+  }
+ ],
+ "abords": [
+  {
+   "type": "chemin",
+   "cote": "sud"
+  }
+ ],
+ "interieur": "échelle, poste de guet au sommet"
+}

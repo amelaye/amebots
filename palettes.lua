@@ -10,7 +10,7 @@ local M = {}
 -- dalle), sol, vitrage, appui de fenêtre (dalle), marche (escalier), porte, lumières (dedans, dehors), clôture,
 -- plantes, chemin.
 M.ROLES = { "base", "mur", "mur2", "accent", "poutre", "toit", "toit_escalier", "toit_angle", "toit_dalle", "sol",
-	"verre", "appui",
+	"verre", "appui", "echelle",
 	"marche", "porte", "lumiere", "lumiere_ext", "cloture", "plante", "plante2", "chemin", "eau", "haie" }
 
 M.STYLES = {
@@ -25,6 +25,7 @@ M.STYLES = {
 		cloture = { "default:fence_wood" }, plante = { "flowers:rose", "flowers:tulip" },
 		plante2 = { "flowers:tulip", "flowers:rose" }, chemin = { "default:gravel" },
 		eau = { "default:water_source" }, haie = { "default:bush_leaves", "default:leaves" },
+		echelle = { "default:ladder_wood" },
 	},
 	medieval = { -- pierre de taille grise, bois sombre, toit de planches sombres
 		base = { "default:mossycobble", "default:cobble" }, mur = { "default:stonebrick" },
@@ -37,7 +38,8 @@ M.STYLES = {
 		lumiere = { "default:meselamp" }, lumiere_ext = { "default:mese_post_light", "default:torch" },
 		cloture = { "walls:cobble", "default:fence_junglewood" }, plante = { "flowers:dandelion_yellow" },
 		plante2 = { "flowers:viola", "flowers:dandelion_white" },
-		chemin = { "default:cobble" }, eau = { "default:water_source" },
+		chemin = { "default:cobble" }, eau = { "default:water_source" }, echelle = { "default:ladder_steel",
+			"default:ladder_wood" },
 		haie = { "default:pine_bush_needles", "default:bush_leaves" },
 	},
 	colombages = { -- enduit clair entre des poutres sombres, toit de tuiles rouges
@@ -51,6 +53,7 @@ M.STYLES = {
 		cloture = { "default:fence_aspen_wood", "default:fence_junglewood" }, plante = { "flowers:geranium", "flowers:rose" },
 		plante2 = { "flowers:rose", "flowers:geranium" },
 		chemin = { "default:stone_block", "default:gravel" }, eau = { "default:water_source" },
+		echelle = { "default:ladder_wood" },
 		haie = { "default:blueberry_bush_leaves", "default:bush_leaves" },
 	},
 }

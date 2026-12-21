@@ -108,13 +108,13 @@ une cible de déplacement (pas de filature).
 |---|---|---|---|
 | `etudier_terrain` | `lieu`, `largeur`, `profondeur` 3–32 (défaut 9) | rectangle centré sur le lieu : pente (écart des hauteurs du sol), sol dominant (nom en jeu), biome, eau, arbres, verdict « constructible » ou « pas constructible : … » (eau, sol inconnu, pente > 4, hors du territoire ou de ses zones, trop près d'un humain) | aucun bloc touché (lecture seule) |
 | `se_fournir` | `objet`, `quantite` 1–999 | ajoute l'objet à ses **fournitures** (privilège `give` vérifié à l'usage) | **tout sauf** corium, chernobylite et lave (SPEC §10.6) ; fournitures jamais livrables ; plafond horaire |
-| `concevoir_batiment` | `brief` ≤ 300 car. (intention : usage, ambiance, style ou « nouveau »), `lieu`, `largeur`, `profondeur` | **appel de conception** dédié : le modèle écrit un programme architectural (§5.3) avec les matériaux d'un catalogue de nœuds réels proposé ; compilé et vérifié ; renvoie l'id de la conception, son emprise, ses mesures | schéma borné ; emprise ≤ 32 sans validation ; matériaux du catalogue seulement |
-| `construire_conception` | `conception` (id), `lieu`, `orientation` | construit une conception compilée (de son carnet) | comme `construire_plan` |
+| `concevoir_batiment` | `brief` ≤ 300 car. (intention : usage, ambiance, style ou « nouveau »), `lieu`, `largeur`, `profondeur` 7–32 | **appel génératif** dédié (plusieurs minutes, après toute décision plus urgente) : le modèle écrit un programme architectural (§5.3) avec les matériaux d'un catalogue de nœuds réels ; validé, compilé, noté sur 20 par les mesures ; gardé dans son carnet (§5.5) ; renvoie le numéro de la conception, son emprise, sa note et ses défauts | grammaire imposée ; emprise compilée ≤ 32 et ≤ demande + 4 ; matériaux du catalogue seulement ; aucun bloc touché |
+| `construire_conception` | `conception` (numéro du carnet), `lieu`, `orientation` | recompile la conception et la construit | comme `construire_plan` |
 | `concevoir_ville` | `brief` ≤ 300 car. (caractère, ambiance), `lieu`, `cote` 48–`amebots_ville_cote_max` | **appel de conception** : le modèle écrit un programme urbain (§5.4) ; compilé en plan de ville (rues, parcelles) ; fonde la ville et sa zone (SPEC §7.5) | une seule ville à la fois ; terrain étudié ; marge des humains ; sans validation dans le territoire (Q20) |
-| `creer_style` | `nom`, `roles` (rôle → nœud du catalogue) | compose une palette nommée, gardée dans son carnet | nœuds réels, liste noire |
+| `creer_style` | `nom` ≤ 24 car., `materiaux` (rôle → nœud du catalogue, mêmes rôles que §5.3) | compose une palette nommée, gardée dans son carnet ; `construire_plan` et `construire_formes` la prennent par `style_carnet` | nœuds du catalogue seulement (donc réels, hors liste noire et mods cachés) ; 10 styles au plus |
 | `terrasser` | `lieu`, `largeur`, `profondeur` 3–32, `niveau` (−3..+3 par rapport au sol au lieu demandé) | aplanit le rectangle centré sur le lieu : au-dessus du niveau, le terrain naturel est creusé de haut en bas (arbres compris, sur 16 blocs) ; dessous, remblai avec ce que donne le sol dominant (terre pour de l'herbe), pris dans son sac puis ses fournitures | tâche ; rectangle dans ses zones de travail, loin des humains ; **1 024 blocs** au plus ; refus d'avance si un liquide ou autre chose que du terrain est dans le volume ; sac plein → le bloc n'est pas creusé (rien n'est jeté par terre) |
-| `construire_plan` | `plan`, `style`, `largeur`, `profondeur`, `hauteur` (étages 1–4), `lieu`, `orientation`, `options` | génère et construit un bâtiment paramétrique ; renvoie l'identifiant du chantier | côtés ≤ `amebots_cote_max_chantier` sans validation |
-| `construire_formes` | `formes` (liste ≤ 30), `style`, `lieu`, `orientation` | construction libre par formes simples (§5.2) ; pour un détail ou une retouche | volume total plafonné, palette du style |
+| `construire_plan` | `plan`, `style` ou `style_carnet`, `largeur`, `profondeur`, `hauteur` (étages 1–4), `lieu`, `orientation`, `options` | génère et construit un bâtiment paramétrique ; renvoie l'identifiant du chantier | côtés ≤ `amebots_cote_max_chantier` sans validation ; style du carnet absent → refus |
+| `construire_formes` | `formes` (liste ≤ 30), `style` ou `style_carnet`, `lieu`, `orientation` | construction libre par formes simples (§5.2) ; pour un détail ou une retouche | volume total plafonné, palette du style |
 | `decorer` | `chantier`, `theme` (interieur, jardin, eclairage, abords) | mobilier, plantes, lumières, chemins | dans l'emprise du chantier + 4 blocs |
 | `inspecter_chantier` | `chantier` (numéro) | le plan du chantier comparé au monde : blocs en place, manquants ou remplacés ; matériaux de la structure (escaliers et dalles avec leur bloc) et part du dominant ; plus long mur plat par façade (> 7 signalé) ; fenêtres absentes ou irrégulières ; débord du toit ; colonnes du pourtour qui flottent ; lumières dedans et dehors ; abords (chemin, plantes) — en phrases courtes | aucun bloc touché (lecture seule) |
 | `demolir_chantier` | `chantier` | défait **son** chantier via le journal d'annulation | jamais un bloc modifié depuis par quelqu'un d'autre |
@@ -151,26 +151,45 @@ Le chantier est vérifié comme celui de `construire_plan` (zones, territoire, h
 le plus haut du terrain, des fondations sous chaque colonne bâtie, puis inspectable (`inspecter_chantier`).
 
 ### 5.3 Programme architectural (sortie de l'appel `concevoir_batiment`, SPEC §4.4)
-Schéma JSON dédié (contraint par `format`), forme visée :
+Schéma JSON dédié, imposé à Ollama par `format` puis revalidé en Lua (`plans/conception.lua`, `M.defs`). Prompt :
+`bots/generatif/conception.md`, suivi du catalogue, du brief, de l'emprise, de l'étude du terrain et des noms déjà
+dans le carnet (« fais autre chose »). Exemple :
 ```json
 { "nom": "Maison du Tisserand",
-  "materiaux": { "base": "<nœud>", "mur": "<nœud>", "poutre": "<nœud>", "toit": "<nœud>", "sol": "<nœud>",
-                 "verre": "<nœud>", "accent": "<nœud>", "lumiere": "<nœud>" },
-  "volumes": [ { "nom": "corps", "x": 0, "z": 0, "largeur": 9, "profondeur": 7, "etages": 2, "hauteur_etage": 4,
+  "materiaux": { "base": "<nœud>", "mur": "<nœud>", "accent": "<nœud>", "poutre": "<nœud>", "toit": "<nœud>",
+                 "sol": "<nœud>", "verre": "<nœud>", "lumiere": "<nœud>" },
+  "volumes": [ { "nom": "corps", "x": 0, "z": 0, "largeur": 11, "profondeur": 7, "etages": 2, "hauteur_etage": 4,
                  "toit": { "type": "deux_pans", "sens": "x", "debord": 1 },
                  "ouvertures": [ { "facade": "sud", "type": "porte", "position": "centre" },
-                                 { "facade": "sud", "type": "fenetres", "pas": 3, "etage": "tous" } ] } ],
-  "ornements": [ { "type": "cheminee", "volume": "corps", "facade": "nord" } ],
+                                 { "facade": "sud", "type": "fenetres", "etage": "tous" } ] } ],
+  "ornements": [ { "type": "cheminee", "volume": 1, "facade": "nord" } ],
   "abords": [ { "type": "chemin", "cote": "sud" }, { "type": "lanternes", "cote": "sud" } ],
   "interieur": "atelier de tissage, cheminée, établi, lumière chaude" }
 ```
-- `materiaux` : identifiants pris **uniquement** dans le catalogue proposé dans le prompt (~60 nœuds réels adaptés au
-  lieu, SPEC §11) — ici seulement, des identifiants sont acceptés, car ils sont vérifiés un par un.
-- Bornes : ≤ 6 volumes, ≤ 4 étages, emprise totale ≤ `amebots_cote_max_chantier`, ≤ 12 ornements, ≤ 8 abords ;
-  types de toit, d'ouverture, d'ornement et d'abord en énumérations (celles des plans paramétriques, §5.1).
-- Compilé de façon déterministe par `plans/conception.lua` ; la compilation applique les principes de `build-design`
-  (débords, poteaux d'angle, appuis de fenêtre) ; le résultat est mesuré (`inspecter_chantier`) avant et après
-  construction. Les conceptions bien notées entrent dans le carnet d'Archi.
+- `materiaux` : `base`, `mur`, `toit` requis ; `mur2`, `accent`, `sol`, `poutre`, `verre`, `lumiere` facultatifs.
+  Chaque valeur est une **énumération** du catalogue (`plans/catalogue.lua`) : au plus 34 blocs (base, murs, accent,
+  sol), 8 bois (poutre, accent), 24 matériaux de toit qui ont leurs pentes ou escaliers, 5 verres, 5 lumières ; des
+  nœuds réels du registre, pleins, posables, ni meuble, ni machine, ni glace, ni minerai, ni liste noire, ni mod
+  caché (`amebots_mods_caches`). Ici seulement des identifiants sont acceptés, car le schéma n'en laisse passer
+  aucun autre. Les formes (pentes, angles, dalles, marches, appuis) sont tirées du toit, de l'accent et de la base ;
+  les rôles absents (porte, lumières dehors, clôture, plantes) viennent du style `rustique`.
+- `volumes` : 1 à 6 ; `x`, `z` (centre, −12..12), `largeur`, `profondeur` 5–17 (ramenées à un nombre impair),
+  `etages` 1–4, `hauteur_etage` 4–5, `ouvert` (rez-de-chaussée ouvert entre ses poteaux : halle, pavillon),
+  `toit` (`type` : `deux_pans`, `croupe`, `pagode`, `plat` ; `sens` `x`/`z` ; `debord` 0–2), `ouvertures` ≤ 8
+  (`facade` : `sud`, `nord`, `est`, `ouest` ; `type` : `porte`, `fenetres`, `arcades` ; `position` : `centre`,
+  `gauche`, `droite` ; `etage` : `rdc`, `etages`, `tous`). Le volume 1 est le corps principal : sans porte
+  demandée (et s'il n'est pas ouvert), il en reçoit une au sud.
+- `ornements` ≤ 12 : `cheminee`, `tourelle`, `balcon` (2 étages au moins), `portique`, `corniche`, `lanterne`,
+  `jardinieres`, `auvent` ; `volume` (numéro 1–6), `facade`.
+- `abords` ≤ 8, autour du volume 1 : `chemin`, `lanternes`, `haie`, `jardin`, `cloture`, `banc` ; `cote`.
+- `interieur` ≤ 200 car. : gardé dans le carnet pour `decorer` (pas encore compilé).
+- Compilation **déterministe** en formes (§5.2), avec les principes de `build-design` : soubassement, bandeaux,
+  chaînages d'angle, travées de 5 blocs au plus (4 pour un volume ouvert) séparées de pilastres,
+  fenêtres centrées dans chaque travée avec appui, porte encadrée avec marche et param2 tourné vers la rue, toits qui
+  débordent, une lumière au plafond de chaque étage. 6 000 blocs au plus ; emprise compilée (abords compris) ≤ 32
+  et ≤ la demande + 4, sinon refus. La conception est **notée sur 20 avant toute construction** par les mesures
+  d'`inspecter_chantier` (trop de matériaux, mur plat, façade sans fenêtre, pas de lumière dehors, pas d'abords) ;
+  la note et les défauts sont rendus au modèle.
 
 ### 5.4 Programme urbain (sortie de l'appel `concevoir_ville`, SPEC §7.5)
 ```json
@@ -193,6 +212,13 @@ Schéma JSON dédié (contraint par `format`), forme visée :
 - Les bâtiments ne sont **pas** dans le programme urbain : chacun est conçu plus tard, parcelle par parcelle
   (`concevoir_batiment` avec `lieu = "parcelle:<id>"`), pour garder des appels courts.
 - Compilé par `plans/ville.lua` ; rendu vu de dessus (parcelles, rues, état).
+
+### 5.5 Carnet d'Archi
+Gardé en mod storage (`carnet:<bot>`), lu par `outils/conception.lua` : **20 conceptions** au plus (programme validé,
+brief, emprise, note estimée ; quand il est plein, la moins bien notée puis la plus ancienne part) et **10 styles**
+(`creer_style`). Les numéros de conception ne sont jamais réutilisés. Un chantier de conception garde son numéro et
+son programme : `inspecter_chantier` le recompile avec sa palette. Une conception se construit autant de fois qu'Archi
+le veut, à des lieux et orientations différents.
 
 ## 6. Inge — AmeBot-Inge1 (ingénieur)
 

@@ -1,0 +1,90 @@
+{
+ "nom": "Chapelle des Mineurs",
+ "materiaux": {
+  "base": "default:desert_stonebrick",
+  "mur": "default:sandstonebrick",
+  "accent": "default:desert_stonebrick",
+  "poutre": "default:acacia_tree",
+  "toit": "default:brick",
+  "sol": "default:acacia_wood",
+  "verre": "moreblocks:clean_glass",
+  "lumiere": "default:meselamp"
+ },
+ "volumes": [
+  {
+   "nom": "nef",
+   "largeur": 7,
+   "profondeur": 13,
+   "etages": 1,
+   "hauteur_etage": 5,
+   "toit": {
+    "type": "deux_pans",
+    "sens": "z",
+    "debord": 1
+   },
+   "ouvertures": [
+    {
+     "facade": "est",
+     "type": "fenetres"
+    },
+    {
+     "facade": "ouest",
+     "type": "fenetres"
+    }
+   ],
+   "z": 2
+  },
+  {
+   "nom": "clocher",
+   "x": 0,
+   "z": -7,
+   "largeur": 5,
+   "profondeur": 5,
+   "etages": 3,
+   "hauteur_etage": 5,
+   "toit": {
+    "type": "croupe",
+    "debord": 1
+   },
+   "ouvertures": [
+    {
+     "facade": "sud",
+     "type": "porte"
+    },
+    {
+     "facade": "est",
+     "type": "fenetres",
+     "etage": "etages"
+    },
+    {
+     "facade": "ouest",
+     "type": "fenetres",
+     "etage": "etages"
+    },
+    {
+     "facade": "sud",
+     "type": "fenetres",
+     "etage": "etages"
+    }
+   ]
+  }
+ ],
+ "ornements": [
+  {
+   "type": "lanterne",
+   "volume": 2,
+   "facade": "sud"
+  }
+ ],
+ "abords": [
+  {
+   "type": "chemin",
+   "cote": "sud"
+  },
+  {
+   "type": "jardin",
+   "cote": "sud"
+  }
+ ],
+ "interieur": "bancs, autel de pierre"
+}

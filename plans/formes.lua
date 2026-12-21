@@ -29,10 +29,12 @@ local function dans_bornes(p)
 	return p and math.abs(p.x) <= M.BORNE and math.abs(p.z) <= M.BORNE and p.y >= -4 and p.y <= M.BORNE
 end
 
--- Toit à deux pans sur x0..x1 × z0..z1 (les murs), débord d, premier rang en y ; faîtage parallèle au plus long côté,
--- pignons (rôle pignon) sous la pente aux deux bouts des murs. Renvoie le y du faîtage.
-local function deux_pans(c, x0, z0, x1, z1, y, d, pignon)
+-- Toit à deux pans sur x0..x1 × z0..z1 (les murs), débord d, premier rang en y ; faîtage parallèle au plus long côté
+-- (ou au sens imposé, "x" ou "z"), pignons (rôle pignon) sous la pente aux deux bouts des murs. Renvoie le y du
+-- faîtage.
+local function deux_pans(c, x0, z0, x1, z1, y, d, pignon, sens)
 	local le_long_de_x = (x1 - x0) >= (z1 - z0)
+	if sens == "x" or sens == "z" then le_long_de_x = sens == "x" end
 	local u0, u1 = le_long_de_x and x0 or z0, le_long_de_x and x1 or z1
 	local v0, v1 = le_long_de_x and z0 or x0, le_long_de_x and z1 or x1
 	local function pos(u, v) if le_long_de_x then return u, v end return v, u end
@@ -77,9 +79,10 @@ end
 
 local COMPILE = {}
 
+-- (p2 : orientation, seulement pour un usage interne : le compilateur des conceptions)
 function COMPILE.bloc(c, f)
 	local a, b = trier(f.de, f.a)
-	for x = a.x, b.x do for y = a.y, b.y do for z = a.z, b.z do c.poser(x, y, z, f.materiau) end end end
+	for x = a.x, b.x do for y = a.y, b.y do for z = a.z, b.z do c.poser(x, y, z, f.materiau, f.p2) end end end
 end
 
 function COMPILE.boite(c, f, etat)
@@ -115,7 +118,7 @@ function COMPILE.toit(c, f)
 	local d = math.max(0, math.min(2, f.debord or 1))
 	local y = a.y
 	if f.type == "deux_pans" then
-		return deux_pans(c, a.x, a.z, b.x, b.z, y, d, f.materiau ~= "vide" and f.materiau or "mur")
+		return deux_pans(c, a.x, a.z, b.x, b.z, y, d, f.materiau ~= "vide" and f.materiau or "mur", f.sens)
 	elseif f.type == "plat" then
 		for x = a.x - d, b.x + d do for z = a.z - d, b.z + d do c.poser(x, y, z, "toit_dalle") end end
 	elseif f.type == "pagode" then
@@ -123,9 +126,11 @@ function COMPILE.toit(c, f)
 		local dd = math.max(1, d) + 1
 		local s = commun.toit_pyramide(c, a.x - dd, a.z - dd, b.x + dd, b.z + dd, y, 2)
 		-- second étage posé sur le plateau (les dalles du bord restent : un rebord)
-		if b.x - a.x >= 4 and b.z - a.z >= 4 then commun.toit_pyramide(c, a.x + 1, a.z + 1, b.x - 1, b.z - 1, s) end
+		if b.x - a.x >= 4 and b.z - a.z >= 4 then
+			commun.toit_pyramide(c, a.x + 1, a.z + 1, b.x - 1, b.z - 1, s, f.rangs and math.max(1, f.rangs - 2))
+		end
 	else
-		commun.toit_pyramide(c, a.x - d, a.z - d, b.x + d, b.z + d, y)
+		commun.toit_pyramide(c, a.x - d, a.z - d, b.x + d, b.z + d, y, f.rangs) -- rangs : toit plus bas (interne)
 	end
 end
 
@@ -221,10 +226,13 @@ function COMPILE.motif_sol(c, f)
 end
 
 -- Formes -> plan. Les formes ont été validées (types, énumérations, bornes) par esprit/decision.lua ; on revérifie
--- l'essentiel (défense en profondeur). Renvoie le plan, ou nil, raison.
-function M.compiler(formes)
+-- l'essentiel (défense en profondeur). limites (facultatif, usage interne) : { formes, volume } au lieu des plafonds
+-- de construire_formes. Renvoie le plan, ou nil, raison.
+function M.compiler(formes, limites)
+	local max_formes = limites and limites.formes or M.MAX_FORMES
+	local max_volume = limites and limites.volume or M.VOLUME_MAX
 	if type(formes) ~= "table" or #formes == 0 then return nil, "aucune forme" end
-	if #formes > M.MAX_FORMES then return nil, ("trop de formes (%d au plus)"):format(M.MAX_FORMES) end
+	if #formes > max_formes then return nil, ("trop de formes (%d au plus)"):format(max_formes) end
 	local c, etat = commun.cases(), {}
 	for i, f in ipairs(formes) do
 		local compile = COMPILE[f.forme]
@@ -239,7 +247,7 @@ function M.compiler(formes)
 	for k, v in pairs(c.t) do if v[4] == "vide" then c.t[k] = nil end end
 	local noeuds = c.liste()
 	if #noeuds == 0 then return nil, "rien à construire" end
-	if #noeuds > M.VOLUME_MAX then return nil, ("trop de blocs (%d, %d au plus)"):format(#noeuds, M.VOLUME_MAX) end
+	if #noeuds > max_volume then return nil, ("trop de blocs (%d, %d au plus)"):format(#noeuds, max_volume) end
 	-- recalé pour que le coin minimal soit en (0, ·, 0) ; ancre : où tombe le lieu demandé
 	local x0, z0, x1, z1, y1 = math.huge, math.huge, -math.huge, -math.huge, -math.huge
 	for _, n in ipairs(noeuds) do

@@ -7,14 +7,17 @@
 -- langue) jusqu'à la réponse, et le bot dit sa phrase de repli si le modèle échoue.
 local mp = amebots.modpath
 local decision = dofile(mp .. "/esprit/decision.lua")
+local generatif = dofile(mp .. "/esprit/generatif.lua")
 local file_mod = dofile(mp .. "/esprit/file.lua")
 local prompt = dofile(mp .. "/esprit/prompt.lua")
 local memoire = dofile(mp .. "/esprit/memoire.lua")
 local ollama = dofile(mp .. "/esprit/ollama.lua")
 local communs = dofile(mp .. "/outils/communs.lua")
 local construction = dofile(mp .. "/outils/construction.lua")
+local conception = dofile(mp .. "/outils/conception.lua")
+conception.init(construction)
 
-local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision }
+local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif }
 local f = file_mod.nouvelle()
 M.file = f
 local bots = {} -- [nom] = { prochaine, generation, occupe, dernier_refus, en_poste, recents = { … } }
@@ -58,10 +61,13 @@ function M.outils(fiche)
 			t.defs[nom] = communs.defs[nom]
 		end
 	end
-	for _, nom in ipairs(construction.liste) do -- outils de métier écrits (J6 : Archi)
-		if voulus[nom] then
-			t.liste[#t.liste + 1] = nom
-			t.defs[nom] = construction.defs[nom]
+	for _, famille in ipairs({ construction, conception }) do -- outils de métier écrits (J6 : Archi)
+		for _, nom in ipairs(famille.liste) do
+			if voulus[nom] and (famille ~= conception or conception.disponible()) then
+				if famille == conception then conception.preparer_defs() end
+				t.liste[#t.liste + 1] = nom
+				t.defs[nom] = famille.defs[nom]
+			end
 		end
 	end
 	return t
@@ -89,6 +95,7 @@ end
 -- Pause, arrêt, quarantaine, renvoi : plus rien en attente, et toute réponse en route sera ignorée.
 function M.vider(nom)
 	file_mod.vider(f, nom)
+	generatif.annuler(nom)
 	local e = b(nom)
 	e.generation, e.occupe = e.generation + 1, nil
 end
@@ -345,6 +352,10 @@ function M.pas()
 		local a = file_mod.prochaine(f, t, limites, lag)
 		if not a then break end
 		envoyer(a)
+	end
+	-- appels génératifs : seulement quand aucune décision n'attend, jamais sous un serveur qui peine
+	if not lag then
+		generatif.pas(f, ollama, function(nom) return cfg.modeles[nom] end, function() file_mod.terminee(f) end)
 	end
 end
 

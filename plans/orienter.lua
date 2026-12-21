@@ -11,6 +11,7 @@ local ROTATIONS = {
 	ouest = { function(x, z) return z, -x end, 1 },
 }
 M.ORIENTATIONS = { "nord", "sud", "est", "ouest" }
+local MURAL = { [2] = { 1, 0 }, [3] = { -1, 0 }, [4] = { 0, 1 }, [5] = { 0, -1 } } -- wallmounted -> (x, z)
 
 -- (x, z) local -> (x, z) monde, sans translation ; nil si l'orientation est inconnue.
 function M.tourner(orientation, x, z)
@@ -30,7 +31,15 @@ function M.compiler(plan, palette, origine, orientation)
 		local nom = palette[role]
 		if not nom then return nil, "rôle sans nœud dans la palette : " .. tostring(role) end
 		local wx, wz = tourner(x, z)
-		if p2 < 4 then p2 = (p2 + decalage) % 4 end
+		if role == "echelle" then -- wallmounted : le côté du mur qui la porte (2 : +X, 3 : −X, 4 : +Z, 5 : −Z)
+			local v = MURAL[p2]
+			if v then
+				local mx, mz = tourner(v[1], v[2])
+				for k, w in pairs(MURAL) do if w[1] == mx and w[2] == mz then p2 = k end end
+			end
+		elseif p2 < 4 then
+			p2 = (p2 + decalage) % 4
+		end
 		t[#t + 1] = { pos = { x = origine.x + wx, y = origine.y + y, z = origine.z + wz }, nom = nom, param2 = p2,
 			role = role }
 	end

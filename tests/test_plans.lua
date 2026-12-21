@@ -196,6 +196,19 @@ T.describe("plans : tour, kiosque, fontaine, jardin", function()
 		end
 	end)
 
+	T.it("tour : une échelle d'étage en étage jusqu'aux créneaux, tournée avec la tour", function()
+		local p = PLANS.tour.generer({ largeur = 7, etages = 2 }, "medieval")
+		local c = cles(p)
+		for y = 1, 8 do T.eq(c["1," .. y .. ",5"][4], "echelle", "y = " .. y) end
+		T.eq(c["1,8,5"][5], 4, "portée par le mur nord")
+		local pal = palettes.resoudre("medieval", existe)
+		for _, k in ipairs({ { "sud", 4 }, { "nord", 5 }, { "est", 3 }, { "ouest", 2 } }) do
+			for _, n in ipairs(orienter.compiler(p, pal, { x = 0, y = 0, z = 0 }, k[1])) do
+				if n.role == "echelle" then T.eq(n.param2, k[2], k[1]) end
+			end
+		end
+	end)
+
 	T.it("tour : créneaux symétriques sur un encorbellement (médiéval), pyramide à sommet unique sinon", function()
 		local p = PLANS.tour.generer({ largeur = 7, etages = 2 }, "medieval")
 		local c = cles(p)

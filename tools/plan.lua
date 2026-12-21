@@ -3,7 +3,9 @@
 -- construire en jeu.
 -- Usage : luajit tools/plan.lua <registered_items.txt> <plan> <style> <sortie.json>
 --         [largeur profondeur etages orientation]
---         <plan> peut être un fichier de formes (liste JSON, comme l'argument « formes » de construire_formes).
+--         <plan> peut être un fichier de formes (liste JSON, comme l'argument « formes » de construire_formes), ou
+--         un programme de conception (objet JSON, comme la sortie de concevoir_batiment) : validé contre le catalogue
+--         du registre exporté (registered_nodes.json), compilé, avec la palette de ses matériaux.
 -- Le registre (registered_items.txt, écrit par le mod de dev) décide des nœuds disponibles, comme en jeu.
 package.path = "./?.lua;" .. package.path
 local json = dofile("tests/json.lua")
@@ -44,11 +46,30 @@ end
 local plan
 if nom_plan:find("%.json$") then
 	local f = assert(io.open(nom_plan))
-	local liste = json.decode(f:read("*a"))
+	local donnees = json.decode(f:read("*a"))
 	f:close()
 	local err
-	plan, err = dofile("plans/formes.lua").compiler(liste)
-	if not plan then io.stderr:write(err .. "\n"); os.exit(1) end
+	if donnees.volumes then -- programme de conception
+		local catalogue, conception = dofile("plans/catalogue.lua"), dofile("plans/conception.lua")
+		local fn = assert(io.open((registre_txt:gsub("registered_items%.txt$", "registered_nodes.json"))))
+		local defs = json.decode(fn:read("*a"))
+		fn:close()
+		local noms = {}
+		for n in pairs(defs) do noms[#noms + 1] = n end
+		table.sort(noms)
+		local formes_de = function(n) return catalogue.formes_de(n, existe) end
+		local cat = catalogue.construire(noms, function(n) return defs[n] end,
+			function(n) return formes_de(n) ~= nil end, function(n) return n:find("lava") ~= nil end)
+		local prog
+		prog, err = dofile("esprit/decision.lua").valider_args(conception.defs(cat), donnees)
+		if not prog then io.stderr:write("programme refusé : " .. err .. "\n"); os.exit(1) end
+		plan, err = conception.compiler(prog)
+		if not plan then io.stderr:write(err .. "\n"); os.exit(1) end
+		palette = conception.palette(prog.materiaux, palette, formes_de)
+	else
+		plan, err = dofile("plans/formes.lua").compiler(donnees)
+		if not plan then io.stderr:write(err .. "\n"); os.exit(1) end
+	end
 else
 	local gen = plans[nom_plan]
 	if not gen then io.stderr:write("plan inconnu : " .. tostring(nom_plan) .. "\n"); os.exit(1) end

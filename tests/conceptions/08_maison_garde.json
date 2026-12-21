@@ -1,0 +1,56 @@
+{
+ "nom": "Maison de Garde",
+ "materiaux": {
+  "base": "default:cobble",
+  "mur": "default:wood",
+  "accent": "default:pine_tree",
+  "poutre": "default:pine_tree",
+  "toit": "default:pine_wood",
+  "sol": "default:wood",
+  "verre": "default:glass",
+  "lumiere": "default:meselamp"
+ },
+ "volumes": [
+  {
+   "nom": "logis",
+   "largeur": 9,
+   "profondeur": 7,
+   "etages": 2,
+   "toit": {
+    "type": "croupe",
+    "debord": 1
+   },
+   "ouvertures": [
+    {
+     "facade": "sud",
+     "type": "porte"
+    }
+   ]
+  }
+ ],
+ "ornements": [
+  {
+   "type": "tourelle",
+   "facade": "est"
+  },
+  {
+   "type": "cheminee",
+   "facade": "nord"
+  },
+  {
+   "type": "lanterne",
+   "facade": "sud"
+  }
+ ],
+ "abords": [
+  {
+   "type": "chemin",
+   "cote": "sud"
+  },
+  {
+   "type": "cloture",
+   "cote": "sud"
+  }
+ ],
+ "interieur": "salle de garde, râtelier"
+}

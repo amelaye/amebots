@@ -1,0 +1,52 @@
+{
+ "nom": "Pavillon de Thé",
+ "materiaux": {
+  "base": "default:stone_block",
+  "mur": "default:junglewood",
+  "accent": "default:jungletree",
+  "poutre": "default:jungletree",
+  "toit": "default:junglewood",
+  "sol": "default:wood",
+  "verre": "default:glass",
+  "lumiere": "default:meselamp"
+ },
+ "volumes": [
+  {
+   "nom": "pavillon",
+   "largeur": 9,
+   "profondeur": 9,
+   "etages": 1,
+   "toit": {
+    "type": "pagode",
+    "debord": 1
+   },
+   "ouvert": true,
+   "hauteur_etage": 5
+  }
+ ],
+ "ornements": [
+  {
+   "type": "lanterne",
+   "facade": "sud"
+  }
+ ],
+ "abords": [
+  {
+   "type": "chemin",
+   "cote": "sud"
+  },
+  {
+   "type": "jardin",
+   "cote": "sud"
+  },
+  {
+   "type": "haie",
+   "cote": "est"
+  },
+  {
+   "type": "haie",
+   "cote": "ouest"
+  }
+ ],
+ "interieur": "nattes, table basse"
+}

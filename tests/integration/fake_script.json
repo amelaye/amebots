@@ -1,5 +1,10 @@
 [
   {
+    "bot": "On te demande de CONCEVOIR",
+    "max": 1,
+    "contenu": "{\"nom\": \"Maison ITEST\", \"materiaux\": {\"base\": \"default:cobble\", \"mur\": \"default:wood\", \"accent\": \"default:tree\", \"toit\": \"default:pine_wood\", \"sol\": \"default:pine_wood\", \"verre\": \"default:glass\", \"lumiere\": \"default:meselamp\"}, \"volumes\": [{\"nom\": \"corps\", \"largeur\": 5, \"profondeur\": 5, \"etages\": 1, \"toit\": {\"type\": \"croupe\", \"debord\": 1}}], \"abords\": [{\"type\": \"lanternes\", \"cote\": \"sud\"}], \"interieur\": \"petite maison d'essai\"}"
+  },
+  {
     "motif": "ITEST_DIRE",
     "max": 1,
     "decision": {

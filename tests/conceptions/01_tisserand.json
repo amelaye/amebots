@@ -1,0 +1,10 @@
+{"nom": "Maison du Tisserand",
+ "materiaux": {"base": "default:cobble", "mur": "default:silver_sandstone_block", "accent": "default:junglewood",
+               "poutre": "default:jungletree", "toit": "default:brick", "sol": "default:wood", "verre": "default:glass",
+               "lumiere": "default:meselamp"},
+ "volumes": [{"nom": "corps", "largeur": 9, "profondeur": 7, "etages": 2, "hauteur_etage": 4,
+              "toit": {"type": "deux_pans", "debord": 1},
+              "ouvertures": [{"facade": "sud", "type": "porte", "position": "centre"}]}],
+ "ornements": [{"type": "cheminee", "facade": "nord"}, {"type": "jardinieres", "facade": "sud"}, {"type": "auvent", "facade": "sud"}],
+ "abords": [{"type": "chemin", "cote": "sud"}, {"type": "lanternes", "cote": "sud"}],
+ "interieur": "atelier de tissage, cheminée, établi, lumière chaude"}

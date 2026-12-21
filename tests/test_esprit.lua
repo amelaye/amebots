@@ -248,9 +248,16 @@ T.describe("esprit : prompt", function()
 
 	T.it("Archi : outils de construction (J6), et son bloc d'outils tient dans le budget du prompt", function()
 		T.env({ settings = REGLAGES })
+		-- un registre avec de quoi construire : brique, ses formes (catalogue des conceptions non vide)
+		for _, n in ipairs({ "default:brick", "stairs:stair_brick", "stairs:slab_brick" }) do
+			local d = { walkable = true, is_ground_content = false, description = n, groups = { cracky = 3 } }
+			core.registered_nodes[n], core.registered_items[n] = d, d
+		end
 		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
 		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer,noter_consigne,demander_validation,"
-			.. "etudier_terrain,se_fournir,terrasser,construire_plan,construire_formes,inspecter_chantier")
+			.. "etudier_terrain,se_fournir,terrasser,construire_plan,construire_formes,inspecter_chantier,"
+			.. "concevoir_batiment,construire_conception,creer_style")
+		T.ok(next(o.defs.creer_style.args.materiaux.champs) ~= nil, "matériaux d'un style tirés du catalogue")
 		local lignes = {}
 		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end
 		local n = #table.concat(lignes, "\n")

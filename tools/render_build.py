@@ -217,6 +217,10 @@ def forme(nom, param2, d):
         return [(i, j, k) for i, j, k in tout if (k == N // 2 if le_long_de_x else i == N // 2)]
     if nom.startswith("doors:door_"):
         return [(i, j, k) for i in range(N) for j in range(2 * N) for k in (0,)]
+    if "ladder" in nom:  # échelle : une plaque contre le mur qui la porte (wallmounted)
+        cote = {2: lambda i, k: i == N - 1, 3: lambda i, k: i == 0, 4: lambda i, k: k == N - 1,
+                5: lambda i, k: k == 0}.get(param2, lambda i, k: k == N - 1)
+        return [(i, j, k) for i, j, k in tout if cote(i, k)]
     if "fence" in nom or nom.startswith("walls:") or "post_light" in nom:
         return [(i, j, k) for i, j, k in tout if 1 <= i <= 2 and 1 <= k <= 2]
     if dt in ("plantlike", "torchlike") or "torch" in nom or nom.startswith("flowers:"):
