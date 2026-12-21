@@ -34,7 +34,9 @@ function M.cases()
 end
 
 -- Toit en pyramide (en croupe sur un rectangle) couvrant x0..x1 × z0..z1 (débord compris), premier rang en y :
--- chaque rang rentre d'un bloc, escaliers montant vers le centre ; le dernier rang (une case ou une ligne) en dalles.
+-- chaque rang rentre d'un bloc, pans (pentes ou escaliers) montant vers le centre, pièces d'angle aux coins (pointe
+-- vers le centre : facedir 1 au sud-ouest, 0 au sud-est, 3 au nord-est, 2 au nord-ouest, lu dans les boîtes de
+-- moreblocks et de stairs) ; le dernier rang (une case ou une ligne) en dalles.
 -- rangs (facultatif) : au plus tant de rangs d'escaliers, puis un sommet plat en dalles (toit bas, en pavillon).
 -- Renvoie le y du sommet.
 function M.toit_pyramide(c, x0, z0, x1, z1, y, rangs)
@@ -46,7 +48,7 @@ function M.toit_pyramide(c, x0, z0, x1, z1, y, rangs)
 			end
 			return y
 		end
-		for x = x0, x1 do
+		for x = x0 + 1, x1 - 1 do
 			c.poser(x, y, z0, "toit_escalier", 0)
 			c.poser(x, y, z1, "toit_escalier", 2)
 		end
@@ -54,6 +56,10 @@ function M.toit_pyramide(c, x0, z0, x1, z1, y, rangs)
 			c.poser(x0, y, z, "toit_escalier", 1)
 			c.poser(x1, y, z, "toit_escalier", 3)
 		end
+		c.poser(x0, y, z0, "toit_angle", 1)
+		c.poser(x1, y, z0, "toit_angle", 0)
+		c.poser(x1, y, z1, "toit_angle", 3)
+		c.poser(x0, y, z1, "toit_angle", 2)
 		x0, z0, x1, z1, y, n = x0 + 1, z0 + 1, x1 - 1, z1 - 1, y + 1, n + 1
 	end
 end

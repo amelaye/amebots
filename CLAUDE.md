@@ -44,7 +44,7 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
   jalon J11 (`docs/SPEC.md` §5.4). Aucun nom de modèle dans le code : seulement dans les fiches.
 - Développement : **headless** sur le poste (serveur sans client, faux Ollama), moteur 5.15.1 de préférence.
 - Jeu : minetest_game. Dépendances prévues : `default`, `player_api`, `fakelib`. Facultatives : `areas`, `protector`,
-  `advtrains` (+ `advtrains_interlocking`, `advtrains_luaautomation`), `technic`, `techage`, `mesecons`, `digilines`,
+  `moreblocks` (pentes des toits ; ses alias renomment les escaliers de minetest_game), `advtrains` (+ `advtrains_interlocking`, `advtrains_luaautomation`), `technic`, `techage`, `mesecons`, `digilines`,
   `pipeworks`, `celevator`, `laptop`, `farming`, `mobs` (mobs_redo), `mobs_animal`, `chair_lift`, `power_generators` (+ `appliances`, `tubelib2`,
   `biofuel`), `chester` (savoir partagé). Chaque intégration se désactive proprement si le mod
   est absent.

@@ -21,12 +21,29 @@ local function meme(vu, attendu)
 	return vu == attendu or vu:sub(1, #attendu) == attendu or attendu:sub(1, #vu) == vu
 end
 
--- Famille d'un matériau : un escalier ou une dalle compte avec son bloc (stairs:slab_stone_block -> stone_block).
+-- Famille d'un matériau : une forme découpée compte avec son bloc (stairs:slab_stone_block -> stone_block,
+-- moreblocks:slope_straw_outer -> straw, moreblocks:slab_stone_block_quarter -> stone_block).
+local FORMES = { "stair_inner_", "stair_outer_", "stair_", "slab_", "slope_", "panel_", "micro_" }
+local VARIANTES = { outer = true, inner = true, half = true, raised = true, cut = true, quarter = true, three = true,
+	two = true, sides = true, u = true, alt = true }
+
 function M.famille(nom)
-	local f = nom:match("^stairs:stair_inner_(.+)$") or nom:match("^stairs:stair_outer_(.+)$")
-		or nom:match("^stairs:stair_(.+)$") or nom:match("^stairs:slab_(.+)$") or nom:match(":(.+)$") or nom
+	local f = nom:match(":(.+)$") or nom
+	for _, prefixe in ipairs(FORMES) do
+		if f:sub(1, #prefixe) == prefixe then
+			f = f:sub(#prefixe + 1)
+			while true do -- variantes de moreblocks, en suffixe
+				local reste, mot = f:match("^(.+)_(%w+)$")
+				if reste and (VARIANTES[mot] or mot:match("^%d+$")) then f = reste else break end
+			end
+			return f
+		end
+	end
 	return f
 end
+
+-- Forme découpée (escalier, dalle, pente…) plutôt que bloc plein ?
+function M.forme(nom) return M.famille(nom) ~= (nom:match(":(.+)$") or nom) end
 
 -- Cases de chaque façade, dans l'ordre le long du mur.
 local function face(plan, nom)
@@ -75,7 +92,7 @@ function M.mesurer(plan, palette, monde, def, nommer)
 		if vu and vu ~= "air" and not (d and d.buildable_to) and ENVELOPPE[role] then
 			local f = M.famille(vu)
 			m.familles[f] = (m.familles[f] or 0) + 1
-			if not m.exemples[f] or m.exemples[f]:find("^stairs:") then m.exemples[f] = vu end -- le bloc plutôt
+			if not m.exemples[f] or M.forme(m.exemples[f]) then m.exemples[f] = vu end -- le bloc plutôt
 		end
 		if present then
 			if role == "lumiere" then m.lumieres = m.lumieres + 1 end

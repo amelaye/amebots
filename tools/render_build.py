@@ -156,17 +156,62 @@ def couleurs(nom, noeuds_def):
 
 
 # --- formes en sous-cubes ----------------------------------------------------------------------------------------------
+def repere0(i, k, f):
+    """(i, k) d'un sous-cube ramené dans le repère du facedir 0 (rotation inverse de f quarts de tour)."""
+    a, b = i - (N - 1) / 2, k - (N - 1) / 2
+    for _ in range(f):
+        a, b = -b, a
+    return a + (N - 1) / 2, b + (N - 1) / 2
+
+
+# Formes découpées, dans le repère du facedir 0 (lues dans les boîtes de stairs et de moreblocks) : un escalier et une
+# pente montent vers +Z ; un angle saillant (outer) a sa pointe en (−X, +Z) ; un angle rentrant (inner) est haut le long
+# de +Z et de −X.
+FORMES = {
+    "escalier": lambda i, j, k: j < N // 2 or k >= N / 2,
+    "escalier_outer": lambda i, j, k: j < N // 2 or (i < N / 2 and k >= N / 2),
+    "escalier_inner": lambda i, j, k: j < N // 2 or k >= N / 2 or i < N / 2,
+    "pente": lambda i, j, k: j <= k,
+    "pente_outer": lambda i, j, k: j <= min(k, N - 1 - i),
+    "pente_inner": lambda i, j, k: j <= max(k, N - 1 - i),
+    "pente_half": lambda i, j, k: j <= k // 2,
+    "dalle": lambda i, j, k: j < N // 2,
+}
+
+
+def decoupe(nom):
+    """Forme découpée d'un nœud de stairs ou de moreblocks (clé de FORMES), ou None."""
+    mod, item = nom.split(":", 1)
+    if mod not in ("stairs", "moreblocks"):
+        return None
+    for famille, nom_forme in (("stair_", "escalier"), ("slope_", "pente"), ("slab_", "dalle")):
+        if item.startswith(famille):
+            if nom_forme == "dalle":
+                return "dalle"
+            if item.startswith(famille + "outer_") or "_outer" in item:
+                return nom_forme + "_outer"
+            if item.startswith(famille + "inner_") or "_inner" in item:
+                return nom_forme + "_inner"
+            if nom_forme == "pente" and "_half" in item:
+                return "pente_half"
+            return nom_forme
+    return None
+
+
 def forme(nom, param2, d):
     """Sous-cubes (i, j, k) d'un nœud (i : x, j : y, k : z ; 0..N−1)."""
     tout = [(i, j, k) for i in range(N) for j in range(N) for k in range(N)]
     dt = (d or {}).get("drawtype", "normal")
-    if "stairs:stair_" in nom:
-        haut, f = param2 >= 20, param2 % 4
-        cote = {0: lambda i, k: k >= N // 2, 1: lambda i, k: i >= N // 2, 2: lambda i, k: k < N // 2,
-                3: lambda i, k: i < N // 2}[f]
-        return [(i, j, k) for i, j, k in tout if (j >= N // 2 if haut else j < N // 2) or cote(i, k)]
-    if "stairs:slab_" in nom:
-        return [(i, j, k) for i, j, k in tout if (j >= N // 2 if param2 >= 20 else j < N // 2)]
+    cle = decoupe(nom)
+    if cle:
+        f, renverse = param2 % 4, param2 >= 20
+        test = FORMES[cle]
+        res = []
+        for i, j, k in tout:
+            i0, k0 = repere0(i, k, f)
+            if test(i0, N - 1 - j if renverse else j, k0):
+                res.append((i, j, k))
+        return res
     if nom.startswith("xpanes:") or dt == "glasslike_framed_optional" and "pane" in nom:
         le_long_de_x = param2 % 2 == 0
         return [(i, j, k) for i, j, k in tout if (k == N // 2 if le_long_de_x else i == N // 2)]

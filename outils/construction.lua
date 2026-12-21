@@ -27,6 +27,16 @@ local function texte(s) return core.get_translated_string("fr", s or "") end
 
 local function def_noeud(nom) return core.registered_nodes[nom] end
 
+-- Nom réel d'un objet (en suivant un alias : moreblocks fait des escaliers de minetest_game des alias des siens), ou
+-- nil s'il n'existe pas. rawget : le moteur fait suivre les alias à core.registered_items (métatable), si bien que
+-- registered_items["stairs:slab_junglewood"] répond pour moreblocks:slab_junglewood (constaté au J6 : Archi recevait
+-- l'objet sous son vrai nom, ne le retrouvait pas dans son sac, en redemandait jusqu'à le remplir).
+local function reel(nom)
+	local cible = core.registered_aliases[nom]
+	if cible and rawget(core.registered_items, cible) then return cible end
+	return rawget(core.registered_items, nom) and nom or nil
+end
+
 local function lire_noeud(x, y, z)
 	local n = core.get_node_or_nil({ x = x, y = y, z = z })
 	return n and n.name
@@ -54,12 +64,13 @@ local function lisible(nom)
 	return (texte(d and d.description or nom):gsub("\n.*", ""))
 end
 
--- Nom d'un matériau : son bloc plutôt que son escalier ou sa dalle (stairs:slab_junglewood -> default:junglewood).
+-- Nom d'un matériau : son bloc plutôt qu'une forme découpée (stairs:slab_junglewood, moreblocks:slope_junglewood ->
+-- default:junglewood).
 local function nom_materiau(exemple)
-	if exemple:find("^stairs:") then
+	if mesures.forme(exemple) then
 		local fin, blocs = ":" .. mesures.famille(exemple), {}
 		for nom in pairs(core.registered_nodes) do
-			if nom:sub(-#fin) == fin and not nom:find("^stairs:") then blocs[#blocs + 1] = nom end
+			if nom:sub(-#fin) == fin and not mesures.forme(nom) then blocs[#blocs + 1] = nom end
 		end
 		table.sort(blocs)
 		if blocs[1] then return lisible(blocs[1]) end
@@ -87,6 +98,7 @@ local recus = {} -- [bot] = { t0, n } : compte horaire
 -- Donne au bot `quantite` × `objet` (privilège give vérifié à l'usage, liste noire des garde-fous, plafond horaire).
 -- Les fournitures sont comptées à part (amebots.stockage « fournitures ») : jamais livrables (SPEC §10.6).
 function M.fournir(bot, objet, quantite)
+	objet = reel(objet) or objet
 	local def = core.registered_items[objet]
 	if not def or objet == "" then return false, S("objet inconnu : @1", objet) end
 	if not core.check_player_privs(bot, { give = true }) then return false, S("tu n'as pas le droit de te fournir") end
@@ -154,7 +166,7 @@ end
 function M.preparer(bot, args, lieu)
 	local gen = PLANS[args.plan]
 	if not gen then return nil, S("plan inconnu : @1", tostring(args.plan)) end
-	local palette, remplaces = palettes.resoudre(args.style, function(n) return core.registered_items[n] ~= nil end)
+	local palette, remplaces = palettes.resoudre(args.style, reel)
 	if not palette then return nil, remplaces end
 	for _, r in ipairs(remplaces) do
 		core.log("action", ("[amebots] palette %s : %s remplacé par %s"):format(r.style, r.role, r.noeud))
@@ -407,7 +419,7 @@ M.defs = {
 			if not gen then
 				return { ok = false, resume = ("pas de chantier n° %d"):format(arrondi(args.chantier)), duree = "instant" }
 			end
-			local palette = palettes.resoudre(c.style, function(n) return core.registered_items[n] ~= nil end)
+			local palette = palettes.resoudre(c.style, reel)
 			if not palette then return { ok = false, resume = "style inconnu : " .. tostring(c.style), duree = "instant" } end
 			local plan = gen.generer({ largeur = c.largeur, profondeur = c.profondeur, etages = c.etages }, c.style)
 			local o, e1, e2 = c.origine, c.emprise[1], c.emprise[2]

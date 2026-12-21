@@ -12,8 +12,21 @@ if not sortie then
 		.. "[l p etages orient]\n")
 	os.exit(2)
 end
-local existe = {}
-for ligne in io.lines(registre_txt) do existe[ligne:match("^([^\t]+)")] = true end
+local objets, alias = {}, {}
+for ligne in io.lines(registre_txt) do objets[ligne:match("^([^\t]+)")] = true end
+local f_alias = io.open((registre_txt:gsub("registered_items%.txt$", "registered_aliases.txt")))
+if f_alias then
+	for ligne in f_alias:lines() do
+		local a, cible = ligne:match("^([^\t]+)\t(.+)$")
+		if a then alias[a] = cible end
+	end
+	f_alias:close()
+end
+-- nom réel d'un objet (en suivant un alias), comme le mod en jeu
+local function existe(n)
+	if objets[n] then return n end
+	return alias[n] and objets[alias[n]] and alias[n] or nil
+end
 
 local palettes = dofile("palettes.lua")
 local plans = {}
@@ -22,7 +35,7 @@ for _, nom in ipairs({ "maison", "tour", "kiosque", "fontaine", "jardin" }) do
 end
 local orienter = dofile("plans/orienter.lua")
 
-local palette, remplaces = palettes.resoudre(style, function(n) return existe[n] end)
+local palette, remplaces = palettes.resoudre(style, existe)
 if not palette then io.stderr:write(remplaces .. "\n"); os.exit(1) end
 for _, r in ipairs(remplaces) do
 	io.stderr:write(("repli : %s/%s -> %s\n"):format(r.style, r.role, r.noeud))

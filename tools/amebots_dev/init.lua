@@ -357,6 +357,15 @@ core.register_on_mods_loaded(function()
 	end
 	f:close()
 	core.log("action", ("[amebots_dev] %d objets listés dans registered_items.txt"):format(#names))
+	-- Alias (« alias<TAB>nom réel ») : moreblocks fait des escaliers de minetest_game des alias des siens.
+	local alias = {}
+	for a in pairs(core.registered_aliases) do alias[#alias + 1] = a end
+	table.sort(alias)
+	local fa = io.open(world .. "/registered_aliases.txt", "w")
+	if fa then
+		for _, a in ipairs(alias) do fa:write(a, "\t", core.registered_aliases[a], "\n") end
+		fa:close()
+	end
 	-- Textures, forme et orientation de chaque nœud : rendus des constructions sans client (tools/render_build.py).
 	local nodes = {}
 	for _, name in ipairs(names) do

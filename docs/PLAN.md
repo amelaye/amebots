@@ -320,6 +320,16 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   recouvrable occupe une case du plan, et **jamais de bâtiment posé sur un autre** (constaté : un kiosque posé sur
   la colonne d'une fontaine). `make itest` : 239 contrôles, fontaine bâtie, pas une goutte hors de la margelle.
 
+- 2026-12-21 — **Toits en pentes de moreblocks** (demande de l'administratrice : « les toits des tours sont pas
+  jolis ») : rôles `toit_escalier` (pans) et `toit_angle` (coins d'une pyramide) servis par `moreblocks:slope_<mat>` et
+  `_outer`, repli sur les escaliers et `stairs:stair_outer_*` de minetest_game. Orientation lue dans les boîtes de
+  moreblocks et de stairs, **vérifiée dans le moteur** (`core.get_node_boxes`, étape d'itest). moreblocks entre dans
+  le socle de `.deps/` : sur le serveur, il fait des escaliers et dalles de minetest_game des **alias** des siens ;
+  `core.registered_items` suit les alias (métatable du moteur), d'où `rawget` pour trouver le nom réel. Sans cela,
+  Archi recevait l'objet sous son vrai nom, ne le retrouvait pas et en redemandait jusqu'à remplir son sac : une
+  étape dont l'objet reçu reste introuvable échoue désormais au lieu de redemander. `make itest` avec moreblocks :
+  241 contrôles.
+
 ## Questions
 
 Réglées le 2026-12-15 (voir Décisions) : Q1 incarnation + soupapes, Q2 matériel et gabarits, Q3 noms exacts,

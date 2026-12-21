@@ -1,8 +1,10 @@
 #!/bin/sh
 # Prépare .deps/ (ignoré par git) : tout ce qu'il faut pour faire tourner amebots dans un serveur headless.
 #   .deps/games/minetest/   jeu minetest_game (amebots dépend de default et player_api)
-#   .deps/mods/<mod>/       socle : fakelib (dépendance), areas et protector (zones des humains, garde-fous)
-#                           + mods des jalons suivants via AMEBOTS_EXTRA_MODS
+#   .deps/mods/<mod>/       socle : fakelib (dépendance), areas et protector (zones des humains, garde-fous),
+#                           moreblocks (sur le serveur : pentes et coins des toits, et il renomme les escaliers de
+#                           minetest_game en moreblocks:stair_* par alias) + mods des jalons suivants via
+#                           AMEBOTS_EXTRA_MODS
 #   .deps/luanti/           moteur (de préférence la version de production, 5.15.1)
 #
 # Variables :
@@ -53,6 +55,7 @@ get .deps/games/minetest minetest_game https://github.com/luanti-org/minetest_ga
 get .deps/mods/fakelib fakelib https://github.com/OgelGames/fakelib.git
 get .deps/mods/areas areas https://github.com/minetest-mods/areas.git
 get .deps/mods/protector protector https://codeberg.org/tenplus1/protector.git
+get .deps/mods/moreblocks moreblocks https://github.com/minetest-mods/moreblocks.git
 
 for m in ${AMEBOTS_EXTRA_MODS:-}; do
 	if [ -z "$FROM" ] || [ ! -d "$FROM/$m" ]; then

@@ -33,9 +33,18 @@ T.describe("palettes", function()
 	end)
 
 	T.it("nœud absent : repli du style rustique, signalé ; style inconnu refusé", function()
-		local p, remplaces = palettes.resoudre("colombages", function(n) return n ~= "stairs:stair_brick" and existe(n) end)
-		T.eq(p.toit_escalier, "stairs:stair_straw")
+		local sans_brique = function(n) return n ~= "moreblocks:slope_brick" and n ~= "stairs:stair_brick" and existe(n) end
+		local p, remplaces = palettes.resoudre("colombages", sans_brique)
+		T.eq(p.toit_escalier, "moreblocks:slope_straw")
 		T.eq(remplaces[1].role, "toit_escalier")
+		-- sans moreblocks : l'escalier ; un alias donne le nom réel (moreblocks renomme les escaliers de minetest_game)
+		local sans_moreblocks = function(n) return not n:find("^moreblocks:") and existe(n) end
+		T.eq(palettes.resoudre("rustique", sans_moreblocks).toit_escalier, "stairs:stair_straw")
+		local alias = function(n)
+			if n:find("^stairs:") then return (n:gsub("^stairs:(%a+)_(.+)$", "moreblocks:%1_%2")) end
+			return existe(n)
+		end
+		T.eq(palettes.resoudre("medieval", alias).toit_dalle, "moreblocks:slab_junglewood")
 		T.eq(select(2, palettes.resoudre("baroque", existe)), "style inconnu : baroque")
 		T.ok(select(2, palettes.resoudre("rustique", function() return false end)):find("sans nœud", 1, true) ~= nil)
 	end)
@@ -200,6 +209,11 @@ T.describe("plans : tour, kiosque, fontaine, jardin", function()
 		T.eq(r["3,13,3"][4], "toit_dalle", "sommet de la pyramide")
 		T.eq(r["3,9,-1"][5], 0, "pan sud : monte vers +Z")
 		T.eq(r["-1,9,3"][5], 1, "pan ouest : monte vers +X")
+		-- coins : pièce d'angle, pointe vers le centre
+		for _, k in ipairs({ { "-1,9,-1", 1 }, { "7,9,-1", 0 }, { "7,9,7", 3 }, { "-1,9,7", 2 } }) do
+			T.eq(r[k[1]][4], "toit_angle", k[1])
+			T.eq(r[k[1]][5], k[2], "facedir de l'angle " .. k[1])
+		end
 	end)
 
 	T.it("kiosque : entrée ouverte dans l'axe, poteaux aux angles, garde-corps, lanterne accrochée au sommet", function()

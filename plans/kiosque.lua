@@ -2,8 +2,8 @@
 -- Pavillon ouvert sur une estrade carrée (côté impair 5 à 9) : poteaux de 4 rangs (5 à partir de 7 de côté, pour
 -- voir le banc et la lanterne sous le toit) aux angles et au milieu des côtés (de part et d'autre de l'entrée sur la
 -- façade avant, à partir de 7), en pierre (médiéval) ou en bois ; garde-corps
--- bas entre eux, ouvert dans l'axe de la façade avant ; ceinture ; toit bas en pavillon (deux rangs d'escaliers qui
--- débordent d'un bloc, sommet plat) ; lanterne sous le sommet ; banc au fond (à partir de 7) ; marche, chemin et
+-- bas entre eux, ouvert dans l'axe de la façade avant ; ceinture ; toit bas en pavillon (trois rangs de pentes qui
+-- débordent d'un bloc, petit sommet plat) ; lanterne sous le sommet ; banc au fond (à partir de 7) ; marche, chemin et
 -- lumières devant. Repère : plans/commun.lua.
 local racine = rawget(_G, "amebots") and amebots.modpath or "."
 local commun = dofile(racine .. "/plans/commun.lua")
@@ -11,7 +11,7 @@ local commun = dofile(racine .. "/plans/commun.lua")
 local M = {}
 
 M.BORNES = { largeur = { 5, 9 } }
-local RANGS = 2 -- rangs d'escaliers du toit, puis sommet plat
+local RANGS = 3 -- rangs de pente du toit, puis un petit sommet plat (3 × 3 à 7 de côté)
 
 local REGLES = {
 	medieval = { poteau = "accent", ceinture = "base" },

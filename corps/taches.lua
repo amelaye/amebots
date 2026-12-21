@@ -77,6 +77,8 @@ local function etape(bot, t, e)
 	if not actions.inventaire.case_de(bot, e.nom) then
 		local ok, raison = (t.fournir or function() return false, S("tu n'as pas de @1", e.nom) end)(bot, e.nom)
 		if not ok then return "echec", raison end
+		-- reçu sous un autre nom (alias) : on ne redemande pas sans fin, le sac se remplirait (constaté au J6)
+		if not actions.inventaire.case_de(bot, e.nom) then return "echec", S("tu n'as pas de @1", e.nom) end
 	end
 	local ok, raison = actions.placer(bot, e.pos, e.nom, e.param2)
 	return ok and "suivante" or "echec", raison

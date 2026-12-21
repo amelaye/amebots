@@ -251,6 +251,15 @@ local function poser_corps(bot, pos) amebots.presence.teleporter(bot, pos) end
 
 local function noeud(p) return core.get_node(p).name end
 local TERRAIN = dofile(amebots.modpath .. "/plans/terrain.lua") -- le sol mesuré comme le fait le mod
+local PALETTES = dofile(amebots.modpath .. "/palettes.lua")
+-- Palette d'un style telle que le mod la résout (alias suivis : avec moreblocks, des pentes et ses propres escaliers).
+local function palette(style)
+	return PALETTES.resoudre(style, function(n)
+		local cible = core.registered_aliases[n]
+		if cible and rawget(core.registered_items, cible) then return cible end
+		return rawget(core.registered_items, n) and n or nil
+	end)
+end
 
 -- Première place debout dans un rectangle, au niveau du sol de la carte plate (y = 9) : même règle que
 -- deplacement.lua (herbes et fleurs ne gênent pas).
@@ -611,15 +620,16 @@ step("construction d'une maison (J6)", function(next_step)
 		check(o.x == -15 and o.z == -14, "centré sur le lieu demandé (coin sud-ouest en −15, −14)")
 		check(n2(L(3, 1, 0)):find("^doors:door_wood") ~= nil, "porte dans l'axe de la façade sud")
 		local nom, p2 = n2(L(3, 5, -1))
-		check(nom == "stairs:stair_junglewood" and p2 == 0, ("pan sud du toit : escalier qui monte vers le nord (%s, %d)")
+		local med = palette("medieval")
+		check(nom == med.toit_escalier and p2 == 0, ("pan sud du toit : pente qui monte vers le nord (%s, %d)")
 			:format(nom, p2))
 		nom, p2 = n2(L(3, 5, 5))
-		check(nom == "stairs:stair_junglewood" and p2 == 2, ("pan nord : monte vers le sud (%s, %d)"):format(nom, p2))
-		check(n2(L(3, 8, 2)) == "stairs:slab_junglewood", "faîtage en dalles")
+		check(nom == med.toit_escalier and p2 == 2, ("pan nord : monte vers le sud (%s, %d)"):format(nom, p2))
+		check(n2(L(3, 8, 2)) == med.toit_dalle, "faîtage en dalles (" .. med.toit_dalle .. ")")
 		nom, p2 = n2(L(0, 2, 2))
 		check(nom == "xpanes:bar_flat" and p2 % 2 == 1, -- 1 ou 3 : le long de z (xpanes réajuste à la pose)
 			("vitre du mur ouest, dans le plan du mur (%s, %d)"):format(nom, p2))
-		check(n2(L(3, 0, -1)) == "stairs:stair_mossycobble", "marche devant la porte")
+		check(n2(L(3, 0, -1)) == med.marche, "marche devant la porte")
 		local murs = 0
 		for x = 0, 6 do
 			for _, z in ipairs({ 0, 4 }) do if n2(L(x, 3, z)) ~= "air" then murs = murs + 1 end end
@@ -716,6 +726,43 @@ step("terrain et inspection (J6)", function(next_step)
 			next_step()
 		end)
 	end)
+end)
+
+-- J6. Toits : pentes de moreblocks (sinon escaliers) ; dans le moteur, chaque pièce pointe où le plan le croit
+-- (core.get_node_boxes : boîtes tournées selon param2). Pan : monte vers +Z, +X, −Z, −X pour 0..3 ; angle : pointe vers
+-- le centre d'une pyramide (1 au sud-ouest, 0 au sud-est, 3 au nord-est, 2 au nord-ouest).
+step("toits : pentes et angles orientés", function(next_step)
+	local p = palette("rustique")
+	check(core.get_modpath("moreblocks") == nil or p.toit_escalier == "moreblocks:slope_straw",
+		"avec moreblocks, des pentes de chaume (" .. p.toit_escalier .. ", " .. p.toit_angle .. ")")
+	-- point le plus haut d'une pièce : centre (x, z) de la boîte qui monte le plus haut
+	local function sommet(nom, p2)
+		local haut, cx, cz = -1
+		for _, b in ipairs(core.get_node_boxes("collision_box", { x = 0, y = 0, z = 0 },
+				{ name = nom, param1 = 0, param2 = p2 })) do
+			if b[5] > haut + 0.01 then haut, cx, cz = b[5], (b[1] + b[4]) / 2, (b[3] + b[6]) / 2 end
+		end
+		return cx, cz
+	end
+	local function signe(v) return v > 0.05 and 1 or (v < -0.05 and -1 or 0) end
+	local PAN = { [0] = { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } }
+	local ANGLE = { [0] = { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } }
+	local faux = {}
+	for _, nom in ipairs({ p.toit_escalier, "stairs:stair_straw" }) do
+		for f = 0, 3 do
+			local x, z = sommet(core.registered_aliases[nom] or nom, f)
+			if signe(x) ~= PAN[f][1] or signe(z) ~= PAN[f][2] then faux[#faux + 1] = nom .. " " .. f end
+		end
+	end
+	for _, nom in ipairs({ p.toit_angle, "stairs:stair_outer_straw" }) do
+		for f = 0, 3 do
+			local x, z = sommet(core.registered_aliases[nom] or nom, f)
+			if signe(x) ~= ANGLE[f][1] or signe(z) ~= ANGLE[f][2] then faux[#faux + 1] = nom .. " " .. f end
+		end
+	end
+	check(#faux == 0, "pans et angles orientés comme le plan le croit : "
+		.. (#faux == 0 and "tous" or table.concat(faux, ", ")))
+	next_step()
 end)
 
 -- J6. Une fontaine dans un second chantier d'Archi : margelle et colonne d'abord, l'eau en tout dernier ; une fois
