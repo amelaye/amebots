@@ -23,6 +23,7 @@ end
 local function libre(p)
 	return not solide(p) and not solide({ x = p.x, y = p.y + 1, z = p.z })
 end
+M.libre = libre
 
 -- Marche : place debout (sol praticable, pieds et tête libres) dans la colonne, au plus 3 blocs sous la cible ou 1
 -- au-dessus. Un repère peut flotter d'un bloc ou deux (amebots_base vient souvent de core.get_spawn_level, une
@@ -154,7 +155,11 @@ local function arreter(bot, ok, raison)
 	local obj = amebots.presence.entite.objet(bot)
 	if obj then
 		obj:set_velocity({ x = 0, y = 0, z = 0 })
-		obj:set_acceleration({ x = 0, y = -9.81, z = 0 })
+		-- un bot qui vole reste où il est arrivé, s'il est en l'air (au travail sur un toit, dans une forêt : constaté
+		-- au J6, il retombait hors de portée de son bloc) ; sinon il se pose
+		local p = vector.round(obj:get_pos())
+		local en_l_air = d and d.mode ~= "marche" and not solide({ x = p.x, y = p.y - 1, z = p.z })
+		obj:set_acceleration({ x = 0, y = en_l_air and 0 or -9.81, z = 0 })
 		obj:set_properties({ physical = true })
 		amebots.presence.entite.animer(bot, "stand")
 	end

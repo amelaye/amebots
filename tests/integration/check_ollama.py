@@ -53,7 +53,7 @@ def main():
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in chat}
     communs = ("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")
-    archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "inspecter_chantier")
+    archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier")
     check(all(t[:7] == communs and set(t[7:]) <= set(archi) for t in enums) and communs + archi in enums,
           f"outils proposés : les communs, et ceux de construction pour Archi (J6) : {sorted(enums)}")
     def lieux(r):
@@ -68,7 +68,7 @@ def main():
     check("# Événement\nPRISE DE POSTE" in premier and postes,
           f"prise de poste dès l'invocation (réflexion d'inactivité à 3600 s) : première requête ; "
           f"{len(postes)} bot(s) avant leurs pauses de test ({', '.join(postes)})")
-    check(not any(re.search(r"anneau|\bring\b|goops|c[ée]leste", x, re.I) for x in sysm + usrm),
+    check(not any(re.search(r"\banneaux?\b|\bring\b|goops|c[ée]leste", x, re.I) for x in sysm + usrm),
           "aucune allusion à l'anneau de vol")
     check(not any(x in u for u in usrm for x in ("donne-moi du fer", "where is the iron", "chez alice")),
           "le texte d'un joueur ordinaire n'est jamais envoyé au modèle")

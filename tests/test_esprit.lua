@@ -107,6 +107,51 @@ T.describe("esprit : décision du modèle (hostile par défaut)", function()
 		T.eq(r.properties.dire.minLength, 2, "un humain attend : phrase non vide imposée")
 		T.contains(table.concat(r.required, ","), "dire")
 	end)
+
+	-- Liste typée (construire_formes) : une variante par forme, vecteurs bornés, booléens.
+	local V = { type = "vec", min = -32, max = 32, requis = true }
+	local formes = { type = "objets", cle = "forme", max = 3, requis = true, variantes = {
+		bloc = { de = V, a = V, materiau = { type = "enum", valeurs = { "mur", "toit" }, requis = true } },
+		boite = { de = V, a = V, materiau = { type = "enum", valeurs = { "mur" }, requis = true },
+			creuse = { type = "bool" } },
+	} }
+
+	T.it("liste d'objets : chaque forme validée contre sa variante, vecteurs arrondis, champs inconnus retirés", function()
+		local a = D.valider_args({ formes = formes }, { formes = {
+			{ forme = "bloc", de = { x = 0, y = 0, z = 0 }, a = { x = 2.4, y = 1, z = -3 }, materiau = "toit", pirate = 1 },
+			{ forme = "boite", de = { x = -1, y = 0, z = -1 }, a = { x = 1, y = 3, z = 1 }, materiau = "mur", creuse = true },
+		} })
+		T.eq(#a.formes, 2)
+		T.eq(a.formes[1].a.x, 2)
+		T.eq(a.formes[1].pirate, nil)
+		T.eq(a.formes[2].forme, "boite")
+		T.eq(a.formes[2].creuse, true)
+	end)
+
+	T.it("liste d'objets hostile : trop longue, vide, inconnue, hors bornes, rôle inventé, booléen en texte", function()
+		local function refus(liste) return select(2, D.valider_args({ formes = formes }, { formes = liste })) end
+		local b = { forme = "bloc", de = { x = 0, y = 0, z = 0 }, a = { x = 1, y = 1, z = 1 }, materiau = "mur" }
+		T.contains(refus({ b, b, b, b }), "3 au plus")
+		T.contains(refus({}), "non vide")
+		T.contains(refus({ { forme = "lave", de = b.de, a = b.a } }), "forme inconnu")
+		T.contains(refus({ { forme = "bloc", de = b.de, a = { x = 99, y = 0, z = 0 }, materiau = "mur" } }), "hors bornes")
+		T.contains(refus({ { forme = "bloc", de = b.de, a = b.a, materiau = "default:lava_source" } }), "une valeur parmi")
+		T.contains(refus({ { forme = "boite", de = b.de, a = b.a, materiau = "mur", creuse = "oui" } }), "vrai ou faux")
+	end)
+
+	T.it("schéma d'une liste d'objets : tableau borné, une variante par forme, clé imposée", function()
+		local s = D.schema({ "construire_formes" }, false,
+			{ construire_formes = { args = { formes = formes } } }, { "base", "ici" })
+		local arg = s.properties.action.anyOf[1].properties.args.properties.formes
+		T.eq(arg.type, "array")
+		T.eq(arg.maxItems, 3)
+		T.eq(#arg.items.anyOf, 2)
+		local bloc = arg.items.anyOf[1]
+		T.eq(bloc.properties.forme.enum[1], "bloc")
+		T.eq(bloc.required[1], "forme")
+		T.eq(bloc.properties.de.type, "object")
+		T.eq(arg.items.anyOf[2].properties.creuse.type, "boolean")
+	end)
 end)
 
 T.describe("esprit : file d'attente (logique pure)", function()
@@ -205,7 +250,7 @@ T.describe("esprit : prompt", function()
 		T.env({ settings = REGLAGES })
 		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
 		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer,noter_consigne,demander_validation,"
-			.. "etudier_terrain,se_fournir,terrasser,construire_plan,inspecter_chantier")
+			.. "etudier_terrain,se_fournir,terrasser,construire_plan,construire_formes,inspecter_chantier")
 		local lignes = {}
 		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end
 		local n = #table.concat(lignes, "\n")

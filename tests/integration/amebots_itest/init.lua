@@ -155,7 +155,11 @@ step("carte générée avant les bots", function(next_step)
 		-- La clairière de la base (x et z de -20 à 20), comme un vrai site : la forêt reste autour.
 		local bois = core.find_nodes_in_area({ x = -20, y = 9, z = -20 }, { x = 20, y = 40, z = 20 },
 			{ "group:tree", "group:leaves", "default:apple", "default:snow" }) -- la neige des cimes avec les arbres
+		-- et celle du second chantier d'Archi (fontaine, formes) : des chantiers courts (la forêt : tests simulés)
+		local bois2 = core.find_nodes_in_area({ x = 8, y = 9, z = -24 }, { x = 28, y = 40, z = -8 },
+			{ "group:tree", "group:leaves", "default:apple", "default:snow" })
 		for _, q in ipairs(bois) do core.set_node(q, { name = "air" }) end
+		for _, q in ipairs(bois2) do core.set_node(q, { name = "air" }) end
 		check(#bois > 0, ("clairière de la base dégagée (%d blocs)"):format(#bois))
 		next_step()
 	end)
@@ -261,8 +265,8 @@ local function palette(style)
 	end)
 end
 
--- Première place debout dans un rectangle, au niveau du sol de la carte plate (y = 9) : même règle que
--- deplacement.lua (herbes et fleurs ne gênent pas).
+-- Première place debout dans un rectangle, près du sol de la carte plate (y de 8 à 14 : un sol plus haut, une couche
+-- de neige ou une souche ne gênent pas) : même règle que deplacement.lua (herbes et fleurs ne gênent pas).
 local function place_libre(x1, z1, x2, z2)
 	local function solide(p)
 		local def = core.registered_nodes[noeud(p)]
@@ -270,9 +274,11 @@ local function place_libre(x1, z1, x2, z2)
 	end
 	for x = x1, x2 do
 		for z = z1, z2 do
-			if not solide({ x = x, y = 9, z = z }) and not solide({ x = x, y = 10, z = z })
-					and solide({ x = x, y = 8, z = z }) then
-				return { x = x, y = 9, z = z }
+			for y = 8, 14 do
+				if not solide({ x = x, y = y, z = z }) and not solide({ x = x, y = y + 1, z = z })
+						and solide({ x = x, y = y - 1, z = z }) then
+					return { x = x, y = y, z = z }
+				end
 			end
 		end
 	end
@@ -768,7 +774,7 @@ end)
 -- J6. Une fontaine dans un second chantier d'Archi : margelle et colonne d'abord, l'eau en tout dernier ; une fois
 -- l'eau installée, pas une goutte hors de la margelle. Puis un plan au même endroit : refusé d'avance (place prise).
 step("fontaine (J6)", function(next_step)
-	check(tape("itest_admin", "/amebots zone ouvrir Archi chantier 8,5,-20 20,20,-8"):find("ouverte", 1, true) ~= nil,
+	check(tape("itest_admin", "/amebots zone ouvrir Archi chantier 8,5,-24 28,20,-8"):find("ouverte", 1, true) ~= nil,
 		"second chantier d'Archi ouvert")
 	local outil = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.construire_plan
 	local fin, pourquoi
@@ -797,6 +803,32 @@ step("fontaine (J6)", function(next_step)
 				"un plan sur la fontaine : refusé d'avance (" .. plain(tostring(pris.resume)) .. ")")
 			next_step()
 		end)
+	end)
+end)
+
+-- J6. construire_formes : la maison libre de tests/formes/ (boîte creuse, colonnes, fenêtres, arche percée, toit à
+-- deux pans), bâtie dans le second chantier et inspectée.
+step("construire_formes (J6)", function(next_step)
+	local f = io.open(amebots.modpath .. "/tests/formes/maison_libre.json")
+	local liste = f and core.parse_json(f:read("*a"))
+	if f then f:close() end
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs
+	local args, err = amebots.esprit.decision.valider_args(defs.construire_formes.args, { formes = liste,
+		style = "colombages", lieu = { x = 23, y = 9, z = -14 }, orientation = "sud" })
+	check(args ~= nil, "formes validées comme une décision du modèle (" .. tostring(err) .. ")")
+	local fin, pourquoi
+	local r = args and defs.construire_formes.executer(ARCHI, args, function(ok, raison) fin, pourquoi = ok, raison end)
+		or { resume = err }
+	check(r.ok and r.duree == "tache", "maison libre lancée (" .. plain(tostring(r.resume)) .. ")")
+	wait_for(function() return fin ~= nil end, 240, function()
+		check(fin == true, "maison libre finie (" .. plain(tostring(pourquoi)) .. ")")
+		local id = tonumber((tostring(r.resume):match("chantier (%d+)")))
+		local insp = defs.inspecter_chantier.executer(ARCHI, { chantier = id or 0 })
+		local d = insp.donnees or {}
+		check(insp.ok and d.faits == d.total and d.flottantes == 0,
+			"inspection de la maison libre : tout en place, posée (" .. plain(tostring(insp.resume)) .. ")")
+		check(noeud({ x = 23, y = 10, z = -16 }) == "air", "l'arche a percé le passage dans le mur sud")
+		next_step()
 	end)
 end)
 

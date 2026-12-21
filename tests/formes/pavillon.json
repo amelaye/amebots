@@ -1,0 +1,10 @@
+[
+ {"forme": "motif_sol", "de": {"x": -3, "y": 0, "z": -3}, "a": {"x": 3, "y": 0, "z": 3}, "motif": "damier", "materiau": "base", "materiau2": "sol"},
+ {"forme": "colonnes", "de": {"x": -3, "y": 1, "z": -3}, "a": {"x": 3, "y": 4, "z": -3}, "pas": 3, "materiau": "accent"},
+ {"forme": "colonnes", "de": {"x": -3, "y": 1, "z": 3}, "a": {"x": 3, "y": 4, "z": 3}, "pas": 3, "materiau": "accent"},
+ {"forme": "colonnes", "de": {"x": -3, "y": 1, "z": 0}, "a": {"x": -3, "y": 4, "z": 0}, "pas": 3, "materiau": "accent"},
+ {"forme": "colonnes", "de": {"x": 3, "y": 1, "z": 0}, "a": {"x": 3, "y": 4, "z": 0}, "pas": 3, "materiau": "accent"},
+ {"forme": "boite", "de": {"x": -3, "y": 5, "z": -3}, "a": {"x": 3, "y": 5, "z": 3}, "materiau": "poutre", "creuse": true},
+ {"forme": "toit", "de": {"x": -3, "y": 6, "z": -3}, "a": {"x": 3, "y": 6, "z": 3}, "type": "pagode", "debord": 1},
+ {"forme": "bloc", "de": {"x": 0, "y": 5, "z": 0}, "a": {"x": 0, "y": 5, "z": 0}, "materiau": "lumiere"}
+]

@@ -44,16 +44,30 @@ function M.annuler(bot, raison)
 	end
 end
 
+-- Postes possibles autour d'un bloc (pieds du bot), du préféré au dernier recours : tous gardent ses yeux à portée.
+local POSTES = { { 0, 2, 0 }, { 1, 2, 0 }, { -1, 2, 0 }, { 0, 2, 1 }, { 0, 2, -1 }, { 0, 1, 0 }, { 1, 1, 0 },
+	{ -1, 1, 0 }, { 0, 1, 1 }, { 0, 1, -1 }, { 1, 1, 1 }, { -1, 1, -1 }, { 1, 1, -1 }, { -1, 1, 1 }, { 2, 1, 0 },
+	{ -2, 1, 0 }, { 0, 1, 2 }, { 0, 1, -2 }, { 1, 2, 1 }, { -1, 2, -1 }, { 1, 2, -1 }, { -1, 2, 1 } }
+
 -- Point d'où travailler : le point « depuis » de l'étape (porte : devant ; les pieds du bot y sont, à 1,5 près),
--- sinon deux blocs au-dessus du bloc (les yeux du bot à portée).
+-- sinon le premier poste libre (pieds et tête dégagés) autour du bloc : en forêt ou sous un toit, le point juste
+-- au-dessus est souvent dans des feuilles ou des blocs déjà posés, d'où le corps serait expulsé (constaté au J6).
 local function poste(e)
 	if e.depuis then return e.depuis end
+	for _, d in ipairs(POSTES) do
+		local p = { x = e.pos.x + d[1], y = e.pos.y + d[2], z = e.pos.z + d[3] }
+		if amebots.deplacement.libre(p) then return p end
+	end
 	return { x = e.pos.x, y = e.pos.y + 2, z = e.pos.z }
 end
 
 -- Une étape : "suivante", "attendre" (en route, budget), "approcher", ou "echec", raison.
 local function etape(bot, t, e)
 	local n = core.get_node_or_nil(e.pos)
+	if not n then -- bloc de carte déchargé (personne autour) : on le relit, sans rien générer (constaté au J6)
+		core.load_area(e.pos)
+		n = core.get_node_or_nil(e.pos)
+	end
 	if not n then return "approcher" end
 	if e.op == "placer" and n.name == e.nom then return "suivante" end
 	if e.op == "creuser" and n.name == "air" then return "suivante" end

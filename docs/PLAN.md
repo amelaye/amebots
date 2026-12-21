@@ -330,6 +330,19 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   étape dont l'objet reçu reste introuvable échoue désormais au lieu de redemander. `make itest` avec moreblocks :
   241 contrôles.
 
+- 2026-12-21 — **`construire_formes`** : compilateur pur `plans/formes.lua` (bloc, boîte, cylindre, toit à deux
+  pans / croupe / pagode / plat, arche qui perce son passage, colonnes, fenêtres sur la dernière boîte, escalier,
+  motif de sol, `vide` pour creuser), rôles de palette seulement, coordonnées relatives au lieu (±32), 30 formes et
+  4 096 blocs au plus ; il servira de brique au compilateur des conceptions. Le validateur de décisions gagne les
+  types `bool`, `vec` (borné coordonnée par coordonnée) et `objets` (liste typée, une variante par forme, grammaire
+  imposée à Ollama et revalidation en Lua). `preparer` reçoit le plan tout fait (ancre, fondations sous chaque
+  colonne bâtie) ; un chantier de formes garde sa liste, pour l'inspection.
+- 2026-12-21 — **Bâtir en forêt** (constaté avec les formes) : le poste de travail est choisi **libre** (pieds et tête
+  dégagés) autour du bloc, et un bot qui vole reste où il arrive s'il est en l'air (il retombait hors de portée, ou
+  le moteur l'expulsait des feuilles) ; un bloc de carte déchargé est relu (`core.load_area`) avant de conclure qu'il
+  faut s'approcher (des étapes à portée étaient sautées). Le monde de test dégage le second chantier d'Archi : la
+  forêt est vérifiée par les tests simulés, l'itest reste court. Garde-temps de `run.sh` porté à 900 s.
+
 ## Questions
 
 Réglées le 2026-12-15 (voir Décisions) : Q1 incarnation + soupapes, Q2 matériel et gabarits, Q3 noms exacts,

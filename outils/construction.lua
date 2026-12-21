@@ -9,6 +9,7 @@ local mp = amebots.modpath
 local palettes = dofile(mp .. "/palettes.lua")
 local orienter = dofile(mp .. "/plans/orienter.lua")
 local terrain = dofile(mp .. "/plans/terrain.lua")
+local formes = dofile(mp .. "/plans/formes.lua")
 local mesures = dofile(mp .. "/plans/mesures.lua")
 local communs = dofile(mp .. "/outils/communs.lua")
 
@@ -161,20 +162,20 @@ local function remblai_de(sol)
 	return "default:dirt"
 end
 
--- Prépare un bâtiment : génère, oriente, pose sur le terrain. Renvoie { etapes, origine, y0, emprise, plan } ou nil,
--- raison. Logique séparée de l'exécution : le chantier entier est vérifié avant le premier bloc.
-function M.preparer(bot, args, lieu)
-	local gen = PLANS[args.plan]
-	if not gen then return nil, S("plan inconnu : @1", tostring(args.plan)) end
+-- Prépare un bâtiment (plan d'un générateur ou compilé de formes) : oriente, pose sur le terrain. Renvoie { etapes,
+-- origine, y0, emprise, plan } ou nil, raison. Logique séparée de l'exécution : le chantier entier est vérifié avant
+-- le premier bloc.
+function M.preparer(bot, args, lieu, plan)
 	local palette, remplaces = palettes.resoudre(args.style, reel)
 	if not palette then return nil, remplaces end
 	for _, r in ipairs(remplaces) do
 		core.log("action", ("[amebots] palette %s : %s remplacé par %s"):format(r.style, r.role, r.noeud))
 	end
 	local orientation = args.orientation or "sud"
-	local plan = gen.generer({ largeur = args.largeur, profondeur = args.profondeur, etages = args.etages }, args.style)
-	-- le centre des murs vient sur le lieu demandé
-	local cx, cz = orienter.tourner(orientation, (plan.largeur - 1) / 2, (plan.profondeur - 1) / 2)
+	-- l'ancre du plan vient sur le lieu demandé (par défaut, le centre des murs)
+	local ax = plan.ancre and plan.ancre.x or (plan.largeur - 1) / 2
+	local az = plan.ancre and plan.ancre.z or (plan.profondeur - 1) / 2
+	local cx, cz = orienter.tourner(orientation, ax, az)
 	local ox, oz = math.floor(lieu.x - cx + 0.5), math.floor(lieu.z - cz + 0.5)
 	-- d'abord l'emprise (abords compris) : dans ses zones et dans le territoire, sinon rien n'est regardé
 	local e = plan.emprise
@@ -209,13 +210,23 @@ function M.preparer(bot, args, lieu)
 	y0 = y0 + 1
 	local noeuds, err = orienter.compiler(plan, palette, { x = ox, y = y0, z = oz }, orientation)
 	if not noeuds then return nil, err end
-	-- fondations : sous le pourtour, du sol au soubassement
+	-- fondations : sous le pourtour (plans), ou sous le plus bas bloc de chaque colonne bâtie (formes), du sol au
+	-- soubassement
+	local dessous = {}
+	if plan.fondations == "dessous" then
+		for _, n in ipairs(plan.noeuds) do
+			local k = n[1] .. "," .. n[3]
+			dessous[k] = math.min(dessous[k] or math.huge, n[2])
+		end
+	end
 	local fondations = {}
 	for lx = 0, plan.largeur - 1 do
 		for lz = 0, plan.profondeur - 1 do
-			if lx == 0 or lz == 0 or lx == plan.largeur - 1 or lz == plan.profondeur - 1 then
+			local pourtour = lx == 0 or lz == 0 or lx == plan.largeur - 1 or lz == plan.profondeur - 1
+			local haut = plan.fondations == "dessous" and dessous[lx .. "," .. lz] or (pourtour and 0)
+			if haut then
 				local wx, wz = orienter.tourner(orientation, lx, lz)
-				for y = hauts[lx .. "," .. lz] + 1, y0 - 1 do
+				for y = hauts[lx .. "," .. lz] + 1, y0 + haut - 1 do
 					fondations[#fondations + 1] = { op = "placer", pos = { x = ox + wx, y = y, z = oz + wz },
 						nom = palette.base }
 				end
@@ -274,8 +285,61 @@ function M.preparer(bot, args, lieu)
 		orientation = orientation }
 end
 
+-- Lance un chantier : le plan posé sur le terrain et vérifié en entier, enregistré (de quoi le recompiler pour
+-- l'inspecter : fiche), puis bâti bloc à bloc par une tâche.
+local function lancer_chantier(bot, args, fini, plan, fiche)
+	local lieu, raison = communs.lieu(bot, args.lieu)
+	if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+	local prep, err = M.preparer(bot, args, lieu, plan)
+	if not prep then return { ok = false, resume = texte(err), duree = "instant" } end
+	local d = lire_chantiers()
+	local id = d.suivant
+	d.suivant = id + 1
+	fiche.id, fiche.bot, fiche.style, fiche.orientation, fiche.origine, fiche.emprise = id, bot, args.style,
+		prep.orientation, prep.origine, prep.emprise
+	fiche.etapes, fiche.etat, fiche.t = #prep.etapes, "en_cours", os.time()
+	d.liste[tostring(id)] = fiche
+	ecrire_chantiers(d)
+	core.log("action", ("[amebots] %s : chantier %d (%s %s %d × %d, %d étapes) en %s"):format(bot, id, fiche.plan,
+		args.style, plan.largeur, plan.profondeur, #prep.etapes, core.pos_to_string(prep.origine)))
+	amebots.taches.lancer(bot, "construire_" .. (fiche.plan == "formes" and "formes" or "plan"), prep.etapes,
+		function(ok, pourquoi, t)
+			local dd = lire_chantiers()
+			local c = dd.liste[tostring(id)]
+			if c then
+				c.etat, c.faites, c.sautees = ok and "fini" or "abandonne", t.faites, t.sautees
+				ecrire_chantiers(dd)
+			end
+			fini(ok, ok and S("chantier @1 fini (@2 blocs, @3 sautés)", id, t.faites, t.sautees) .. sautes(t) or pourquoi)
+		end, function(b, objet) return M.fournir(b, objet) end)
+	return { ok = true, resume = ("chantier %d : %s %s %d × %d, %d étage(s), commencé"):format(id, fiche.plan,
+		args.style, plan.largeur, plan.profondeur, fiche.etages), duree = "tache" }
+end
+
+-- Arguments des formes de construire_formes (docs/OUTILS.md §5.2) : coordonnées relatives au lieu, rôles de palette.
+local V = { type = "vec", min = -32, max = 32, requis = true }
+local MAT = { type = "enum", valeurs = formes.MATERIAUX, requis = true }
+local MAT_LIBRE = { type = "enum", valeurs = formes.MATERIAUX }
+local OUI_NON = { type = "bool" }
+local VARIANTES_FORMES = {
+	bloc = { de = V, a = V, materiau = MAT },
+	boite = { de = V, a = V, materiau = MAT, creuse = OUI_NON, sol = OUI_NON, plafond = OUI_NON },
+	cylindre = { centre = V, rayon = { type = "number", min = 1, max = 12, requis = true },
+		hauteur = { type = "number", min = 1, max = 32, requis = true }, materiau = MAT, creux = OUI_NON },
+	toit = { de = V, a = V, type = { type = "enum", valeurs = formes.TOITS, requis = true },
+		debord = { type = "number", min = 0, max = 2 }, materiau = MAT_LIBRE },
+	arche = { de = V, a = V, materiau = MAT },
+	colonnes = { de = V, a = V, pas = { type = "number", min = 2, max = 8 }, materiau = MAT },
+	fenetres = { mur = { type = "enum", valeurs = formes.FACES, requis = true },
+		pas = { type = "number", min = 2, max = 6 }, hauteur = { type = "number", min = 1, max = 3 },
+		rangee = { type = "number", min = 1, max = 8 }, materiau = MAT },
+	escalier = { de = V, a = V, materiau = MAT },
+	motif_sol = { de = V, a = V, motif = { type = "enum", valeurs = formes.MOTIFS, requis = true }, materiau = MAT,
+		materiau2 = MAT_LIBRE },
+}
+
 -- Outils -----------------------------------------------------------------------------------------------------------
-M.liste = { "etudier_terrain", "se_fournir", "terrasser", "construire_plan", "inspecter_chantier" }
+M.liste = { "etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier" }
 
 M.defs = {
 	se_fournir = {
@@ -300,32 +364,29 @@ M.defs = {
 		ligne = "construire_plan(plan, style, largeur 5–17, profondeur 5–13, etages 1–3, lieu, orientation de la "
 			.. "façade) — bâtir un bâtiment dans ton chantier",
 		executer = function(bot, args, fini)
-			local lieu, raison = communs.lieu(bot, args.lieu)
-			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
-			local prep, err = M.preparer(bot, args, lieu)
-			if not prep then return { ok = false, resume = texte(err), duree = "instant" } end
-			local d = lire_chantiers()
-			local id = d.suivant
-			d.suivant = id + 1
-			local p = prep.plan
-			d.liste[tostring(id)] = { id = id, bot = bot, plan = args.plan, style = args.style, largeur = p.largeur,
-				profondeur = p.profondeur, etages = p.etages, orientation = prep.orientation, origine = prep.origine,
-				emprise = prep.emprise, etapes = #prep.etapes, etat = "en_cours", t = os.time() }
-			ecrire_chantiers(d)
-			core.log("action", ("[amebots] %s : chantier %d (%s %s %d × %d, %d étapes) en %s"):format(bot, id, args.plan,
-				args.style, p.largeur, p.profondeur, #prep.etapes, core.pos_to_string(prep.origine)))
-			amebots.taches.lancer(bot, "construire_plan", prep.etapes, function(ok, pourquoi, t)
-				local dd = lire_chantiers()
-				local c = dd.liste[tostring(id)]
-				if c then
-					c.etat, c.faites, c.sautees = ok and "fini" or "abandonne", t.faites, t.sautees
-					ecrire_chantiers(dd)
-				end
-				fini(ok, ok and S("chantier @1 fini (@2 blocs, @3 sautés)", id, t.faites, t.sautees) .. sautes(t)
-					or pourquoi)
-			end, function(b, objet) return M.fournir(b, objet) end)
-			return { ok = true, resume = ("chantier %d : %s %s %d × %d, %d étage(s), commencé"):format(id, args.plan,
-				args.style, p.largeur, p.profondeur, p.etages), duree = "tache" }
+			local gen = PLANS[args.plan]
+			if not gen then
+				return { ok = false, resume = texte(S("plan inconnu : @1", tostring(args.plan))), duree = "instant" }
+			end
+			local plan = gen.generer({ largeur = args.largeur, profondeur = args.profondeur, etages = args.etages },
+				args.style)
+			return lancer_chantier(bot, args, fini, plan, { plan = args.plan, largeur = plan.largeur,
+				profondeur = plan.profondeur, etages = plan.etages })
+		end,
+	},
+	construire_formes = {
+		args = {
+			formes = { type = "objets", cle = "forme", max = formes.MAX_FORMES, variantes = VARIANTES_FORMES, requis = true },
+			style = { type = "enum", valeurs = palettes.noms(), requis = true },
+			lieu = { type = "lieu", requis = true },
+			orientation = { type = "enum", valeurs = orienter.ORIENTATIONS },
+		},
+		ligne = "construire_formes(formes ≤ 30, style, lieu, orientation) — bâtir librement : bloc, boite, toit, arche…",
+		executer = function(bot, args, fini)
+			local plan, err = formes.compiler(args.formes)
+			if not plan then return { ok = false, resume = err, duree = "instant" } end
+			return lancer_chantier(bot, args, fini, plan, { plan = "formes", formes = args.formes, largeur = plan.largeur,
+				profondeur = plan.profondeur, etages = 1 })
 		end,
 	},
 	etudier_terrain = {
@@ -415,13 +476,17 @@ M.defs = {
 		ligne = "inspecter_chantier(chantier) — mesurer un bâtiment : blocs, matériaux, façades, toit, lumières",
 		executer = function(_, args)
 			local c = M.chantier(arrondi(args.chantier))
-			local gen = c and PLANS[c.plan]
-			if not gen then
+			local plan
+			if c and c.plan == "formes" then
+				plan = formes.compiler(c.formes)
+			elseif c and PLANS[c.plan] then
+				plan = PLANS[c.plan].generer({ largeur = c.largeur, profondeur = c.profondeur, etages = c.etages }, c.style)
+			end
+			if not plan then
 				return { ok = false, resume = ("pas de chantier n° %d"):format(arrondi(args.chantier)), duree = "instant" }
 			end
 			local palette = palettes.resoudre(c.style, reel)
 			if not palette then return { ok = false, resume = "style inconnu : " .. tostring(c.style), duree = "instant" } end
-			local plan = gen.generer({ largeur = c.largeur, profondeur = c.profondeur, etages = c.etages }, c.style)
 			local o, e1, e2 = c.origine, c.emprise[1], c.emprise[2]
 			local lire = lecteur({ x = e1.x - 1, y = e1.y - 2, z = e1.z - 1 }, { x = e2.x + 1, y = e2.y + 1, z = e2.z + 1 })
 			local function monde(x, y, z)

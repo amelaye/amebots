@@ -30,10 +30,42 @@ end
 -- defs, lieux (facultatifs) : arguments de chaque outil, et lieux connus du bot ; chaque outil a alors ses arguments
 -- typés, et un lieu est un nom de la liste ou {x, y, z} (un petit modèle inventait « nord-est », « basement »).
 -- Jamais de liste vide : le moteur écrit une table vide en null, schéma refusé.
-local function schema_arg(d, lieux)
+local schema_arg
+
+-- Objet aux arguments typés (ceux d'un outil, ou d'une variante d'une liste d'objets).
+local function schema_objet(defs, lieux, fixe)
+	local o = { type = "object", additionalProperties = false, properties = {}, required = {} }
+	local noms = {}
+	for n in pairs(defs) do noms[#noms + 1] = n end
+	table.sort(noms)
+	for _, n in ipairs(noms) do
+		o.properties[n] = schema_arg(defs[n], lieux)
+		if defs[n].requis then o.required[#o.required + 1] = n end
+	end
+	for n, v in pairs(fixe or {}) do
+		o.properties[n] = { type = "string", enum = { v } }
+		table.insert(o.required, 1, n)
+	end
+	if #o.required == 0 then o.required = nil end
+	return o
+end
+
+schema_arg = function(d, lieux)
 	if d.type == "number" then return { type = "number" } end
 	if d.type == "string" then return { type = "string", maxLength = d.max } end
 	if d.type == "enum" then return { type = "string", enum = d.valeurs } end
+	if d.type == "bool" then return { type = "boolean" } end
+	if d.type == "vec" then
+		return { type = "object", required = { "x", "y", "z" }, additionalProperties = false,
+			properties = { x = { type = "number" }, y = { type = "number" }, z = { type = "number" } } }
+	end
+	if d.type == "objets" then -- liste typée : une variante par valeur de la clé (ex. « forme »)
+		local noms, variantes = {}, {}
+		for n in pairs(d.variantes) do noms[#noms + 1] = n end
+		table.sort(noms)
+		for _, n in ipairs(noms) do variantes[#variantes + 1] = schema_objet(d.variantes[n], lieux, { [d.cle] = n }) end
+		return { type = "array", minItems = 1, maxItems = d.max, items = { anyOf = variantes } }
+	end
 	if d.type == "lieu" then
 		return { anyOf = {
 			{ type = "string", enum = lieux },
@@ -50,19 +82,8 @@ local function schema_action(outils, defs, lieux)
 	end
 	local variantes = {}
 	for _, nom in ipairs(outils) do
-		local args = { type = "object", additionalProperties = false }
-		local noms = {}
-		for n in pairs(defs[nom].args or {}) do noms[#noms + 1] = n end
-		table.sort(noms)
-		for _, n in ipairs(noms) do
-			local d = defs[nom].args[n]
-			args.properties = args.properties or {}
-			args.properties[n] = schema_arg(d, lieux)
-			if d.requis then
-				args.required = args.required or {}
-				args.required[#args.required + 1] = n
-			end
-		end
+		local args = schema_objet(defs[nom].args or {}, lieux)
+		if not next(args.properties) then args.properties = nil end
 		variantes[#variantes + 1] = { type = "object", required = { "outil", "args" }, additionalProperties = false,
 			properties = { outil = { type = "string", enum = { nom } }, args = args } }
 	end
@@ -82,8 +103,9 @@ function M.schema(outils, repondre, defs, lieux)
 	}
 end
 
--- Arguments d'un outil contre leur définition : { nom = { type = "number"|"string"|"enum"|"lieu", min, max, valeurs,
--- requis } }.
+-- Arguments d'un outil contre leur définition : { nom = { type = "number"|"string"|"enum"|"lieu"|"bool"|"vec"|
+-- "objets", min, max, valeurs, requis, (objets :) cle, variantes } }. Un vecteur est arrondi et borné coordonnée par
+-- coordonnée ; une liste d'objets est bornée, chaque objet validé contre sa variante.
 -- Renvoie les arguments propres (seuls les arguments connus), ou nil, erreur.
 function M.valider_args(defs, args)
 	if type(args) ~= "table" then return nil, "args doit être un objet" end
@@ -114,6 +136,34 @@ function M.valider_args(defs, args)
 			else
 				return nil, nom .. " doit être un repère, un bot, « ici » ou {x, y, z}"
 			end
+		elseif d.type == "bool" then
+			if type(v) ~= "boolean" then return nil, nom .. " doit être vrai ou faux" end
+			propres[nom] = v
+		elseif d.type == "vec" then
+			if type(v) ~= "table" then return nil, nom .. " doit être {x, y, z}" end
+			local p = {}
+			for _, k in ipairs({ "x", "y", "z" }) do
+				local c = v[k]
+				if type(c) ~= "number" or c ~= c then return nil, nom .. " doit être {x, y, z}" end
+				if (d.min and c < d.min) or (d.max and c > d.max) then
+					return nil, ("%s hors bornes (%s à %s)"):format(nom, tostring(d.min), tostring(d.max))
+				end
+				p[k] = math.floor(c + 0.5)
+			end
+			propres[nom] = p
+		elseif d.type == "objets" then
+			if type(v) ~= "table" or #v == 0 then return nil, nom .. " : une liste non vide" end
+			if #v > d.max then return nil, ("%s : %d au plus"):format(nom, d.max) end
+			local liste = {}
+			for i, o in ipairs(v) do
+				local variante = type(o) == "table" and type(o[d.cle]) == "string" and d.variantes[o[d.cle]]
+				if not variante then return nil, ("%s n° %d : %s inconnu"):format(nom, i, d.cle) end
+				local propre, err = M.valider_args(variante, o)
+				if not propre then return nil, ("%s n° %d (%s) : %s"):format(nom, i, o[d.cle], err) end
+				propre[d.cle] = o[d.cle]
+				liste[i] = propre
+			end
+			propres[nom] = liste
 		end
 	end
 	return propres

@@ -3,6 +3,7 @@
 -- construire en jeu.
 -- Usage : luajit tools/plan.lua <registered_items.txt> <plan> <style> <sortie.json>
 --         [largeur profondeur etages orientation]
+--         <plan> peut être un fichier de formes (liste JSON, comme l'argument « formes » de construire_formes).
 -- Le registre (registered_items.txt, écrit par le mod de dev) décide des nœuds disponibles, comme en jeu.
 package.path = "./?.lua;" .. package.path
 local json = dofile("tests/json.lua")
@@ -40,10 +41,20 @@ if not palette then io.stderr:write(remplaces .. "\n"); os.exit(1) end
 for _, r in ipairs(remplaces) do
 	io.stderr:write(("repli : %s/%s -> %s\n"):format(r.style, r.role, r.noeud))
 end
-local gen = plans[nom_plan]
-if not gen then io.stderr:write("plan inconnu : " .. tostring(nom_plan) .. "\n"); os.exit(1) end
-local plan = gen.generer({ largeur = tonumber(arg[5]), profondeur = tonumber(arg[6]), etages = tonumber(arg[7]) },
-	style)
+local plan
+if nom_plan:find("%.json$") then
+	local f = assert(io.open(nom_plan))
+	local liste = json.decode(f:read("*a"))
+	f:close()
+	local err
+	plan, err = dofile("plans/formes.lua").compiler(liste)
+	if not plan then io.stderr:write(err .. "\n"); os.exit(1) end
+else
+	local gen = plans[nom_plan]
+	if not gen then io.stderr:write("plan inconnu : " .. tostring(nom_plan) .. "\n"); os.exit(1) end
+	plan = gen.generer({ largeur = tonumber(arg[5]), profondeur = tonumber(arg[6]), etages = tonumber(arg[7]) },
+		style)
+end
 local noeuds, err = orienter.compiler(plan, palette, { x = 0, y = 0, z = 0 }, arg[8] or "sud")
 if not noeuds then io.stderr:write(err .. "\n"); os.exit(1) end
 local t = {}

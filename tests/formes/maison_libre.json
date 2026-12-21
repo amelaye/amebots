@@ -1,0 +1,14 @@
+[
+ {"forme": "motif_sol", "de": {"x": 0, "y": -1, "z": -6}, "a": {"x": 0, "y": -1, "z": -3}, "motif": "chemin", "materiau": "chemin"},
+ {"forme": "boite", "de": {"x": -3, "y": 0, "z": -2}, "a": {"x": 3, "y": 0, "z": 2}, "materiau": "base"},
+ {"forme": "boite", "de": {"x": -3, "y": 1, "z": -2}, "a": {"x": 3, "y": 4, "z": 2}, "materiau": "mur", "creuse": true, "plafond": true},
+ {"forme": "colonnes", "de": {"x": -3, "y": 1, "z": -2}, "a": {"x": 3, "y": 4, "z": -2}, "pas": 3, "materiau": "poutre"},
+ {"forme": "colonnes", "de": {"x": -3, "y": 1, "z": 2}, "a": {"x": 3, "y": 4, "z": 2}, "pas": 3, "materiau": "poutre"},
+ {"forme": "fenetres", "mur": "sud", "pas": 2, "hauteur": 2, "rangee": 1, "materiau": "verre"},
+ {"forme": "arche", "de": {"x": -1, "y": 1, "z": -2}, "a": {"x": 1, "y": 3, "z": -2}, "materiau": "accent"},
+ {"forme": "toit", "de": {"x": -3, "y": 5, "z": -2}, "a": {"x": 3, "y": 5, "z": 2}, "type": "deux_pans", "debord": 1, "materiau": "mur2"},
+ {"forme": "bloc", "de": {"x": -2, "y": 0, "z": -4}, "a": {"x": -2, "y": 0, "z": -4}, "materiau": "lumiere_ext"},
+ {"forme": "bloc", "de": {"x": 2, "y": 0, "z": -4}, "a": {"x": 2, "y": 0, "z": -4}, "materiau": "lumiere_ext"},
+ {"forme": "bloc", "de": {"x": -3, "y": 0, "z": -3}, "a": {"x": -2, "y": 0, "z": -3}, "materiau": "plante"},
+ {"forme": "bloc", "de": {"x": 2, "y": 0, "z": -3}, "a": {"x": 3, "y": 0, "z": -3}, "materiau": "plante"}
+]

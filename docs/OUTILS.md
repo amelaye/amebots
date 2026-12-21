@@ -129,19 +129,26 @@ une cible de déplacement (pas de filature).
   `tourelles` 0–4, `arches` bool, `cheminee` bool.
 
 ### 5.2 Formes de `construire_formes`
-Coordonnées **relatives** à `lieu`, orientées selon `orientation`, entières, bornées à ±32.
-| Forme | Paramètres |
-|---|---|
-| `bloc` | `de`, `a`, `materiau` (rôle de palette : base, mur, accent, toit, sol, verre, bois, lumiere) |
-| `boite` | `de`, `a`, `materiau`, `creuse` bool, `sol` bool, `plafond` bool |
-| `cylindre` | `centre`, `rayon` ≤ 12, `hauteur`, `materiau`, `creux` bool |
-| `toit` | `de`, `a`, `type` (deux_pans, croupe, pagode, plat), `debord` 0–2, `materiau` |
-| `arche` | `de`, `a`, `materiau` |
-| `colonnes` | `de`, `a`, `pas` 2–8, `materiau` |
-| `fenetres` | `mur` (nord/sud/est/ouest d'une boîte référencée), `pas` 2–6, `hauteur` 1–3, `materiau` |
-| `escalier` | `de`, `a`, `materiau` |
-| `motif_sol` | `de`, `a`, `motif` (damier, bordure, chemin), `materiaux` (2 rôles) |
-Le modèle choisit des **rôles** de palette, jamais des identifiants de nœuds.
+Compilées par `plans/formes.lua` (logique pure, `tests/test_formes.lua`). Liste de **1 à 30 formes**, chacune un objet
+`{ "forme": …, … }` validé contre sa variante (grammaire imposée à Ollama, puis revalidé en Lua). Coordonnées
+`{x, y, z}` entières **relatives à `lieu`** (le lieu est l'ancre : (0, 0, 0) ; y = 0 est la première rangée au-dessus
+du sol), bornées à ±32 (y de −4 à 32), orientées selon `orientation` (repère local : sud = façade avant, z le plus
+petit). 4 096 blocs au plus après compilation. `materiau` est un **rôle** de palette : `base`, `mur`, `mur2`,
+`accent`, `poutre`, `toit`, `sol`, `verre`, `lumiere`, `haie`, ou `vide` (creuse ce que les formes précédentes ont
+posé : une porte, une niche) ; jamais un identifiant de nœud. L'ordre compte : une forme peut en recouvrir une autre.
+| Forme | Paramètres | Effet |
+|---|---|---|
+| `bloc` | `de`, `a`, `materiau` | pavé plein |
+| `boite` | `de`, `a`, `materiau`, `creuse`, `sol`, `plafond` (oui/non) | boîte pleine, ou creuse (parois, et sol, plafond si demandés) ; devient la boîte de référence des `fenetres` qui suivent |
+| `cylindre` | `centre`, `rayon` 1–12, `hauteur` 1–32, `materiau`, `creux` | tour ronde pleine ou creuse |
+| `toit` | `de`, `a` (les murs, `de.y` = premier rang du toit), `type` (`deux_pans`, `croupe`, `pagode`, `plat`), `debord` 0–2, `materiau` (pignons) | toit avec les rôles de toit de la palette (pentes, angles, faîtage) : deux pans le long du plus long côté avec pignons, croupe en pyramide, pagode (avant-toit large, second étage en retrait), plat en dalles |
+| `arche` | `de`, `a` (plan vertical), `materiau` | piliers, linteau, épaulements (largeur ≥ 5) ; **perce le passage** dans ce qui est déjà là |
+| `colonnes` | `de`, `a`, `pas` 2–8, `materiau` | une colonne tous les `pas` blocs le long du segment |
+| `fenetres` | `mur` (`nord`, `sud`, `est`, `ouest` de la dernière boîte), `pas` 2–6, `hauteur` 1–3, `rangee` 1–8 (au-dessus du bas de la boîte), `materiau` | fenêtres symétriques autour du milieu de la face, jamais dans un coin ; vitres dans le plan du mur |
+| `escalier` | `de`, `a`, `materiau` | volée qui monte d'un bloc par marche, soutenue par `materiau` |
+| `motif_sol` | `de`, `a` (un rang), `motif` (`damier`, `bordure`, `chemin`), `materiau`, `materiau2` | sol décoré ; `chemin` : une ligne au milieu, le long du plus long côté |
+Le chantier est vérifié comme celui de `construire_plan` (zones, territoire, humains, place prise, eau), posé sur
+le plus haut du terrain, des fondations sous chaque colonne bâtie, puis inspectable (`inspecter_chantier`).
 
 ### 5.3 Programme architectural (sortie de l'appel `concevoir_batiment`, SPEC §4.4)
 Schéma JSON dédié (contraint par `format`), forme visée :

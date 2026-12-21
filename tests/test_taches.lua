@@ -13,6 +13,7 @@ local function banc(decalage)
 	core.get_node_or_nil = function(p)
 		return { name = b.monde[cle(p)] or (p.y <= 8 and "default:dirt" or "air") }
 	end
+	core.get_node = core.get_node_or_nil
 	amebots.presence.entite.objet = function() return { get_pos = function() return b.pos end } end
 	amebots.deplacement.aller = function(_, cible, _, rappel)
 		b.allers = b.allers + 1
@@ -62,6 +63,23 @@ T.describe("tâches en étapes", function()
 		T.eq(b.fin, true)
 		T.eq(b.monde[cle({ x = 0, y = 12, z = 0 })], "doors:door_wood")
 		T.eq(b.allers, 1, "une seule approche")
+	end)
+
+	T.it("en forêt : le poste juste au-dessus est dans les feuilles, le bot travaille d'un poste libre voisin", function()
+		local b, cle = banc({ x = 0, y = 0, z = 0 })
+		core.registered_nodes["default:leaves"] = { walkable = true, groups = { leaves = 1 } }
+		b.monde[cle({ x = 0, y = 11, z = 0 })] = "default:leaves"
+		local vise
+		local aller = amebots.deplacement.aller
+		amebots.deplacement.aller = function(bot, cible, mode, rappel)
+			vise = cible
+			return aller(bot, cible, mode, rappel)
+		end
+		b.lancer({ { op = "placer", pos = { x = 0, y = 9, z = 0 }, nom = "default:wood" } })
+		b.tourner(5)
+		T.eq(b.fin, true)
+		T.ok(vise and not (vise.x == 0 and vise.y == 11 and vise.z == 0), "pas dans les feuilles")
+		T.eq(b.monde[cle({ x = 0, y = 9, z = 0 })], "default:wood")
 	end)
 
 	T.it("poste jamais tenu : l'étape est sautée après 3 approches, la tâche finit quand même", function()

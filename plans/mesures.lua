@@ -45,13 +45,18 @@ end
 -- Forme découpée (escalier, dalle, pente…) plutôt que bloc plein ?
 function M.forme(nom) return M.famille(nom) ~= (nom:match(":(.+)$") or nom) end
 
+-- Rectangle des murs : celui que le plan déclare (formes : la dernière boîte), sinon tout le plan.
+local function murs(plan)
+	return plan.murs or { x0 = 0, z0 = 0, x1 = plan.largeur - 1, z1 = plan.profondeur - 1, y0 = 0 }
+end
+
 -- Cases de chaque façade, dans l'ordre le long du mur.
 local function face(plan, nom)
-	local L, P, t = plan.largeur, plan.profondeur, {}
-	if nom == "avant" then for x = 0, L - 1 do t[#t + 1] = { x, 0 } end
-	elseif nom == "arriere" then for x = L - 1, 0, -1 do t[#t + 1] = { x, P - 1 } end
-	elseif nom == "gauche" then for z = P - 1, 0, -1 do t[#t + 1] = { 0, z } end
-	else for z = 0, P - 1 do t[#t + 1] = { L - 1, z } end end
+	local w, t = murs(plan), {}
+	if nom == "avant" then for x = w.x0, w.x1 do t[#t + 1] = { x, w.z0 } end
+	elseif nom == "arriere" then for x = w.x1, w.x0, -1 do t[#t + 1] = { x, w.z1 } end
+	elseif nom == "gauche" then for z = w.z1, w.z0, -1 do t[#t + 1] = { w.x0, z } end
+	else for z = w.z0, w.z1 do t[#t + 1] = { w.x1, z } end end
 	return t
 end
 
@@ -151,8 +156,9 @@ function M.mesurer(plan, palette, monde, def, nommer)
 		if f.mur_plat > m.mur_plat then m.mur_plat, m.face_plate = f.mur_plat, nom end
 	end
 	-- débord du toit : le plus petit des quatre côtés
+	local w = murs(plan)
 	if tx0 then
-		m.debord = math.min(-tx0, tx1 - (plan.largeur - 1), -tz0, tz1 - (plan.profondeur - 1))
+		m.debord = math.min(w.x0 - tx0, tx1 - w.x1, w.z0 - tz0, tz1 - w.z1)
 	end
 	-- raccord au sol : sous le pourtour (chaque case une fois), en y = −1, du praticable (fondations ou terrain)
 	m.flottantes = 0
@@ -160,7 +166,7 @@ function M.mesurer(plan, palette, monde, def, nommer)
 	for _, nom in ipairs(FACES) do
 		for _, c in ipairs(face(plan, nom)) do
 			local k = c[1] .. "," .. c[2]
-			local dessous = not vues[k] and monde(c[1], -1, c[2])
+			local dessous = not vues[k] and monde(c[1], (w.y0 or 0) - 1, c[2])
 			vues[k] = true
 			local d = dessous and def(dessous)
 			if dessous and not (d and d.walkable) then m.flottantes = m.flottantes + 1 end
