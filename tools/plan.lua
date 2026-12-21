@@ -16,7 +16,10 @@ local existe = {}
 for ligne in io.lines(registre_txt) do existe[ligne:match("^([^\t]+)")] = true end
 
 local palettes = dofile("palettes.lua")
-local plans = { maison = dofile("plans/maison.lua") }
+local plans = {}
+for _, nom in ipairs({ "maison", "tour", "kiosque", "fontaine", "jardin" }) do
+	plans[nom] = dofile("plans/" .. nom .. ".lua")
+end
 local orienter = dofile("plans/orienter.lua")
 
 local palette, remplaces = palettes.resoudre(style, function(n) return existe[n] end)

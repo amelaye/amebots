@@ -5,7 +5,8 @@
 -- ensuite (plans/orienter.lua). param2 : escaliers et dalles en facedir (0 : monte vers +Z, 1 : +X, 2 : −Z, 3 : −X).
 -- Principes appliqués : soubassement ; travées symétriques séparées de poteaux, jamais plus de 7 blocs de mur plat ;
 -- bandeau à chaque étage ; fenêtres de 2 rangs centrées dans chaque travée, avec appui et linteau ; porte dans l'axe,
--- encadrée, avec marche et lumières ; toit à deux pans qui déborde d'un bloc, faîtage, pignons ; cheminée ; abords.
+-- encadrée, avec marche, auvent et lumières ; toit à deux pans qui déborde d'un bloc, faîtage, pignons ; cheminée ;
+-- abords.
 local M = {}
 
 local HAUTEUR_ETAGE = 4 -- plancher + 3 rangées
@@ -137,6 +138,7 @@ function M.generer(params, style)
 		end
 	end
 	poser(porte_i, 0, -1, "marche", 0)
+	poser(porte_i, 3, -1, "appui") -- auvent au-dessus de la porte
 	for dz = 2, 4 do poser(porte_i, -1, -dz, "chemin") end
 	poser(porte_i, -1, -1, "chemin")
 	for _, dx in ipairs({ -2, 2 }) do

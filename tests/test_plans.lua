@@ -129,3 +129,139 @@ T.describe("orientation", function()
 		T.ok(select(2, orienter.compiler(plan, { mur = "x" }, { x = 0, y = 0, z = 0 }, "sud")):find("rôle", 1, true))
 	end)
 end)
+
+-- Les plans du J6 au-delà de la maison : tour, kiosque, fontaine, jardin.
+local PLANS = {}
+for _, nom in ipairs({ "maison", "tour", "kiosque", "fontaine", "jardin" }) do
+	PLANS[nom] = dofile(ROOT .. "/plans/" .. nom .. ".lua")
+end
+
+T.describe("plans : tous", function()
+	local roles = {}
+	for _, r in ipairs(palettes.ROLES) do roles[r] = true end
+
+	T.it("chaque plan × style : déterministe, rôles de palette, rien hors de l'emprise, compilable", function()
+		for nom, gen in pairs(PLANS) do
+			for _, style in ipairs(palettes.noms()) do
+				local a = gen.generer({ largeur = 9, profondeur = 9, etages = 2 }, style)
+				local b = gen.generer({ largeur = 9, profondeur = 9, etages = 2 }, style)
+				T.eq(#a.noeuds, #b.noeuds, nom)
+				for i, n in ipairs(a.noeuds) do
+					T.eq(table.concat(n, " "), table.concat(b.noeuds[i], " "), nom .. " déterministe")
+					T.ok(roles[n[4]], nom .. " : rôle connu : " .. tostring(n[4]))
+					T.ok(n[1] >= a.emprise.x0 and n[1] <= a.emprise.x1 and n[3] >= a.emprise.z0 and n[3] <= a.emprise.z1
+						and n[2] < a.hauteur, ("%s %s : dans l'emprise : %d,%d,%d"):format(nom, style, n[1], n[2], n[3]))
+				end
+				local p = palettes.resoudre(style, existe)
+				T.ok(orienter.compiler(a, p, { x = 0, y = 0, z = 0 }, "est") ~= nil, nom .. " " .. style .. " compilé")
+				T.ok(a.meta and a.meta.fenetres and a.meta.lumieres, nom .. " : meta")
+			end
+		end
+	end)
+
+	T.it("bornes : côtés impairs ramenés dans les bornes de chaque plan", function()
+		for nom, gen in pairs(PLANS) do
+			local grand, petit = gen.generer({ largeur = 99, profondeur = 99, etages = 9 }, "rustique"),
+				gen.generer({ largeur = 1, profondeur = 1, etages = 0 }, "rustique")
+			T.eq(grand.largeur % 2, 1, nom)
+			T.eq(petit.largeur % 2, 1, nom)
+			T.ok(grand.largeur <= 17 and petit.largeur >= 5, nom .. " : " .. petit.largeur .. "–" .. grand.largeur)
+		end
+	end)
+end)
+
+T.describe("plans : tour, kiosque, fontaine, jardin", function()
+	T.it("tour : porte et marche dans l'axe, une fenêtre par façade et par étage, façade avant symétrique", function()
+		for _, style in ipairs(palettes.noms()) do
+			local p = PLANS.tour.generer({ largeur = 7, etages = 3 }, style)
+			local c = cles(p)
+			T.eq(c["3,1,0"][4], "porte")
+			T.eq(c["3,0,-1"][4], "marche")
+			T.eq(p.meta.fenetres, 4 * 3 - 1)
+			for y = 0, 14 do
+				for x = -1, 7 do
+					local a, b = c[x .. "," .. y .. ",0"], c[(6 - x) .. "," .. y .. ",0"]
+					T.eq(a and a[4], b and b[4], ("%s : symétrie en x = %d, y = %d"):format(style, x, y))
+				end
+			end
+		end
+	end)
+
+	T.it("tour : créneaux symétriques sur un encorbellement (médiéval), pyramide à sommet unique sinon", function()
+		local p = PLANS.tour.generer({ largeur = 7, etages = 2 }, "medieval")
+		local c = cles(p)
+		T.eq(c["-1,8,3"][4], "accent", "encorbellement")
+		for i = -1, 7 do
+			T.eq(c[i .. ",9,-1"] ~= nil, true, "parapet")
+			T.eq(c[i .. ",10,-1"] ~= nil, c[(6 - i) .. ",10,-1"] ~= nil, "merlons symétriques")
+		end
+		T.ok(c["-1,10,-1"] and c["7,10,-1"], "merlon à chaque coin")
+		local r = cles(PLANS.tour.generer({ largeur = 7, etages = 2 }, "rustique"))
+		T.eq(r["3,13,3"][4], "toit_dalle", "sommet de la pyramide")
+		T.eq(r["3,9,-1"][5], 0, "pan sud : monte vers +Z")
+		T.eq(r["-1,9,3"][5], 1, "pan ouest : monte vers +X")
+	end)
+
+	T.it("kiosque : entrée ouverte dans l'axe, poteaux aux angles, garde-corps, lanterne accrochée au sommet", function()
+		local p = PLANS.kiosque.generer({ largeur = 7 })
+		local c = cles(p)
+		T.eq(c["3,1,0"], nil, "entrée ouverte")
+		for y = 1, 3 do T.eq(c["0," .. y .. ",0"][4], "poutre") end
+		T.eq(c["2,1,0"][4], "poutre", "poteau à gauche de l'entrée")
+		T.eq(c["1,1,0"][4], "cloture")
+		T.eq(c["0,1,3"][4], "poutre", "poteau au milieu du côté")
+		local lanterne
+		for _, n in ipairs(p.noeuds) do if n[4] == "lumiere" then lanterne = n end end
+		T.eq(c[lanterne[1] .. "," .. (lanterne[2] + 1) .. "," .. lanterne[3]][4], "toit_dalle", "sous le sommet")
+	end)
+
+	T.it("fontaine : toute l'eau dans la margelle, la chute retombe dans le bassin, fond sous chaque source", function()
+		for _, l in ipairs({ 5, 7, 9 }) do
+			local p = PLANS.fontaine.generer({ largeur = l })
+			local c, m = cles(p), l - 1
+			for x = 0, m do
+				for z = 0, m do
+					if x == 0 or z == 0 or x == m or z == m then T.eq(c[x .. ",0," .. z][4], "base", "margelle") end
+				end
+			end
+			local haut
+			for _, n in ipairs(p.noeuds) do
+				if n[4] == "eau" then
+					local x, y, z = n[1], n[2], n[3]
+					T.ok(x >= 1 and x <= m - 1 and z >= 1 and z <= m - 1, ("eau dans la margelle : %d,%d,%d"):format(x, y, z))
+					if y == 0 then
+						T.eq(c[x .. ",-1," .. z][4], "base", "fond du bassin")
+					else
+						haut = n
+					end
+				end
+			end
+			-- la source du haut : sur la colonne, et ses voisines (où l'eau tombe) au-dessus du bassin
+			local dessous = c[haut[1] .. "," .. (haut[2] - 1) .. "," .. haut[3]]
+			T.ok(dessous and dessous[4] ~= "eau", "la source du haut repose sur la colonne")
+			for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+				local x, z = haut[1] + d[1], haut[3] + d[2]
+				T.ok(x >= 1 and x <= m - 1 and z >= 1 and z <= m - 1 and c[x .. ",0," .. z][4] == "eau",
+					"la chute retombe dans le bassin")
+			end
+		end
+	end)
+
+	T.it("jardin : entrée entre deux lumières, allée continue jusqu'aux bancs, symétrique de part et d'autre", function()
+		local p = PLANS.jardin.generer({ largeur = 11, profondeur = 9 })
+		local c = cles(p)
+		T.eq(c["5,0,0"][4], "marche", "seuil de l'entrée")
+		T.eq(c["4,0,0"][4], "lumiere_ext")
+		T.eq(c["6,0,0"][4], "lumiere_ext")
+		for z = -2, 7 do T.eq(c["5,-1," .. z][4], "chemin", "allée en z = " .. z) end
+		T.eq(c["4,0,7"][4], "marche", "banc")
+		T.eq(c["4,0,7"][5], 0, "banc tourné vers l'entrée")
+		for _, n in ipairs(p.noeuds) do
+			local s = c[(10 - n[1]) .. "," .. n[2] .. "," .. n[3]]
+			T.eq(s and s[4], n[4], ("symétrie : %d,%d,%d"):format(n[1], n[2], n[3]))
+		end
+		local fleurs = 0
+		for _, n in ipairs(p.noeuds) do if n[4] == "plante" then fleurs = fleurs + 1 end end
+		T.ok(fleurs > 0, "des fleurs dans les parterres")
+	end)
+end)

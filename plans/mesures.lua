@@ -100,13 +100,14 @@ function M.mesurer(plan, palette, monde, def, nommer)
 	m.mur_plat, m.face_plate = 0, nil
 	for _, nom in ipairs(FACES) do
 		local cases = face(plan, nom)
-		local f = { mur_plat = 0, fenetres = 0, rythme = true }
+		local f = { mur_plat = 0, fenetres = 0, rythme = true, murs = 0 }
 		local colonnes = {}
 		for y = 0, plan.hauteur do
 			local suite, avant = 0, nil
 			for i, c in ipairs(cases) do
 				local role = roles[c[1] .. "," .. y .. "," .. c[2]]
 				if role and MUR[role] then
+					f.murs = f.murs + 1
 					suite = (role == avant) and suite + 1 or 1
 					f.mur_plat = math.max(f.mur_plat, suite)
 				else
@@ -175,7 +176,7 @@ function M.phrases(m, nommer)
 	end
 	for _, nom in ipairs(FACES) do
 		local f = m.faces[nom]
-		if f.fenetres == 0 and f.longueur >= 5 then
+		if f.fenetres == 0 and f.longueur >= 5 and f.murs > 0 then -- un kiosque ou un jardin n'a pas de mur
 			t[#t + 1] = ("façade %s sans fenêtre"):format(NOMS_FACES[nom])
 		elseif not f.rythme then
 			t[#t + 1] = ("fenêtres de la façade %s irrégulières"):format(NOMS_FACES[nom])

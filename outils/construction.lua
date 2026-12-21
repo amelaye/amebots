@@ -14,7 +14,10 @@ local communs = dofile(mp .. "/outils/communs.lua")
 
 local M = { palettes = palettes }
 local S = core.get_translator("amebots")
-local PLANS = { maison = dofile(mp .. "/plans/maison.lua") }
+local PLANS = {}
+for _, nom in ipairs({ "maison", "tour", "kiosque", "fontaine", "jardin" }) do
+	PLANS[nom] = dofile(mp .. "/plans/" .. nom .. ".lua")
+end
 local FOURNITURES_HEURE = 4000 -- objets reçus par heure au plus (SPEC §10.6 : plafond horaire)
 local PENTE_MAX = 4            -- écart de hauteur du terrain sous le bâtiment, au-delà : terrasser d'abord
 local NORMALE_AVANT = { x = 0, z = -1 } -- façade avant du repère local (plans/)
@@ -181,6 +184,10 @@ function M.preparer(bot, args, lieu)
 			local wx, wz = orienter.tourner(orientation, lx, lz)
 			local s = surface(ox + wx, oz + wz, lieu.y + 8, lieu.y - 8)
 			if not s then return nil, S("pas de sol sous le bâtiment (à 8 blocs du lieu), ou carte pas encore générée") end
+			-- une construction n'est pas un sol : jamais de bâtiment posé sur un autre (constaté au J6 : un kiosque
+			-- posé sur la colonne d'une fontaine)
+			local dessus = lire_noeud(ox + wx, s, oz + wz)
+			if not terrain.naturel(def_noeud(dessus)) then return nil, S("la place est prise (@1)", lisible(dessus)) end
 			hauts[lx .. "," .. lz] = s
 			y0 = math.max(y0 or s, s)
 			bas = math.min(bas, s)
@@ -209,7 +216,15 @@ function M.preparer(bot, args, lieu)
 	for _, n in ipairs(noeuds) do
 		local p = n.pos
 		if not amebots.presence.dans_territoire(p) then return nil, S("le chantier sort du territoire") end
-		if not amebots.zones.zone_de_travail(bot, p) then return nil, S("le chantier sort de tes zones de travail") end
+		local zone = amebots.zones.zone_de_travail(bot, p)
+		if not zone then return nil, S("le chantier sort de tes zones de travail") end
+		if amebots.garde.source_eau_au_bord(n.nom, p, zone) then return nil, S("eau trop près du bord de la zone") end
+		-- la place est libre : air, terrain naturel, ce qu'on recouvre en bâtissant, ou déjà le bon bloc (reprise)
+		local la = core.get_node_or_nil(p)
+		local d = la and core.registered_nodes[la.name]
+		if la and la.name ~= n.nom and d and not d.buildable_to and not terrain.naturel(d) then
+			return nil, S("la place est prise (@1)", lisible(la.name))
+		end
 		for _, k in ipairs({ "x", "y", "z" }) do min[k], max[k] = math.min(min[k], p[k]), math.max(max[k], p[k]) end
 		occupe[core.pos_to_string(p)] = true
 	end
@@ -231,16 +246,18 @@ function M.preparer(bot, args, lieu)
 			end
 		end
 	end
-	-- étapes : déblai, fondations, puis le plan de bas en haut ; la porte se pose de dehors, face à la façade
+	-- étapes : déblai, fondations, puis le plan de bas en haut ; la porte se pose de dehors, face à la façade ; l'eau
+	-- en tout dernier, une fois margelles et colonnes posées (sinon elle coulerait par une brèche, hors du chantier)
 	local nx, nz = orienter.tourner(orientation, NORMALE_AVANT.x, NORMALE_AVANT.z)
-	local etapes = {}
+	local etapes, eau = {}, {}
 	for _, d in ipairs(deblai) do etapes[#etapes + 1] = d end
 	for _, f in ipairs(fondations) do etapes[#etapes + 1] = f end
 	for _, n in ipairs(noeuds) do
 		local etape = { op = "placer", pos = n.pos, nom = n.nom, param2 = n.param2 }
 		if n.role == "porte" then etape.depuis = { x = n.pos.x + 2 * nx, y = y0, z = n.pos.z + 2 * nz } end
-		etapes[#etapes + 1] = etape
+		if n.role == "eau" then eau[#eau + 1] = etape else etapes[#etapes + 1] = etape end
 	end
+	for _, s in ipairs(eau) do etapes[#etapes + 1] = s end
 	return { etapes = etapes, origine = { x = ox, y = y0, z = oz }, y0 = y0, emprise = { min, max }, plan = plan,
 		orientation = orientation }
 end

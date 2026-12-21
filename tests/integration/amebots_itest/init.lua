@@ -414,6 +414,7 @@ step("annulation", function(next_step)
 	check(noeud(P[1]) == "air" and noeud(P[3]) == "air", "annulation : les pierres d'Archi sont retirées")
 	check(noeud(P[2]) == "default:wood", "annulation : la modification de l'humain n'est pas écrasée")
 	check(reponse:find("laissé", 1, true) ~= nil, "annulation : compte rendu (" .. reponse .. ")")
+	core.set_node(P[2], { name = "air" }) -- l'humain reprend sa planche (sinon Archi refuserait d'y bâtir sa maison)
 	next_step()
 end)
 
@@ -712,6 +713,41 @@ step("terrain et inspection (J6)", function(next_step)
 			check(fin == true and tous(t2, avant_sol) and terre, ("bande remblayée avec la terre creusée (%s ; sols %s)")
 				:format(plain(tostring(pourquoi)), table.concat(t2, ",")))
 			check(amebots.e.bots[ARCHI].quarantaine == nil, "aucune quarantaine après le terrassement")
+			next_step()
+		end)
+	end)
+end)
+
+-- J6. Une fontaine dans un second chantier d'Archi : margelle et colonne d'abord, l'eau en tout dernier ; une fois
+-- l'eau installée, pas une goutte hors de la margelle. Puis un plan au même endroit : refusé d'avance (place prise).
+step("fontaine (J6)", function(next_step)
+	check(tape("itest_admin", "/amebots zone ouvrir Archi chantier 8,5,-20 20,20,-8"):find("ouverte", 1, true) ~= nil,
+		"second chantier d'Archi ouvert")
+	local outil = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.construire_plan
+	local fin, pourquoi
+	local r = outil.executer(ARCHI, { plan = "fontaine", style = "medieval", largeur = 5, profondeur = 5,
+		lieu = { x = 14, y = 9, z = -14 }, orientation = "sud" }, function(ok, raison) fin, pourquoi = ok, raison end)
+	check(r.ok and r.duree == "tache", "fontaine lancée (" .. plain(tostring(r.resume)) .. ")")
+	wait_for(function() return fin ~= nil end, 120, function()
+		check(fin == true, "fontaine finie (" .. plain(tostring(pourquoi)) .. ")")
+		core.after(4, function() -- le temps que l'eau de la colonne retombe et se pose
+			local liste = (core.parse_json(amebots.stockage:get_string("chantiers")) or {}).liste or {}
+			local ch
+			for _, c in pairs(liste) do if c.plan == "fontaine" then ch = c end end
+			local o = ch and ch.origine or { x = 0, y = 0, z = 0 }
+			local sources = core.find_nodes_in_area({ x = o.x, y = o.y, z = o.z }, { x = o.x + 4, y = o.y + 4, z = o.z + 4 },
+				{ "default:water_source" })
+			check(#sources == 9, ("bassin rempli et source sur la colonne : %d sources sur 9"):format(#sources))
+			local dehors = 0
+			for _, p in ipairs(core.find_nodes_in_area({ x = o.x - 4, y = o.y - 2, z = o.z - 4 },
+					{ x = o.x + 8, y = o.y + 6, z = o.z + 8 }, { "group:water" })) do
+				if p.x < o.x + 1 or p.x > o.x + 3 or p.z < o.z + 1 or p.z > o.z + 3 then dehors = dehors + 1 end
+			end
+			check(ch ~= nil and dehors == 0, ("pas une goutte hors de la margelle (%d)"):format(dehors))
+			local pris = outil.executer(ARCHI, { plan = "kiosque", style = "medieval", largeur = 5, profondeur = 5,
+				lieu = { x = 14, y = 9, z = -14 } }, function() end)
+			check(not pris.ok and plain(pris.resume):find("place est prise", 1, true) ~= nil,
+				"un plan sur la fontaine : refusé d'avance (" .. plain(tostring(pris.resume)) .. ")")
 			next_step()
 		end)
 	end)

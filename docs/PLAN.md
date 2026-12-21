@@ -311,6 +311,15 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   vitesse visant aussitôt le suivant (l'élan gardé vers un point dépassé a mené le corps d'Inge dans un bloc pas
   encore actif, qui l'a effacé). `make itest` : 233 contrôles, 2 passes sur 2.
 
+- 2026-12-21 — **Plans `tour`, `kiosque`, `fontaine`, `jardin`** (avec `maison` : les 5 plans du J6), briques communes
+  dans `plans/commun.lua`, rôles `eau`, `haie`, `plante2` ajoutés aux palettes. Relus par `build-architect` sur rendu
+  (trois passes) : maison 14/16/16, tour 15/16/16, kiosque 15/15,5/15, fontaine 15 ×3, jardin 14/14/13,5 puis
+  clôture claire en colombages. **Eau** : posée en tout dernier par `construire_plan` (margelle et colonne d'abord :
+  sinon elle coule par une brèche, hors du chantier), refus d'avance si une source est à moins de 2 blocs du bord de
+  la zone (le garde-fou en fait un refus grave). **Place prise** : refus d'avance si un bloc qui n'est ni terrain ni
+  recouvrable occupe une case du plan, et **jamais de bâtiment posé sur un autre** (constaté : un kiosque posé sur
+  la colonne d'une fontaine). `make itest` : 239 contrôles, fontaine bâtie, pas une goutte hors de la margelle.
+
 ## Questions
 
 Réglées le 2026-12-15 (voir Décisions) : Q1 incarnation + soupapes, Q2 matériel et gabarits, Q3 noms exacts,

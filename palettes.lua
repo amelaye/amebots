@@ -10,7 +10,7 @@ local M = {}
 -- dalle), sol, vitrage, appui de fenêtre (dalle), marche (escalier), porte, lumières (dedans, dehors), clôture,
 -- plantes, chemin.
 M.ROLES = { "base", "mur", "mur2", "accent", "poutre", "toit", "toit_escalier", "toit_dalle", "sol", "verre", "appui",
-	"marche", "porte", "lumiere", "lumiere_ext", "cloture", "plante", "chemin" }
+	"marche", "porte", "lumiere", "lumiere_ext", "cloture", "plante", "plante2", "chemin", "eau", "haie" }
 
 M.STYLES = {
 	rustique = { -- bois clair, poteaux de rondins, toit de chaume
@@ -20,7 +20,9 @@ M.STYLES = {
 		sol = { "default:pine_wood" }, verre = { "xpanes:pane_flat", "default:glass" }, appui = { "stairs:slab_wood" },
 		marche = { "stairs:stair_cobble" }, porte = { "doors:door_wood" },
 		lumiere = { "default:meselamp" }, lumiere_ext = { "default:mese_post_light", "default:torch" },
-		cloture = { "default:fence_wood" }, plante = { "flowers:rose", "flowers:tulip" }, chemin = { "default:gravel" },
+		cloture = { "default:fence_wood" }, plante = { "flowers:rose", "flowers:tulip" },
+		plante2 = { "flowers:tulip", "flowers:rose" }, chemin = { "default:gravel" },
+		eau = { "default:water_source" }, haie = { "default:bush_leaves", "default:leaves" },
 	},
 	medieval = { -- pierre de taille grise, bois sombre, toit de planches sombres
 		base = { "default:mossycobble", "default:cobble" }, mur = { "default:stonebrick" },
@@ -31,7 +33,9 @@ M.STYLES = {
 		marche = { "stairs:stair_mossycobble", "stairs:stair_cobble" }, porte = { "doors:door_wood" },
 		lumiere = { "default:meselamp" }, lumiere_ext = { "default:mese_post_light", "default:torch" },
 		cloture = { "walls:cobble", "default:fence_junglewood" }, plante = { "flowers:dandelion_yellow" },
-		chemin = { "default:cobble" },
+		plante2 = { "flowers:viola", "flowers:dandelion_white" },
+		chemin = { "default:cobble" }, eau = { "default:water_source" },
+		haie = { "default:pine_bush_needles", "default:bush_leaves" },
 	},
 	colombages = { -- enduit clair entre des poutres sombres, toit de tuiles rouges
 		base = { "default:cobble" }, mur = { "default:silver_sandstone" }, mur2 = { "default:sandstone" },
@@ -40,8 +44,10 @@ M.STYLES = {
 		sol = { "default:acacia_wood" }, verre = { "xpanes:pane_flat", "default:glass" },
 		appui = { "stairs:slab_junglewood" }, marche = { "stairs:stair_cobble" }, porte = { "doors:door_wood" },
 		lumiere = { "default:meselamp" }, lumiere_ext = { "default:mese_post_light", "default:torch" },
-		cloture = { "default:fence_junglewood" }, plante = { "flowers:geranium", "flowers:rose" },
-		chemin = { "default:stone_block", "default:gravel" },
+		cloture = { "default:fence_aspen_wood", "default:fence_junglewood" }, plante = { "flowers:geranium", "flowers:rose" },
+		plante2 = { "flowers:rose", "flowers:geranium" },
+		chemin = { "default:stone_block", "default:gravel" }, eau = { "default:water_source" },
+		haie = { "default:blueberry_bush_leaves", "default:bush_leaves" },
 	},
 }
 

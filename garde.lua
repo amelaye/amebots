@@ -49,6 +49,7 @@ local function source_eau_au_bord(nom, pos, zone)
 	return pos.x - zone.p1.x < 2 or zone.p2.x - pos.x < 2 or pos.z - zone.p1.z < 2 or zone.p2.z - pos.z < 2
 		or zone.p2.y - pos.y < 2
 end
+M.source_eau_au_bord = source_eau_au_bord -- vérifié d'avance par les outils (refus grave pendant le travail)
 
 local function controles(bot, op, pos, objet)
 	local cfg, zones = amebots.cfg, amebots.zones

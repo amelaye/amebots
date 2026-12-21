@@ -158,6 +158,20 @@ T.describe("mesures d'un chantier", function()
 		T.contains(texte, "flotte sur 20 colonne(s)")
 	end)
 
+	T.it("ouvrages sans murs (kiosque, fontaine, jardin) : aucune façade dite « sans fenêtre »", function()
+		for _, nom in ipairs({ "kiosque", "fontaine", "jardin" }) do
+			local p = dofile(ROOT .. "/plans/" .. nom .. ".lua").generer({ largeur = 9, profondeur = 9 }, "medieval")
+			local cases = {}
+			for _, n in ipairs(p.noeuds) do cases[n[1] .. "," .. n[2] .. "," .. n[3]] = palette[n[4]] end
+			local m = mesures.mesurer(p, palette, function(x, y, z)
+				return cases[x .. "," .. y .. "," .. z] or (y < 0 and "default:dirt" or "air")
+			end, def_bloc)
+			T.eq(m.faits, m.total, nom)
+			local texte = table.concat(m.phrases, " ; ")
+			T.ok(not texte:find("sans fenêtre", 1, true), nom .. " : " .. texte)
+		end
+	end)
+
 	T.it("mur plat trop long et façade aveugle signalés ; familles des matériaux", function()
 		local p = { largeur = 11, profondeur = 5, hauteur = 3, noeuds = {} }
 		for x = 0, 10 do p.noeuds[#p.noeuds + 1] = { x, 1, 0, "mur", 0 } end
