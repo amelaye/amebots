@@ -15,7 +15,9 @@ local ollama = dofile(mp .. "/esprit/ollama.lua")
 local communs = dofile(mp .. "/outils/communs.lua")
 local construction = dofile(mp .. "/outils/construction.lua")
 local conception = dofile(mp .. "/outils/conception.lua")
+local savoir = dofile(mp .. "/outils/savoir.lua")
 conception.init(construction)
+amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
 local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif }
 local f = file_mod.nouvelle()
@@ -26,6 +28,10 @@ local bots = {} -- [nom] = { prochaine, generation, occupe, dernier_refus, en_po
 -- redémarré), il se met au travail sans attendre sa première réflexion d'inactivité (demande de l'administratrice).
 M.PRISE_DE_POSTE = "PRISE DE POSTE : tu arrives au travail. Mets-toi au travail tout de suite : choisis une action "
 	.. "utile de ton métier, dans tes zones."
+-- Initiative (J6b) : sans instruction, un bot feuillette les objets de son métier, en choisit un, cherche sa recette et
+-- le fabrique, comme un joueur avec unified_inventory.
+M.INACTIF = "Rien de prévu depuis un moment. Que fais-tu ? Si tu ne sais pas : feuillette les objets de ton métier "
+	.. "(parcourir_objets), choisis-en un, cherche sa recette (chercher_recette) et fabrique-le."
 
 local function maintenant() return core.get_us_time() / 1e6 end
 local function texte(s) return core.get_translated_string("fr", s or "") end
@@ -55,10 +61,13 @@ function M.outils(fiche)
 	local voulus = {}
 	for _, o in ipairs(fiche.outils) do voulus[o] = true end
 	local t = { liste = {}, defs = {} }
-	for _, nom in ipairs(communs.liste) do
-		if voulus.communs or voulus[nom] then
-			t.liste[#t.liste + 1] = nom
-			t.defs[nom] = communs.defs[nom]
+	for _, famille in ipairs({ communs, savoir }) do -- outils communs (« communs » dans la fiche : tous)
+		if famille == savoir then savoir.preparer_defs() end
+		for _, nom in ipairs(famille.liste) do
+			if voulus.communs or voulus[nom] then
+				t.liste[#t.liste + 1] = nom
+				t.defs[nom] = famille.defs[nom]
+			end
 		end
 	end
 	for _, famille in ipairs({ construction, conception }) do -- outils de métier écrits (J6 : Archi)
@@ -127,10 +136,20 @@ local function etat_texte(nom)
 		t[#t + 1] = z and ("Tu es dans ta zone %d (%s)."):format(z.id, z.type) or "Tu es hors de tes zones."
 	end
 	t[#t + 1] = ("Santé : %d/20."):format(amebots.sante.pv(nom))
+	local mods = prompt.mods_metier(amebots.fiches.par_nom[nom])
+	if #mods > 0 then t[#t + 1] = "Mods de ton métier sur ce serveur : " .. table.concat(mods, ", ") .. "." end
 	t[#t + 1] = "Inventaire : " .. communs.defs.inventaire.executer(nom).resume .. "."
+	-- remplissage du sac : un fait, pas une consigne (quand jeter, c'est au modèle de le voir)
+	local pleines, cases = 0, 0
+	for _, p in ipairs(amebots.actions.inventaire.get(nom):get_list("main")) do
+		cases = cases + 1
+		if not p:is_empty() then pleines = pleines + 1 end
+	end
+	t[#t + 1] = ("Sac : %d/%d cases%s."):format(pleines, cases, pleines >= cases - 2 and " (presque plein)" or "")
 	for _, r in ipairs(b(nom).recents) do t[#t + 1] = "Récemment : " .. r end
 	return table.concat(t, "\n")
 end
+M.etat_texte = etat_texte -- l'état tel que le modèle le lit (tests, /amebots journal)
 
 local ENCHAINES_MAX = 3 -- décisions de suite sans tâche ni attente (consultations, refus)
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
@@ -341,7 +360,7 @@ function M.pas()
 				file_mod.ajouter(f, nom, 3, M.PRISE_DE_POSTE, t)
 			elseif t >= e.prochaine and not e.occupe and not f.attente[nom] and not amebots.deplacement.en_cours[nom] then
 				e.prochaine = t + cfg.reflexion_inactif
-				file_mod.ajouter(f, nom, 4, "Rien de prévu depuis un moment. Que fais-tu ?", t)
+				file_mod.ajouter(f, nom, 4, M.INACTIF, t)
 			end
 		end
 	end

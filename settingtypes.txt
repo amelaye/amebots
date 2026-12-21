@@ -82,7 +82,7 @@ amebots_ollama_timeout (Délai d'Ollama) int 180 3 600
 # poste du bot, que personne n'attend.
 amebots_ollama_timeout_premier (Délai du premier appel d'un modèle) int 600 60 1800
 
-# Mods cachés (comme chester) : jamais nommés, jamais proposés aux bots (catalogue des conceptions, savoir), séparés
+# Mods cachés : jamais nommés, jamais proposés aux bots (catalogue des conceptions, savoir, fournitures), séparés
 # par des virgules.
 amebots_mods_caches (Mods cachés) string friandises,paleocave
 

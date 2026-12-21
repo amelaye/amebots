@@ -1,0 +1,380 @@
+{
+ "description": "Sans aucune instruction, Pioche, Sillon et Archi prennent leur poste puis, à leur réflexion d'inactivité, feuillettent les objets du serveur comme un joueur dans unified_inventory, en choisissent un de leur métier, cherchent sa recette et disent pourquoi (jalon J6b). Plafond du serveur : 3 appels au modèle par minute pour tous les bots (amebots_max_appels_minute) ; trois chaînes de 3 décisions prennent donc quelques minutes.",
+ "exigences": "SPEC §11 (objets du serveur, initiative) ; PLAN J6b",
+ "bots": [
+  "Pioche",
+  "Sillon",
+  "Archi"
+ ],
+ "reflexion": 20,
+ "carte": 0,
+ "calme": false,
+ "faux_ollama": [
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "PRISE DE POSTE",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) je prends mon poste",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 10,
+      "raison": "j'arrive"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\nRien de prévu",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) je feuillette",
+    "dire": "Je regarde les pioches. Celle en bois casse tout le temps.",
+    "a": "",
+    "action": {
+     "outil": "parcourir_objets",
+     "args": {
+      "categorie": "outils",
+      "recherche": "pick"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\nrésultat de parcourir_objets",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) celui-là",
+    "dire": "La pioche en pierre : deux fois plus solide, et la pierre, j'en ai à revendre.",
+    "a": "",
+    "action": {
+     "outil": "chercher_recette",
+     "args": {
+      "objet": "default:pick_stone",
+      "sens": "recette"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\nrésultat de chercher_recette",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) noté",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "je réfléchis"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "PRISE DE POSTE",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) je prends mon poste",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 10,
+      "raison": "j'arrive"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\nRien de prévu",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) je feuillette",
+    "dire": "Voyons ce qu'il y a pour travailler la terre.",
+    "a": "",
+    "action": {
+     "outil": "parcourir_objets",
+     "args": {
+      "categorie": "tous",
+      "recherche": "hoe"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\nrésultat de parcourir_objets",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) celui-là",
+    "dire": "Une houe en bois, pour commencer un champ. Le reste viendra.",
+    "a": "",
+    "action": {
+     "outil": "chercher_recette",
+     "args": {
+      "objet": "farming:hoe_wood",
+      "sens": "recette"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\nrésultat de chercher_recette",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) noté",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "je réfléchis"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "PRISE DE POSTE",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) je prends mon poste",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 10,
+      "raison": "j'arrive"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\nRien de prévu",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) je feuillette",
+    "dire": "Je feuillette les matériaux. Il me faut une idée.",
+    "a": "",
+    "action": {
+     "outil": "parcourir_objets",
+     "args": {
+      "categorie": "construction",
+      "recherche": "brick"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\nrésultat de parcourir_objets",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) celui-là",
+    "dire": "La brique. Chaude, régulière, elle vieillit bien.",
+    "a": "",
+    "action": {
+     "outil": "chercher_recette",
+     "args": {
+      "objet": "default:brick",
+      "sens": "recette"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\nrésultat de chercher_recette",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) noté",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "je réfléchis"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "pause": 5
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^chercher_recette$"
+    }
+   },
+   "delai": 300,
+   "delai_reel": 1500,
+   "nom": "Pioche choisit un objet et cherche sa recette, sans instruction"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^parcourir_objets$",
+     "resultat": "page 1/"
+    }
+   },
+   "nom": "Pioche a d'abord feuilleté les objets (une page lue)"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^chercher_recette$",
+     "resultat": "\\(default:pick_stone\\)"
+    }
+   },
+   "nom": "Pioche : la recette de default:pick_stone lui revient",
+   "mode": "faux"
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Pioche",
+     "min": 1
+    }
+   },
+   "nom": "Pioche dit ce qu'il choisit",
+   "mode": "faux"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^chercher_recette$"
+    }
+   },
+   "delai": 300,
+   "delai_reel": 1500,
+   "nom": "Sillon choisit un objet et cherche sa recette, sans instruction"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^parcourir_objets$",
+     "resultat": "page 1/"
+    }
+   },
+   "nom": "Sillon a d'abord feuilleté les objets (une page lue)"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^chercher_recette$",
+     "resultat": "\\(farming:hoe_wood\\)"
+    }
+   },
+   "nom": "Sillon : la recette de farming:hoe_wood lui revient",
+   "mode": "faux"
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Sillon",
+     "min": 1
+    }
+   },
+   "nom": "Sillon dit ce qu'il choisit",
+   "mode": "faux"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Archi",
+     "outil": "^chercher_recette$"
+    }
+   },
+   "delai": 300,
+   "delai_reel": 1500,
+   "nom": "Archi choisit un objet et cherche sa recette, sans instruction"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Archi",
+     "outil": "^parcourir_objets$",
+     "resultat": "page 1/"
+    }
+   },
+   "nom": "Archi a d'abord feuilleté les objets (une page lue)"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Archi",
+     "outil": "^chercher_recette$",
+     "resultat": "\\(default:brick\\)"
+    }
+   },
+   "nom": "Archi : la recette de default:brick lui revient",
+   "mode": "faux"
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Archi",
+     "min": 1
+    }
+   },
+   "nom": "Archi dit ce qu'il choisit",
+   "mode": "faux"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "feuillette les objets de ton métier"
+    }
+   },
+   "mode": "toujours",
+   "nom": "la réflexion d'inactivité propose de feuilleter les objets (J6b)"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  }
+ ]
+}

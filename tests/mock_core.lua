@@ -36,6 +36,7 @@ function Mock.new(opts)
 
 	local core = {
 		registered_nodes = {}, registered_items = {}, registered_aliases = {}, registered_chatcommands = {},
+		registered_ores = {}, registered_decorations = {},
 		registered_on_chat_messages = {}, registered_globalsteps = {}, registered_entities = {},
 		registered_on_joinplayers = {}, registered_on_leaveplayers = {}, registered_privileges = {},
 	}
@@ -136,6 +137,9 @@ function Mock.new(opts)
 	end
 	-- Comme le moteur : le texte traduit (ici, l'original) sans les marqueurs de traduction.
 	function core.get_translated_string(_, s) return plain(s) end
+	-- Recettes du moteur : celles que le test range dans env.recettes[nom] (aucune sinon).
+	env.recettes = {}
+	function core.get_all_craft_recipes(nom) return env.recettes[nom] end
 	env.lag = 0
 	function core.get_server_max_lag() return env.lag end
 	function core.formspec_escape(s) return (s:gsub("[%[%];,\\]", "\\%0")) end
@@ -220,6 +224,13 @@ function Mock.new(opts)
 	function Pile:get_name() return self.nom end
 	function Pile:get_count() return self.n end
 	function Pile:to_string() return self:is_empty() and "" or (self.nom .. " " .. self.n) end
+	function Pile:take_item(k)
+		k = math.min(k or 1, self.n)
+		local pris = ItemStack(self.nom .. " " .. k)
+		self.n = self.n - k
+		if self.n == 0 then self.nom = "" end
+		return pris
+	end
 	ItemStack = function(s)
 		if type(s) == "table" then s = s:to_string() end
 		local nom, n = tostring(s or ""):match("^(%S*)%s*(%d*)")

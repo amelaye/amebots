@@ -51,6 +51,9 @@ amebots_ollama_modele_treuil = amebots-treuil:fake
 amebots_ollama_timeout = 3
 amebots_reflexion_inactif = 3600
 amebots_max_appels_minute = 60
+# un mod présent caché, hors liste noire (J6b) : ses objets (les sacs d'unified_inventory) ne doivent jamais
+# apparaître dans ce que les bots feuillettent
+amebots_mods_caches = friandises,paleocave,unified_inventory
 EOF
 
 python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 6 \

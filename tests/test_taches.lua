@@ -53,6 +53,31 @@ T.describe("tâches en étapes", function()
 		T.eq(b.allers, 1)
 	end)
 
+	T.it("fournitures : juste ce qui reste à poser de ce nœud, pas une pile entière (sac plein au 4e chantier)",
+		function()
+			local b = banc({ x = 0, y = 0, z = 0 })
+			local sac, demandes = {}, {}
+			amebots.actions.inventaire.case_de = function(_, nom) return (sac[nom] or 0) > 0 and 1 or nil end
+			local placer = amebots.actions.placer
+			amebots.actions.placer = function(bot, pos, nom)
+				sac[nom] = sac[nom] - 1
+				return placer(bot, pos, nom)
+			end
+			local etapes = {}
+			for x = 0, 4 do etapes[#etapes + 1] = { op = "placer", pos = { x = x, y = 9, z = 0 }, nom = "default:wood" } end
+			etapes[#etapes + 1] = { op = "placer", pos = { x = 0, y = 10, z = 0 }, nom = "default:glass" }
+			etapes[#etapes + 1] = { op = "placer", pos = { x = 1, y = 10, z = 0 }, nom = "default:wood" }
+			amebots.taches.lancer(ARCHI, "test", etapes, function(ok) b.fin = ok end, function(_, nom, n)
+				demandes[#demandes + 1] = nom .. " " .. tostring(n)
+				sac[nom] = (sac[nom] or 0) + n
+				return true, n
+			end)
+			b.tourner(40)
+			T.eq(b.fin, true)
+			T.eq(table.concat(demandes, ", "), "default:wood 6, default:glass 1", "une demande par nœud, au plus juste")
+			T.eq(sac["default:wood"], 0, "aucun reste dans le sac")
+		end)
+
 	T.it("porte : pieds poussés sur la marche à son poste devant la façade, elle est posée (blocage du J6)", function()
 		-- Poste (0, 11, −2) ; il retombe sur la marche voisine : pieds en (0, 11, −1,3), yeux à 12,5. Contrôlé aux yeux,
 		-- le poste semblait hors d'atteinte (1,66 > 1,5) et le bot y retournait sans fin.
@@ -96,5 +121,25 @@ T.describe("tâches en étapes", function()
 		T.contains(tostring(b.t.derniere), "impossible d'approcher (à ")
 		T.eq(b.monde[cle({ x = 0, y = 12, z = 0 })], nil, "pas de porte")
 		T.eq(b.monde[cle({ x = 0, y = 9, z = 1 })], "default:wood", "l'étape suivante est faite")
+	end)
+end)
+
+T.describe("déplacement : carte chargée avant le chemin", function()
+	T.it("à pied et en vol, la région entre départ et cible est chargée avant le calcul ; bornée", function()
+		T.env({ settings = { amebots_territoire = "-200,-200,200,200" } })
+		local charges, ordre = {}, {}
+		core.load_area = function(a, b) charges[#charges + 1] = { a, b }; ordre[#ordre + 1] = "charge" end
+		core.find_path = function(a, b) ordre[#ordre + 1] = "chemin"; return { a, b } end
+		local ch = amebots.deplacement.chemin(ARCHI, { x = 0, y = 9, z = 0 }, { x = 20, y = 9, z = -10 }, "marche")
+		T.ok(ch ~= nil)
+		T.eq(table.concat(ordre, ","), "charge,chemin", "chargée AVANT find_path (un bloc déchargé se lit vide)")
+		local a, b = charges[1][1], charges[1][2]
+		T.ok(a.x <= 0 and b.x >= 20 and a.z <= -10 and b.z >= 0 and a.y <= 3 and b.y >= 15, "départ et cible inclus")
+		charges = {}
+		amebots.deplacement.chemin(ARCHI, { x = 0, y = 9.5, z = 0 }, { x = 10, y = 9, z = 10 }, "vol")
+		T.ok(#charges == 1 and charges[1][2].y >= 9 + 32, "en vol : jusqu'à la hauteur de croisière")
+		charges = {}
+		amebots.deplacement.chemin(ARCHI, { x = -150, y = 9, z = 0 }, { x = 150, y = 9, z = 0 }, "marche")
+		T.eq(#charges, 0, "trop loin : rien de chargé (find_path refuserait de toute façon)")
 	end)
 end)

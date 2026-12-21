@@ -500,8 +500,14 @@ step("/stop coupe un déplacement", function(next_step)
 end)
 
 step("frontière de la zone de travail : demi-tour", function(next_step)
-	-- Mine de Pioche : x et z de -40 à -25. Élan vers l'est près du bord.
+	-- Mine de Pioche : x et z de -40 à -25. Élan vers l'est près du bord. La mine a pu être déchargée pendant le vol
+	-- d'Inge (bloc inconnu : aucune place libre trouvée, constaté le 2026-12-21) : la recharger d'abord.
+	core.load_area({ x = -40, y = 0, z = -40 }, { x = -20, y = 20, z = -20 })
 	local depart = place_libre(-27, -40, -26, -26)
+	if not depart then
+		check(false, "frontière : aucune place libre au bord est de la mine")
+		return next_step()
+	end
 	poser_corps(PIOCHE, { x = depart.x, y = 9.5, z = depart.z })
 	core.after(2.5, function()
 		local o = amebots.presence.entite.objet(PIOCHE)
@@ -853,7 +859,8 @@ step("conception générative (J6)", function(next_step)
 	local defs = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs
 	check(defs.concevoir_batiment ~= nil and defs.creer_style ~= nil,
 		"Archi a concevoir_batiment et creer_style (catalogue de matériaux réels)")
-	local lieu = { x = 13, y = 9, z = -24 }
+	-- au sud de la fontaine (z −16..−12), à l'ouest de la maison libre (x ≥ 19) : emprise x 9..15, z −27..−19
+	local lieu = { x = 12, y = 9, z = -22 }
 	local fin, pourquoi
 	local r = defs.concevoir_batiment.executer(ARCHI, { brief = "une petite maison d'essai", lieu = lieu, largeur = 11,
 		profondeur = 11 }, function(ok, raison) fin, pourquoi = ok, raison end)
@@ -914,6 +921,101 @@ step("décision valide (tâche)", function(next_step)
 		check(fini and math.abs(p.x - MINE_B.x) < 1.5 and math.abs(p.z - MINE_B.z) < 1.5,
 			"aller : Pioche marche jusqu'au repère, la fin de tâche revient au modèle ("
 			.. core.pos_to_string(vector.round(p)) .. ")")
+		next_step()
+	end)
+end)
+
+-- J6b. Les objets tels que unified_inventory les montre (même liste, mêmes catégories), un mod caché et la liste
+-- noire jamais montrés, une vraie fabrication ; puis l'initiative de bout en bout : le faux Ollama joue Pioche qui
+-- feuillette les outils, cherche la recette de la pioche en bois et la fabrique avec ce qu'il porte.
+step("savoir et objets (J6b)", function(next_step)
+	local s, ui = amebots.savoir(), rawget(_G, "unified_inventory")
+	check(ui ~= nil and #ui.items_list > 0, ("unified_inventory chargé (%d objets)"):format(ui and #ui.items_list or 0))
+	ui = ui or { items_list = {}, category_list = {}, registered_category_items = {} }
+	local attendu, caches = {}, 0
+	for _, n in ipairs(ui.items_list) do
+		if n:find("^unified_inventory:") then caches = caches + 1
+		elseif not amebots.garde.en_liste_noire(n) then attendu[#attendu + 1] = n end
+	end
+	local liste = s.objets()
+	check(caches > 0 and table.concat(liste, ",") == table.concat(attendu, ","),
+		("même liste que unified_inventory, sans le mod caché ni la liste noire (%d montrés, %d cachés)"):format(
+			#liste, caches))
+	local vus = {}
+	for _, n in ipairs(liste) do vus[n] = true end
+	check(not vus["default:lava_source"] and not vus["unified_inventory:bag_small"],
+		"ni lave (liste noire) ni sac d'unified_inventory (mod caché)")
+	check(s.resoudre("unified_inventory:bag_small") == nil and s.parcourir("tous", "bag").total == 0,
+		"le mod caché n'est ni résolu ni trouvé")
+	local NOMS = dofile(amebots.modpath .. "/savoir.lua").CATEGORIES
+	local pareil, detail = true, {}
+	for _, c in ipairs(ui.category_list) do
+		if c.name ~= "all" and c.name ~= "uncategorized" then
+			local n = 0
+			for item, oui in pairs(ui.registered_category_items[c.name] or {}) do
+				if oui and vus[item] then n = n + 1 end
+			end
+			local r = s.parcourir(NOMS[c.name] or c.name)
+			pareil = pareil and r ~= nil and r.total == n
+			detail[#detail + 1] = ("%s %d"):format(NOMS[c.name] or c.name, n)
+		end
+	end
+	check(pareil and #detail >= 6, "mêmes catégories que unified_inventory (" .. table.concat(detail, ", ") .. ")")
+	local rec = s.texte_recettes("default:pick_wood", {})
+	check(rec:find("fabrication", 1, true) and rec:find("« wood »", 1, true), "recette lue dans unified_inventory : "
+		.. rec)
+	-- une vraie fabrication : planches de deux bois (groupe wood) et bâtons
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE]).defs
+	local inv = amebots.actions.inventaire.get(PIOCHE)
+	inv:add_item("main", "default:pine_wood 2")
+	inv:add_item("main", "default:wood 1")
+	inv:add_item("main", "default:stick 2")
+	local r = defs.fabriquer.executer(PIOCHE, { objet = "default:pick_wood" })
+	check(r.ok and inv:contains_item("main", "default:pick_wood") and not inv:contains_item("main", "default:stick")
+		and not inv:contains_item("main", "default:pine_wood"), "fabriquer : pioche faite, ingrédients consommés ("
+		.. plain(tostring(r.resume)) .. ")")
+	r = defs.fabriquer.executer(PIOCHE, { objet = "default:pick_wood" })
+	check(not r.ok and r.resume:find("il te manque", 1, true), "fabriquer sans ingrédients : refus ("
+		.. plain(tostring(r.resume)) .. ")")
+	inv:remove_item("main", "default:pick_wood 1")
+	-- le savoir des blocs, tiré du serveur lui-même (sans chester) : minerai, profondeurs, roche
+	local sv = defs.chercher_savoir.executer(PIOCHE, { question = "où trouver du fer ?" })
+	check(sv.ok and sv.resume:find("default:iron_lump", 1, true) and sv.resume:find("minerai naturel ", 1, true)
+		and not sv.resume:find("-31000 et 31000", 1, true)
+		and rawget(_G, "chester") == nil, "savoir des blocs tiré du serveur : " .. plain(tostring(sv.resume)))
+	-- jeter : détruit dans le sac, jamais posé au sol ; l'état montre le remplissage du sac
+	inv:add_item("main", "default:dirt 10")
+	local jt = defs.jeter.executer(PIOCHE, { objet = "Terre", quantite = 4 })
+	local restant = 0
+	for _, p in ipairs(inv:get_list("main")) do
+		if p:get_name() == "default:dirt" then restant = restant + p:get_count() end
+	end
+	local au_sol = 0
+	for _, o in ipairs(core.get_objects_inside_radius(pos_de(PIOCHE), 4)) do
+		local e = o:get_luaentity()
+		if e and e.name == "__builtin:item" then au_sol = au_sol + 1 end
+	end
+	check(jt.ok and restant == 6 and au_sol == 0,
+		("jeter : 4 terres détruites, 6 gardées, rien au sol (%s)"):format(plain(tostring(jt.resume))))
+	defs.jeter.executer(PIOCHE, { objet = "default:dirt" })
+	check(not inv:contains_item("main", "default:dirt") and amebots.esprit.etat_texte(PIOCHE):find("Sac : %d+/%d+ cases"),
+		"jeter sans quantité : tout ; l'état montre le sac")
+	-- l'initiative, décidée par le (faux) modèle
+	inv:add_item("main", "default:pine_wood 3")
+	inv:add_item("main", "default:stick 2")
+	local n0 = n_journal(PIOCHE)
+	amebots.esprit.declencher(PIOCHE, 0, "ITEST_DECOUVERTE")
+	wait_for(function() local e = depuis(PIOCHE, n0); return e[3] and e[3].decision end, 20, function()
+		local e = depuis(PIOCHE, n0)
+		local function outil(i) return e[i] and e[i].decision and e[i].decision.action.outil end
+		check(outil(1) == "parcourir_objets" and (e[1].resultat or ""):find("default:pick_wood", 1, true),
+			"Pioche feuillette les outils (" .. tostring(e[1] and e[1].resultat) .. ")")
+		check(outil(2) == "chercher_recette" and (e[2].resultat or ""):find("tu as tout", 1, true),
+			"il cherche la recette de la pioche en bois (" .. tostring(e[2] and e[2].resultat) .. ")")
+		check(outil(3) == "fabriquer" and inv:contains_item("main", "default:pick_wood"),
+			"il la fabrique (" .. tostring(e[3] and e[3].resultat) .. ")")
+		local m = amebots.esprit.memoire.liste(PIOCHE)
+		check(#m > 0 and m[#m].texte:find("default:pick_wood", 1, true), "il s'en souvient")
 		next_step()
 	end)
 end)

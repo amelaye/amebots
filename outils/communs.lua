@@ -37,12 +37,37 @@ function M.lieu(bot, cible)
 	return nil, S("lieu inconnu : @1", cible)
 end
 
-M.liste = { "attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation" }
+M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "observer", "noter_consigne", "demander_validation" }
+
+-- Objet du sac désigné par son identifiant ou son nom en jeu (exact, sinon un morceau unique), ou nil, raison.
+local function dans_le_sac(liste, texte_objet)
+	local t = tostring(texte_objet or ""):match("^%s*(.-)%s*$")
+	local ids, vus = {}, {}
+	for _, p in ipairs(liste) do
+		local n = p:get_name()
+		if not p:is_empty() and not vus[n] then vus[n] = true; ids[#ids + 1] = n end
+	end
+	table.sort(ids)
+	if vus[t] then return t end
+	local function nom(n) return amebots.savoir and amebots.savoir().nom(n) or n end
+	local q = amebots.normaliser(t)
+	local exacts, partiels = {}, {}
+	for _, n in ipairs(ids) do
+		local v = amebots.normaliser(nom(n))
+		if v == q then exacts[#exacts + 1] = n elseif q ~= "" and v:find(q, 1, true) then partiels[#partiels + 1] = n end
+	end
+	local choix = #exacts > 0 and exacts or partiels
+	if #choix == 1 then return choix[1] end
+	if #choix == 0 then return nil, ("tu n'as pas « %s » dans ton sac"):format(t) end
+	local l = {}
+	for i = 1, math.min(5, #choix) do l[i] = ("%s (%s)"):format(nom(choix[i]), choix[i]) end
+	return nil, "lequel ? " .. table.concat(l, ", ")
+end
 
 M.defs = {
 	attendre = {
 		args = { secondes = { type = "number", min = 5, max = 600, requis = true }, raison = { type = "string", max = 120 } },
-		ligne = "attendre(secondes 5–600, raison) — ne rien faire un moment",
+		ligne = "attendre(secondes 5–600, raison) — ne rien faire",
 		executer = function(_, args)
 			return { ok = true, resume = ("tu attends %d s"):format(args.secondes), duree = "attente",
 				secondes = args.secondes }
@@ -50,7 +75,7 @@ M.defs = {
 	},
 	aller = {
 		args = { cible = { type = "lieu", requis = true } },
-		ligne = "aller(cible) — aller à un repère, à la base, près d'un bot, ou à {x,y,z} dans tes zones",
+		ligne = "aller(cible) — aller à un repère, la base, un bot, ou {x,y,z} de tes zones",
 		executer = function(bot, args, fini)
 			local pos, raison = M.lieu(bot, args.cible)
 			if not pos then return { ok = false, resume = texte(raison), duree = "instant" } end
@@ -85,9 +110,37 @@ M.defs = {
 			return { ok = true, resume = #t > 0 and table.concat(t, ", ") or "rien", duree = "instant" }
 		end,
 	},
+	-- Jeter : l'objet est détruit, comme dans la poubelle d'unified_inventory. Jamais posé au sol : un joueur pourrait
+	-- le ramasser, et Archi « donnerait » ainsi ses fournitures (interdit, SPEC §10.6). Quand et quoi jeter : au
+	-- modèle de le décider (demande de l'administratrice, 2026-12-21) ; l'état lui montre le remplissage du sac.
+	jeter = {
+		args = { objet = { type = "string", max = 80, requis = true },
+			quantite = { type = "number", min = 1, max = 9999 } },
+		ligne = "jeter(objet, quantite) — détruire ce qui encombre ton sac",
+		executer = function(bot, args)
+			local inv = amebots.actions.inventaire.get(bot)
+			local liste = inv:get_list("main")
+			local id, err = dans_le_sac(liste, args.objet)
+			if not id then return { ok = false, resume = err, duree = "instant" } end
+			local reste, jete = args.quantite or math.huge, 0
+			for i, p in ipairs(liste) do
+				if reste <= 0 then break end
+				if p:get_name() == id then
+					local n = math.min(p:get_count(), reste)
+					p:take_item(n)
+					inv:set_stack("main", i, p)
+					reste, jete = reste - n, jete + n
+				end
+			end
+			amebots.actions.inventaire.sauver(bot)
+			local nom = amebots.savoir and amebots.savoir().nom(id) or id
+			core.log("action", ("[amebots] %s jette %d × %s"):format(bot, jete, id))
+			return { ok = true, resume = ("tu as jeté %d × %s"):format(jete, nom), duree = "instant" }
+		end,
+	},
 	observer = {
 		args = { rayon = { type = "number", min = 4, max = 16 } },
-		ligne = "observer(rayon 4–16) — regarder autour de toi : bots, joueurs, zone, repères",
+		ligne = "observer(rayon 4–16) — regarder autour : bots, joueurs, zone, repères",
 		executer = function(bot, args)
 			local p = pos_bot(bot)
 			if not p then return { ok = false, resume = "tu n'es pas là", duree = "instant" } end
@@ -111,7 +164,7 @@ M.defs = {
 	},
 	noter_consigne = {
 		args = { texte = { type = "string", max = 200, requis = true } },
-		ligne = "noter_consigne(texte) — retenir pour toujours une consigne que la Reine vient de te donner",
+		ligne = "noter_consigne(texte) — retenir une consigne que la Reine vient de donner",
 		executer = function(bot, args, _, ctx)
 			local meta = ctx and ctx.meta or {}
 			if meta.statut ~= "ADMIN" then
@@ -125,7 +178,7 @@ M.defs = {
 	demander_validation = {
 		args = { sujet = { type = "string", max = 80, requis = true }, details = { type = "string", max = 300 },
 			lieu = { type = "lieu" } },
-		ligne = "demander_validation(sujet, details, lieu) — demander l'accord de la Reine (grand chantier, grande zone)",
+		ligne = "demander_validation(sujet, details, lieu) — demander l'accord de la Reine (grand projet)",
 		executer = function(bot, args)
 			local lieu = type(args.lieu) == "table" and core.pos_to_string(args.lieu) or args.lieu
 			local id, err = amebots.validations.demander(bot, args.sujet, args.details or "", lieu)

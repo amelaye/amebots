@@ -104,6 +104,10 @@ function M.fournir(bot, objet, quantite)
 	if not def or objet == "" then return false, S("objet inconnu : @1", objet) end
 	if not core.check_player_privs(bot, { give = true }) then return false, S("tu n'as pas le droit de te fournir") end
 	if amebots.garde.en_liste_noire(objet) then return false, S("interdit : @1", objet) end
+	-- mod caché : jamais nommé, jamais fourni (docs/SPEC.md §11)
+	if (amebots.cfg.mods_caches or {})[objet:match("^([^:]+):") or ""] then
+		return false, S("objet inconnu : @1", objet)
+	end
 	quantite = math.max(1, math.min(quantite or def.stack_max or 99, def.stack_max or 99))
 	local now = os.time()
 	local r = recus[bot]
@@ -316,7 +320,7 @@ local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 				ecrire_chantiers(dd)
 			end
 			fini(ok, ok and S("chantier @1 fini (@2 blocs, @3 sautés)", id, t.faites, t.sautees) .. sautes(t) or pourquoi)
-		end, function(b, objet) return M.fournir(b, objet) end)
+		end, function(b, objet, n) return M.fournir(b, objet, n) end)
 	return { ok = true, resume = ("chantier %d : %s %s %d × %d, %d étage(s), commencé"):format(id, fiche.plan,
 		tostring(fiche.style), plan.largeur, plan.profondeur, fiche.etages), duree = "tache" }
 end
@@ -362,11 +366,19 @@ M.defs = {
 	se_fournir = {
 		args = { objet = { type = "string", max = 80, requis = true },
 			quantite = { type = "number", min = 1, max = 999, requis = true } },
-		ligne = "se_fournir(objet « mod:nom », quantite 1–999) — prendre des matériaux dans tes fournitures",
+		ligne = "se_fournir(objet, quantite 1–999) — prendre des matériaux dans tes fournitures",
 		executer = function(bot, args)
-			local ok, r = M.fournir(bot, args.objet, args.quantite)
+			-- un identifiant tel quel (nœud d'une palette, même absent de l'inventaire créatif), sinon un nom en clair
+			local objet = args.objet
+			if not objet:find(":", 1, true) and amebots.savoir then
+				local id, err = amebots.savoir().resoudre(objet)
+				if not id then return { ok = false, resume = err, duree = "instant" } end
+				objet = id
+			end
+			local ok, r = M.fournir(bot, objet, args.quantite)
 			if not ok then return { ok = false, resume = texte(r), duree = "instant" } end
-			return { ok = true, resume = ("tu as reçu %d × %s"):format(r, args.objet), duree = "instant" }
+			return { ok = true, resume = ("tu as reçu %d × %s"):format(r,
+				amebots.savoir and amebots.savoir().nom(objet) or objet), duree = "instant" }
 		end,
 	},
 	construire_plan = {
@@ -379,8 +391,8 @@ M.defs = {
 			orientation = { type = "enum", valeurs = orienter.ORIENTATIONS },
 			style_carnet = { type = "string", max = 24 },
 		},
-		ligne = "construire_plan(plan, style ou style_carnet, largeur 5–17, profondeur 5–13, etages 1–3, lieu, "
-			.. "orientation) — bâtir un bâtiment",
+		ligne = "construire_plan(plan, style|style_carnet, largeur 5–17, profondeur 5–13, etages 1–3, lieu, "
+			.. "orientation) — bâtiment type",
 		executer = function(bot, args, fini)
 			local gen = PLANS[args.plan]
 			if not gen then
@@ -402,7 +414,7 @@ M.defs = {
 			orientation = { type = "enum", valeurs = orienter.ORIENTATIONS },
 			style_carnet = { type = "string", max = 24 },
 		},
-		ligne = "construire_formes(formes ≤ 30, style, lieu, orientation) — bâtir librement : bloc, boite, toit, arche…",
+		ligne = "construire_formes(formes ≤ 30, style, lieu, orientation) — bâtir librement (bloc, boite, toit…)",
 		executer = function(bot, args, fini)
 			local plan, err = formes.compiler(args.formes)
 			if not plan then return { ok = false, resume = err, duree = "instant" } end
@@ -489,14 +501,14 @@ M.defs = {
 			amebots.taches.lancer(bot, "terrasser", etapes, function(ok, pourquoi, t)
 				fini(ok, ok and ("terrain aplani en y = %d (%d blocs, %d sautés)"):format(cible, t.faites, t.sautees)
 					.. sautes(t) or pourquoi)
-			end, function(b, objet) return M.fournir(b, objet) end)
+			end, function(b, objet, n) return M.fournir(b, objet, n) end)
 			return { ok = true, resume = ("terrassement commencé : %d bloc(s) à creuser, %d à remblayer (%s), sol final "
 				.. "en y = %d"):format(stats.creuses, stats.remblais, lisible(remblai), cible), duree = "tache" }
 		end,
 	},
 	inspecter_chantier = {
 		args = { chantier = { type = "number", min = 1, max = 100000, requis = true } },
-		ligne = "inspecter_chantier(chantier) — mesurer un bâtiment : blocs, matériaux, façades, toit, lumières",
+		ligne = "inspecter_chantier(chantier) — mesurer un bâtiment, fini ou non",
 		executer = function(_, args)
 			local c = M.chantier(arrondi(args.chantier))
 			local plan, palette

@@ -62,10 +62,12 @@ def main():
     # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in decisions}
-    communs = ("attendre", "aller", "rentrer", "inventaire", "observer", "noter_consigne", "demander_validation")
+    communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "observer", "noter_consigne", "demander_validation",
+               "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer")  # J6b : savoir et objets
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
              "concevoir_batiment", "construire_conception", "creer_style")
-    check(all(t[:7] == communs and set(t[7:]) <= set(archi) for t in enums) and communs + archi in enums,
+    n = len(communs)
+    check(all(t[:n] == communs and set(t[n:]) <= set(archi) for t in enums) and communs + archi in enums,
           f"outils proposés : les communs, et ceux de construction pour Archi (J6) : {sorted(enums)}")
     def lieux(r):
         for v in r["format"]["properties"]["action"]["anyOf"]:

@@ -243,7 +243,9 @@ T.describe("esprit : prompt", function()
 	T.it("outils proposés : seulement ceux qui existent et que la fiche donne", function()
 		T.env({ settings = REGLAGES })
 		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
-		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer,noter_consigne,demander_validation")
+		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,observer,noter_consigne,"
+			.. "demander_validation,"
+			.. "parcourir_objets,chercher_recette,chercher_savoir,fabriquer")
 	end)
 
 	T.it("Archi : outils de construction (J6), et son bloc d'outils tient dans le budget du prompt", function()
@@ -254,14 +256,37 @@ T.describe("esprit : prompt", function()
 			core.registered_nodes[n], core.registered_items[n] = d, d
 		end
 		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
-		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,observer,noter_consigne,demander_validation,"
-			.. "etudier_terrain,se_fournir,terrasser,construire_plan,construire_formes,inspecter_chantier,"
+		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,observer,noter_consigne,"
+			.. "demander_validation,"
+			.. "parcourir_objets,chercher_recette,chercher_savoir,fabriquer,etudier_terrain,se_fournir,terrasser,"
+			.. "construire_plan,construire_formes,inspecter_chantier,"
 			.. "concevoir_batiment,construire_conception,creer_style")
 		T.ok(next(o.defs.creer_style.args.materiaux.champs) ~= nil, "matériaux d'un style tirés du catalogue")
 		local lignes = {}
 		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end
 		local n = #table.concat(lignes, "\n")
 		T.ok(n <= 1800, ("bloc des outils : %d octets, 1800 au plus (sinon des outils sont coupés)"):format(n))
+	end)
+
+	T.it("concevoir_batiment, carnet vide : l'appel génératif part, sans bloc « déjà dans ton carnet »", function()
+		T.env({ settings = REGLAGES })
+		for _, n in ipairs({ "default:brick", "stairs:stair_brick", "stairs:slab_brick" }) do
+			local d = { walkable = true, is_ground_content = false, description = n, groups = { cracky = 3 } }
+			core.registered_nodes[n], core.registered_items[n] = d, d
+		end
+		local ARCHI = "AmeBot-Builder1"
+		local defs = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs
+		-- lieu hors du territoire : l'étude du terrain répond sans lire le monde (le mock n'a pas de VoxelManip)
+		local ok, r = pcall(defs.concevoir_batiment.executer, ARCHI, { brief = "un atelier",
+			lieu = { x = 100, y = 10, z = 100 }, largeur = 11, profondeur = 9 }, function() end)
+		T.ok(ok, "pas d'erreur Lua (blocs du prompt : un nil au milieu faisait échouer table.concat) : "
+			.. tostring(r))
+		T.eq(r.duree, "tache")
+		local a = amebots.esprit.generatif.attente[ARCHI]
+		T.ok(a ~= nil, "un appel génératif en attente")
+		T.contains(a.utilisateur, "# Brief\nun atelier")
+		T.ok(not a.utilisateur:find("Déjà dans ton carnet", 1, true), "carnet vide : pas de liste")
+		T.ok(a.utilisateur:find("JSON seul", 1, true) ~= nil, "la consigne de fin est bien là")
 	end)
 end)
 

@@ -122,9 +122,23 @@ local function vol(depart, cible)
 	return #t > 0 and t or { cible }
 end
 
+-- Les blocs de carte entre le départ et la cible, chargés (lecture seule, pas d'activation) avant de calculer un
+-- chemin : un bloc déchargé se lit comme du vide (constaté le 2026-12-21 : « pas de chemin à pied » vers une mine
+-- déchargée ; vol d'Inge à travers une forêt qu'il ne voyait pas, coincé à un bloc de sa cible). Borné : au-delà de
+-- CHARGE_MAX de côté, le chemin serait de toute façon refusé (find_path cherche à 48 au plus).
+local CHARGE_MAX = 96
+local function charger(depart, cible, mode)
+	local x0, x1 = math.min(depart.x, cible.x), math.max(depart.x, cible.x)
+	local z0, z1 = math.min(depart.z, cible.z), math.max(depart.z, cible.z)
+	if x1 - x0 > CHARGE_MAX or z1 - z0 > CHARGE_MAX then return end
+	local y0, y1 = math.min(depart.y, cible.y) - 6, math.max(depart.y, cible.y) + (mode == "vol" and 36 or 6)
+	core.load_area({ x = x0 - 2, y = y0, z = z0 - 2 }, { x = x1 + 2, y = y1, z = z1 + 2 })
+end
+
 -- Chemin vers la cible, ou nil, raison.
 function M.chemin(bot, depart, cible, mode)
 	cible = vector.round(cible)
+	charger(depart, cible, mode)
 	if mode == "marche" then cible = au_sol(cible) or cible end
 	if not amebots.presence.dans_territoire(cible) then return nil, S("hors du territoire des AmeBots") end
 	local qui = chez_un_humain(cible)

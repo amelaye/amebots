@@ -26,9 +26,10 @@ pas) ; un bot n'en sort jamais (demi-tour à la frontière) (`docs/SPEC.md` §12
 remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
 test avant la production.
 
-État au 2026-12-20 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
-actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions, prompt, journal) et J5 (dialogue,
-autorité, langue, secret) faits** ; J6 (Archi : plans, construction) en cours ; le reste arrive jalon par jalon
+État au 2026-12-21 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
+actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions, prompt, journal), J5 (dialogue,
+autorité, langue, secret) et J6 (Archi : plans, construction, conception générative) faits** ; J6b (savoir et
+objets : unified_inventory, recettes, fabriquer) en cours ; le reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
@@ -44,12 +45,14 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
   jalon J11 (`docs/SPEC.md` §5.4). Aucun nom de modèle dans le code : seulement dans les fiches.
 - Développement : **headless** sur le poste (serveur sans client, faux Ollama), moteur 5.15.1 de préférence.
 - Jeu : minetest_game. Dépendances prévues : `default`, `player_api`, `fakelib`. Facultatives : `areas`, `protector`,
-  `moreblocks` (pentes des toits ; ses alias renomment les escaliers de minetest_game), `advtrains` (+ `advtrains_interlocking`, `advtrains_luaautomation`), `technic`, `techage`, `mesecons`, `digilines`,
+  `moreblocks` (pentes des toits ; ses alias renomment les escaliers de minetest_game), `unified_inventory` (objets, catégories et recettes que les bots feuillettent), `advtrains` (+ `advtrains_interlocking`, `advtrains_luaautomation`), `technic`, `techage`, `mesecons`, `digilines`,
   `pipeworks`, `celevator`, `laptop`, `farming`, `mobs` (mobs_redo), `mobs_animal`, `chair_lift`, `power_generators` (+ `appliances`, `tubelib2`,
-  `biofuel`), `chester` (savoir partagé). Chaque intégration se désactive proprement si le mod
-  est absent.
+  `biofuel`). Chaque intégration se désactive proprement si le mod est absent. **Le mod est indépendant** : aucune
+  dépendance à chester (décision de l'administratrice, 2026-12-21) ; il connaît les blocs d'AIM en lisant le registre
+  du serveur où il tourne (`savoir.lua`).
 - Mods réels du serveur et sources : `../Awards/docs/audit/server_mods.txt`, `../Awards/.audit_src/<mod>/`. Savoir déjà
-  rédigé et sourcé : `../chester/knowledge/`. Projet voisin de référence pour l'outillage : `../chester/`.
+  rédigé et sourcé (pour écrire les compétences, jamais lu par le mod) : `../chester/knowledge/`. Projet voisin de
+  référence pour l'outillage : `../chester/`.
   **Ces trois dossiers sont en lecture seule.**
 - Nom de mod = celui de `mod.conf` (`name = …`), pas celui du dossier.
 - API : `core.*`. Lua 5.1 / LuaJIT : pas de `goto`, `unpack` (pas `table.unpack`).
@@ -148,13 +151,16 @@ amebots/                   -- le dépôt EST le mod
   collab.lua               -- tableau des commandes (objets et travaux), livraisons, projets
   ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
   sante.lua                -- points de vie des bots, dégâts, soins par la nourriture, malaise (SPEC §7.6)
-  outils/                  -- implémentation des outils de docs/OUTILS.md (communs, construction, machines, rail, mine, ferme, télésièges)
+  outils/                  -- implémentation des outils de docs/OUTILS.md (communs, savoir, construction, conception,
+                           --   machines, rail, mine, ferme, télésièges)
   plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes
   telesieges.lua           -- compilateur des télésièges : tracé, stations modèles, boucle du câble, motorisation
   installations.lua        -- compilateur des installations conçues par Inge (catalogue, liaisons, bilan d'énergie)
   palettes.lua             -- styles -> nœuds réels, vérifiés contre le registre au premier pas
   modeles/                 -- LuaATC / luacontroller, Digtron, stations de télésiège : relus, paramétrés
-  savoir.lua               -- recettes (registre réel) + base de connaissances (chester si présent)
+  savoir.lua               -- objets comme unified_inventory (liste, catégories, recherche), recettes et usages,
+                           --   noms en jeu, fabrication, savoir des blocs (minerais, décors, ce qu'on creuse) ;
+                           --   logique pure, sans base extérieure
   admin.lua                -- /amebots, mots-clés d'arrêt, consignes, validations, annulations
   journal.lua              -- journal de décisions (mod storage, anneau par bot) ; /amebots journal
   bots/personas/*.md       -- fiches des personnages (données, lues au chargement)
@@ -167,8 +173,8 @@ amebots/                   -- le dépôt EST le mod
 Principe : **l'Esprit choisit, le Corps exécute et refuse**. Le modèle ne donne jamais de coordonnée bloc par bloc ;
 il choisit un outil de haut niveau, des paramètres bornés, et parle. Détail : `docs/SPEC.md` §4.
 **Intelligence générative** (`docs/SPEC.md` §4.4) : le modèle invente projets, villes, bâtiments, styles,
-installations, lignes et leçons ; le Lua valide, compile et applique les garde-fous. Restent non génératifs : les faits (registre,
-chester), la sécurité, le code exécutable.
+installations, lignes et leçons ; le Lua valide, compile et applique les garde-fous. Restent non génératifs : les faits (registre du
+serveur), la sécurité, le code exécutable.
 
 ## 5. Conventions
 
@@ -192,8 +198,8 @@ chester), la sécurité, le code exécutable.
 - Les compétences (`bots/competences/commun/`, `bots/competences/metier/`) sont des fragments de prompt courts et
   sourcés : règles d'AIM, autorité de l'administratrice, dialogue, collaboration, sécurité, secret des AmeBots, puis
   savoir-faire métier.
-- Les faits de jeu (recettes, profondeurs, mods) viennent du **registre réel** et de la **base de chester** au moment
-  de la décision, pas de la mémoire du modèle. Aucune invention dans les fiches : `source:` obligatoire.
+- Les faits de jeu (recettes, profondeurs, mods) viennent du **registre réel du serveur** (`savoir.lua` : objets,
+  recettes, minerais, décors) au moment de la décision, pas de la mémoire du modèle. Aucune invention dans les fiches : `source:` obligatoire.
 
 ## 7. Commandes (détail et état : `docs/TOOLING.md`)
 

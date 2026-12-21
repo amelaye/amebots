@@ -8,6 +8,7 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
     "reflexion": 3600,                       secondes entre deux réflexions d'un bot inactif (défaut 3600 : calme)
     "carte": 40,                             rayon de la vue de dessus finale autour de la base (0 : aucune)
     "faux_ollama": [ … ],                    règles du faux Ollama (tools/fake_ollama.py), ignorées avec le vrai
+    "calme": false,                          sans la règle par défaut (prise de poste et inactivité : attendre 600 s)
     "etapes": [ … ] }
 Étapes :
   {"dit": ["alice", "Pioche, donne-moi du fer"]}   un joueur parle (ou tape « /stop Pioche »)
@@ -548,13 +549,15 @@ def main():
         with open(regles, "w", encoding="utf-8") as f:
             json.dump(sc.get("faux_ollama", []), f, ensure_ascii=False, indent=1)
         env["AMEBOTS_OLLAMA_SCRIPT"] = regles
-        # avant les règles du scénario : prise de poste et réflexions d'inactivité répondent « attendre 600 s »
+        # avant les règles du scénario : prise de poste et réflexions d'inactivité répondent « attendre 600 s »,
+        # sauf si le scénario les joue lui-même (« calme »: false, ex. decouverte : l'initiative est le sujet)
         calme = {"pensee": "(scénario)", "dire": "", "a": "", "memoire": "",
                  "action": {"outil": "attendre", "args": {"secondes": 600, "raison": "scénario"}}}
+        defaut = [{"motif": "# Événement\\n(PRISE DE POSTE|Rien de prévu)", "decision": calme}] \
+            if sc.get("calme", True) else []
         with open(regles, "w", encoding="utf-8") as f:
             # premier événement seulement : une prise de poste fusionnée derrière un message humain ne l'emporte pas
-            json.dump([{"motif": "# Événement\\n(PRISE DE POSTE|Rien de prévu)", "decision": calme}]
-                      + sc.get("faux_ollama", []), f, ensure_ascii=False, indent=1)
+            json.dump(defaut + sc.get("faux_ollama", []), f, ensure_ascii=False, indent=1)
     server("reset")
     code, sortie = server("start", env=env)
     if code != 0:

@@ -89,7 +89,14 @@ local function etape(bot, t, e)
 		return ok and "attendre" or "echec", raison
 	end
 	if not actions.inventaire.case_de(bot, e.nom) then
-		local ok, raison = (t.fournir or function() return false, S("tu n'as pas de @1", e.nom) end)(bot, e.nom)
+		-- juste ce qui reste à poser de ce nœud dans cette tâche : une pile entière à chaque fois laissait des restes,
+		-- et le sac d'Archi était plein au 4e chantier (constaté le 2026-12-21)
+		local restant = 0
+		for j = t.i, #t.etapes do
+			if t.etapes[j].op == "placer" and t.etapes[j].nom == e.nom then restant = restant + 1 end
+		end
+		local ok, raison = (t.fournir or function() return false, S("tu n'as pas de @1", e.nom) end)(bot, e.nom,
+			math.max(1, restant))
 		if not ok then return "echec", raison end
 		-- reçu sous un autre nom (alias) : on ne redemande pas sans fin, le sac se remplirait (constaté au J6)
 		if not actions.inventaire.case_de(bot, e.nom) then return "echec", S("tu n'as pas de @1", e.nom) end

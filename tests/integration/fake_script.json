@@ -111,5 +111,56 @@
       },
       "memoire": ""
     }
+  },
+  {
+    "motif": "# Événement\nITEST_DECOUVERTE",
+    "max": 1,
+    "decision": {
+      "pensee": "je feuillette les outils",
+      "dire": "",
+      "a": "",
+      "action": {
+        "outil": "parcourir_objets",
+        "args": {
+          "categorie": "outils",
+          "recherche": "pick"
+        }
+      },
+      "memoire": ""
+    }
+  },
+  {
+    "motif": "# Événement\nrésultat de parcourir_objets",
+    "max": 1,
+    "decision": {
+      "pensee": "cette pioche en bois me plaît",
+      "dire": "",
+      "a": "",
+      "action": {
+        "outil": "chercher_recette",
+        "args": {
+          "objet": "default:pick_wood",
+          "sens": "recette"
+        }
+      },
+      "memoire": ""
+    }
+  },
+  {
+    "motif": "# Événement\nrésultat de chercher_recette",
+    "max": 1,
+    "decision": {
+      "pensee": "j'ai tout, je la fabrique",
+      "dire": "",
+      "a": "",
+      "action": {
+        "outil": "fabriquer",
+        "args": {
+          "objet": "default:pick_wood",
+          "quantite": 1
+        }
+      },
+      "memoire": ""
+    }
   }
 ]

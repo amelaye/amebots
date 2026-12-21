@@ -217,8 +217,8 @@ modèles) ne sont qu'un point de départ et un repli. Ce qui est génératif :
 | **Leçons apprises** | tous | « bilan » en fin de tâche : le modèle tire une leçon (« à -200 dans la mine est, beaucoup de lave ») ; carnet de 30 leçons par bot, injectées quand elles sont pertinentes, lisibles par l'admin (`/amebots carnet <bot>`) | bornées, effaçables |
 
 Ce qui **n'est pas** génératif, volontairement :
-- les **faits** (recettes, profondeurs, noms d'objets) : registre réel et base de chester ; le modèle raisonne
-  dessus, il ne les invente pas ;
+- les **faits** (recettes, profondeurs, noms d'objets) : registre réel du serveur (sur AIM, ses mods), lu par le mod
+  lui-même ; le modèle raisonne dessus, il ne les invente pas ;
 - la **sécurité** (garde-fous, soupapes) ;
 - le **code exécutable** (luacontroller, LuaATC) : modèles relus seulement (Q19 : pas de code généré en phase 1).
 
@@ -367,8 +367,8 @@ entre bots. Les phrases « occupé » ne comptent pas dans ce budget (elles ont 
 
 ### 6.5 Langue et ton
 - **Français par défaut ; anglais pour les anglophones** (Q8). La langue d'un message humain est détectée localement,
-  sans modèle (module de langue de chester via son API, Q6, sinon détecteur propre) : texte du message, puis langue du
-  client (`lang_code` vide = anglais, leçon de chester), puis français.
+  sans modèle (`langue.lua`, détecteur propre au mod) : texte du message, puis langue du client (`lang_code` vide =
+  anglais), puis français.
   - Admin ou joueur de confiance qui écrit en anglais : l'événement porte « LANGUE : réponds en anglais » et le bot
     répond en anglais, avec sa voix.
   - Joueur ordinaire anglophone : phrase « occupé » fixe tirée de `## Occupé (en)` de la fiche.
@@ -766,20 +766,21 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
   et sa traduction ; 20 par page). Ils en choisissent **de leur propre initiative** (prise de poste, réflexion
   d'inactivité, projets), cherchent la recette, fabriquent ou se fournissent, et gardent en souvenir ce qu'ils ont
   découvert. Jamais la liste complète des mods dans le prompt ; l'état cite les mods de leur métier présents.
-- **Savoir** : si `chester` est présent, réutiliser son index (registre bilingue, base `knowledge/`, profondeurs des
-  minerais tirées de `core.registered_ores`) via une petite API stable à exposer par chester (Q6 : accepté par
-  l'administratrice ; modification à faire dans le dépôt de chester, séparément). Sinon, index minimal propre à
-  amebots.
-- **Savoir écarté** : un document de chester qui contredit le code d'un mod est exclu des recherches des bots
-  (`amebots_savoir_exclus`). D'abord : `tutoriels/tutoriels_telesieges.md` (boucle fermée, pose du câble, énergie
-  de la roue : faux d'après `../Awards/.audit_src/chair_lift`) ; la compétence de Treuil, tirée du code, fait foi.
-  À corriger dans chester (dépôt séparé, par l'administratrice ou une session sur chester).
+- **Savoir des blocs** (`chercher_savoir`) : **le mod est indépendant** (décision de l'administratrice,
+  2026-12-21 : « oublie chester ; le mod doit être indépendant mais connaître les blocs d'AIM ») : aucune base
+  extérieure, tout vient du serveur où il tourne, donc sur AIM de ses mods. Pour un objet : ce que c'est (nom en jeu,
+  mod, bloc, outil, liquide, lumière), où le trouver (minerai : profondeurs et roche, tirées de
+  `core.registered_ores` ; décor : sur quel sol, `core.registered_decorations` ; bloc qu'on creuse pour l'avoir,
+  champ `drop`), comment l'obtenir (première recette) et à quoi il sert (usages). Une question libre (« où trouver
+  du fer ? ») désigne ses objets par les mots de leur nom en jeu, en français ou en anglais. Rien d'inventé : sans
+  information du serveur, rien n'est dit. Les savoir-faire qui ne sont pas dans le registre (télésièges, ATC…) sont
+  dans les compétences métier, tirées du code des mods.
 - **Catalogue des matériaux** pour la conception générative (§4.4) : nœuds réels du registre, classés par rôle
   (mur, toit, sol, verre, bois, lumière, décor…), couleur moyenne et mod d'origine ; une sélection de ~60 nœuds
   adaptés au lieu et au style est proposée au modèle à chaque conception (jamais tout le registre).
 - **Compétences métier** : `bots/competences/metier/`, sourcées.
-- **Mods cachés** (`amebots_mods_caches`, défaut `friandises,paleocave`, comme chester) : jamais nommés, jamais
-  fabriqués, jamais cités.
+- **Mods cachés** (`amebots_mods_caches`, défaut `friandises,paleocave`) : jamais nommés, jamais fabriqués, jamais
+  fournis, jamais cités.
 
 ## 12. Territoire, zones et repères
 
@@ -879,7 +880,6 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_max_machines_zone` | 12 | machines par zone |
 | `amebots_max_telesieges` | 2 | lignes de télésiège de Treuil |
 | `amebots_telesiege_longueur_max` | 64 | distance max entre les deux stations (sièges qui tombent : à mesurer) |
-| `amebots_savoir_exclus` | `tutoriels/tutoriels_telesieges.md` | documents de chester écartés (faux d'après le code) |
 | `amebots_max_trains` | 2 | trains mis en service par le Chef |
 | `amebots_max_blocs_forces` | 24 | forceload total (3 blocs au plus par bot en route, 1 à l'arrêt) |
 | `amebots_territoire_areas` | true | le territoire appartient aux bots (zone areas), §12.1 |

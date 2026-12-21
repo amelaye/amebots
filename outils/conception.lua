@@ -130,7 +130,7 @@ M.defs = {
 		args = { brief = { type = "string", max = 300, requis = true }, lieu = { type = "lieu", requis = true },
 			largeur = { type = "number", min = 7, max = 32, requis = true },
 			profondeur = { type = "number", min = 7, max = 32, requis = true } },
-		ligne = "concevoir_batiment(brief, lieu, largeur, profondeur ≤ 32) — inventer un bâtiment (plusieurs minutes)",
+		ligne = "concevoir_batiment(brief, lieu, largeur, profondeur ≤ 32) — inventer un bâtiment (long)",
 		executer = function(bot, args, fini)
 			local lieu, raison = communs.lieu(bot, args.lieu)
 			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
@@ -143,14 +143,18 @@ M.defs = {
 			local etude = construction.defs.etudier_terrain.executer(bot, { lieu = args.lieu, largeur = args.largeur,
 				profondeur = args.profondeur })
 			local systeme = PROMPT .. "\n\n# Catalogue (identifiants à recopier tels quels)\n" .. catalogue_texte(c)
-			local utilisateur = table.concat({
+			local blocs = {
 				"# Brief\n" .. decision.nettoyer(args.brief, 300),
 				"# Emprise\n" .. ("%d × %d au plus (largeur est-ouest × profondeur nord-sud), abords compris"):format(
 					args.largeur, args.profondeur),
 				"# Le lieu\n" .. texte(etude.resume),
-				#deja > 0 and ("# Déjà dans ton carnet (fais autre chose)\n" .. table.concat(deja, ", ")) or nil,
-				"Réponds par le programme JSON seul.",
-			}, "\n\n")
+			}
+			-- carnet vide : pas de bloc (un nil au milieu de la liste ferait échouer table.concat)
+			if #deja > 0 then
+				blocs[#blocs + 1] = "# Déjà dans ton carnet (fais autre chose)\n" .. table.concat(deja, ", ")
+			end
+			blocs[#blocs + 1] = "Réponds par le programme JSON seul."
+			local utilisateur = table.concat(blocs, "\n\n")
 			amebots.esprit.generatif.demander(bot, "conception", systeme, utilisateur, decision.schema_de(defs),
 				function(ok, contenu)
 					if not ok then return fini(false, "conception impossible : " .. tostring(contenu)) end
@@ -198,7 +202,7 @@ M.defs = {
 	creer_style = {
 		args = { nom = { type = "string", max = 24, requis = true },
 			materiaux = { type = "objet", requis = true, champs = {} } }, -- champs : le catalogue, à la première demande
-		ligne = "creer_style(nom, materiaux) — composer un style (rôles -> matériaux du catalogue) pour ton carnet",
+		ligne = "creer_style(nom, materiaux) — composer un style de matériaux pour ton carnet",
 		executer = function(bot, args)
 			local cn = M.carnet(bot)
 			local nom = decision.nettoyer(args.nom, 24)

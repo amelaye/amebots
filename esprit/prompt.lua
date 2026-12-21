@@ -5,8 +5,10 @@
 -- Aucune date ni compteur dans les blocs stables. Les compétences et fiches sont des DONNÉES, jamais exécutées.
 local M = {}
 
+-- evenement : un événement plus ancien ; resultat : l'événement présent (le résultat d'une consultation, une page
+-- de parcourir_objets ou une recette, J6b).
 local BUDGET = { persona = 1400, outils = 1800, metier = 1600, etat = 800, consignes = 2200, souvenirs = 900,
-	conversation = 1500, evenement = 400 }
+	conversation = 1500, evenement = 400, resultat = 1100 }
 
 local function couper(s, max)
 	if #s <= max then return s end
@@ -60,6 +62,25 @@ function M.charger(dossier, lister, lire)
 	M.commun, M.metier = table.concat(commun, "\n\n"), metier
 end
 
+-- Un mod est-il chargé ? (remplacé dans les tests)
+M.present = function(m) return core.get_modpath(m) ~= nil end
+
+-- Mods d'une compétence (champ « mods: »), ou nil.
+local function mods_de(c)
+	if not c.mods then return nil end
+	local t = {}
+	for m in c.mods:gmatch("[^,%s]+") do t[#t + 1] = m end
+	return t
+end
+
+-- Une compétence liée à des mods n'est proposée que si l'un d'eux est là (J6b).
+local function utile(c)
+	local mods = mods_de(c)
+	if not mods then return true end
+	for _, m in ipairs(mods) do if M.present(m) then return true end end
+	return false
+end
+
 local function pour_lui(c, fiche)
 	for _, p in ipairs(c.pour or {}) do
 		if p == "tous" or p == amebots.normaliser(fiche.surnom) or p == amebots.normaliser(fiche.metier) then
@@ -93,7 +114,7 @@ function M.choisir_metier(fiche, texte)
 	local t = preparer(texte)
 	local candidates = {}
 	for _, c in ipairs(M.metier) do
-		if pour_lui(c, fiche) then
+		if pour_lui(c, fiche) and utile(c) then
 			candidates[#candidates + 1] = { c = c, score = score(c, t) }
 		end
 	end
@@ -106,6 +127,21 @@ function M.choisir_metier(fiche, texte)
 		if i == 1 or candidates[i].score > 0 then choix[#choix + 1] = candidates[i].c end
 	end
 	return choix
+end
+
+-- Mods de son métier présents sur le serveur (champ « mods: » de ses compétences), triés ; jamais la liste de tous
+-- les mods (environ 200 : trop pour un petit modèle).
+function M.mods_metier(fiche)
+	local vus, t = {}, {}
+	for _, c in ipairs(M.metier or {}) do
+		if pour_lui(c, fiche) then
+			for _, m in ipairs(mods_de(c) or {}) do
+				if m ~= "default" and not vus[m] and M.present(m) then vus[m] = true; t[#t + 1] = m end
+			end
+		end
+	end
+	table.sort(t)
+	return t
 end
 
 function M.systeme(fiche, outils, texte_variable)
@@ -131,7 +167,9 @@ local FORMAT = "Réponds par UN SEUL objet JSON : {\"pensee\": une phrase courte
 -- consignes : textes des consignes de l'administratrice ; conversation : lignes « [STATUT] auteur : texte ».
 function M.utilisateur(etat, consignes, souvenirs, conversation, evenements)
 	local ev = {}
-	for i, e in ipairs(evenements) do ev[#ev + 1] = (i == 1 and "" or "(avant) ") .. couper(e, BUDGET.evenement) end
+	for i, e in ipairs(evenements) do
+		ev[#ev + 1] = i == 1 and couper(e, BUDGET.resultat) or ("(avant) " .. couper(e, BUDGET.evenement))
+	end
 	return joindre(
 		"# État\n" .. couper(etat, BUDGET.etat),
 		#consignes > 0 and ("# Consignes de la Reine (toujours, avant tout le reste)\n- "
