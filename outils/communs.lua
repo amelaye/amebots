@@ -37,7 +37,16 @@ function M.lieu(bot, cible)
 	return nil, S("lieu inconnu : @1", cible)
 end
 
-M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "observer", "noter_consigne", "demander_validation" }
+M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "observer", "ouvrir_zone", "fermer_zone",
+	"noter_consigne", "demander_validation" }
+
+-- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
+local function types_ouvrables()
+	local t = {}
+	for n in pairs(amebots.zones.TYPES) do if n ~= "base" then t[#t + 1] = n end end
+	table.sort(t)
+	return t
+end
 
 -- Objet du sac désigné par son identifiant ou son nom en jeu (exact, sinon un morceau unique), ou nil, raison.
 local function dans_le_sac(liste, texte_objet)
@@ -160,6 +169,50 @@ M.defs = {
 			end
 			table.sort(t)
 			return { ok = true, resume = table.concat(t, " ; "), duree = "instant" }
+		end,
+	},
+	-- Ouvrir une zone de travail (docs/OUTILS.md §4, SPEC §12.2) : tous les contrôles de zones.refus_ouverture
+	-- (type permis par ses outils, taille, territoire, marge des humains, spawn, chevauchement, plafond de zones).
+	-- Rectangle centré sur le lieu ; en hauteur, de 4 sous le lieu au plafond du type (une mine : jusqu'au fond du
+	-- monde, et 8 au-dessus pour l'entrée). Un repère « type:numéro » au lieu.
+	ouvrir_zone = {
+		args = { type = { type = "enum", valeurs = types_ouvrables(), requis = true },
+			lieu = { type = "lieu", requis = true },
+			largeur = { type = "number", min = 4, max = 48, requis = true },
+			profondeur = { type = "number", min = 4, max = 48, requis = true } },
+		ligne = "ouvrir_zone(type, lieu, largeur, profondeur) — ouvrir une zone de travail à toi",
+		executer = function(bot, args)
+			local lieu, raison = M.lieu(bot, args.lieu)
+			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+			lieu = vector.round(lieu)
+			local def = amebots.zones.TYPES[args.type]
+			local l, pr = math.floor(args.largeur), math.floor(args.profondeur)
+			local x0, z0 = lieu.x - math.floor((l - 1) / 2), lieu.z - math.floor((pr - 1) / 2)
+			local p1 = { x = x0, y = lieu.y - 4, z = z0 }
+			local p2 = { x = x0 + l - 1, y = def.hauteur and (lieu.y + def.hauteur - 5) or (lieu.y + 8), z = z0 + pr - 1 }
+			local fiche = amebots.fiches.par_nom[bot]
+			local refus = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
+			if refus then return { ok = false, resume = texte(refus), duree = "instant" } end
+			local z = amebots.zones.ouvrir(fiche, args.type, p1, p2, {}, bot)
+			amebots.zones.repere(("%s:%d"):format(args.type, z.id), lieu)
+			return { ok = true, duree = "instant", resume = ("zone n° %d ouverte : %s de %d × %d, repère « %s:%d »"):format(
+				z.id, args.type, l, pr, args.type, z.id) }
+		end,
+	},
+	fermer_zone = {
+		args = { zone = { type = "number", min = 1, max = 1000000, requis = true } },
+		ligne = "fermer_zone(zone) — fermer une de tes zones",
+		executer = function(bot, args)
+			local z = amebots.zones.zones()[tostring(math.floor(args.zone))]
+			if not z or z.bot ~= bot or z.type == "base" then
+				return { ok = false, resume = "ce n'est pas une de tes zones", duree = "instant" }
+			end
+			if amebots.taches.en_cours[bot] then
+				return { ok = false, resume = "finis d'abord ta tâche en cours", duree = "instant" }
+			end
+			amebots.zones.fermer(z.id)
+			amebots.zones.repere(("%s:%d"):format(z.type, z.id), nil)
+			return { ok = true, resume = ("zone n° %d fermée"):format(z.id), duree = "instant" }
 		end,
 	},
 	noter_consigne = {

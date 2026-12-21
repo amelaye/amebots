@@ -86,6 +86,9 @@ amebots_ollama_timeout_premier (Délai du premier appel d'un modèle) int 600 60
 # par des virgules.
 amebots_mods_caches (Mods cachés) string friandises,paleocave
 
+# Blocs qu'un mineur peut creuser en une heure (galeries, escaliers, filons ; jalon J7).
+amebots_minage_heure (Blocs minés par heure et par bot) int 1500 100 20000
+
 # Appels génératifs (conception d'un bâtiment par Archi) : délai maximal (secondes ; plusieurs minutes sur le
 # grand modèle sans GPU) et longueur maximale de la réponse (tokens). Ils passent après tout appel plus urgent.
 amebots_ollama_timeout_generatif (Délai d'un appel génératif) int 900 60 3600

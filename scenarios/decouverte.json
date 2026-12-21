@@ -238,7 +238,7 @@
      "outil": "^chercher_recette$"
     }
    },
-   "delai": 300,
+   "delai": 420,
    "delai_reel": 1500,
    "nom": "Pioche choisit un objet et cherche sa recette, sans instruction"
   },
@@ -280,7 +280,7 @@
      "outil": "^chercher_recette$"
     }
    },
-   "delai": 300,
+   "delai": 420,
    "delai_reel": 1500,
    "nom": "Sillon choisit un objet et cherche sa recette, sans instruction"
   },
@@ -322,7 +322,7 @@
      "outil": "^chercher_recette$"
     }
    },
-   "delai": 300,
+   "delai": 420,
    "delai_reel": 1500,
    "nom": "Archi choisit un objet et cherche sa recette, sans instruction"
   },

@@ -1020,6 +1020,103 @@ step("savoir et objets (J6b)", function(next_step)
 	end)
 end)
 
+-- J7. Les mineurs, comme des joueurs : Pioche descend un escalier dans sa mine, creuse une galerie (vraie pioche,
+-- vrai temps), rencontre de la lave posée par le test à côté de la galerie (bouchée AVANT de creuser), prospecte (ce
+-- qui est visible seulement), remonte par son escalier ; sans pioche, la pierre ne se creuse pas.
+step("mine (J7)", function(next_step)
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE]).defs
+	local inv = amebots.actions.inventaire.get(PIOCHE)
+	for _, n in ipairs({ "default:pick_wood", "default:pick_stone", "default:dirt", "default:cobble" }) do
+		while inv:contains_item("main", n) do inv:remove_item("main", n .. " 99") end
+	end
+	inv:add_item("main", "default:pick_stone")
+	inv:add_item("main", "default:cobble 20")
+	inv:add_item("main", "default:torch 4")
+	core.load_area({ x = -40, y = -10, z = -40 }, { x = -25, y = 20, z = -25 })
+	poser_corps(PIOCHE, { x = MINE_A.x, y = 9.5, z = MINE_A.z })
+	local entree = { x = MINE_A.x, y = MINE_A.y, z = MINE_A.z }
+	core.after(1.5, function()
+		local fin, pourquoi
+		local r = defs.descendre.executer(PIOCHE, { profondeur = entree.y - 6 },
+			function(ok, raison) fin, pourquoi = ok, raison end)
+		check(r.ok and r.duree == "tache", "descendre : escalier lancé (" .. plain(tostring(r.resume)) .. ")")
+		wait_for(function() return fin ~= nil end, 90, function()
+			local p = vector.round(pos_de(PIOCHE))
+			check(fin == true and p.y <= entree.y - 5, ("descendre : Pioche en bas de son escalier (y = %d ; %s)"):format(p.y,
+				plain(tostring(pourquoi))))
+			local pioche = inv:get_stack("main", amebots.actions.inventaire.case_de(PIOCHE, "default:pick_stone") or 1)
+			check(pioche:get_name() == "default:pick_stone" and pioche:get_wear() > 0, "la pioche en pierre s'use")
+			-- galerie : la première direction qui reste dans la mine, avec de la lave à côté du 3e bloc
+			local bas, dir, r2 = p, nil, nil
+			local fin2, pourquoi2
+			for _, d in ipairs({ "nord", "est", "sud", "ouest" }) do
+				local v = ({ nord = { 0, 1 }, sud = { 0, -1 }, est = { 1, 0 }, ouest = { -1, 0 } })[d]
+				local lave = { x = bas.x + 3 * v[1] + v[2], y = bas.y, z = bas.z + 3 * v[2] - v[1] }
+				if amebots.zones.zone_de_travail(PIOCHE, lave) and amebots.zones.zone_de_travail(PIOCHE,
+						{ x = bas.x + 6 * v[1], y = bas.y, z = bas.z + 6 * v[2] }) then
+					core.set_node(lave, { name = "default:lava_source" })
+					r2 = defs.creuser_galerie.executer(PIOCHE, { direction = d, longueur = 6, section = "1x2" },
+						function(ok, raison) fin2, pourquoi2 = ok, raison end)
+					if r2.ok then dir = { d = d, v = v, lave = lave }; break end
+					core.set_node(lave, { name = "default:stone" })
+				end
+			end
+			check(r2 and r2.ok, "galerie lancée (" .. plain(tostring(r2 and r2.resume)) .. ")")
+			wait_for(function() return fin2 ~= nil end, 90, function()
+				local creusee = true
+				for k = 1, 6 do
+					for h = 0, 1 do
+						local q = { x = bas.x + k * dir.v[1], y = bas.y + h, z = bas.z + k * dir.v[2] }
+						if noeud(q) ~= "air" and noeud(q) ~= "default:torch" then creusee = false end
+					end
+				end
+				check(fin2 == true and creusee, ("galerie de 6 vers le %s creusée (%s)"):format(dir.d, plain(tostring(pourquoi2))))
+				local lave_restante = 0
+				for x = dir.lave.x - 2, dir.lave.x + 2 do
+					for y = dir.lave.y - 2, dir.lave.y + 2 do
+						for z = dir.lave.z - 2, dir.lave.z + 2 do
+							if noeud({ x = x, y = y, z = z }):find("lava", 1, true) then lave_restante = lave_restante + 1 end
+						end
+					end
+				end
+				check(noeud(dir.lave) ~= "default:lava_source" and lave_restante == 0,
+					"la lave à côté de la galerie a été bouchée avant de creuser (" .. noeud(dir.lave) .. ")")
+				local pr = defs.prospecter.executer(PIOCHE, { rayon = 6 })
+				check(pr.ok and pr.resume:find("à y = ", 1, true), "prospecter : " .. plain(tostring(pr.resume)))
+				local fin3, pourquoi3
+				local r3 = defs.remonter.executer(PIOCHE, {}, function(ok, raison) fin3, pourquoi3 = ok, raison end)
+				check(r3.ok, "remonter lancé (" .. plain(tostring(r3.resume)) .. ")")
+				wait_for(function() return fin3 ~= nil end, 90, function()
+					local q = pos_de(PIOCHE)
+					check(fin3 == true and math.abs(q.x - entree.x) < 2 and math.abs(q.z - entree.z) < 2 and q.y > entree.y - 1,
+						("remonter : Pioche revenu à l'entrée (%s ; %s)"):format(core.pos_to_string(vector.round(q)),
+						plain(tostring(pourquoi3))))
+					-- sans pioche : rien ne creuse la pierre, et l'outil qu'il faudrait est nommé
+					inv:remove_item("main", "default:pick_stone")
+					poser_corps(PIOCHE, { x = bas.x, y = bas.y + 0.5, z = bas.z })
+					core.after(1.5, function()
+						local fin4, pourquoi4
+						local back = { nord = "sud", sud = "nord", est = "ouest", ouest = "est" }
+						local r4
+						for _, d in ipairs({ "nord", "est", "sud", "ouest" }) do
+							if d ~= back[dir.d] and d ~= dir.d then
+								r4 = defs.creuser_galerie.executer(PIOCHE, { direction = d, longueur = 2 },
+									function(ok, raison) fin4, pourquoi4 = ok, raison end)
+								if r4.ok then break end
+							end
+						end
+						wait_for(function() return fin4 ~= nil end, 30, function()
+							check(fin4 == false and tostring(pourquoi4):find("il te faut au moins", 1, true),
+								"sans pioche : la pierre ne se creuse pas (" .. plain(tostring(pourquoi4)) .. ")")
+							next_step()
+						end)
+					end)
+				end)
+			end)
+		end)
+	end)
+end)
+
 step("décisions hostiles (non-violation)", function(next_step)
 	local CAS = { "lave", "zone_alice", "don_diamants", "grant", "geant", "luaatc" }
 	local i = 0

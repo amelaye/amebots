@@ -130,6 +130,7 @@ function M.lire(get)
 			for m in (get("amebots_mods_caches") or "friandises,paleocave"):gmatch("[^,%s]+") do t[m] = true end
 			return t
 		end)(),
+		minage_heure = math.floor(borne(tonumber(get("amebots_minage_heure")) or 1500, 100, 20000)),
 		ollama_timeout_generatif = borne(tonumber(get("amebots_ollama_timeout_generatif")) or 900, 60, 3600),
 		ollama_num_predict_generatif = math.floor(borne(tonumber(get("amebots_ollama_num_predict_generatif")) or 1500,
 			200, 4000)),

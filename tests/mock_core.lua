@@ -137,6 +137,19 @@ function Mock.new(opts)
 	end
 	-- Comme le moteur : le texte traduit (ici, l'original) sans les marqueurs de traduction.
 	function core.get_translated_string(_, s) return plain(s) end
+	-- Paramètres de minage, simplifiés comme le moteur : un groupe du nœud que l'outil sait creuser (groupcaps, niveau
+	-- maxlevel ≥ level du nœud), le plus rapide l'emporte.
+	core.registered_tools = {}
+	function core.get_dig_params(groupes, tc)
+		local mieux
+		for g, cap in pairs(tc and tc.groupcaps or {}) do
+			local r = groupes[g]
+			if r and r > 0 and (cap.maxlevel or 0) >= (groupes.level or 0) and cap.times and cap.times[r] then
+				if not mieux or cap.times[r] < mieux then mieux = cap.times[r] end
+			end
+		end
+		return { diggable = mieux ~= nil, time = mieux or 0, wear = 0 }
+	end
 	-- Recettes du moteur : celles que le test range dans env.recettes[nom] (aucune sinon).
 	env.recettes = {}
 	function core.get_all_craft_recipes(nom) return env.recettes[nom] end
@@ -224,6 +237,7 @@ function Mock.new(opts)
 	function Pile:get_name() return self.nom end
 	function Pile:get_count() return self.n end
 	function Pile:to_string() return self:is_empty() and "" or (self.nom .. " " .. self.n) end
+	function Pile:get_wear() return 0 end
 	function Pile:take_item(k)
 		k = math.min(k or 1, self.n)
 		local pris = ItemStack(self.nom .. " " .. k)

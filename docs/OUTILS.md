@@ -76,8 +76,8 @@ une cible de déplacement (pas de filature).
 | `attendre` | `secondes` 5–600, `raison` | ne rien faire (aussi : « pas d'action ») | tâche |
 | `aller` | `cible` (lieu) | se déplacer selon ses moyens (marche, vol, noclip) ; refus si la cible est dans la zone d'un humain | tâche |
 | `rentrer` | — | retourner à sa base | tâche |
-| `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette — selon le métier), `lieu`, `largeur`, `profondeur` (bornes de SPEC §12.2), `invites` (bots, facultatif) | ouvre une zone de travail dans le territoire et la protège au nom du bot ; refus si humain dans la zone ou la marge, chevauchement, plafond de zones | instant |
-| `fermer_zone` | `zone` | ferme une de ses zones sans chantier en cours | instant |
+| `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette : refusé s'il n'est pas de son métier), `lieu`, `largeur`, `profondeur` 4–48 | ouvre une zone de travail centrée sur le lieu, protégée à son nom ; en hauteur, de 4 sous le lieu au plafond du type (une **mine** : du fond du monde à 8 au-dessus du lieu, l'entrée) ; repère « type:numéro » | tous les contrôles de `zones.refus_ouverture` : taille du type (SPEC §12.2), territoire, marge des humains, spawn, chevauchement, plafond de zones | instant |
+| `fermer_zone` | `zone` (numéro) | ferme une de **ses** zones (jamais la base, jamais celle d'un autre), et son repère | refus pendant une tâche en cours | instant |
 | `observer` | `rayon` 4–16 | description : biome, relief, nœuds notables **visibles**, bots et joueurs proches, zones protégées proches, repères | instant |
 | `inventaire` | — | contenu résumé : chaque objet sous le nom qu'un joueur voit en jeu (traduit s'il existe une traduction), quantités, objets portés, outil en main et usure | instant |
 | `jeter` | `objet` (identifiant ou nom en jeu d'un objet du sac), `quantite` 1–9999 (défaut : tout) | **détruit** l'objet, comme la poubelle d'unified_inventory ; **jamais posé au sol** (un joueur pourrait le ramasser : Archi « donnerait » ses fournitures, SPEC §10.6) ; quand et quoi jeter : au modèle de le décider, l'état montre « Sac : n/32 cases » (« presque plein » à 2 cases près) ; nom ambigu → les candidats | instant |
@@ -275,19 +275,24 @@ Exemples de commandes ATC valides : `SM`, `B0`, `B0 W OL D10 OC D1 SM`, `B0 W R 
 
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `descendre` | `profondeur` (Y cible), `type` (escalier_droit, colimacon) | creuse un accès sûr jusqu'au Y cible | zone `mine` ; jamais de puits vertical sous soi |
-| `creuser_galerie` | `direction` (nord, sud, est, ouest), `longueur` 1–32, `section` (1x2, 2x2, 2x3, 3x3) | galerie avec torches tous les 8 blocs et sécurisation | zone `mine` ; volume/heure |
-| `prospecter` | `rayon` 4–8 | minerais **visibles** (face exposée à l'air) + profondeurs connues (savoir) | aucune vision à travers la roche |
-| `extraire_filon` | `lieu` | suit un filon visible (≤ 64 nœuds de minerai) | zone `mine` |
-| `eclairer` | — | torches le long de la galerie courante | torches en inventaire |
-| `securiser` | — | bouche lave et eau voisines, étaye gravier/sable | pierre en inventaire |
-| `remonter` | — | retour en surface par l'accès connu | — |
+| `descendre` | `profondeur` (y visé), `type` (escalier_droit, colimacon), `direction` (facultatif : sinon la première qui reste dans la mine) | escalier d'une marche par bloc, 3 blocs de haut, 32 marches au plus par appel ; colimaçon : tourne toutes les 2 marches autour d'un pilier ; le chemin est gardé pour `remonter` | zone `mine` (tout l'escalier) ; jamais de puits sous les pieds |
+| `creuser_galerie` | `direction` (nord, sud, est, ouest), `longueur` 1–32, `section` (1x2, 2x2, 2x3, 3x3 ; défaut 1x2) | galerie depuis les pieds du bot, du haut vers le bas de chaque tranche, une torche au sol tous les 8 blocs (si le sac en a) | zone `mine` ; vrai outil, vrai temps ; lave et eau bouchées avant ; `amebots_minage_heure` |
+| `prospecter` | `rayon` 4–8 | minerais **visibles** (une face touche un bloc qu'on voit à travers : air, eau, torche…) : nom en jeu, nombre, le plus proche et sa position ; plus les minerais que le générateur place à cette hauteur (`core.registered_ores`) | **aucune vision à travers la roche** |
+| `extraire_filon` | `lieu` (un minerai visible) | mine le bloc, puis ses voisins du même minerai **à mesure qu'ils deviennent visibles** (64 blocs au plus) | zone `mine` ; jamais de bloc enfoui deviné |
+| `eclairer` | — | jusqu'à 6 torches sur le sol, là où il fait sombre (lumière < 7) dans un rayon de 8, à 6 blocs au moins les unes des autres | torches en inventaire ; dans ses zones |
+| `securiser` | — | bouche (pavé d'abord) la lave et l'eau qui touchent l'air dans un rayon de 4 ; signale le gravier et le sable suspendus au-dessus du vide | pierre en inventaire ; zone `mine` |
+| `remonter` | — | retour à l'entrée par les marches de son escalier (`descendre`) | il faut être descendu par un escalier |
 | `assembler_digtron` | `modele` (tunnelier_3x3, tunnelier_5x5, tunnelier_10x10), `lieu`, `orientation` | assemble un Digtron d'après un modèle de `modeles/digtron/`, avec les composants de l'inventaire (liste de ce qui manque sinon) | zone `mine` ; face ≤ `amebots_digtron_section_max` (≤ 10) ; un Digtron par zone ; jamais de contrôleur automatique |
 | `forer_digtron` | `cycles` 1–32 | actionne le module de contrôle **cycle par cycle** (tunnel horizontal), en rechargeant le combustible depuis l'inventaire | chaque cycle : prédiction et contrôle de toutes les positions, personne devant, ni lave ni eau proche ; vérification après cycle par la sentinelle (SPEC §10.6–10.7) ; un seul Digtron en marche sur le serveur |
 | `ranger_digtron` | — | range sa machine dans une caisse Digtron (transport) et récupère le contenu du stockage | sa machine seulement |
 
-Temps de minage réel (outil en main, `core.get_dig_params`) ; un outil trop faible ne casse pas le bloc
-(« Il me faut une pioche en pierre »). Les mineurs fabriquent et réparent leurs outils (`fabriquer`), et
+Chaque bloc est miné comme par un joueur (`corps/taches.lua`, étape « miner ») : le meilleur outil du sac (le plus
+rapide, main nue comprise, usure comprise, `core.get_dig_params`) est tenu en main et s'use ; le bloc tombe au bout
+du vrai temps de minage. Le moteur ne vérifie pas l'outil (`core.node_dig`) : le Corps le fait, et un outil trop
+faible ne casse rien — la tâche s'arrête en nommant le plus modeste qui suffirait (« il te faut au moins Pioche en
+pierre »). Lave ou eau sur place ou à côté : bouchées avec du pavé (ou un bloc de terrain plein) **avant** de
+creuser ; rien pour boucher : la tâche s'arrête. Gravier ou sable au-dessus : il tombe dans le trou, le bot attend et
+recreuse. Plafond `amebots_minage_heure` (1 500 blocs par heure et par bot). Les mineurs fabriquent et réparent leurs outils (`fabriquer`), et
 fabriquent les composants de leur Digtron (le cœur demande du mese, les têtes de forage des diamants ; une tête en
 acier existe pour les matériaux tendres).
 

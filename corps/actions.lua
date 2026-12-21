@@ -75,8 +75,44 @@ local function place_pour(bot, node)
 	return true
 end
 
--- Creuse en pos ; ce qui tombe va dans l'inventaire du bot. Renvoie true | false, raison.
-function M.creuser(bot, pos)
+-- Le meilleur outil du sac pour ce nœud (le plus rapide, main nue comprise), d'après les vrais paramètres de
+-- minage (core.get_dig_params, usure comprise) : { index, temps } — index : case à tenir en main (une case sans outil
+-- pour la main nue). Sinon nil, et un outil qui suffirait (le plus modeste du registre) : le moteur ne vérifie pas
+-- l'outil de lui-même (core.node_dig), c'est au Corps de le faire (J7 : un outil trop faible ne casse rien).
+function M.meilleur_outil(bot, nom)
+	local def = core.registered_nodes[nom]
+	if not def then return nil end
+	local groupes = def.groups or {}
+	local liste = inventaire.get(bot):get_list("main")
+	local mieux, libre
+	local function essayer(index, tc, usure)
+		local dp = tc and core.get_dig_params(groupes, tc, usure or 0)
+		if dp and dp.diggable and (not mieux or dp.time < mieux.temps) then mieux = { index = index, temps = dp.time } end
+	end
+	for i, pile in ipairs(liste) do
+		local d = not pile:is_empty() and core.registered_items[pile:get_name()]
+		if d and d.tool_capabilities then essayer(i, d.tool_capabilities, pile:get_wear())
+		elseif not libre then libre = i end -- main nue : une case vide, ou un objet qui n'est pas un outil
+	end
+	local main = core.registered_items[""]
+	if libre then essayer(libre, main and main.tool_capabilities) end
+	if mieux then return mieux end
+	local besoin, lent
+	local noms = {}
+	for n, d in pairs(core.registered_tools or {}) do
+		if d.tool_capabilities and (d.groups or {}).not_in_creative_inventory ~= 1 then noms[#noms + 1] = n end
+	end
+	table.sort(noms)
+	for _, n in ipairs(noms) do
+		local dp = core.get_dig_params(groupes, core.registered_tools[n].tool_capabilities, 0)
+		if dp and dp.diggable and (not lent or dp.time > lent) then besoin, lent = n, dp.time end
+	end
+	return nil, besoin
+end
+
+-- Creuse en pos ; ce qui tombe va dans l'inventaire du bot. index (facultatif) : case tenue en main (le bon outil,
+-- qui s'use comme pour un joueur). Renvoie true | false, raison.
+function M.creuser(bot, pos, index)
 	pos = vector.round(pos)
 	local loin = hors_de_portee(bot, pos)
 	if loin then
@@ -89,7 +125,7 @@ function M.creuser(bot, pos)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison
 	local def = core.registered_nodes[node.name] or {}
-	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), 1)
+	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), index or 1)
 	local creuser = def.on_dig or core.node_dig
 	creuser(pos, node, faux)
 	amebots.annulation.completer(bot, entree)

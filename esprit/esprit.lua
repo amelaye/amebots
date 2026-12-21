@@ -16,6 +16,7 @@ local communs = dofile(mp .. "/outils/communs.lua")
 local construction = dofile(mp .. "/outils/construction.lua")
 local conception = dofile(mp .. "/outils/conception.lua")
 local savoir = dofile(mp .. "/outils/savoir.lua")
+local mine = dofile(mp .. "/outils/mine.lua")
 conception.init(construction)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
@@ -70,7 +71,7 @@ function M.outils(fiche)
 			end
 		end
 	end
-	for _, famille in ipairs({ construction, conception }) do -- outils de métier écrits (J6 : Archi)
+	for _, famille in ipairs({ construction, conception, mine }) do -- outils de métier écrits (J6 : Archi, J7 : mine)
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (famille ~= conception or conception.disponible()) then
 				if famille == conception then conception.preparer_defs() end

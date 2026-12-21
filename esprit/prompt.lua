@@ -7,8 +7,11 @@ local M = {}
 
 -- evenement : un événement plus ancien ; resultat : l'événement présent (le résultat d'une consultation, une page
 -- de parcourir_objets ou une recette, J6b).
-local BUDGET = { persona = 1400, outils = 1800, metier = 1600, etat = 800, consignes = 2200, souvenirs = 900,
-	conversation = 1500, evenement = 400, resultat = 1100 }
+-- outils : bloc des outils d'un petit modèle (3–4 B) ; outils_grand : d'un grand (7–8 B : Archi, Inge, qui ont le plus
+-- d'outils ; J7 : Archi à 1 777 octets sur 1 800 avec ouvrir_zone et fermer_zone, trois outils encore à venir).
+local BUDGET = { persona = 1400, outils = 1800, outils_grand = 2400, metier = 1600, etat = 800, consignes = 2200,
+	souvenirs = 900, conversation = 1500, evenement = 400, resultat = 1100 }
+M.BUDGET = BUDGET
 
 local function couper(s, max)
 	if #s <= max then return s end
@@ -156,7 +159,8 @@ function M.systeme(fiche, outils, texte_variable)
 	return joindre(
 		"# Règles communes\n" .. M.commun,
 		"# Toi\n" .. couper(persona, BUDGET.persona),
-		"# Tes outils (une seule action par réponse)\n" .. couper(table.concat(lignes, "\n"), BUDGET.outils),
+		"# Tes outils (une seule action par réponse)\n" .. couper(table.concat(lignes, "\n"),
+			fiche.modele == "grand" and BUDGET.outils_grand or BUDGET.outils),
 		#metier > 0 and ("# Savoir-faire\n" .. table.concat(metier, "\n\n")) or nil)
 end
 

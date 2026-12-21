@@ -20,6 +20,9 @@ local function pieds(bot)
 end
 
 local terrain = dofile(amebots.modpath .. "/plans/terrain.lua")
+local FACES = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+local BOUCHAGES_MAX = 12 -- liquides bouchés pour un même bloc, au plus (une source qu'on n'arrive pas à fermer)
+local mines = {}         -- [bot] = { t0, n } : blocs minés dans l'heure (amebots_minage_heure)
 
 -- Terrain naturel qu'un chantier peut creuser : sol, pierre, sable, arbres, feuilles, plantes (plans/terrain.lua).
 function M.naturel(nom) return terrain.naturel(core.registered_nodes[nom]) end
@@ -61,7 +64,89 @@ local function poste(e)
 	return { x = e.pos.x, y = e.pos.y + 2, z = e.pos.z }
 end
 
--- Une étape : "suivante", "attendre" (en route, budget), "approcher", ou "echec", raison.
+local function maintenant() return core.get_us_time() / 1e6 end
+local function cle_de(p) return p.x .. "," .. p.y .. "," .. p.z end
+local function liquide(nom) return terrain.liquide(core.registered_nodes[nom]) end
+local function lisible(nom)
+	local d = core.registered_items[nom]
+	return (core.get_translated_string("fr", d and d.description or nom):gsub("\n.*", ""))
+end
+
+-- De quoi boucher un liquide : du pavé d'abord, sinon un bloc plein de terrain naturel qui ne tombe pas.
+local function bouchon(bot)
+	local liste = amebots.actions.inventaire.get(bot):get_list("main")
+	for _, p in ipairs(liste) do if p:get_name() == "default:cobble" then return "default:cobble" end end
+	for _, p in ipairs(liste) do
+		local d = not p:is_empty() and core.registered_nodes[p:get_name()]
+		if d and d.walkable ~= false and (d.drawtype == nil or d.drawtype == "normal") and not liquide(p:get_name())
+				and ((d.groups or {}).falling_node or 0) == 0 and terrain.naturel(d) then
+			return p:get_name()
+		end
+	end
+end
+
+-- Miner un bloc (outils de mine, J7) : comme un joueur. Lave et eau, sur place ou à côté, sont bouchées d'abord
+-- (jamais dans la galerie) ; le meilleur outil du sac, en vrai temps de minage, ou un refus qui dit l'outil qu'il
+-- faudrait ; gravier ou sable au-dessus : il tombe dans le trou, on attend et on recreuse. "patienter" : le temps de
+-- minage court, sans dépenser de budget.
+local function miner(bot, t, e, n)
+	local cle = cle_de(e.pos)
+	if n.name == "air" then
+		if t.chute and maintenant() < t.chute then return "patienter" end
+		t.chute = nil
+		return "suivante"
+	end
+	local function boucher(q)
+		t.bouchages = (t.bouchages or 0) + 1
+		if t.bouchages > BOUCHAGES_MAX then return false, S("trop de liquide ici : ça ne se bouche pas") end
+		local b = bouchon(bot)
+		if not b then return false, S("lave ou eau à côté, et rien pour la boucher : il te faut de la pierre") end
+		local ok, raison = amebots.actions.placer(bot, q, b)
+		if ok then t.bouches = t.bouches or {}; t.bouches[cle_de(q)] = true end
+		return ok, raison
+	end
+	for _, q in ipairs({ e.pos, { x = e.pos.x + 1, y = e.pos.y, z = e.pos.z }, { x = e.pos.x - 1, y = e.pos.y,
+		z = e.pos.z }, { x = e.pos.x, y = e.pos.y + 1, z = e.pos.z }, { x = e.pos.x, y = e.pos.y - 1, z = e.pos.z },
+		{ x = e.pos.x, y = e.pos.y, z = e.pos.z + 1 }, { x = e.pos.x, y = e.pos.y, z = e.pos.z - 1 } }) do
+		local m = core.get_node_or_nil(q)
+		if m and liquide(m.name) then
+			local ok, raison = boucher(q)
+			if not ok then return "arret", raison end
+			return "attendre"
+		end
+	end
+	t.bouchages = nil
+	if not terrain.naturel(core.registered_nodes[n.name]) and not (t.bouches or {})[cle] then
+		return "echec", S("pas du terrain naturel (@1)", lisible(n.name))
+	end
+	local outil, besoin = amebots.actions.meilleur_outil(bot, n.name)
+	if not outil then
+		return "arret", besoin and S("il te faut au moins @1 pour @2", lisible(besoin), lisible(n.name))
+			or S("rien ne creuse @1", lisible(n.name))
+	end
+	local h = mines[bot]
+	if not h or os.time() - h.t0 >= 3600 then h = { t0 = os.time(), n = 0 }; mines[bot] = h end
+	if h.n >= amebots.cfg.minage_heure then return "arret", S("assez creusé pour cette heure") end
+	if not t.minage or t.minage.cle ~= cle then t.minage = { cle = cle, fin = maintenant() + outil.temps } end
+	if maintenant() < t.minage.fin then return "patienter" end
+	t.minage = nil
+	local ok, raison = amebots.actions.creuser(bot, e.pos, outil.index)
+	if not ok then return "echec", raison end
+	h.n = h.n + 1
+	local haut = core.get_node_or_nil({ x = e.pos.x, y = e.pos.y + 1, z = e.pos.z })
+	local dh = haut and core.registered_nodes[haut.name]
+	if dh and ((dh.groups or {}).falling_node or 0) > 0 then
+		t.chute = maintenant() + 1.5
+		return "attendre"
+	end
+	if e.apres then e.apres(bot, t, e, n.name) end
+	return "suivante"
+end
+M.FACES = FACES
+M.bouchon = bouchon
+
+-- Une étape : "suivante", "attendre" (en route, budget), "patienter" (minage en cours), "approcher", "arret" (la
+-- tâche s'arrête : outil, lave), ou "echec", raison.
 local function etape(bot, t, e)
 	local n = core.get_node_or_nil(e.pos)
 	if not n then -- bloc de carte déchargé (personne autour) : on le relit, sans rien générer (constaté au J6)
@@ -73,6 +158,9 @@ local function etape(bot, t, e)
 	if e.op == "creuser" and n.name == "air" then return "suivante" end
 	local p = pieds(bot)
 	if not p then return "echec", S("tu n'es pas là") end
+	if e.op == "passer" then -- un point du chemin (remonter) : y être, à 1,5 près
+		return vector.distance(p, e.pos) <= 1.5 and "suivante" or "approcher"
+	end
 	local oeil = { x = p.x, y = p.y + 1.5, z = p.z }
 	if vector.distance(oeil, e.pos) > PORTEE or (e.depuis and vector.distance(p, e.depuis) > 1.5) then
 		return "approcher"
@@ -81,6 +169,10 @@ local function etape(bot, t, e)
 	if e.op == "creuser" then
 		local ok, raison = actions.creuser(bot, e.pos)
 		return ok and "suivante" or "echec", raison
+	end
+	if e.op == "miner" then return miner(bot, t, e, n) end
+	if e.facultatif and not actions.inventaire.case_de(bot, e.nom) and not t.fournir then
+		return "facultatif", S("tu n'as pas de @1", lisible(e.nom))
 	end
 	local def = core.registered_nodes[n.name] or {}
 	if not def.buildable_to then -- ce qui gêne : le terrain naturel se creuse, le reste n'est pas à nous
@@ -144,6 +236,13 @@ function M.pas(dtime)
 					t.budget = t.budget - 1
 				elseif quoi == "attendre" then
 					t.budget = t.budget - 1
+				elseif quoi == "patienter" then
+					break
+				elseif quoi == "facultatif" then -- une torche qui manque : notée, pas un refus
+					t.i, t.manques = t.i + 1, t.manques or raison
+				elseif quoi == "arret" then
+					finir(f.nom, false, raison)
+					break
 				elseif quoi == "approcher" then
 					t.approches = t.approches + 1
 					local ok, r
