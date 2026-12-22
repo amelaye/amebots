@@ -28,9 +28,9 @@ test avant la production.
 
 État au 2026-12-22 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
 actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions, prompt, journal), J5 (dialogue,
-autorité, langue, secret), J6 (Archi : plans, construction, conception générative) et J6b (savoir et objets :
-unified_inventory, recettes, fabriquer, savoir des blocs, jeter) faits**, J7 (mineurs :
-mine, fonte, Digtron) écrit et essayé dans le moteur, reste `make itest` sur un seul monde ; le reste arrive jalon par jalon
+autorité, langue, secret), J6 (Archi : plans, construction, conception générative), J6b (savoir et objets :
+unified_inventory, recettes, fabriquer, savoir des blocs, jeter) et J7 (mineurs : mine, fonte, Digtron) faits** ; le
+reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
