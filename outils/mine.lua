@@ -16,7 +16,7 @@ local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n 
 
 local function pieds(bot)
 	local o = amebots.presence.entite.objet(bot)
-	return o and vector.round(o:get_pos())
+	return o and amebots.presence.entite.noeud(o:get_pos())
 end
 
 -- La zone de mine du bot qui contient pos (la sienne, ou une où il est invité), ou nil ; triées par numéro.
@@ -271,5 +271,8 @@ M.defs = {
 		end,
 	},
 }
+
+-- Pour outils/digtron.lua (même zone de mine, mêmes comptes rendus).
+M.hors_mine, M.lancer, M.pieds, M.DIRECTIONS = hors_mine, lancer, pieds, mine.DIRECTIONS
 
 return M

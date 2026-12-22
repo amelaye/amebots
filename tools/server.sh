@@ -24,6 +24,7 @@
 #   AMEBOTS_MODELES=pioche=qwen2.5:3b,archi=mistral:7b-instruct   mode real seulement : modèle imposé à un bot
 #                              (clé = surnom sans accent ni espace : archi, inge, treuil, le_chef, pioche, galene, sillon)
 #   AMEBOTS_OLLAMA_SCRIPT=…    règles de réponse du faux Ollama (JSON, voir tools/fake_ollama.py)
+#   AMEBOTS_BASE=8,7,0         base des bots (scénarios : champ « base »)
 #   AMEBOTS_REFLEXION=300      secondes entre deux réflexions d'un bot inactif
 #   AMEBOTS_INVOQUES=tous      bots invoqués au démarrage (surnoms ou comptes, séparés par des virgules)
 #   AMEBOTS_PORT=30002         port UDP du serveur (chester utilise 30001)
@@ -60,6 +61,10 @@ prepare() {
 	for m in "$ROOT"/.deps/mods/*; do
 		[ -d "$m" ] && ln -s "$m" "$WORLD/worldmods/$(basename "$m")"
 	done
+	# Digtron (J7) : lu dans ../Awards/.audit_src s'il n'est pas dans .deps (comme tests/integration/run.sh)
+	if [ ! -d "$ROOT/.deps/mods/digtron" ] && [ -d "$ROOT/../Awards/.audit_src/digtron" ]; then
+		ln -s "$ROOT/../Awards/.audit_src/digtron" "$WORLD/worldmods/digtron"
+	fi
 	[ -f "$WORLD/world.mt" ] || cat > "$WORLD/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -96,9 +101,11 @@ amebots_ollama_modele_grand = $grand
 amebots_ollama_modele_petit = $petit
 $par_bot
 amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
+amebots_max_appels_minute = ${AMEBOTS_APPELS_MINUTE:-3}
+amebots_lag_max = ${AMEBOTS_LAG_MAX:-0.5}
 amebots_territoire = -96,-96,96,96
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)
-amebots_base = 8,7,0
+amebots_base = ${AMEBOTS_BASE:-8,7,0}
 amebots_invoques_au_demarrage = ${AMEBOTS_INVOQUES:-tous}
 amebots_dev.enabled = true
 EOF

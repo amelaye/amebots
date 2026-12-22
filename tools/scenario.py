@@ -6,6 +6,8 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
   { "description": "…", "exigences": "R3, R4",
     "bots": ["Pioche", "Galène"],            invoqués au démarrage (surnoms) ; les autres restent absents
     "reflexion": 3600,                       secondes entre deux réflexions d'un bot inactif (défaut 3600 : calme)
+    "base": "12,5,56",                       base des bots, si celle du monde de dev (falaise, lac) ne convient pas
+    "appels_minute": 3,                      plafond d'appels au modèle (défaut du mod : 3) ; faux Ollama seulement
     "carte": 40,                             rayon de la vue de dessus finale autour de la base (0 : aucune)
     "faux_ollama": [ … ],                    règles du faux Ollama (tools/fake_ollama.py), ignorées avec le vrai
     "calme": false,                          sans la règle par défaut (prise de poste et inactivité : attendre 600 s)
@@ -14,6 +16,7 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
   {"dit": ["alice", "Pioche, donne-moi du fer"]}   un joueur parle (ou tape « /stop Pioche »)
   {"admin": "consigne Pioche …"}                   l'administratrice « dev » tape /amebots …
   {"pause": 5}                                     laisser vivre le serveur
+  {"monde": ["objet\tPioche\tdefault:torch 4"]}   mise en place par le mod de dev (ordres objet, entree, poser)
   {"photo": {"sujet": "Pioche+Galène", "cadrage": "proche"|"large"}, "nom": "…"}   vue du jeu (avec les photos)
   {"attendre": CONDITION, "delai": 20, "delai_reel": 600, "nom": "…", "mode": "faux"}
   {"verifier": CONDITION, "nom": "…", "mode": "faux"}
@@ -49,6 +52,7 @@ nombre de verdicts bloquants en échec.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -211,6 +215,7 @@ class Execution:
         self.nom, self.sc = nom, sc
         self.bots = [fiche(b) for b in sc.get("bots", [])]
         self.verdicts, self.mesures, self.repere = [], [], None
+        self.attente_ratee = False
         self.photos, self.client = [], False  # vues du jeu : (légende, fichier ou None, détail)
         self.t0 = int(time.time())
 
@@ -356,10 +361,16 @@ class Execution:
         elif "admin" in e:
             print(f"  … dev : /amebots {e['admin']}", flush=True)
             self.envoyer(f"admin\t{e['admin']}", "dev")
+        elif "monde" in e:
+            with open(INBOX, "a", encoding="utf-8") as f:
+                f.writelines(ordre + "\n" for ordre in e["monde"])
+            time.sleep(1.5)  # le mod de dev lit sa boîte toutes les 0,5 s
         elif "pause" in e:
             time.sleep(e["pause"])
         elif "attendre" in e:
             delai = e.get("delai_reel", max(600, e.get("delai", 20) * 20)) if REEL else e.get("delai", 20)
+            if not REEL and self.attente_ratee:  # la suite dépendait de cette étape : inutile de l'attendre longtemps
+                delai = min(delai, 10)
             debut, fin = time.time(), time.time() + delai
             ok, detail = self.cond(e["attendre"], "etape")
             while not ok and time.time() < fin:
@@ -367,6 +378,7 @@ class Execution:
                 ok, detail = self.cond(e["attendre"], "etape")
             if not ok:
                 detail += f" (délai de {delai} s dépassé)"
+                self.attente_ratee = True
             else:
                 self.mesures.append(f"{e.get('nom', 'attente')} : {time.time() - debut:.1f} s")
             self.verdict(e.get("nom", "attente"), ok, detail, e.get("mode", "faux"))
@@ -545,6 +557,12 @@ def main():
     env = dict(os.environ, AMEBOTS_INVOQUES=",".join(f["nom"] for f in ex.bots) or "aucun",
                AMEBOTS_REFLEXION=str(sc.get("reflexion", 3600)))
     if not REEL:
+        env["AMEBOTS_APPELS_MINUTE"] = str(sc.get("appels_minute", 3))
+        if re.fullmatch(r"-?\d+,-?\d+,-?\d+", sc.get("base", "")):
+            env["AMEBOTS_BASE"] = sc["base"]
+        # le lag du démarrage (génération de la carte) met des minutes à s'effacer de la mesure du moteur : la soupape
+        # de charge couperait le modèle pendant tout le scénario ; elle garde sa valeur avec le vrai Ollama
+        env.setdefault("AMEBOTS_LAG_MAX", "5")
         regles = os.path.join(SORTIE, nom + ".faux_ollama.json")
         with open(regles, "w", encoding="utf-8") as f:
             json.dump(sc.get("faux_ollama", []), f, ensure_ascii=False, indent=1)
@@ -582,6 +600,8 @@ def main():
             subprocess.run([CLIENT, "stop"], capture_output=True)
         if "--garder" not in sys.argv:
             server("stop")
+    if os.path.exists(LOG):  # le scénario suivant l'efface
+        shutil.copyfile(LOG, os.path.join(SORTIE, f"{nom}-{MODE}.log"))
     chemin = os.path.join(SORTIE, f"{nom}-{MODE}.md")
     with open(chemin, "w", encoding="utf-8") as f:
         f.write(texte)

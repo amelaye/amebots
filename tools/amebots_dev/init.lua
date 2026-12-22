@@ -3,6 +3,12 @@
 -- Boîte d'entrée  <monde>/amebots_inbox.txt, une ligne par ordre :
 --   say<TAB>joueur<TAB>texte      un joueur parle dans le chat (ou tape une commande « /… »)
 --   admin<TAB>commande            l'administratrice fictive « dev » tape « /amebots <commande> »
+--   objet<TAB>bot<TAB>nom n        garnir le sac d'un bot (« Pioche », « default:pick_stone 1 »)
+--   entree<TAB>bot<TAB>x,z rayon repère   repère au sol le plus proche de cette colonne où le bot peut aller à pied
+--   poser<TAB>bot<TAB>x,y,z nœud [repère]   un nœud posé par la nature du test (lave, minerai…), à cette distance des
+--                                 pieds du bot : ce n'est jamais une action du bot
+--   remplir<TAB>bot<TAB>x,y,z x,y,z nœud   la nature encore : une boîte (4 000 blocs au plus) remplie d'un seul nœud,
+--                                 pour une roche connue là où la carte a des grottes, de l'eau ou de la lave
 -- Tout passe par les VRAIS callbacks de chat, y compris celui du moteur qui exécute les commandes et vérifie les
 -- privilèges : un test ne contourne jamais un contrôle d'autorité.
 -- Boîte de sortie <monde>/amebots_outbox.txt : chaque message de chat émis, « horodatage<TAB>destinataire<TAB>texte »
@@ -73,7 +79,7 @@ local function noter_trajets()
 	for _, f in ipairs(amebots.fiches.liste) do
 		local o = amebots.presence.entite.objet(f.nom)
 		if o then
-			local p = vector.round(o:get_pos())
+			local p = amebots.presence.entite.noeud(o:get_pos())
 			local t = trajets[f.nom] or {}
 			trajets[f.nom] = t
 			local d = t[#t]
@@ -146,7 +152,7 @@ local function exporter_carte(rayon)
 			local o = amebots.presence.entite.objet(f.nom)
 			if o or trajets[f.nom] then
 				bots[#bots + 1] = { nom = f.nom, surnom = f.surnom, couleur = f.couleur,
-					pos = o and vector.round(o:get_pos()) or nil, trajet = trajets[f.nom] or {} }
+					pos = o and amebots.presence.entite.noeud(o:get_pos()) or nil, trajet = trajets[f.nom] or {} }
 			end
 		end
 		local fh = io.open(world .. "/amebots_carte.json", "w")
@@ -228,6 +234,128 @@ local function photo(sujet, cadrage)
 	repondre(("ok %s %s"):format(core.pos_to_string(vector.round(oeil)), large and "large" or "proche"))
 end
 
+-- Mise en place d'un scénario (tools/scenario.py, étape « monde »). Chaque ordre répond dans le journal du serveur.
+local function pieds_de(nom)
+	local f = amebots.trouver(nom)
+	local o = f and amebots.presence.entite.objet(f.nom)
+	return o and amebots.presence.entite.noeud(o:get_pos()), f
+end
+
+local function garnir(nom, pile)
+	local _, f = pieds_de(nom)
+	if not f or not core.registered_items[ItemStack(pile):get_name()] then
+		return core.log("warning", "[amebots_dev] objet : bot ou objet inconnu : " .. nom .. " " .. pile)
+	end
+	amebots.actions.inventaire.get(f.nom):add_item("main", pile)
+	amebots.actions.inventaire.sauver(f.nom)
+	core.log("action", ("[amebots_dev] %s reçoit %s"):format(f.nom, pile))
+end
+
+-- Sol sec d'une colonne déjà chargée (on passe sous les feuillages ; jamais un tronc, jamais l'eau), ou nil.
+local function sol_sec(x, z)
+	local air = 0
+	for y = 40, -20, -1 do
+		local nom = core.get_node({ x = x, y = y, z = z }).name
+		local d = core.registered_nodes[nom] or {}
+		if nom == "ignore" or (d.liquidtype or "none") ~= "none" then return nil end
+		if d.walkable == false then
+			air = air + 1
+		elseif (d.groups or {}).leaves or (d.groups or {}).tree then
+			air = 0
+		else
+			return air >= 2 and y + 1 or nil
+		end
+	end
+end
+
+-- Entrée de mine : la colonne la plus proche de (x, z), à `rayon` blocs au plus, au sec, à 8 blocs près de
+-- la hauteur de la base, où ce bot peut aller à pied. Le relief de la carte de dev décide ; le scénario ne
+-- connaît que les repères : l'entrée, et « <repère>_centre », 20 blocs à l'est (milieu d'une mine qui part vers l'est).
+local function chercher_entree(nom, reste)
+	local x, z, rayon, repere = reste:match("^(-?%d+),(-?%d+) (%d+) (%S+)$")
+	local p, f = pieds_de(nom)
+	if not x or not p then
+		return core.log("warning", "[amebots_dev] entree : ordre invalide : " .. nom .. " " .. reste)
+	end
+	x, z, rayon = tonumber(x), tonumber(z), math.min(tonumber(rayon), 24)
+	local r = rayon + 2
+	local p1, p2 = { x = x - r, y = -24, z = z - r }, { x = x + r, y = 44, z = z + r }
+	core.emerge_area(p1, p2, function(_, _, restant)
+		if restant > 0 then return end
+		core.after(0, function()
+			local base = amebots.cfg.base or p
+			local places = {}
+			for dx = -rayon, rayon do
+				for dz = -rayon, rayon do
+					local y = sol_sec(x + dx, z + dz)
+					if y and math.abs(y - base.y) <= 8 then
+						places[#places + 1] = { x = x + dx, y = y, z = z + dz, d = dx * dx + dz * dz }
+					end
+				end
+			end
+			table.sort(places, function(a, b)
+				if a.d ~= b.d then return a.d < b.d end
+				if a.x ~= b.x then return a.x < b.x end
+				return a.z < b.z
+			end)
+			for i = 1, #places, math.max(1, math.floor(#places / 24)) do -- 24 chemins calculés au plus
+				local q = { x = places[i].x, y = places[i].y, z = places[i].z }
+				if amebots.deplacement.chemin(f.nom, p, q, "marche") then
+					amebots.zones.repere(repere, q)
+					amebots.zones.repere(repere .. "_centre", { x = q.x + 20, y = q.y, z = q.z })
+					return core.log("action", ("[amebots_dev] repère %s : %s"):format(repere, core.pos_to_string(q)))
+				end
+			end
+			local ici = core.get_node({ x = x, y = base.y, z = z }).name
+			core.log("warning", ("[amebots_dev] entree : aucune place à pied (%d colonnes au sec ; %s à la hauteur de la base)")
+				:format(#places, ici))
+			for dz = rayon, -rayon, -4 do -- le relief, du nord au sud : hauteur du sol, « . » sans place au sec
+				local ligne = {}
+				for dx = -rayon, rayon, 4 do ligne[#ligne + 1] = ("%4s"):format(sol_sec(x + dx, z + dz) or ".") end
+				core.log("action", ("[amebots_dev] relief z %4d, x de %d : %s"):format(z + dz, x - rayon, table.concat(ligne)))
+			end
+		end)
+	end)
+end
+
+local function poser_nature(nom, reste)
+	local dx, dy, dz, noeud, repere = reste:match("^(-?%d+),(-?%d+),(-?%d+) (%S+) ?(%S*)$")
+	local p = pieds_de(nom)
+	if not p or not noeud or not core.registered_nodes[noeud] then
+		return core.log("warning", "[amebots_dev] poser : ordre invalide : " .. nom .. " " .. reste)
+	end
+	local q = { x = p.x + tonumber(dx), y = p.y + tonumber(dy), z = p.z + tonumber(dz) }
+	core.set_node(q, { name = noeud })
+	if repere ~= "" then amebots.zones.repere(repere, q) end
+	core.log("action", ("[amebots_dev] nature : %s en %s"):format(noeud, core.pos_to_string(q)))
+end
+
+local function remplir_nature(nom, reste)
+	local x1, y1, z1, x2, y2, z2, noeud = reste:match("^(-?%d+),(-?%d+),(-?%d+) (-?%d+),(-?%d+),(-?%d+) (%S+)$")
+	local p = pieds_de(nom)
+	if not p or not noeud or not core.registered_nodes[noeud] then
+		return core.log("warning", "[amebots_dev] remplir : ordre invalide : " .. nom .. " " .. reste)
+	end
+	local a = { x = p.x + tonumber(x1), y = p.y + tonumber(y1), z = p.z + tonumber(z1) }
+	local b = { x = p.x + tonumber(x2), y = p.y + tonumber(y2), z = p.z + tonumber(z2) }
+	a, b = vector.sort(a, b)
+	if (b.x - a.x + 1) * (b.y - a.y + 1) * (b.z - a.z + 1) > 4000 then
+		return core.log("warning", "[amebots_dev] remplir : boîte trop grande")
+	end
+	core.emerge_area(a, b, function(_, _, restant) -- au-delà de la carte déjà générée, rien ne se pose
+		if restant > 0 then return end
+		core.after(0, function()
+			for x = a.x, b.x do
+				for y = a.y, b.y do
+					for z = a.z, b.z do core.set_node({ x = x, y = y, z = z }, { name = noeud }) end
+				end
+			end
+			core.log("action", ("[amebots_dev] roche : %s de %s à %s"):format(noeud, core.pos_to_string(a),
+				core.pos_to_string(b)))
+		end)
+	end)
+end
+
 local function run_line(line)
 	local kind, a, b = line:match("^(%w+)\t([^\t]*)\t?(.*)$")
 	if kind == "say" and a ~= "" and b ~= "" then
@@ -238,6 +366,14 @@ local function run_line(line)
 		exporter_carte(a)
 	elseif kind == "photo" and a ~= "" then
 		photo(a, b)
+	elseif kind == "objet" and a ~= "" and b ~= "" then
+		garnir(a, b)
+	elseif kind == "entree" and a ~= "" then
+		chercher_entree(a, b)
+	elseif kind == "poser" and a ~= "" then
+		poser_nature(a, b)
+	elseif kind == "remplir" and a ~= "" then
+		remplir_nature(a, b)
 	else
 		core.log("warning", "[amebots_dev] ligne ignorée : " .. line)
 	end

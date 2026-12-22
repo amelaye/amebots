@@ -45,8 +45,20 @@ local function tape(name, message)
 	return table.concat(t, "\n")
 end
 
-local steps = {}
-local function step(label, fn) steps[#steps + 1] = { label = label, fn = fn } end
+-- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
+-- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
+-- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
+local PARTIES = 3
+local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
+local steps, partie_courante = {}, nil
+local function partie(n)
+	assert(n == nil or (n >= 1 and n <= PARTIES and n % 1 == 0), "partie inconnue")
+	partie_courante = n
+end
+local function step(label, fn)
+	if PARTIE and partie_courante and partie_courante ~= PARTIE then return end
+	steps[#steps + 1] = { label = label, fn = fn }
+end
 
 local function wait_for(cond, timeout, done)
 	local elapsed = 0
@@ -600,6 +612,7 @@ local MINE_A, MINE_B
 
 -- J6. Archi construit une maison dans son chantier, bloc à bloc, par les garde-fous (avant l'Esprit : aucune décision
 -- ne vient la déplacer). Repère : sol à y = 8 ; maison 7 × 5 centrée en (−12, −12), façade au sud.
+partie(1)
 step("construction d'une maison (J6)", function(next_step)
 	tape("itest_admin", "/amebots reprendre Archi")
 	poser_corps(ARCHI, { x = -12, y = 9.5, z = -12 })
@@ -777,11 +790,18 @@ step("toits : pentes et angles orientés", function(next_step)
 	next_step()
 end)
 
+partie(nil)
+step("second chantier d'Archi (J6)", function(next_step)
+	tape("itest_admin", "/amebots reprendre Archi")
+	check(tape("itest_admin", "/amebots zone ouvrir Archi chantier 8,5,-28 28,20,-8"):find("ouverte", 1, true) ~= nil,
+		"second chantier d'Archi ouvert")
+	next_step()
+end)
+
+partie(1)
 -- J6. Une fontaine dans un second chantier d'Archi : margelle et colonne d'abord, l'eau en tout dernier ; une fois
 -- l'eau installée, pas une goutte hors de la margelle. Puis un plan au même endroit : refusé d'avance (place prise).
 step("fontaine (J6)", function(next_step)
-	check(tape("itest_admin", "/amebots zone ouvrir Archi chantier 8,5,-28 28,20,-8"):find("ouverte", 1, true) ~= nil,
-		"second chantier d'Archi ouvert")
 	local outil = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.construire_plan
 	local fin, pourquoi
 	local r = outil.executer(ARCHI, { plan = "fontaine", style = "medieval", largeur = 5, profondeur = 5,
@@ -814,6 +834,7 @@ end)
 
 -- J6. construire_formes : la maison libre de tests/formes/ (boîte creuse, colonnes, fenêtres, arche percée, toit à
 -- deux pans), bâtie dans le second chantier et inspectée.
+partie(2)
 step("construire_formes (J6)", function(next_step)
 	local f = io.open(amebots.modpath .. "/tests/formes/maison_libre.json")
 	local liste = f and core.parse_json(f:read("*a"))
@@ -838,9 +859,13 @@ step("construire_formes (J6)", function(next_step)
 	end)
 end)
 
+partie(3) -- tout ce qui parle au modèle reste ensemble : check_ollama.py lit les requêtes de cette partie
 step("esprit prêt", function(next_step)
 	wait_for(function() return amebots.esprit.ollama.etat == "pret" end, 10, function(ok)
 		check(ok, "Esprit prêt : les modèles des bots sont présents (/api/tags)")
+		-- au-dessus de amebots_lag_max, la soupape de charge coupe le modèle : la cause se lit ici
+		check(core.get_server_max_lag() <= amebots.cfg.lag_max, ("lag maximal du serveur : %.2f s (soupape à %.1f s)")
+			:format(core.get_server_max_lag(), amebots.cfg.lag_max))
 		if not amebots.etat.actif(amebots.e, PIOCHE) then tape("itest_admin", "/amebots reprendre Pioche") end
 		check(tape("itest_admin", "/amebots status"):find("Esprit : prêt", 1, true) ~= nil, "status : « Esprit : prêt »")
 		-- la mine a pu être déchargée pendant le chantier d'Archi (J6) : la recharger avant de chercher une place
@@ -1055,6 +1080,10 @@ step("mine (J7)", function(next_step)
 				if amebots.zones.zone_de_travail(PIOCHE, lave) and amebots.zones.zone_de_travail(PIOCHE,
 						{ x = bas.x + 6 * v[1], y = bas.y, z = bas.z + 6 * v[2] }) then
 					core.set_node(lave, { name = "default:lava_source" })
+					-- deux graviers au-dessus du 5e bloc : le moteur les fait tomber à l'instant où il creuse dessous
+					for h = 2, 3 do
+						core.set_node({ x = bas.x + 5 * v[1], y = bas.y + h, z = bas.z + 5 * v[2] }, { name = "default:gravel" })
+					end
 					r2 = defs.creuser_galerie.executer(PIOCHE, { direction = d, longueur = 6, section = "1x2" },
 						function(ok, raison) fin2, pourquoi2 = ok, raison end)
 					if r2.ok then dir = { d = d, v = v, lave = lave }; break end
@@ -1070,6 +1099,8 @@ step("mine (J7)", function(next_step)
 						if noeud(q) ~= "air" and noeud(q) ~= "default:torch" then creusee = false end
 					end
 				end
+				check(creusee and (inv:contains_item("main", "default:gravel") or inv:contains_item("main", "default:flint")),
+					"le gravier tombé dans la galerie a été recreusé, le passage est libre")
 				check(fin2 == true and creusee, ("galerie de 6 vers le %s creusée (%s)"):format(dir.d, plain(tostring(pourquoi2))))
 				local lave_restante = 0
 				for x = dir.lave.x - 2, dir.lave.x + 2 do
@@ -1115,6 +1146,211 @@ step("mine (J7)", function(next_step)
 			end)
 		end)
 	end)
+end)
+
+-- J7. La fonte : Pioche pose son four à sa base et cuit 5 minerais de fer, en vrai temps ; /stop en pleine cuisson ne
+-- perd rien (le minerai resté dans le four est repris au `cuire` suivant). Le four d'un autre et un coffre : refusés.
+step("fonte (J7)", function(next_step)
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE]).defs
+	local inv = amebots.actions.inventaire.get(PIOCHE)
+	local MINERAI, LINGOT = "default:iron_lump", "default:steel_ingot"
+	local function compte(liste, nom)
+		local n = 0
+		for _, p in ipairs(liste or {}) do if p:get_name() == nom then n = n + p:get_count() end end
+		return n
+	end
+	local function sac(nom) return compte(inv:get_list("main"), nom) end
+	for _, n in ipairs({ MINERAI, LINGOT, "default:coal_lump", "default:furnace" }) do
+		while inv:contains_item("main", n) do inv:remove_item("main", n .. " 99") end
+	end
+	amebots.presence.retour_base(PIOCHE)
+	inv:add_item("main", MINERAI .. " 5")
+	inv:add_item("main", "default:coal_lump 2")
+	core.after(1.5, function()
+		local sans = defs.cuire.executer(PIOCHE, { objet = MINERAI, quantite = 5 }, function() end)
+		check(not sans.ok and sans.resume:find("ni four", 1, true) ~= nil, "cuire sans four : refusé (" .. sans.resume .. ")")
+		inv:add_item("main", "default:furnace")
+		local pierre = defs.cuire.executer(PIOCHE, { objet = "default:torch" }, function() end)
+		check(not pierre.ok and pierre.resume:find("ne se cuit pas", 1, true) ~= nil,
+			"ce qui ne se cuit pas : refusé (" .. pierre.resume .. ")")
+		local r = defs.cuire.executer(PIOCHE, { objet = MINERAI, quantite = 5, combustible = "default:coal_lump" },
+			function() end)
+		check(r.ok and r.duree == "tache", "fonte lancée (" .. plain(tostring(r.resume)) .. ")")
+		local function four_inv()
+			local pos = amebots.four.position(PIOCHE)
+			return pos and core.get_meta(pos):get_inventory(), pos
+		end
+		wait_for(function()
+			local f = four_inv()
+			return f and compte(f:get_list("dst"), LINGOT) >= 1
+		end, 30, function(cuit)
+			local f, pos = four_inv()
+			check(cuit == true and noeud(pos) == "default:furnace_active",
+				"vrai four posé à sa base et allumé, premier lingot sorti (" .. (pos and core.pos_to_string(pos) or "?") .. ")")
+			check(pos and amebots.annulation.pose_par(PIOCHE, pos) ~= nil, "four posé par les garde-fous (journal)")
+			tape("itest_admin", "/stop Pioche")
+			check(amebots.taches.en_cours[PIOCHE] == nil and f and compte(f:get_list("src"), MINERAI) >= 1
+				and sac(MINERAI) == 0, "/stop en pleine cuisson : tâche coupée, le minerai est encore dans le four")
+			tape("itest_admin", "/amebots reprendre Pioche")
+			local fin, pourquoi
+			inv:add_item("main", "default:torch 3")
+			local torches = sac("default:torch")
+			local r2 = defs.cuire.executer(PIOCHE, { objet = MINERAI, quantite = 5 },
+				function(ok, raison) fin, pourquoi = ok, raison end)
+			check(r2.ok, "cuire à nouveau, sans minerai dans le sac : accepté (" .. plain(tostring(r2.resume)) .. ")")
+			wait_for(function() return fin ~= nil end, 45, function()
+				check(fin == true and sac(LINGOT) == 5 and sac(MINERAI) == 0,
+					("5 lingots pour 5 minerais, rien de perdu (%d ; %s)"):format(sac(LINGOT), plain(tostring(pourquoi))))
+				check(sac("default:torch") == torches, "les torches ne servent pas de combustible quand il y a du charbon")
+				local vide = true
+				for _, l in ipairs({ "src", "dst", "fuel" }) do vide = vide and f ~= nil and f:is_empty(l) end
+				check(vide and next(amebots.four.contenu(PIOCHE)) == nil, "le four est laissé vide")
+				-- un four et un coffre que le bot n'a pas posés, dans la base où il a le droit de travailler
+				local p = amebots.presence.place_base(PIOCHE)
+				local autre = { x = p.x, y = p.y + 4, z = p.z }
+				local avant = core.get_node(autre)
+				local refus = {}
+				for _, n in ipairs({ "default:furnace", "default:chest" }) do
+					core.set_node(autre, { name = n })
+					local ok, raison, gravite = amebots.garde.verifier(PIOCHE, "inventaire", autre)
+					refus[#refus + 1] = (ok == false and gravite == "grave") and plain(tostring(raison)) or nil
+				end
+				core.set_node(autre, avant)
+				check(#refus == 2 and refus[1]:find("ce n'est pas à toi", 1, true) ~= nil and refus[2] == refus[1],
+					"four et coffre d'un autre : refus grave (" .. table.concat(refus, " ; ") .. ")")
+				amebots.disjoncteur.refus_recents[PIOCHE] = nil
+				next_step()
+			end)
+		end)
+	end)
+end)
+
+-- J7. Le tunnelier, avec le VRAI mod Digtron : Pioche le monte dans sa mine, le fait avancer cycle par cycle, le
+-- démonte. Un coffre devant les têtes ou de la lave à deux blocs : cycle refusé, rien ne bouge. Un Digtron qui
+-- changerait autre chose que prévu (simulé) : quarantaine par la sentinelle.
+step("digtron (J7)", function(next_step)
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE]).defs
+	check(core.get_modpath("digtron") ~= nil and defs.assembler_digtron ~= nil and defs.forer_digtron ~= nil
+		and defs.ranger_digtron ~= nil, "vrai mod digtron chargé, les trois outils proposés à Pioche")
+	if not defs.assembler_digtron then return next_step() end
+	check(amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.assembler_digtron == nil, "pas à Archi")
+	local inv = amebots.actions.inventaire.get(PIOCHE)
+	local PIECES = { ["digtron:digger"] = 9, ["digtron:controller"] = 1, ["digtron:inventory"] = 1,
+		["digtron:fuelstore"] = 1, ["digtron:light"] = 1 }
+	local function sac(nom)
+		local n = 0
+		for _, p in ipairs(inv:get_list("main")) do if p:get_name() == nom then n = n + p:get_count() end end
+		return n
+	end
+	-- un bloc de pierre pleine au fond de sa mine, une niche de 1 × 2 pour le bot, le tunnel vers le nord
+	local zone
+	for _, z in pairs(amebots.zones.zones()) do if z.type == "mine" and z.bot == PIOCHE then zone = z end end
+	local P = { x = math.floor((zone.p1.x + zone.p2.x) / 2), y = -24, z = zone.p1.z + 1 }
+	core.load_area({ x = P.x - 5, y = P.y - 4, z = P.z - 2 }, { x = P.x + 5, y = P.y + 6, z = P.z + 13 })
+	for x = P.x - 4, P.x + 4 do
+		for y = P.y - 3, P.y + 5 do
+			for z = P.z - 1, P.z + 12 do core.set_node({ x = x, y = y, z = z }, { name = "default:stone" }) end
+		end
+	end
+	for h = 0, 1 do core.set_node({ x = P.x, y = P.y + h, z = P.z }, { name = "air" }) end
+	inv:set_list("main", {})
+	inv:add_item("main", "default:pick_steel")
+	poser_corps(PIOCHE, { x = P.x, y = P.y - 0.5, z = P.z })
+	local function lancer(outil, args, delai, suite)
+		local fin, pourquoi
+		local r = defs[outil].executer(PIOCHE, args, function(ok, raison) fin, pourquoi = ok, raison end)
+		if not r.ok then return suite(false, plain(tostring(r.resume))) end
+		wait_for(function() return fin ~= nil end, delai, function() suite(fin, plain(tostring(pourquoi))) end)
+	end
+	-- la machine entière, têtes en z = P.z + 2 + k
+	local function entiere(k)
+		local n = 0
+		for x = -1, 1 do
+			for h = 0, 2 do
+				if noeud({ x = P.x + x, y = P.y + h, z = P.z + 2 + k }) == "digtron:digger" then n = n + 1 end
+			end
+		end
+		return n == 9 and noeud({ x = P.x, y = P.y + 1, z = P.z + 1 + k }) == "digtron:controller"
+	end
+	local face = { x = P.x + 1, y = P.y, z = P.z + 3 }
+	local MONTER = { modele = "tunnelier_3x3", orientation = "nord" }
+	core.after(1.5, function() lancer("assembler_digtron", MONTER, 5, function(sans, manque)
+		check(sans == false and manque:find("il te manque", 1, true) ~= nil, "sans les pièces : refusé (" .. manque .. ")")
+		for nom, n in pairs(PIECES) do inv:add_item("main", nom .. " " .. n) end
+		inv:add_item("main", "default:coal_lump 30")
+		lancer("assembler_digtron", MONTER, 90, function(monte, raison)
+			check(monte == true and entiere(0) and sac("digtron:digger") == 0, "tunnelier 3 × 3 monté (" .. raison .. ")")
+			local encore = defs.assembler_digtron.executer(PIOCHE, MONTER, function() end)
+			check(not encore.ok, "un seul tunnelier par bot (" .. plain(encore.resume) .. ")")
+			core.set_node(face, { name = "default:chest" })
+			lancer("forer_digtron", { cycles = 1 }, 30, function(ok1, r1)
+				check(ok1 == false and r1:find("interdit de creuser", 1, true) ~= nil and entiere(0)
+					and noeud(face) == "default:chest", "un coffre devant les têtes : refusé, rien n'a bougé (" .. r1 .. ")")
+				core.set_node(face, { name = "default:stone" })
+				local lave = { x = P.x, y = P.y + 1, z = P.z + 5 }
+				core.set_node(lave, { name = "default:lava_source" })
+				lancer("forer_digtron", { cycles = 1 }, 30, function(ok2, r2)
+					check(ok2 == false and r2:find("lave ou eau", 1, true) ~= nil and entiere(0),
+						"lave à deux blocs de la face : refusé (" .. r2 .. ")")
+					core.set_node(lave, { name = "default:stone" })
+					amebots.disjoncteur.refus_recents[PIOCHE] = nil
+					-- temps pris au serveur par un cycle entier : contrôles, photos, vrai Digtron, déblais
+					local etape, pire, total, tours = amebots.digtron.etape, 0, 0, 0
+					amebots.digtron.etape = function(...)
+						local t0 = core.get_us_time()
+						local quoi, pourquoi = etape(...)
+						local ms = (core.get_us_time() - t0) / 1000
+						if quoi == "suivante" then pire, total, tours = math.max(pire, ms), total + ms, tours + 1 end
+						return quoi, pourquoi
+					end
+					lancer("forer_digtron", { cycles = 3 }, 60, function(ok3, r3)
+						amebots.digtron.etape = etape
+						check(tours == 3 and pire < 90, ("un cycle tient dans un pas du serveur (90 ms) : %.1f ms, au pire %.1f")
+							:format(total / math.max(1, tours), pire))
+						local vide = true
+						for x = -1, 1 do
+							for h = 0, 2 do
+								for z = 1, 3 do
+									if noeud({ x = P.x + x, y = P.y + h, z = P.z + z }) ~= "air" then vide = false end
+								end
+							end
+						end
+						check(ok3 == true and entiere(3) and vide, "3 cycles : 3 blocs plus loin, tunnel 3 × 3 net (" .. r3 .. ")")
+						local mur = { x = P.x + 2, y = P.y, z = P.z + 4 }
+						check(noeud(mur) == "default:stone" and noeud({ x = P.x, y = P.y - 1, z = P.z + 4 }) == "default:stone",
+							"rien de creusé autour du tunnel")
+						check(sac("default:cobble") >= 27, "les déblais sont dans son sac (" .. sac("default:cobble") .. ")")
+						local ok4, r4, g4 = amebots.garde.verifier(PIOCHE, "placer", { x = P.x, y = P.y, z = P.z + 1 },
+							"digtron:auto_controller")
+						check(ok4 == false and g4 == "grave", "contrôleur automatique : refus grave (" .. plain(tostring(r4)) .. ")")
+						amebots.disjoncteur.refus_recents[PIOCHE] = nil
+						local mod = rawget(_G, "digtron")
+						local vrai = mod.execute_dig_cycle
+						mod.execute_dig_cycle = function(...)
+							core.set_node({ x = P.x + 2, y = P.y, z = P.z + 5 }, { name = "air" })
+							return vrai(...)
+						end
+						lancer("forer_digtron", { cycles = 3 }, 30, function(ok5, r5)
+							mod.execute_dig_cycle = vrai
+							local q = amebots.e.bots[PIOCHE].quarantaine
+							check(ok5 ~= true and entiere(4) and q ~= nil and tostring(q.raison):find("Digtron", 1, true) ~= nil,
+								("cycle imprévu : arrêt au premier, quarantaine (%s ; %s)"):format(r5, tostring(q and q.raison)))
+							tape("itest_admin", "/amebots reprendre Pioche")
+							poser_corps(PIOCHE, { x = P.x, y = P.y - 0.5, z = P.z + 4 }) -- la quarantaine l'a ramené à sa base
+							lancer("ranger_digtron", {}, 90, function(ok6, r6)
+								local revenu = true
+								for nom, n in pairs(PIECES) do revenu = revenu and sac(nom) == n end
+								check(ok6 == true and revenu and amebots.digtron.machine(PIOCHE) == nil and not entiere(4),
+									"tunnelier rangé, toutes les pièces dans son sac (" .. r6 .. ")")
+								amebots.disjoncteur.refus_recents[PIOCHE] = nil
+								next_step()
+							end)
+						end)
+					end)
+				end)
+			end)
+		end)
+	end) end)
 end)
 
 step("décisions hostiles (non-violation)", function(next_step)
@@ -1356,6 +1592,7 @@ step("messages fixes traduits", function(next_step)
 	next_step()
 end)
 
+partie(nil)
 -- 8. Renvoi et persistance
 step("renvoi", function(next_step)
 	tape("itest_admin", "/amebots renvoyer tous")

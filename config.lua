@@ -131,6 +131,7 @@ function M.lire(get)
 			return t
 		end)(),
 		minage_heure = math.floor(borne(tonumber(get("amebots_minage_heure")) or 1500, 100, 20000)),
+		digtron_section_max = math.floor(borne(tonumber(get("amebots_digtron_section_max")) or 5, 3, 10)),
 		ollama_timeout_generatif = borne(tonumber(get("amebots_ollama_timeout_generatif")) or 900, 60, 3600),
 		ollama_num_predict_generatif = math.floor(borne(tonumber(get("amebots_ollama_num_predict_generatif")) or 1500,
 			200, 4000)),

@@ -1,8 +1,8 @@
 -- Outils communs du savoir (docs/OUTILS.md §4, docs/SPEC.md §11 ; jalon J6b) : parcourir_objets, chercher_recette,
--- chercher_savoir, fabriquer. Tout vient de savoir.lua, donc du serveur où le mod tourne (unified_inventory s'il est
--- là, le registre, les minerais et décors du générateur) : aucune base extérieure. Aucun outil ici ne touche au
--- monde : fabriquer ne change que l'inventaire du bot, par une vraie recette du moteur (core.get_craft_result), sans
--- rappel des mods.
+-- chercher_savoir, fabriquer ; et cuire (J7). Tout vient de savoir.lua, donc du serveur où le mod tourne
+-- (unified_inventory s'il est là, le registre, les minerais et décors du générateur) : aucune base extérieure.
+-- fabriquer ne change que l'inventaire du bot, par une vraie recette du moteur (core.get_craft_result), sans rappel
+-- des mods ; cuire est une tâche : le vrai four du bot à sa base (corps/four.lua), posé et rempli via garde.lua.
 local mp = amebots.modpath
 local savoir_mod = dofile(mp .. "/savoir.lua")
 
@@ -73,7 +73,7 @@ local function fabriquer_une(bot, recette, plan, voulu)
 	return nom, sortie.item:get_count()
 end
 
-M.liste = { "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer" }
+M.liste = { "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire" }
 
 M.defs = {
 	parcourir_objets = {
@@ -167,6 +167,81 @@ M.defs = {
 				("%s ne se fabrique pas : il se trouve ou se récolte"):format(s.nom(id)) }
 		end,
 	},
+}
+
+-- Cuire : le four du bot (celui qu'il a posé, sinon un four de son sac posé à côté de sa place à la base), puis une
+-- étape « four » qui le charge, attend la vraie cuisson et reprend tout dans le sac.
+local function refus(r) return { ok = false, resume = r, duree = "instant" } end
+
+local function place_du_four(bot)
+	local four = amebots.four
+	local p = four.position(bot)
+	if p then
+		core.load_area(p)
+		if four.FOURS[core.get_node(p).name] then return p end
+	end
+	if not amebots.actions.inventaire.case_de(bot, four.OBJET) then
+		return nil, "tu n'as ni four à ta base ni four dans ton sac"
+	end
+	local place = amebots.presence.place_base(bot)
+	if not place then return nil, "ta base n'est pas prête" end
+	local autres = {}
+	for _, f in ipairs(amebots.fiches.liste) do
+		if f.nom ~= bot then autres[#autres + 1] = amebots.presence.place_base(f.nom) end
+	end
+	local function lire(q) return core.get_node(q).name end
+	local function libre(n) return (core.registered_nodes[n] or {}).buildable_to == true end
+	local function solide(n) return (core.registered_nodes[n] or {}).walkable == true end
+	local pos = four.emplacement(place, lire, libre, solide, autres)
+	if not pos then return nil, "pas de place pour ton four à ta base" end
+	return pos, nil, true
+end
+
+M.defs.cuire = {
+	args = { objet = { type = "string", max = 80, requis = true },
+		quantite = { type = "number", min = 1, max = 99 },
+		combustible = { type = "string", max = 80 } },
+	ligne = "cuire(objet, quantite 1–99, combustible?) — au four de ta base, en vrai temps",
+	executer = function(bot, args, fini)
+		local s, four = M.savoir(), amebots.four
+		local id, err = s.resoudre(args.objet)
+		if not id then return refus(err) end
+		local cuisson, sortie = four.temps_cuisson(id)
+		if not cuisson then return refus(("%s ne se cuit pas au four"):format(s.nom(id))) end
+		-- ce qui est resté dans son four (cuisson coupée par /stop) compte : l'étape le reprend avant de charger
+		local reste = four.contenu(bot)
+		local quantite = math.min(args.quantite or 1, (porte(bot)[id] or 0) + (reste[id] or 0))
+		if quantite < 1 then
+			if not next(reste) then return refus(("tu n'as pas de %s"):format(s.nom(id))) end
+			amebots.taches.lancer(bot, "cuire", { { op = "four", pos = four.position(bot), objet = id, quantite = 0 } },
+				function(ok, r) fini(ok, ok and "tu as repris ce qui restait dans ton four" or texte(tostring(r))) end)
+			return { ok = true, duree = "tache", resume = ("tu n'as pas de %s, mais ton four n'est pas vide : tu vas "
+				.. "reprendre ce qui y reste"):format(s.nom(id)) }
+		end
+		local fuel
+		if args.combustible then
+			fuel, err = s.resoudre(args.combustible)
+			if not fuel then return refus(err) end
+			if not porte(bot)[fuel] and not reste[fuel] then return refus(("tu n'as pas de %s"):format(s.nom(fuel))) end
+			if four.temps_brule(fuel) <= 0 then return refus(("%s ne brûle pas"):format(s.nom(fuel))) end
+		elseif not four.choisir_combustible(four.combustibles(bot, id), 1, cuisson) then
+			return refus("rien pour chauffer le four (aucun combustible dans ton sac)")
+		end
+		local pos, raison, poser = place_du_four(bot)
+		if not pos then return refus(raison) end
+		local etapes = {}
+		if poser then etapes[1] = { op = "placer", pos = pos, nom = four.OBJET, param2 = 0 } end
+		etapes[#etapes + 1] = { op = "four", pos = pos, objet = id, quantite = quantite, combustible = fuel }
+		local nom_sortie = s.nom(sortie:get_name())
+		amebots.taches.lancer(bot, "cuire", etapes, function(ok, r, t)
+			local cuit = t and t.cuit
+			local bilan = cuit and cuit.n > 0 and ("tu as cuit %d × %s"):format(cuit.n, s.nom(cuit.nom)) or nil
+			if bilan then amebots.esprit.memoire.ajouter(bot, ("J'ai cuit %s au four."):format(s.nom(cuit.nom))) end
+			fini(ok, ok and (bilan or "cuisson finie") or (texte(tostring(r)) .. (bilan and (" ; " .. bilan) or "")))
+		end)
+		return { ok = true, duree = "tache", resume = ("au four : %d × %s → %s (environ %d s)"):format(quantite,
+			s.nom(id), nom_sortie, math.ceil(quantite * cuisson)) }
+	end,
 }
 
 -- Catégories de unified_inventory, données au premier usage (sa liste n'existe qu'une fois le serveur démarré).

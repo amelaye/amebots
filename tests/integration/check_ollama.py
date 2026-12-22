@@ -64,10 +64,11 @@ def main():
              for r in decisions}
     communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "observer", "ouvrir_zone", "fermer_zone",
                "noter_consigne", "demander_validation",
-               "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer")  # J6b : savoir et objets
+               "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire")  # J6b : savoir et objets ; J7 : fonte
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
              "concevoir_batiment", "construire_conception", "creer_style")
-    mine = ("descendre", "creuser_galerie", "prospecter", "extraire_filon", "eclairer", "securiser", "remonter")  # J7
+    mine = ("descendre", "creuser_galerie", "prospecter", "extraire_filon", "eclairer", "securiser", "remonter",
+            "assembler_digtron", "forer_digtron", "ranger_digtron")  # J7
     n = len(communs)
     check(all(t[:n] == communs and set(t[n:]) <= set(archi + mine) for t in enums) and communs + archi in enums,
           f"outils proposés : les communs, ceux de construction (Archi, J6) et de mine (J7) : {sorted(enums)}")

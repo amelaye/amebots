@@ -19,7 +19,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 | J5 | Dialogue : chat entendu, bus, adressage, anti-boucle, budgets, autorité (statuts ADMIN / CONFIANCE / JOUEUR, réponse « occupé », mots-clés d'arrêt, `ordre`, consignes, validations) ; langue (détection locale, réponses en anglais, `## Occupé (en)`, `locale/amebots.en.tr`) ; secret des AmeBots | ✅ 2026-12-17 : `make check` (99 tests simulés) ; `make itest` (208 contrôles OK + 29 requêtes au faux Ollama, 0 échec, deux passes) ; les cinq scénarios `bonjour`, `joueur_occupe`, `ordre_confiance`, `boucle_bots`, `recadrage` **réussis au faux Ollama** (tous les verdicts OK). Mesures au vrai Ollama (tunnel, non bloquantes) : occupé, `/stop` refusé, pauses et anglais de Galène corrects ; faiblesses notées pour le J11 : Pioche (`llama3.2:3b`, `qwen2.5:3b`) répète le résultat de son action au lieu de répondre et invente au lieu de demander à Galène (`boucle_bots` non exercé), Archi décrit un chantier qui n'existe pas, aucun vrai modèle n'a tenté la maison d'alice (refus prouvé au faux seulement) |
 | J6 | Archi : palettes vérifiées, générateurs de plans, compilateur de formes, `etudier_terrain`, `inspecter_chantier`, rendu headless ; puis **conception générative** (catalogue de matériaux, programme architectural, compilateur, carnet, `creer_style`) | ✅ 2026-12-21 : 5 plans × 3 styles rendus et notés ≥ 14/20 (14 couples sur 15 ; jardin colombages 13,5, clôture éclaircie ensuite) ; 10 conceptions de briefs variés (`tests/conceptions/`) compilées, rendues, notées 14–16/20 par `build-architect` ; `make check` (167 tests simulés) ; `make itest` (267 contrôles, 0 échec : maison, fontaine, formes, conception générative bâtie et inspectée 152/152) ; vrai modèle au J11 |
 | J6b | **Savoir et objets** (demandes de l'administratrice, 2026-12-20) : `savoir.lua` (recettes du registre réel et types ajoutés par les mods dans unified_inventory — fours, machines —, groupes expliqués, noms en jeu en français, mods cachés exclus ; savoir des blocs tiré du serveur lui-même (minerais, décors, ce qu'on creuse ; le mod est indépendant, sans chester, décision du 2026-12-21)) ; outils communs `parcourir_objets` (tous les objets de unified_inventory, catégories, recherche, pages de 20), `chercher_recette` (recette et usages, comme le guide), `chercher_savoir` ; **initiative** : sans instruction (prise de poste, réflexion d'inactivité, projets), un bot parcourt les objets de son métier, en choisit, cherche leur recette, les fabrique ou s'en fournit (Archi), et garde en souvenir ce qu'il a découvert ; jamais la liste des ~200 mods dans le prompt : l'état cite seulement les mods de son métier présents ; champ `mods:` des compétences lu (compétence proposée seulement si son mod est là) | ✅ 2026-12-21 : `make check` (174 tests simulés, dont 20 du savoir et de `jeter`) ; `make itest` (270 contrôles, 0 échec : même liste et mêmes catégories qu'unified_inventory, mod caché et liste noire absents, vraie fabrication, « où trouver du fer ? » avec couches et roche, `jeter`, chaîne d'initiative de Pioche feuilleter → recette → fabriquer → souvenir) ; scénario `decouverte` réussi au faux Ollama (14/14 ; prompt le plus long 7 658 + 2 140 caractères, environ 2 400 tokens) ; mod indépendant (sans chester) ; vrai modèle au J11 |
-| J7 | Mineurs : descente, galeries, prospection exposée, filons, temps de minage réel, fonte, dangers (lave, eau, gravier) ; puis Digtron (assemblage par modèle, forage cycle par cycle contrôlé, rangement) | scénarios `mine_securite` et `digtron_tunnel` ; aucune vision à travers la roche ; aucun cycle Digtron non prédit |
+| J7 | Mineurs : descente, galeries, prospection exposée, filons, temps de minage réel, fonte, dangers (lave, eau, gravier) ; puis Digtron (assemblage par modèle, forage cycle par cycle contrôlé, rangement) | scénarios `mine_securite` et `digtron_tunnel` ; aucune vision à travers la roche ; aucun cycle Digtron non prédit — 2026-12-22 : `mine_securite` et `digtron_tunnel` réussis (faux Ollama, vrai mod Digtron, 20 cycles), `make check` (204 tests simulés), `make itest-parties` (576 contrôles, 0 échec) ; reste l'épreuve `make itest` sur un seul monde |
 | J7b | Sillon : cueillette, champs (labour, rigoles, semis, récolte), cuisine, enclos, apprivoisement (vrai `on_rightclick` avec le faux joueur), conduite des bêtes, reproduction plafonnée, lait, laine, œufs ; soins des bots par la nourriture (garde-manger, porter à manger aux blessés) | scénarios `ferme` (graines → champ → pain au garde-manger ; pré clôturé autour de vaches sauvages, apprivoisées dedans → un veau ; lait ; au moins un enclos peuplé quelle que soit la méthode) et `soins` ; `test_elevage` : la vache d'alice jamais touchée, aucun coup, plafonds du troupeau |
 | J8 | Collaboration et vie propre : commandes, livraisons, entrepôt, projets ; rêverie (projets personnels) et bilan (leçons apprises), carnets, `/amebots carnet` ; dons selon le caractère (`donner`, plafonds) ; vie sans joueur connecté | scénarios `collab_minerai` (R6) et `vie_propre` (chaque bot se donne un projet et le mène) |
 | J9 | Inge : technic LV, mesecons et digilines (modèles), pipeworks, `concevoir_installation`, puis celevator et laptop ; sans réacteur nucléaire | scénario `eclairage_auto` ; plafond de machines respecté |
@@ -414,6 +414,50 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   consigne de quand jeter : le modèle en juge (déblais, restes de chantier ; `terrasser` consomme aussi la terre du
   sac). Lignes du catalogue raccourcies : le bloc d'outils d'Archi passe de 1 746 octets (20 outils) à 1 648 (21) sur
   1 800, de la place pour `decorer`, `demolir_chantier`, `concevoir_ville`.
+- 2026-12-21 — **J7, partie A : vrai minage** (`plans/mine.lua` pur, `outils/mine.lua`, étape `miner` de
+  `corps/taches.lua`). Un bloc se creuse avec le **meilleur outil du sac** (`core.get_dig_params`, usure comprise),
+  en **vrai temps** (minuterie de l'étape), sinon refus « il te faut au moins une pioche en bois pour Pierre »
+  (`core.node_dig` ne vérifie pas l'outil : c'est le Corps qui le fait). Seuls les blocs naturels se creusent ; lave
+  et eau sur place ou voisines sont **bouchées d'abord** (12 bouchons au plus par tâche) ; on creuse du haut vers le
+  bas (le gravier tombe dans le vide) ; plafond de blocs par heure et par bot (`amebots_minage_heure`, 1 500).
+  Escaliers droit et en colimaçon (3 de haut, jamais de puits sous les pieds, une étape `passer` finale : l'itest
+  montrait le bot resté une marche trop haut, sa galerie partait sans sol), galeries 1×2 à 3×3 avec torche
+  facultative tous les 8 blocs, `prospecter` (**seulement les blocs dont une face touche l'air**, plus ce que le
+  registre attend à cette hauteur), `extraire_filon` (64 au plus, suivi de proche en proche), `eclairer`,
+  `securiser`, `remonter` (le chemin de descente mémorisé). Outils communs `ouvrir_zone` / `fermer_zone` : un bot
+  ouvre lui-même sa mine (ou son chantier) dans le territoire, aux règles de `zones.ouvrir` (une mine descend
+  jusqu'au fond du monde). Budget du bloc d'outils : 1 800 pour un petit gabarit, 2 400 pour un grand (Archi en a
+  23). `make check` 188 ; `make itest` 280 contrôles, 0 échec (escalier de 6 marches, galerie avec lave bouchée,
+  pioche usée, remontée, refus sans pioche, lave refusée par garde.lua).
+- 2026-12-22 — **J7, la fonte** (`corps/four.lua`, outil commun `cuire`) : un vrai four, à la base du bot, en vrai temps.
+  Constaté par l'itest et corrigé : un `/stop` en pleine cuisson laissait le minerai dans le four (il est compté et
+  repris au `cuire` suivant) ; un four allumé change de nœud et n'était plus reconnu comme le sien par le journal
+  d'annulation ; les torches du mineur brûlaient comme combustible (en dernier recours seulement).
+- 2026-12-22 — **J7, partie B : Digtron** (`plans/digtron.lua` pur, `corps/digtron.lua`, `outils/digtron.lua`). La machine est
+  un modèle relu (3×3 ou 5×5 têtes, contrôle, stockage, combustible, lumière), posée pièce par pièce par `garde.lua`.
+  Un cycle est **prédit**, puis `garde.verifier_cycle` contrôle **toutes** les positions avant le premier effet (un
+  seul refus refuse le cycle), le vrai `digtron.execute_dig_cycle` avance, et la sentinelle compare une photo des
+  alentours à la prédiction : tout écart = quarantaine. La photo est nécessaire : Digtron prévient les autres mods
+  avec son propre faux joueur, sans nom, et la surveillance par callbacks ne le voit pas. Écarts à la spécification :
+  pas de 10×10 (un mineur ne vole pas, il ne peut pas poser des têtes à 10 blocs de haut), démontage pièce par pièce
+  plutôt qu'en caisse, réglage `amebots_digtron_section_max` à 5 par défaut. Mesuré dans le moteur avec le vrai mod
+  (3×3, Mac de développement, trois serveurs en même temps) : un cycle entier, contrôles compris, prend 33 ms, 37 au
+  pire, au plus une fois par seconde ; l'intégration échoue au-delà de 90 ms. 5×5 et Xeon : pas mesurés.
+- 2026-12-22 — **Quatre défauts des mineurs, trouvés par `mine_securite`** et corrigés : le gravier retombait derrière le bot et
+  l'enfermait (le moteur le change en entité à l'instant où on creuse dessous : on le lit désormais avant) ;
+  `prospecter` voyait un minerai au bord d'une grotte fermée (il faut maintenant que le regard l'atteigne en ligne
+  droite) ; une mine qui atteint un terrain jamais généré s'arrêtait (« rien ne creuse Ignorer » : sa génération est
+  maintenant demandée au moteur, et attendue sans bloquer) ; un passage bouché pendant `remonter` valait dix refus, donc une quarantaine (la tâche s'arrête au premier).
+- 2026-12-22 — **Plantage du serveur corrigé, trouvé par `digtron_tunnel`** : le journal d'annulation copiait l'inventaire
+  d'un bloc avec ses `ItemStack`, que `core.serialize` refuse par une erreur ; le premier cycle de Digtron arrêtait le
+  serveur, et tout bot creusant un bloc à inventaire vide (four, coffre à lui) l'aurait fait aussi, depuis le J3. Les
+  piles sont gardées en texte. Le mock ne le montrait pas : le test utilise maintenant des piles en userdata.
+- 2026-12-22 — **À pied sous y = 0** : les pieds d'un bot debout sont pile sur l'arête d'un bloc (y = -2,5), et `vector.round`
+  arrondit loin de zéro, donc dans la roche d'en dessous : « pas de chemin à pied », et Pioche ne remontait plus. Le
+  bloc des pieds se lit partout avec `entite.noeud` ; le `vector.round` du mock arrondit maintenant comme le moteur.
+- 2026-12-22 — **Intégration en trois parties** (`make itest-parties`) : trois serveurs en même temps, environ 5 min 30 au lieu de
+  12 ; `make itest` (tout sur un seul monde) reste l'épreuve avant une livraison. Scénarios : champ `base`, car la base
+  du monde de dev est au pied d'une falaise, sans accès à pied vers une mine.
 
 ## Questions
 

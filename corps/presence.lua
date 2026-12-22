@@ -77,7 +77,7 @@ end
 function M.renvoyer(fiche)
 	local b = amebots.etat.bot(amebots.e, fiche.nom)
 	local obj = entite.objet(fiche.nom)
-	if obj then b.pos = vector.round(obj:get_pos()) end
+	if obj then b.pos = entite.noeud(obj:get_pos()) end
 	b.present = false
 	amebots.esprit.vider(fiche.nom)
 	amebots.taches.annuler(fiche.nom)
@@ -100,15 +100,15 @@ function M.teleporter(nom, pos)
 	end
 end
 
--- Garde chargés le bloc du corps et ceux où il arrive dans 1,5 et 3 s (le moteur met jusqu'à 2 s à activer un bloc) :
--- appelé à chaque pas (boucle.lua).
+-- Garde chargés le bloc du corps et ceux où il arrive dans 1,5 et 3 s (le moteur met jusqu'à 2 s à activer un bloc),
+-- ou à la place du dernier celui que sa tâche demande (son four) : appelé à chaque pas (boucle.lua).
 function M.tenir(nom, obj)
 	local p = obj:get_pos()
 	local v = obj:get_velocity()
 	local function dans(s)
 		return { x = p.x + v.x * s, y = p.y + math.max(-32, math.min(32, v.y * s)), z = p.z + v.z * s }
 	end
-	carte.tenir(nom, { p, dans(1.5), dans(3) }, amebots.cfg.max_blocs_forces)
+	carte.tenir(nom, { p, dans(1.5), amebots.taches.a_tenir(nom) or dans(3) }, amebots.cfg.max_blocs_forces)
 end
 
 -- Frontières (demandes de l'administratrice) : un bot reste dans SES ZONES de travail (la sienne, une où il est
@@ -212,7 +212,7 @@ function M.entretenir()
 			local actif = amebots.etat.actif(e, nom)
 			local obj = entite.objet(nom)
 			if obj then
-				b.pos = vector.round(obj:get_pos())
+				b.pos = entite.noeud(obj:get_pos())
 				if not actif then carte.liberer(nom) end
 			else
 				local pos = b.pos and dans_territoire(b.pos) and b.pos or place_a_la_base(i)

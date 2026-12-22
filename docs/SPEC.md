@@ -647,8 +647,8 @@ stationnaire au-dessus de la zone d'un humain.
   rayon de 8 + le savoir des profondeurs ; galeries ≤ 3×3 ; pas de creusement à la verticale sous soi ; lave
   bouchée avant de creuser à côté.
 - **Mineurs, Digtron** (demande de l'administratrice) — règle du serveur : des tunnels seulement, 10×10 au plus.
-  - Assemblage depuis un modèle de `modeles/digtron/` (tunnelier 3×3, 5×5 ; 10×10 au maximum, plafond dur
-    `amebots_digtron_section_max` ≤ 10), avec de vrais composants fabriqués (cœur, module de contrôle, têtes de
+  - Assemblage depuis un modèle de `plans/digtron.lua` (tunnelier 3×3, 5×5 ; plafond `amebots_digtron_section_max`,
+    5 par défaut, jamais plus de 10 ; pas de modèle 10×10 : un mineur ne vole pas), pièce par pièce, avec de vrais composants fabriqués (cœur, module de contrôle, têtes de
     forage, combustible, stockage, lumière) ; constructeurs seulement pour un sol en pierre et des torches.
   - **Jamais le contrôleur automatique** : le bot actionne le module de contrôle **cycle par cycle**
     (`digtron.execute_dig_cycle(pos, faux_joueur)`, vérifié dans `../Awards/.audit_src/digtron/util_execute_cycle.lua`),
@@ -866,7 +866,7 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_lag_max` | 0.5 | soupape de charge (secondes de lag serveur) |
 | `amebots_reflexion_inactif` | 300 | secondes entre deux réflexions d'un bot inactif |
 | `amebots_disjoncteur_graves` / `amebots_disjoncteur_legers` | 3 en 30 min / 10 en 10 min | quarantaine (§10.7) |
-| `amebots_digtron_section_max` | 10 | côté max de la face d'un Digtron (jamais plus de 10, règle du serveur) |
+| `amebots_digtron_section_max` | 5 | côté max de la face d'un Digtron (jamais plus de 10, règle du serveur) |
 | `amebots_max_messages_bots_minute` | 6 | parole des bots, tout le serveur |
 | `amebots_max_echanges_entre_bots` | 4 | longueur d'un fil entre bots |
 | `amebots_longueur_max_message` | 240 | caractères |

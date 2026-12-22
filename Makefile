@@ -1,5 +1,5 @@
 # AmeBots — commandes de développement (détail : docs/TOOLING.md).
-.PHONY: help check lint bots i18n skins skins-check fake-check test itest deps server-start server-stop server-restart server-status \
+.PHONY: help check lint bots i18n skins skins-check fake-check test itest itest-parties deps server-start server-stop server-restart server-status \
 	server-logs say admin scenario scenarios-j5 fake-ollama clean
 
 help:            ## liste des commandes
@@ -30,6 +30,9 @@ test:            ## tests simulés (LuaJIT + mock de l'API) ; un seul fichier : 
 
 itest:           ## test d'intégration dans un VRAI serveur Luanti headless (faux Ollama, monde jetable)
 	@./tests/integration/run.sh
+
+itest-parties:   ## les mêmes étapes d'intégration en 3 serveurs lancés en même temps (deux fois plus court)
+	@./tests/integration/parties.sh
 
 deps:            ## prépare .deps/ (jeu, socle de mods, moteur) — voir tools/fetch_deps.sh
 	@./tools/fetch_deps.sh

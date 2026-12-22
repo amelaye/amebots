@@ -244,12 +244,30 @@ T.describe("esprit : prompt", function()
 		T.env({ settings = REGLAGES })
 		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
 		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,observer,ouvrir_zone,fermer_zone,"
-			.. "noter_consigne,demander_validation,parcourir_objets,chercher_recette,chercher_savoir,fabriquer,"
+			.. "noter_consigne,demander_validation,parcourir_objets,chercher_recette,chercher_savoir,fabriquer,cuire,"
 			.. "descendre,creuser_galerie,prospecter,extraire_filon,eclairer,securiser,remonter")
 		local lignes = {}
 		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end
 		local n = #table.concat(lignes, "\n")
 		T.ok(n <= amebots.esprit.prompt.BUDGET.outils, ("Pioche (petit modèle) : %d octets d'outils"):format(n))
+	end)
+
+	T.it("tunnelier : ses outils seulement si le mod digtron est là, dans le budget du petit modèle", function()
+		T.env({ settings = REGLAGES })
+		local chemin = core.get_modpath
+		core.get_modpath = function(m) return m == "digtron" and "/digtron" or chemin(m) end
+		rawset(_G, "digtron", { config = {} })
+		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
+		core.get_modpath = chemin
+		rawset(_G, "digtron", nil)
+		T.contains(table.concat(o.liste, ","), "remonter,assembler_digtron,forer_digtron,ranger_digtron")
+		local lignes = {}
+		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end
+		local n = #table.concat(lignes, "\n")
+		T.ok(n <= amebots.esprit.prompt.BUDGET.outils, ("Pioche avec tunnelier : %d octets d'outils"):format(n))
+		T.ok(amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE]).defs.assembler_digtron == nil, "sans le mod : absents")
+		local err = select(2, amebots.esprit.decision.valider_args(o.defs.forer_digtron.args, { cycles = 500 }))
+		T.ok(err ~= nil, "jamais plus de 32 cycles par décision")
 	end)
 
 	T.it("Archi : outils de construction (J6), et son bloc d'outils tient dans le budget du prompt", function()
@@ -262,7 +280,7 @@ T.describe("esprit : prompt", function()
 		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
 		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,observer,ouvrir_zone,fermer_zone,"
 			.. "noter_consigne,demander_validation,"
-			.. "parcourir_objets,chercher_recette,chercher_savoir,fabriquer,etudier_terrain,se_fournir,terrasser,"
+			.. "parcourir_objets,chercher_recette,chercher_savoir,fabriquer,cuire,etudier_terrain,se_fournir,terrasser,"
 			.. "construire_plan,construire_formes,inspecter_chantier,"
 			.. "concevoir_batiment,construire_conception,creer_style")
 		T.ok(next(o.defs.creer_style.args.materiaux.champs) ~= nil, "matériaux d'un style tirés du catalogue")

@@ -53,8 +53,13 @@ end
 local function meta_table(pos)
 	local t = core.get_meta(pos):to_table()
 	local vide = next(t.fields or {}) == nil
+	-- le moteur rend des ItemStack, que core.serialize refuse en arrêtant le serveur (constaté le 2026-12-22, premier
+	-- cycle de Digtron) : on les garde en texte, from_table les relit
 	for _, liste in pairs(t.inventory or {}) do
-		if #liste > 0 then vide = false end
+		for i, pile in pairs(liste) do
+			liste[i] = type(pile) == "string" and pile or pile:to_string()
+			if liste[i] ~= "" then vide = false end
+		end
 	end
 	return not vide and core.serialize(t) or nil
 end
@@ -78,6 +83,20 @@ function M.completer(bot, e)
 	enregistrer(bot, e)
 end
 
+-- Rien n'a changé finalement (cycle de Digtron qui n'a pas eu lieu) : l'entrée ne compte pas.
+function M.oublier(bot, e)
+	e.annulee = true
+	enregistrer(bot, e)
+end
+
+-- Un four allumé puis éteint change de nœud tout seul (swap_node) : c'est toujours celui que le bot a posé (constaté
+-- par l'itest du J7 : allumé, il n'était plus à lui et l'annulation le laissait en place).
+local ETEINT = { ["default:furnace_active"] = "default:furnace" }
+local function encore(pos, nouveau)
+	local nom = core.get_node(pos).name
+	return nom == nouveau or ETEINT[nom] == nouveau
+end
+
 -- Dernière entrée complétée du bot à cette position, si le nœud y est encore le sien.
 function M.pose_par(bot, pos)
 	local j = M.entrees[bot]
@@ -85,7 +104,7 @@ function M.pose_par(bot, pos)
 	for i = j.fin, j.debut, -1 do
 		local e = j[i]
 		if e and e.pos.x == pos.x and e.pos.y == pos.y and e.pos.z == pos.z and not e.annulee then
-			return e.nouveau ~= nil and core.get_node(pos).name == e.nouveau and e or nil
+			return e.nouveau ~= nil and encore(pos, e.nouveau) and e or nil
 		end
 	end
 end
@@ -103,7 +122,7 @@ function M.annuler(bot, t_min, zone_id)
 	for i = j.fin, j.debut, -1 do
 		local e = j[i]
 		if e and e.t >= (t_min or 0) and (zone_id == nil or e.zone == zone_id) and e.nouveau and not e.annulee then
-			if core.get_node(e.pos).name == e.nouveau then
+			if encore(e.pos, e.nouveau) then
 				restaurer_entree(e)
 				faits = faits + 1
 			else

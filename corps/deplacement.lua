@@ -91,7 +91,7 @@ end
 -- Vol : au-dessus des obstacles entre le départ et la cible (32 blocs plus haut au plus). On monte et on descend par
 -- des colonnes dégagées : sous un arbre, on avance d'abord à hauteur d'homme jusqu'à la première colonne libre.
 local function vol(depart, cible)
-	depart, cible = vector.round(depart), vector.round(cible)
+	depart, cible = amebots.presence.entite.noeud(depart), vector.round(cible)
 	local sol = ligne({ x = depart.x, y = 0, z = depart.z }, { x = cible.x, y = 0, z = cible.z })
 	table.insert(sol, 1, { x = depart.x, y = 0, z = depart.z })
 	local h = math.max(depart.y, cible.y) + 2
@@ -146,7 +146,7 @@ function M.chemin(bot, depart, cible, mode)
 	if mode ~= "noclip" and not libre(cible) then return nil, S("la place est prise") end
 	local chemin
 	if mode == "marche" then
-		chemin = core.find_path(vector.round(depart), cible, 48, 1, 4, "A*_noprefetch")
+		chemin = core.find_path(amebots.presence.entite.noeud(depart), cible, 48, 1, 4, "A*_noprefetch")
 		if not chemin then return nil, S("pas de chemin à pied jusque-là") end
 		chemin = sans_coins(chemin)
 	elseif mode == "vol" then
@@ -171,7 +171,7 @@ local function arreter(bot, ok, raison)
 		obj:set_velocity({ x = 0, y = 0, z = 0 })
 		-- un bot qui vole reste où il est arrivé, s'il est en l'air (au travail sur un toit, dans une forêt : constaté
 		-- au J6, il retombait hors de portée de son bloc) ; sinon il se pose
-		local p = vector.round(obj:get_pos())
+		local p = amebots.presence.entite.noeud(obj:get_pos())
 		local en_l_air = d and d.mode ~= "marche" and not solide({ x = p.x, y = p.y - 1, z = p.z })
 		obj:set_acceleration({ x = 0, y = en_l_air and 0 or -9.81, z = 0 })
 		obj:set_properties({ physical = true })

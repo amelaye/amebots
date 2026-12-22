@@ -92,6 +92,13 @@ function M.objet(bot)
 	M.objets[bot] = nil
 end
 
+-- Le bloc où sont les pieds. Debout sur un bloc, ils sont pile sur l'arête (y = -2,5) et vector.round arrondit loin de
+-- zéro : sous y = 0 il donnait le bloc de roche d'en dessous, et « pas de chemin à pied » (constaté le 2026-12-22 :
+-- Pioche ne remontait plus de sa mine).
+function M.noeud(p)
+	return { x = math.floor(p.x + 0.5), y = math.floor(p.y + 0.55), z = math.floor(p.z + 0.5) }
+end
+
 function M.apparaitre(fiche, pos)
 	local obj = core.add_entity(pos, NOM)
 	if not obj then return nil end

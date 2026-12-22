@@ -46,6 +46,33 @@ function M.tenir(bot, positions, max)
 	return true
 end
 
+-- Terrain jamais généré (nœuds « ignore ») dans cette petite boîte (16 blocs de côté au plus : ses coins suffisent) ?
+-- Une mine profonde en rencontre : personne n'y est jamais allé (constaté le 2026-12-22). On demande sa génération au
+-- moteur, sans l'attendre. `t` garde la demande en cours. Renvoie "prete", "attendre", ou "absente" après 30 s.
+local GENERATION_MAX = 30
+function M.generer(t, p1, p2)
+	core.load_area(p1, p2)
+	local manque = false
+	for _, x in ipairs({ p1.x, p2.x }) do
+		for _, y in ipairs({ p1.y, p2.y }) do
+			for _, z in ipairs({ p1.z, p2.z }) do
+				local n = core.get_node_or_nil({ x = x, y = y, z = z })
+				if not n or n.name == "ignore" then manque = true end
+			end
+		end
+	end
+	if not manque then
+		t.generation = nil
+		return "prete"
+	end
+	local maintenant = core.get_us_time() / 1e6
+	if not t.generation then
+		t.generation = maintenant
+		core.emerge_area(p1, p2)
+	end
+	return maintenant - t.generation < GENERATION_MAX and "attendre" or "absente"
+end
+
 function M.liberer_tout()
 	for bot in pairs(M.tenus) do M.liberer(bot) end
 end

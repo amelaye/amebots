@@ -11,7 +11,7 @@ local function texte(s) return core.get_translated_string("fr", s or "") end
 
 local function pos_bot(nom)
 	local o = amebots.presence.entite.objet(nom)
-	return o and vector.round(o:get_pos())
+	return o and amebots.presence.entite.noeud(o:get_pos())
 end
 
 -- Lieu désigné par le modèle (docs/OUTILS.md §3) : « ici », « base », un repère, un bot, ou {x, y, z}. Jamais un

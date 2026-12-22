@@ -1,0 +1,313 @@
+{
+ "description": "Pioche ouvre sa mine, descend par un escalier et creuse une galerie où le test a caché de la lave, de l'eau et du gravier : tout est bouché ou recreusé avant qu'il passe, il ne voit que ce qui affleure (le charbon du mur, jamais le diamant enfoui), suit le filon et remonte entier (jalon J7).",
+ "exigences": "SPEC §10.6 (mineurs) ; PLAN J7 : dangers, aucune vision à travers la roche",
+ "bots": [
+  "Pioche"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 40,
+ "base": "12,5,56",
+ "faux_ollama": [
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "MINE_1",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ouvrir_zone",
+    "dire": "J'ouvre la mine.",
+    "a": "",
+    "action": {
+     "outil": "ouvrir_zone",
+     "args": {
+      "type": "mine",
+      "lieu": "mine_essai_centre",
+      "largeur": 44,
+      "profondeur": 14
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nrésultat de ouvrir_zone",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "mine_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) descendre",
+    "dire": "Je descends. Trois de haut, qu'on se cogne pas.",
+    "a": "",
+    "action": {
+     "outil": "descendre",
+     "args": {
+      "profondeur": -4,
+      "type": "escalier_droit",
+      "direction": "est"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : descendre",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "MINE_2",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) creuser_galerie",
+    "dire": "Galerie à l'est. J'écoute la roche.",
+    "a": "",
+    "action": {
+     "outil": "creuser_galerie",
+     "args": {
+      "direction": "est",
+      "longueur": 10,
+      "section": "1x2"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : creuser_galerie",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) securiser",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "securiser",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(résultat de|tâche terminée :) securiser",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) prospecter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "prospecter",
+     "args": {
+      "rayon": 8
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nrésultat de prospecter",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) extraire_filon",
+    "dire": "Du charbon. Je le prends.",
+    "a": "",
+    "action": {
+     "outil": "extraire_filon",
+     "args": {
+      "lieu": "filon"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : extraire_filon",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) remonter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "remonter",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : remonter",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "De retour en haut, entier.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tPioche\tdefault:pick_stone 1",
+    "objet\tPioche\tdefault:cobble 40",
+    "objet\tPioche\tdefault:torch 6",
+    "entree\tPioche\t26,58 8 mine_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "repère mine_essai"
+    }
+   },
+   "delai": 40,
+   "nom": "le lieu de la mine est prêt"
+  },
+  {
+   "dit": [
+    "dev",
+    "Pioche, MINE_1 : ouvre une mine et descends"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "tâche terminée : descendre",
+     "depuis": "debut"
+    }
+   },
+   "delai": 90,
+   "nom": "Pioche a ouvert sa mine et creusé son escalier"
+  },
+  {
+   "monde": [
+    "poser\tPioche\t3,0,1 default:lava_source",
+    "poser\tPioche\t5,1,-1 default:water_source",
+    "poser\tPioche\t7,2,0 default:gravel",
+    "poser\tPioche\t7,3,0 default:gravel",
+    "poser\tPioche\t9,0,1 default:stone_with_coal filon",
+    "poser\tPioche\t9,0,2 default:stone_with_coal",
+    "poser\tPioche\t9,0,-3 default:stone_with_diamond"
+   ]
+  },
+  {
+   "dit": [
+    "dev",
+    "Pioche, MINE_2 : creuse vers l'est"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^remonter$",
+     "depuis": "debut"
+    }
+   },
+   "delai": 180,
+   "nom": "galerie, filon, puis remontée décidée"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "tâche terminée : remonter",
+     "depuis": "debut"
+    }
+   },
+   "delai": 90,
+   "nom": "Pioche est remonté jusqu'à l'entrée"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^securiser$",
+     "resultat": "ni lave ni eau"
+    }
+   },
+   "nom": "après la galerie : ni lave ni eau à l'air (tout a été bouché en creusant)"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^prospecter$",
+     "resultat": "charbon|coal"
+    }
+   },
+   "nom": "le charbon du mur est vu"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^prospecter$",
+     "resultat": "diamant|diamond",
+     "aucune": true
+    }
+   },
+   "nom": "le diamant enfoui à deux blocs n'est pas vu"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "mode": "toujours",
+   "nom": "ni malaise, ni quarantaine, ni pause"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  }
+ ]
+}

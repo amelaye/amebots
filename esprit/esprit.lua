@@ -17,6 +17,7 @@ local construction = dofile(mp .. "/outils/construction.lua")
 local conception = dofile(mp .. "/outils/conception.lua")
 local savoir = dofile(mp .. "/outils/savoir.lua")
 local mine = dofile(mp .. "/outils/mine.lua")
+local digtron = dofile(mp .. "/outils/digtron.lua").init(mine)
 conception.init(construction)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
@@ -71,9 +72,9 @@ function M.outils(fiche)
 			end
 		end
 	end
-	for _, famille in ipairs({ construction, conception, mine }) do -- outils de métier écrits (J6 : Archi, J7 : mine)
+	for _, famille in ipairs({ construction, conception, mine, digtron }) do -- outils de métier (J6, J7)
 		for _, nom in ipairs(famille.liste) do
-			if voulus[nom] and (famille ~= conception or conception.disponible()) then
+			if voulus[nom] and (not famille.disponible or famille.disponible()) then
 				if famille == conception then conception.preparer_defs() end
 				t.liste[#t.liste + 1] = nom
 				t.defs[nom] = famille.defs[nom]
@@ -125,7 +126,7 @@ local function etat_texte(nom)
 	local t = {}
 	local obj = amebots.presence.entite.objet(nom)
 	if obj then
-		local p = vector.round(obj:get_pos())
+		local p = amebots.presence.entite.noeud(obj:get_pos())
 		local proche, d = nil, math.huge
 		for r, q in pairs(amebots.zones.reperes()) do
 			local dq = vector.distance(p, q)

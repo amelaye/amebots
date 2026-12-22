@@ -85,12 +85,27 @@ local function bouchon(bot)
 	end
 end
 
+-- Blocs minés dans l'heure (amebots_minage_heure) : en reste-t-il n ? Si oui, comptés si `prendre`.
+local function quota(bot, n, prendre)
+	local h = mines[bot]
+	if not h or os.time() - h.t0 >= 3600 then h = { t0 = os.time(), n = 0 }; mines[bot] = h end
+	if h.n + n > amebots.cfg.minage_heure then return false end
+	if prendre then h.n = h.n + n end
+	return true
+end
+function M.quota(bot, n) return quota(bot, n, true) end -- un cycle de tunnelier
+
 -- Miner un bloc (outils de mine, J7) : comme un joueur. Lave et eau, sur place ou à côté, sont bouchées d'abord
 -- (jamais dans la galerie) ; le meilleur outil du sac, en vrai temps de minage, ou un refus qui dit l'outil qu'il
 -- faudrait ; gravier ou sable au-dessus : il tombe dans le trou, on attend et on recreuse. "patienter" : le temps de
 -- minage court, sans dépenser de budget.
 local function miner(bot, t, e, n)
 	local cle = cle_de(e.pos)
+	-- le bloc et ses voisins connus : on ne creuse pas à côté d'un terrain que le moteur n'a pas encore généré
+	local carte = amebots.presence.carte.generer(t, { x = e.pos.x - 1, y = e.pos.y - 1, z = e.pos.z - 1 },
+		{ x = e.pos.x + 1, y = e.pos.y + 1, z = e.pos.z + 1 })
+	if carte == "attendre" then return "patienter" end
+	if carte == "absente" then return "arret", S("carte pas chargée là-bas") end
 	if n.name == "air" then
 		if t.chute and maintenant() < t.chute then return "patienter" end
 		t.chute = nil
@@ -124,26 +139,37 @@ local function miner(bot, t, e, n)
 		return "arret", besoin and S("il te faut au moins @1 pour @2", lisible(besoin), lisible(n.name))
 			or S("rien ne creuse @1", lisible(n.name))
 	end
-	local h = mines[bot]
-	if not h or os.time() - h.t0 >= 3600 then h = { t0 = os.time(), n = 0 }; mines[bot] = h end
-	if h.n >= amebots.cfg.minage_heure then return "arret", S("assez creusé pour cette heure") end
+	if not quota(bot, 1) then return "arret", S("assez creusé pour cette heure") end
 	if not t.minage or t.minage.cle ~= cle then t.minage = { cle = cle, fin = maintenant() + outil.temps } end
 	if maintenant() < t.minage.fin then return "patienter" end
 	t.minage = nil
-	local ok, raison = amebots.actions.creuser(bot, e.pos, outil.index)
-	if not ok then return "echec", raison end
-	h.n = h.n + 1
+	-- lu AVANT de creuser : le moteur change aussitôt ce gravier en entité qui tombe, après il n'y a plus que de l'air
+	-- (constaté le 2026-12-22 : le gravier retombait derrière Pioche et l'enfermait au bout de sa galerie)
 	local haut = core.get_node_or_nil({ x = e.pos.x, y = e.pos.y + 1, z = e.pos.z })
 	local dh = haut and core.registered_nodes[haut.name]
+	local ok, raison = amebots.actions.creuser(bot, e.pos, outil.index)
+	if not ok then return "echec", raison end
+	quota(bot, 1, true)
+	if e.apres and not e.suivi then
+		e.suivi = true -- une fois : pas pour le gravier recreusé au même endroit
+		e.apres(bot, t, e, n.name)
+	end
 	if dh and ((dh.groups or {}).falling_node or 0) > 0 then
 		t.chute = maintenant() + 1.5
 		return "attendre"
 	end
-	if e.apres then e.apres(bot, t, e, n.name) end
 	return "suivante"
 end
 M.FACES = FACES
 M.bouchon = bouchon
+
+-- Position à garder chargée pour l'étape en cours, ou nil : le tunnelier, ou le four (son node timer ne tourne que
+-- dans un bloc actif, et il peut être dans le bloc voisin de celui du bot).
+function M.a_tenir(bot)
+	local t = M.en_cours[bot]
+	local e = t and t.etapes[t.i]
+	return e and (e.op == "four" or e.op == "cycle") and e.pos or nil
+end
 
 -- Une étape : "suivante", "attendre" (en route, budget), "patienter" (minage en cours), "approcher", "arret" (la
 -- tâche s'arrête : outil, lave), ou "echec", raison.
@@ -171,6 +197,8 @@ local function etape(bot, t, e)
 		return ok and "suivante" or "echec", raison
 	end
 	if e.op == "miner" then return miner(bot, t, e, n) end
+	if e.op == "four" then return amebots.four.etape(bot, t, e) end
+	if e.op == "cycle" or e.op == "vider_digtron" then return amebots.digtron.etape(bot, t, e) end
 	if e.facultatif and not actions.inventaire.case_de(bot, e.nom) and not t.fournir then
 		return "facultatif", S("tu n'as pas de @1", lisible(e.nom))
 	end
@@ -253,7 +281,15 @@ function M.pas(dtime)
 						ok, r = false, S("impossible d'approcher (à @1 blocs)",
 							("%.1f"):format(vector.distance({ x = p.x, y = p.y + 1.5, z = p.z }, e.pos)))
 					end
-					if not ok then sauter(f.nom, t, e, r) end
+					if not ok and e.op == "passer" then -- insister ne sert à rien : dix refus, et c'est la quarantaine
+						core.log("action", ("[amebots] %s : %s, passage bouché de %s à %s : %s (%s)"):format(f.nom, t.nom,
+							core.pos_to_string(pieds(f.nom) or e.pos, 1), core.pos_to_string(e.pos),
+							core.get_translated_string("fr", tostring(r)),
+							core.get_translated_string("fr", tostring(t.derniere))))
+						finir(f.nom, false, S("le passage est bouché : creuse-le (creuser_galerie)"))
+					elseif not ok then
+						sauter(f.nom, t, e, r)
+					end
 					break
 				else
 					sauter(f.nom, t, e, raison)

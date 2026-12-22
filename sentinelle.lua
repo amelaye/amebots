@@ -78,6 +78,37 @@ function M.apres_action(bot, op, pos, ancien, attendu)
 	return false
 end
 
+-- Cycle de tunnelier (docs/SPEC.md §10.7) : Digtron écrit le monde lui-même, et prévient les autres mods avec SON
+-- faux joueur, sans nom : les callbacks ci-dessus ne le voient pas. La sentinelle photographie donc la machine et ses
+-- alentours avant, et compare après : seules les positions prédites ont le droit d'avoir changé, et comme prévu.
+local cycles = dofile(amebots.modpath .. "/plans/digtron.lua")
+
+local function lire(p)
+	local n = core.get_node_or_nil(p)
+	return n and n.name or "ignore"
+end
+
+local function tombe(nom) return core.get_item_group(nom, "falling_node") > 0 end
+
+-- Renvoie la photo, ou nil (quarantaine) si une position prédite n'est pas chez les bots.
+function M.avant_cycle(bot, c)
+	for _, p in ipairs(c.changent) do
+		if not amebots.presence.dans_territoire(p) or chez_un_humain(p) then
+			infraction(bot, "forer", p)
+			return nil
+		end
+	end
+	local p1, p2 = cycles.boite(c.changent, 2)
+	return { p1 = p1, p2 = p2, avant = cycles.photo(p1, p2, lire) }
+end
+
+function M.apres_cycle(bot, photo, attendu)
+	local ecart = cycles.ecart(photo.avant, cycles.photo(photo.p1, photo.p2, lire), attendu, tombe)
+	if not ecart then return true end
+	amebots.disjoncteur.quarantaine(bot, "sentinelle : cycle de Digtron imprévu : " .. ecart)
+	return false
+end
+
 -- Ménage des jetons expirés (appelé par boucle.lua).
 function M.nettoyer()
 	local maintenant = core.get_us_time()

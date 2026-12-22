@@ -328,7 +328,8 @@ function Mock:load()
 	}
 	_G.dump = function(v) return tostring(v) end
 	_G.vector.round = function(p)
-		return { x = math.floor(p.x + 0.5), y = math.floor(p.y + 0.5), z = math.floor(p.z + 0.5) }
+		local function rond(x) return x >= 0 and math.floor(x + 0.5) or math.ceil(x - 0.5) end -- loin de zéro
+		return { x = rond(p.x), y = rond(p.y), z = rond(p.z) }
 	end
 	_G.player_api = { registered_models = { ["character.b3d"] = { animation_speed = 30,
 		animations = { stand = { x = 0, y = 79 } } } } }

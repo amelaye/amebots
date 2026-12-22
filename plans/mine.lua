@@ -39,6 +39,10 @@ function M.escalier(depart, direction, y_cible, type)
 		end
 		chemin[#chemin + 1] = v(x, y, z)
 	end
+	-- descendre sur la dernière marche (creusée depuis celle du dessus : constaté par l'itest, le bot restait une
+	-- marche trop haut et sa galerie partait sans sol)
+	local bas = chemin[#chemin]
+	etapes[#etapes + 1] = { op = "passer", pos = bas, depuis = bas }
 	return { etapes = etapes, chemin = chemin }
 end
 
@@ -85,7 +89,30 @@ function M.expose(p, traversable)
 	return false
 end
 
--- Minerais visibles autour d'un point (cube de rayon r, 8 au plus) : lire(pos) -> nom ; minerai(nom) -> vrai ;
+-- Voit-on ce bloc depuis `oeil` ? Le regard doit atteindre, en ligne droite et sans traverser la roche, le vide devant
+-- une de ses faces : toucher l'air d'une grotte fermée ne suffit pas (constaté le 2026-12-22 : un diamant enfoui
+-- était « vu » depuis la galerie).
+function M.en_vue(oeil, p, traversable)
+	for _, f in ipairs(FACES) do
+		local but = v(p.x + 0.6 * f[1], p.y + 0.6 * f[2], p.z + 0.6 * f[3]) -- juste devant la face
+		local dx, dy, dz = but.x - oeil.x, but.y - oeil.y, but.z - oeil.z
+		local devant = dx * f[1] + dy * f[2] + dz * f[3] <= 0 -- la face est tournée vers l'oeil
+		if devant and traversable(v(p.x + f[1], p.y + f[2], p.z + f[3])) then
+			local pas = math.max(1, math.ceil(math.sqrt(dx * dx + dy * dy + dz * dz) * 5))
+			local libre = true
+			for i = 1, pas do
+				local k = i / pas
+				local q = v(math.floor(oeil.x + dx * k + 0.5), math.floor(oeil.y + dy * k + 0.5),
+					math.floor(oeil.z + dz * k + 0.5))
+				if not traversable(q) then libre = false; break end
+			end
+			if libre then return true end
+		end
+	end
+	return false
+end
+
+-- Minerais visibles depuis un point (cube de rayon r, 8 au plus) : lire(pos) -> nom ; minerai(nom) -> vrai ;
 -- traversable(pos) -> vrai si on voit à travers (air…). Renvoie { [nom] = { n, plus_proche, distance } } trié par
 -- distance au plus proche.
 function M.visibles(centre, rayon, lire, minerai, traversable)
@@ -96,7 +123,7 @@ function M.visibles(centre, rayon, lire, minerai, traversable)
 			for z = centre.z - rayon, centre.z + rayon do
 				local p = v(x, y, z)
 				local nom = lire(p)
-				if nom and minerai(nom) and M.expose(p, traversable) then
+				if nom and minerai(nom) and M.en_vue(centre, p, traversable) then
 					local d = math.sqrt((x - centre.x) ^ 2 + (y - centre.y) ^ 2 + (z - centre.z) ^ 2)
 					local e = t[nom]
 					if not e then e = { nom = nom, n = 0, distance = math.huge }; t[nom] = e end

@@ -89,6 +89,9 @@ amebots_mods_caches (Mods cachés) string friandises,paleocave
 # Blocs qu'un mineur peut creuser en une heure (galeries, escaliers, filons ; jalon J7).
 amebots_minage_heure (Blocs minés par heure et par bot) int 1500 100 20000
 
+# Côté maximal de la face d'un tunnelier Digtron monté par un mineur (modèles : 3 × 3 et 5 × 5).
+amebots_digtron_section_max (Côté maximal d'un Digtron) int 5 3 10
+
 # Appels génératifs (conception d'un bâtiment par Archi) : délai maximal (secondes ; plusieurs minutes sur le
 # grand modèle sans GPU) et longueur maximale de la réponse (tokens). Ils passent après tout appel plus urgent.
 amebots_ollama_timeout_generatif (Délai d'un appel génératif) int 900 60 3600

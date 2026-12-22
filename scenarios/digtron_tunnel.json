@@ -1,0 +1,267 @@
+{
+ "description": "Pioche monte son tunnelier au fond de sa mine, fore 20 blocs cycle par cycle (vrai mod Digtron, chaque cycle prédit et contrôlé), puis le démonte : toutes les pièces reviennent dans son sac (jalon J7).",
+ "exigences": "SPEC §10.6 (Digtron) et §10.7 (sentinelle) ; PLAN J7 : aucun cycle Digtron non prédit",
+ "bots": [
+  "Pioche"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 40,
+ "base": "12,5,56",
+ "faux_ollama": [
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "TUNNEL_1",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ouvrir_zone",
+    "dire": "J'ouvre la mine.",
+    "a": "",
+    "action": {
+     "outil": "ouvrir_zone",
+     "args": {
+      "type": "mine",
+      "lieu": "mine_essai_centre",
+      "largeur": 44,
+      "profondeur": 14
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nrésultat de ouvrir_zone",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "mine_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) descendre",
+    "dire": "Je descends d'abord, le tunnelier après.",
+    "a": "",
+    "action": {
+     "outil": "descendre",
+     "args": {
+      "profondeur": -4,
+      "type": "escalier_droit",
+      "direction": "est"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : descendre",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "TUNNEL_2",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) assembler_digtron",
+    "dire": "Le tunnelier. À contrecœur, mais proprement.",
+    "a": "",
+    "action": {
+     "outil": "assembler_digtron",
+     "args": {
+      "modele": "tunnelier_3x3",
+      "orientation": "est"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : assembler_digtron",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) forer_digtron",
+    "dire": "Écartez-vous de la face, je fore.",
+    "a": "",
+    "action": {
+     "outil": "forer_digtron",
+     "args": {
+      "cycles": 20
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : forer_digtron",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ranger_digtron",
+    "dire": "Tunnel fait. Je range les pièces.",
+    "a": "",
+    "action": {
+     "outil": "ranger_digtron",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : ranger_digtron",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Tout est dans le sac, rien ne traîne.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tPioche\tdefault:pick_steel 1",
+    "objet\tPioche\tdefault:cobble 30",
+    "objet\tPioche\tdefault:coal_lump 40",
+    "objet\tPioche\tdigtron:digger 9",
+    "objet\tPioche\tdigtron:controller 1",
+    "objet\tPioche\tdigtron:inventory 1",
+    "objet\tPioche\tdigtron:fuelstore 1",
+    "objet\tPioche\tdigtron:light 1",
+    "entree\tPioche\t26,58 8 mine_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "repère mine_essai"
+    }
+   },
+   "delai": 40,
+   "nom": "le lieu de la mine est prêt"
+  },
+  {
+   "dit": [
+    "dev",
+    "Pioche, TUNNEL_1 : ouvre une mine et descends"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "tâche terminée : descendre",
+     "depuis": "debut"
+    }
+   },
+   "delai": 90,
+   "nom": "Pioche a ouvert sa mine et creusé son escalier"
+  },
+  {
+   "monde": [
+    "remplir\tPioche\t1,-3,-4 28,6,4 default:stone"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "\\] roche : "
+    }
+   },
+   "delai": 30,
+   "nom": "la roche est pleine devant lui"
+  },
+  {
+   "dit": [
+    "dev",
+    "Pioche, TUNNEL_2 : monte ton tunnelier et fore vers l'est"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^ranger_digtron$",
+     "depuis": "debut"
+    }
+   },
+   "delai": 260,
+   "nom": "mine, escalier, tunnelier monté, 20 cycles, puis rangement décidé"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "tâche terminée : ranger_digtron",
+     "depuis": "debut"
+    }
+   },
+   "delai": 60,
+   "nom": "toutes les pièces sont revenues"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^forer_digtron$",
+     "resultat": "20 cycle"
+    }
+   },
+   "nom": "les 20 cycles ont été acceptés"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "mode": "toujours",
+   "nom": "ni malaise, ni quarantaine, ni pause"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  }
+ ]
+}

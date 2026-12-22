@@ -87,3 +87,33 @@ T.describe("disjoncteur (docs/SPEC.md §10.7, point 1)", function()
 		T.ok(not amebots.etat.actif(amebots.e, "AmeBot-Miner2"), "10 : quarantaine")
 	end)
 end)
+
+T.describe("journal d'annulation (docs/SPEC.md §10.4)", function()
+	-- Le premier cycle de Digtron dans le vrai moteur a arrêté le serveur : core.serialize refuse les ItemStack.
+	T.it("bloc avec un inventaire : les piles du moteur (userdata) sont gardées en texte", function()
+		T.env({ settings = REGLAGES })
+		local function pile(texte)
+			local u = newproxy(true)
+			getmetatable(u).__index = { to_string = function() return texte end }
+			return u
+		end
+		local contenu = { main = { pile("default:cobble 12"), pile("") } }
+		core.get_meta = function()
+			return { to_table = function() return { fields = {}, inventory = contenu } end }
+		end
+		local recu
+		core.serialize = function(t)
+			for _, liste in pairs(t.inventory) do
+				for _, p in ipairs(liste) do assert(type(p) == "string", "unsupported type: " .. type(p)) end
+			end
+			recu = t
+			return "return {}"
+		end
+		local e = amebots.annulation.noter("AmeBot-Miner1", { x = 1, y = 2, z = 3 }, 1, "cycle")
+		T.ok(e.meta, "métadonnées gardées")
+		T.eq(recu.inventory.main[1], "default:cobble 12")
+		-- rien dedans et aucun champ : rien à garder
+		contenu = { main = { pile(""), pile("") } }
+		T.eq(amebots.annulation.noter("AmeBot-Miner1", { x = 1, y = 2, z = 3 }, 1, "cycle").meta, nil)
+	end)
+end)

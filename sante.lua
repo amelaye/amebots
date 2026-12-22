@@ -86,7 +86,7 @@ function M.pas(bot, obj, dt)
 	local s = M.suivi[bot] or { souffle = SOUFFLE_MAX, accu = 0 }
 	M.suivi[bot] = s
 	local pos = obj:get_pos()
-	local pieds = core.registered_nodes[core.get_node(vector.round(pos)).name] or {}
+	local pieds = core.registered_nodes[core.get_node(amebots.presence.entite.noeud(pos)).name] or {}
 	local tete = core.registered_nodes[core.get_node(vector.round({ x = pos.x, y = pos.y + 1.5, z = pos.z })).name]
 		or {}
 	-- Nœuds qui blessent (lave, feu, cactus…) : dégâts par seconde.

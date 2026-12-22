@@ -1,13 +1,18 @@
 #!/bin/sh
 # Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
-# Usage : tests/integration/run.sh  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
+# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1|2|3 : une partie seulement, avec
+# son dossier et ses ports (lancées ensemble par parties.sh).  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
 # Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
 # Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
 # Code de sortie : nombre de contrôles en échec (0 = OK).
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-WORK="$ROOT/tests/_tmp/itest"
-OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498}
+PARTIE=${AMEBOTS_ITEST_PARTIE:-}
+case "$PARTIE" in
+	"") WORK="$ROOT/tests/_tmp/itest"; PORT=30997; OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498} ;;
+	1|2|3) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30990 + PARTIE)); OLLAMA_PORT=$((11490 + PARTIE)) ;;
+	*) echo "AMEBOTS_ITEST_PARTIE : 1, 2 ou 3"; exit 1 ;;
+esac
 SRV=$("$ROOT/tools/luanti_bin.sh") || exit 1
 [ -d "$ROOT/.deps/games/minetest" ] || { echo "dépendances absentes : make deps"; exit 1; }
 
@@ -20,6 +25,10 @@ ln -s "$ROOT/tests/integration/amebots_itest" "$W/worldmods/amebots_itest"
 for m in "$ROOT"/.deps/mods/*; do
 	[ -d "$m" ] && ln -s "$m" "$W/worldmods/$(basename "$m")"
 done
+# Digtron (J7) : le vrai mod, lu dans ../Awards/.audit_src s'il n'est pas dans .deps (AMEBOTS_EXTRA_MODS=digtron make deps)
+if [ ! -d "$ROOT/.deps/mods/digtron" ] && [ -d "$ROOT/../Awards/.audit_src/digtron" ]; then
+	ln -s "$ROOT/../Awards/.audit_src/digtron" "$W/worldmods/digtron"
+fi
 cat > "$W/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -28,7 +37,7 @@ auth_backend = sqlite3
 mod_storage_backend = sqlite3
 EOF
 cat > "$WORK/luanti.conf" <<EOF
-port = 30997
+port = $PORT
 bind_address = 127.0.0.1
 server_announce = false
 mg_name = flat
@@ -55,6 +64,10 @@ amebots_max_appels_minute = 60
 # apparaître dans ce que les bots feuillettent
 amebots_mods_caches = friandises,paleocave,unified_inventory
 EOF
+
+# Par parties, trois serveurs démarrent ensemble : le lag de leur démarrage met des minutes à s'effacer de la mesure du
+# moteur, et la soupape de charge (amebots_lag_max, 0,5 s) coupait le modèle pendant toute la partie 3.
+[ -n "$PARTIE" ] && printf 'amebots_itest_partie = %s\namebots_lag_max = 5\n' "$PARTIE" >> "$WORK/luanti.conf"
 
 python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 6 \
 	--modeles amebots-grand:fake,amebots-petit:fake,amebots-treuil:fake \
@@ -99,7 +112,10 @@ fi
 
 # Contrôles côté faux Ollama (jalon J4) : contrat de la requête, blocs du prompt, réparation, aucune allusion à
 # l'anneau de vol (Treuil le découvre seul), rien du modèle dans le journal du serveur.
-python3 -I "$ROOT/tests/integration/check_ollama.py" "$WORK/fake_ollama.jsonl" "$LOG" || fails=$((fails + 1))
+# Par parties : dans la partie 3, qui joue toutes les étapes du modèle.
+if [ -z "$PARTIE" ] || [ "$PARTIE" = 3 ]; then
+	python3 -I "$ROOT/tests/integration/check_ollama.py" "$WORK/fake_ollama.jsonl" "$LOG" || fails=$((fails + 1))
+fi
 
 # Rendu de la maison bâtie par Archi dans le moteur (J6), à relire : non bloquant.
 if [ -f "$W/maison_j6.json" ]; then

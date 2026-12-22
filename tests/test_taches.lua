@@ -142,4 +142,17 @@ T.describe("déplacement : carte chargée avant le chemin", function()
 		amebots.deplacement.chemin(ARCHI, { x = -150, y = 9, z = 0 }, { x = 150, y = 9, z = 0 }, "marche")
 		T.eq(#charges, 0, "trop loin : rien de chargé (find_path refuserait de toute façon)")
 	end)
+
+	T.it("debout sous y = 0 (pieds à -2,5) : le départ est le bloc des pieds, pas la roche d'en dessous", function()
+		T.env({ settings = { amebots_territoire = "-200,-200,200,200" } })
+		local noeud = amebots.presence.entite.noeud
+		for _, c in ipairs({ { -2.5, -2 }, { -2.499, -2 }, { -2.501, -2 }, { 5.5, 6 }, { -0.5, 0 }, { 0.5, 1 }, { 3, 3 },
+			{ -3, -3 }, { -1.6, -2 } }) do
+			T.eq(noeud({ x = 36, y = c[1], z = 58 }).y, c[2], "pieds à " .. c[1])
+		end
+		local depart
+		core.find_path = function(a, b) depart = a; return { a, b } end
+		amebots.deplacement.chemin(ARCHI, { x = 0, y = -2.5, z = 0 }, { x = 2, y = 9, z = 0 }, "marche")
+		T.eq(depart.y, -2)
+	end)
 end)

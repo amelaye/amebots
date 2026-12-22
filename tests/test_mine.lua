@@ -10,11 +10,13 @@ local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
 T.describe("mine : géométrie", function()
 	T.it("escalier droit : 3 blocs de haut par marche, du haut vers le bas, jamais sous les pieds", function()
 		local r = mine.escalier({ x = 0, y = 10, z = 0 }, "nord", 5, "escalier_droit")
-		T.eq(#r.etapes, 15)
+		T.eq(#r.etapes, 16, "15 blocs, puis descendre sur la dernière marche")
+		T.eq(r.etapes[16].op, "passer")
+		T.eq(cle(r.etapes[16].pos), "0,5,5")
 		T.eq(#r.chemin, 6, "le départ et 5 marches")
 		T.eq(cle(r.chemin[6]), "0,5,5")
 		for _, e in ipairs(r.etapes) do
-			T.ok(not (e.pos.x == e.depuis.x and e.pos.z == e.depuis.z and e.pos.y < e.depuis.y),
+			T.ok(e.op == "passer" or not (e.pos.x == e.depuis.x and e.pos.z == e.depuis.z and e.pos.y < e.depuis.y),
 				"jamais un bloc sous les pieds du bot : " .. cle(e.pos))
 		end
 		T.eq(cle(r.etapes[1].pos), "0,11,1", "d'abord le haut de la première marche")
@@ -65,6 +67,20 @@ T.describe("mine : géométrie", function()
 		T.eq(r[1].nom, "fer")
 		T.eq(r[1].n, 1, "le fer enfoui n'est pas compté")
 		T.eq(cle(r[1].plus_proche), "1,0,0")
+	end)
+
+	T.it("un minerai au bord d'une grotte fermée n'est pas vu depuis la galerie ; la roche percée, il l'est", function()
+		local monde = { ["3,0,0"] = "fer", ["2,0,0"] = "air", ["0,0,3"] = "fer" }
+		for z = -4, 2 do monde["0,0," .. z] = "air" end -- la galerie ; la grotte fermée est en (2, 0, 0)
+		local function lire(p) return monde[cle(p)] or "pierre" end
+		local function vus()
+			return mine.visibles({ x = 0, y = 0, z = 0 }, 6, lire, function(n) return n == "fer" end,
+				function(p) return lire(p) == "air" end)
+		end
+		T.eq(vus()[1].n, 1, "seulement celui du bout de la galerie")
+		T.eq(cle(vus()[1].plus_proche), "0,0,3")
+		monde["1,0,0"] = "air"
+		T.eq(vus()[1].n, 2)
 	end)
 
 	T.it("éclairer : cases sombres sur un sol, à 6 blocs au moins les unes des autres, 6 au plus", function()
@@ -169,13 +185,51 @@ T.describe("mine : l'étape miner (corps simulé)", function()
 	T.it("gravier au-dessus : il tombe dans le trou, le bot attend et recreuse", function()
 		local b = banc(0.25)
 		b.monde["1,1,0"] = "default:gravel"
+		local creuser = amebots.actions.creuser
+		amebots.actions.creuser = function(...) -- comme le moteur : au même instant, le gravier devient une entité
+			b.monde["1,1,0"] = "air"
+			return creuser(...)
+		end
 		b.lancer({ { op = "miner", pos = { x = 1, y = 0, z = 0 } } })
 		b.avancer(0.5)
 		T.eq(#b.creuses, 1)
-		b.monde["1,0,0"], b.monde["1,1,0"] = "default:gravel", "air" -- le gravier est tombé
+		T.eq(b.fin, nil, "il attend ce qui tombe")
+		b.monde["1,0,0"] = "default:gravel" -- tombé
 		b.avancer(3)
 		T.eq(#b.creuses, 2, "recreusé")
 		T.eq(b.fin, true)
+	end)
+
+	T.it("terrain jamais généré : demandé au moteur, attendu, puis creusé ; jamais creusé à côté de l'inconnu", function()
+		local b = banc(0.25)
+		b.monde["2,1,1"] = "ignore" -- un coin du voisinage du bloc
+		local demandes = 0
+		core.emerge_area = function() demandes = demandes + 1 end
+		b.lancer({ { op = "miner", pos = { x = 1, y = 0, z = 0 } } })
+		b.avancer(5)
+		T.eq(#b.creuses, 0)
+		T.eq(demandes, 1, "une seule demande")
+		b.monde["2,1,1"] = nil -- généré
+		b.avancer(2)
+		T.eq(b.fin, true)
+		b.fin, b.monde["2,1,1"] = nil, "ignore"
+		b.monde["1,0,0"] = nil
+		b.lancer({ { op = "miner", pos = { x = 1, y = 0, z = 0 } } })
+		b.avancer(32)
+		T.eq(b.fin, false, "le moteur ne répond pas : la tâche s'arrête")
+	end)
+
+	T.it("remonter : passage bouché, la tâche s'arrête au premier refus (pas de quarantaine)", function()
+		local b = banc(0.25)
+		local essais = 0
+		amebots.deplacement.aller = function() essais = essais + 1; return false, "pas de chemin" end
+		local etapes = {}
+		for i = 1, 12 do etapes[i] = { op = "passer", pos = { x = 20 + i, y = 0, z = 0 } } end
+		b.lancer(etapes)
+		b.avancer(5)
+		T.eq(b.fin, false)
+		T.eq(essais, 1)
+		T.contains(core.get_translated_string("fr", b.raison), "le passage est bouché")
 	end)
 
 	T.it("plafond horaire de minage (amebots_minage_heure) : au-delà, la tâche s'arrête", function()
@@ -254,3 +308,51 @@ T.describe("mine : outils, zones", function()
 		end)
 end)
 
+
+T.describe("mine : fonte (corps/four.lua, logique pure)", function()
+	_G.amebots = _G.amebots or {}
+	local four = dofile(ROOT .. "/corps/four.lua")
+
+	T.it("combustible : ce qu'il faut pour n cuissons", function()
+		T.eq(four.besoin(10, 3, 40), 1, "10 lingots de fer : un charbon")
+		T.eq(four.besoin(30, 3, 40), 3)
+		T.eq(four.besoin(1, 3, 7), 1)
+		T.eq(four.besoin(5, 3, 0), math.huge, "ne brûle pas")
+	end)
+
+	T.it("combustible choisi : celui qui suffit en gaspillant le moins ; sinon le plus durable en tout", function()
+		local sac = { { nom = "default:wood", n = 20, brule = 7 }, { nom = "default:coal_lump", n = 4, brule = 40 },
+			{ nom = "default:coalblock", n = 1, brule = 370 } }
+		local nom, k = four.choisir_combustible(sac, 10, 3) -- 30 s : 5 planches (35), 1 charbon (40), 1 bloc (370)
+		T.eq(nom, "default:wood")
+		T.eq(k, 5)
+		nom, k = four.choisir_combustible(sac, 12, 3) -- 36 s : 6 planches (42) ou 1 charbon (40)
+		T.eq(nom, "default:coal_lump")
+		T.eq(k, 1)
+		nom, k = four.choisir_combustible({ { nom = "default:wood", n = 2, brule = 7 },
+			{ nom = "default:stick", n = 3, brule = 1 } }, 99, 3)
+		T.eq(nom, "default:wood", "rien ne suffit : le plus durable")
+		T.eq(k, 2)
+		T.ok(four.choisir_combustible({}, 1, 3) == nil)
+		local torches = { nom = "default:torch", n = 10, brule = 4, garde = true }
+		nom, k = four.choisir_combustible({ torches, { nom = "default:coal_lump", n = 1, brule = 40 } }, 4, 3)
+		T.eq(nom, "default:coal_lump", "jamais les torches tant qu'il y a autre chose, même au plus juste")
+		T.eq(k, 1)
+		nom, k = four.choisir_combustible({ torches }, 4, 3)
+		T.eq(nom, "default:torch", "sinon, les torches")
+		T.eq(k, 3)
+	end)
+
+	T.it("emplacement du four : à côté de sa place, libre, sur du solide, jamais la place d'un autre bot", function()
+		local function lire(p)
+			if p.y < 10 then return "default:dirt" end
+			if p.x == 0 and p.z == -1 then return "default:tree" end
+			return "air"
+		end
+		local function libre(n) return n == "air" end
+		local function solide(n) return n == "default:dirt" end
+		local p = four.emplacement({ x = 0, y = 10, z = 0 }, lire, libre, solide, { { x = 0, y = 10, z = 1 } })
+		T.eq(p.x .. "," .. p.y .. "," .. p.z, "1,10,-1", "arbre devant, un bot derrière")
+		T.ok(four.emplacement({ x = 0, y = 20, z = 0 }, lire, libre, solide, {}) == nil, "rien de solide dessous")
+	end)
+end)
