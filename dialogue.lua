@@ -97,6 +97,8 @@ function M.vocatif(n, terme)
 end
 
 local COLLECTIF = { "les bots", "amebots", "les amebots", "les robots", "the bots", "bots" }
+-- Entre eux, un bot qui s'adresse à tout un groupe (il s'en approche, SPEC §6.8 ; personne n'est tenu de répondre).
+local ENTRE_EUX = { "les amis", "mes amis", "tout le monde", "vous tous", "les gars", "l'equipe", "camarades" }
 
 -- Bots interpellés par un texte (nom de compte n'importe où, ou surnom et appels en apostrophe), et vrai si le
 -- texte s'adresse aux bots en général (« les bots, … »). sauf : nom d'un bot à ignorer (celui qui parle).
@@ -370,10 +372,27 @@ local function destinataire(nom, a, ctx)
 	return { affiche = i, joueur = i }
 end
 
+-- Comme deux personnes (SPEC §6.8) : il s'approche de celui, ou du groupe, à qui il parle, s'il n'a rien d'autre à
+-- faire (ctx.libre) ; en causerie il y est déjà allé, ils se regardent.
+local function aller_vers(fiche, cibles, ctx)
+	local noms = {}
+	for _, c in ipairs(cibles) do if c.nom ~= fiche.nom and present(c) then noms[#noms + 1] = c.nom end end
+	if #noms == 0 then return end
+	if ctx.libre and not ctx.causerie then amebots.approche.vers(fiche.nom, noms)
+	else amebots.approche.se_regarder(fiche.nom, noms) end
+end
+
 -- Un bot a parlé : les autres l'entendent (bus) ; celui qu'il interpelle répond, tant que leur fil n'est pas trop long.
-local function bus(fiche, texte, cible, causerie)
+local function bus(fiche, texte, cible, ctx)
+	local causerie = ctx.causerie
 	local id = ajouter_ligne(fiche.surnom, "BOT", texte)
-	local cibles = cible and { cible } or M.interpelles(texte, fiche.nom)
+	local cibles, collectif
+	if cible then cibles = { cible } else cibles, collectif = M.interpelles(texte, fiche.nom) end
+	if #cibles == 0 then
+		local n = norm(texte)
+		for _, c in ipairs(ENTRE_EUX) do collectif = collectif or M.vocatif(n, c) end
+	end
+	aller_vers(fiche, #cibles == 0 and collectif and amebots.fiches.liste or cibles, ctx)
 	local t = maintenant()
 	for _, c in ipairs(cibles) do
 		if c.nom ~= fiche.nom and present(c) then
@@ -421,7 +440,7 @@ function M.peut_initier(nom)
 end
 
 -- Parole publique d'un bot (champ « dire »).
--- ctx : { origine = "humain" | "bot" | "initiative", interlocuteur, langue, causerie }.
+-- ctx : { origine = "humain" | "bot" | "initiative", interlocuteur, langue, causerie, libre = rien d'autre à faire }.
 -- Renvoie true, texte publié, filtré ; ou false, raison (rien à dire, budget).
 function M.parler(nom, texte, a, ctx)
 	ctx = ctx or {}
@@ -452,7 +471,7 @@ function M.parler(nom, texte, a, ctx)
 		adresses[nom] = adresses[nom] or {}
 		adresses[nom][dest.joueur] = t
 	end
-	bus(fiche, s, dest and dest.bot, ctx.causerie)
+	bus(fiche, s, dest and dest.bot, ctx)
 	return true, s, filtre
 end
 

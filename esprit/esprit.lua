@@ -220,7 +220,7 @@ local function sans_contenu(texte_dit, interlocuteur)
 end
 
 -- Publie la phrase d'une décision (ou la phrase de repli) et le note au journal.
-local function dire(nom, texte_dit, a, meta, entree)
+local function dire(nom, texte_dit, a, meta, entree, libre)
 	if texte_dit == "" then return end
 	if (meta.statut == "ADMIN" or meta.statut == "CONFIANCE") and sans_contenu(texte_dit, meta.interlocuteur) then
 		local fiche = amebots.fiches.par_nom[nom]
@@ -228,7 +228,9 @@ local function dire(nom, texte_dit, a, meta, entree)
 		entree.filtre = "réponse vide remplacée par la phrase de repli"
 		if texte_dit == "" then return end
 	end
-	local ok, s, filtre = amebots.dialogue.parler(nom, texte_dit, a, contexte(meta))
+	local ctx = contexte(meta)
+	ctx.libre = libre
+	local ok, s, filtre = amebots.dialogue.parler(nom, texte_dit, a, ctx)
 	entree[ok and "parole" or "parole_retenue"] = s
 	if filtre then entree.filtre = "jamais humain" end
 end
@@ -244,10 +246,11 @@ end
 function M.executer(nom, d, entree, meta)
 	meta = meta or {}
 	local e = b(nom)
-	memoire.ajouter(nom, d.memoire)
-	dire(nom, d.dire, d.a, meta, entree)
-	amebots.humeur.montrer(nom, d.emotion)
 	local outil = d.action.outil
+	memoire.ajouter(nom, d.memoire)
+	if outil ~= "attendre" then amebots.approche.cesser(nom) end -- au travail : il laisse là ceux vers qui il allait
+	dire(nom, d.dire, d.a, meta, entree, outil == "attendre")
+	amebots.humeur.montrer(nom, d.emotion)
 	local def = M.outils(amebots.fiches.par_nom[nom]).defs[outil]
 	local gen, debut = e.generation, maintenant()
 	-- un ordre reçu n'est pas une boucle : le compte des tâches courtes repart (constaté au J7b, scénario `ferme` : après
@@ -408,13 +411,19 @@ local function envoyer(a)
 			return amebots.journal.completer(nom, entree)
 		end
 		if meta.causerie then -- il bavarde : sa phrase va à l'autre bot, son travail en cours n'est pas touché
-			if d ~= ATTENDRE then
-				memoire.ajouter(nom, d.memoire)
-				dire(nom, d.dire, meta.interlocuteur, meta, entree)
-				amebots.humeur.montrer(nom, d.emotion)
-			end
-			entree.resultat = "causerie (parole seule)"
-			return amebots.journal.completer(nom, entree)
+			return amebots.approche.quand_la(nom, function() -- il attend d'être près de lui pour parler (SPEC §6.8)
+				if b(nom).generation ~= gen or not amebots.etat.actif(amebots.e, nom) then
+					entree.resultat = "réponse ignorée : pause, arrêt ou quarantaine en chemin"
+				else
+					if d ~= ATTENDRE then
+						memoire.ajouter(nom, d.memoire)
+						dire(nom, d.dire, meta.interlocuteur, meta, entree)
+						amebots.humeur.montrer(nom, d.emotion)
+					end
+					entree.resultat = "causerie (parole seule)"
+				end
+				amebots.journal.completer(nom, entree)
+			end)
 		end
 		M.executer(nom, d, entree, meta)
 	end
@@ -448,7 +457,12 @@ function M.causer(seuil)
 	local c = amebots.causerie.lancer(causeries, candidats, maintenant(), seuil)
 	local parti = c ~= nil and M.declencher(c.de, 4, c.evenement, { interlocuteur = c.a,
 		causerie = c.taquin and "taquinerie" or true })
-	if parti and c.sur then amebots.relations.confie(c.de, c.sur) end
+	if parti then
+		-- il va vers lui pendant que le modèle réfléchit ; une confidence se fait à deux, sinon il rejoint le cercle
+		local autres = c.sur and { c.a } or amebots.approche.entourage(c.de, c.a)
+		if amebots.approche.vers(c.de, autres, c.a) == "de loin" and #autres > 1 then amebots.approche.vers(c.de, { c.a }) end
+		if c.sur then amebots.relations.confie(c.de, c.sur) end
+	end
 	return parti
 end
 

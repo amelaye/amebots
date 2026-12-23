@@ -79,6 +79,11 @@ EOF
 # moteur, et la soupape de charge (amebots_lag_max, 0,5 s) coupait le modèle pendant toute la partie 3.
 [ -n "$PARTIE" ] && printf 'amebots_itest_partie = %s\namebots_lag_max = 5\n' "$PARTIE" >> "$WORK/luanti.conf"
 
+# Mise au point : AMEBOTS_ITEST_SEUL="approcher,causerie" ne joue que les étapes de la partie dont le nom contient un de
+# ces mots (et la mise en place). Jamais une preuve de livraison : `make itest` joue tout.
+SEUL=${AMEBOTS_ITEST_SEUL:-}
+[ -n "$SEUL" ] && printf 'amebots_itest_seul = %s\n' "$SEUL" >> "$WORK/luanti.conf"
+
 python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 6 \
 	--modeles amebots-grand:fake,amebots-petit:fake,amebots-treuil:fake \
 	--slow-delay 2 --script "$ROOT/tests/integration/fake_script.json" \
@@ -126,7 +131,7 @@ fi
 # Contrôles côté faux Ollama (jalon J4) : contrat de la requête, blocs du prompt, réparation, aucune allusion à
 # l'anneau de vol (Treuil le découvre seul), rien du modèle dans le journal du serveur.
 # Par parties : dans la partie 3, qui joue toutes les étapes du modèle.
-if [ -z "$PARTIE" ] || [ "$PARTIE" = 3 ]; then
+if [ -z "$SEUL" ] && { [ -z "$PARTIE" ] || [ "$PARTIE" = 3 ]; }; then
 	python3 -I "$ROOT/tests/integration/check_ollama.py" "$WORK/fake_ollama.jsonl" "$LOG" || fails=$((fails + 1))
 fi
 

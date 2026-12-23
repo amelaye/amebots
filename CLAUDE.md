@@ -129,6 +129,7 @@ amebots/                   -- le dépôt EST le mod
     presence.lua           --   invocation, renvoi, base, entretien des corps (un par bot présent)
     entite.lua             --   entité amebots:corps : modèle, peau, nametag, animations, points de vie (jamais blessé par un joueur)
     deplacement.lua        --   marche (find_path), vol, noclip, repères
+    approche.lua           --   s'approcher de celui, ou du groupe, à qui l'on parle (SPEC §6.8)
     inventaire.lua         --   inventaire persistant ; faux joueur fakelib pour les callbacks des mods
     actions.lua            --   placer / creuser / labourer / puiser : UNIQUEMENT via garde.lua
     four.lua               --   fonte et cuisson dans un vrai four, à la base du bot

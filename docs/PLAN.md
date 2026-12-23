@@ -493,6 +493,9 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   `/amebots liens` est réservée à l'administratrice : `status`, ouverte à tous, aurait trahi les secrets.
 - 2026-12-23 — **Répondre à un humain ne prend plus la parole** : la réponse à la Reine comptait dans les 15 s entre deux phrases, et
   Sillon ne pouvait plus rien dire au blessé qu'il allait soigner (scénario `soins`).
+- 2026-12-23 — **S'approcher pour parler** (l'administratrice : « comme deux personnes » ; SPEC §6.8, `corps/approche.lua`) : le
+  trajet est au Lua, pas au modèle, et se fait pendant que celui-ci réfléchit, donc sans rallonger l'attente. Un bot
+  au travail parle de loin, pour garder la règle « une causerie n'interrompt rien ».
 - **Reste ouvert pour Sillon** (J8, commandes) : personne ne peut encore lui fournir de bois (clôtures, portillon)
   ni d'acier (seau, ciseaux).
 - 2026-12-22 — **Émotions simulées** (demande de l'administratrice ; SPEC §7.7) : l'humeur vient des faits, pas du modèle ; le

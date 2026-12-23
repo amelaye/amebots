@@ -416,6 +416,22 @@ Les bots se parlent aussi **pour parler** : ils se posent des questions, se rép
   jamais interrompu. Mêlée dans la file à une fin de tâche ou à un ordre, la causerie redevient une décision ordinaire.
 - Ce qu'un bot retient (`memoire`) devient un souvenir.
 
+### 6.8 S'approcher pour parler (demande de l'administratrice, 2026-12-23)
+« Quand un bot parle à un autre, il s'en approche, comme deux personnes ; s'il s'adresse à un groupe, il s'en approche. »
+Le Lua s'en charge (`corps/approche.lua`) ; le modèle n'a rien à demander.
+- **À deux** : il marche vers l'autre, s'arrête à deux blocs, et ils se regardent. En causerie, il part pendant que le
+  modèle réfléchit et ne parle qu'**une fois arrivé** (au plus 20 s d'attente, sinon il parle quand même).
+- **Un groupe** : celui à qui il parle et ceux qui sont à 4 blocs de lui ; il rejoint leur cercle, à 1,5 bloc de
+  chacun au moins et à 4 blocs au plus de celui à qui il parle, et tous se tournent vers lui. Hors causerie : plusieurs bots nommés, ou « les amis », « tout le
+  monde »… Une confidence (§7.8) se fait à deux.
+- **Où il n'a pas le droit d'aller** (la mine d'un autre), l'autre vient à lui s'il est libre ; sinon ils se retrouvent à
+  la base commune ; sinon, ou à plus de 16 blocs, ils se parlent de loin.
+- **Jamais au prix d'un travail** : qui est occupé ne bouge pas et ne se détourne pas ; une action qui commence met fin
+  au trajet. Hors causerie, seul s'approche celui qui n'a rien d'autre à faire (action `attendre`).
+- Toutes les règles de déplacement s'appliquent (§10.5) : territoire, zones de travail, jamais chez un humain, `/stop`.
+  Le chemin est vérifié avant de partir : une rencontre impossible ne compte pas comme un refus.
+- Entre bots seulement : un bot ne s'approche pas d'un joueur.
+
 ## 7. Collaboration
 
 ### 7.1 Tableau des commandes

@@ -50,6 +50,7 @@ end
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
 local PARTIES = 5
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
+local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
 local function partie(n)
 	assert(n == nil or (n >= 1 and n <= PARTIES and n % 1 == 0), "partie inconnue")
@@ -57,6 +58,11 @@ local function partie(n)
 end
 local function step(label, fn)
 	if PARTIE and partie_courante and partie_courante ~= PARTIE then return end
+	if SEUL and partie_courante then -- mise au point : ces étapes-là seulement (AMEBOTS_ITEST_SEUL, run.sh)
+		local voulue = false
+		for mot in SEUL:gmatch("[^,]+") do voulue = voulue or label:find(mot, 1, true) ~= nil end
+		if not voulue then return end
+	end
 	steps[#steps + 1] = { label = label, fn = fn }
 end
 
@@ -1888,8 +1894,60 @@ end
 -- (les phrases des étapes d'avant comptent dans le budget de parole de Galène)
 local function galene_peut_parler() return calme() and amebots.dialogue.peut_initier(GALENE) end
 
+-- Debout sur le sol de cette colonne de la clairière de la base.
+local function au_sol(x, z)
+	local y = TERRAIN.surface(function(a, b, c) return noeud({ x = a, y = b, z = c }) end,
+		function(nom) return core.registered_nodes[nom] end, x, z, 20, 0)
+	return { x = x, y = (y or 8) + 1.5, z = z }
+end
+
+local function ecart(a, b) return vector.distance(pos_de(a), pos_de(b)) end
+
+-- `a` regarde-t-il `b` ? (à un quart de tour près)
+local function regarde(a, b)
+	local p, q = pos_de(a), pos_de(b)
+	local voulu = math.atan2(p.x - q.x, q.z - p.z)
+	return math.cos(amebots.presence.entite.objet(a):get_yaw() - voulu) > 0.7
+end
+
+-- S'approcher pour parler (SPEC §6.8) : de vrais trajets, vers un seul puis vers un groupe.
+step("s'approcher pour parler", function(next_step)
+	local CHEF = "AmeBot-Cheminot1"
+	-- aux coins de la base (9 × 9 ici) : dehors, la frontière les ramènerait aussitôt à leur place
+	poser_corps(GALENE, au_sol(3, 3))
+	poser_corps(SILLON, au_sol(-3, -3))
+	poser_corps(CHEF, au_sol(3, -3))
+	poser_corps(INGE, au_sol(3, -1))
+	poser_corps(TREUIL, au_sol(-3, 3))
+	core.after(1, function()
+		local t0 = core.get_us_time()
+		local quoi = amebots.approche.vers(GALENE, { SILLON })
+		local ms = (core.get_us_time() - t0) / 1000
+		check(quoi == "en route" and ecart(GALENE, SILLON) > 6, ("Galène part vers Sillon (%s, décidé en %.1f ms)")
+			:format(quoi, ms))
+		wait_for(function() return not amebots.deplacement.en_cours[GALENE] end, 20, function()
+			check(ecart(GALENE, SILLON) < 4 and regarde(GALENE, SILLON) and regarde(SILLON, GALENE),
+				("à deux pas l'un de l'autre, ils se regardent (%.1f blocs)"):format(ecart(GALENE, SILLON)))
+			check(amebots.approche.vers(GALENE, { CHEF, INGE }) == "en route", "puis vers un groupe")
+			wait_for(function() return not amebots.deplacement.en_cours[GALENE] end, 20, function()
+				local d1, d2 = ecart(GALENE, CHEF), ecart(GALENE, INGE)
+				check(d1 < 6 and d2 < 6 and d1 > 1 and d2 > 1 and regarde(CHEF, GALENE) and regarde(INGE, GALENE),
+					("dans le cercle, tous tournés vers elle (%.1f et %.1f blocs)"):format(d1, d2))
+				next_step()
+			end)
+		end)
+	end)
+end)
+
 step("émotions et causerie", function(next_step)
 	wait_for(galene_peut_parler, 65, function()
+		-- Sillon à l'autre coin de la base, et son préféré pour cette fois : elle devra marcher pour lui parler
+		poser_corps(GALENE, au_sol(3, 3))
+		poser_corps(SILLON, au_sol(-3, -3))
+		for _, f in ipairs(amebots.fiches.liste) do amebots.etat.bot(amebots.e, f.nom).humeur = nil end
+		amebots.etat.bot(amebots.e, GALENE).liens = nil
+		amebots.relations.valeur(GALENE, SILLON, "amitie")
+		amebots.etat.bot(amebots.e, GALENE).liens[SILLON].v.amitie = 100
 		local i0, n0 = #captured, {}
 		for _, f in ipairs(amebots.fiches.liste) do n0[f.nom] = n_journal(f.nom) end
 		amebots.humeur.evenement(GALENE, "malaise")
@@ -1903,13 +1961,24 @@ step("émotions et causerie", function(next_step)
 		amebots.dialogue.peut_initier = function(nom) return nom == GALENE and peut_initier(nom) end
 		check(amebots.esprit.causer(amebots.causerie.VIVE), "une causerie part, sans attendre l'heure")
 		amebots.dialogue.peut_initier = peut_initier
+		local depart = ecart(GALENE, SILLON)
+		local autre, pres -- celui à qui elle parle, et à quelle distance quand elle parle
+		wait_for(function()
+			local dit = publics_depuis(i0)[1]
+			for _, f in ipairs(amebots.fiches.liste) do
+				if dit and f.nom ~= GALENE and dit:find("> " .. f.surnom .. ",", 1, true) then autre = f.nom end
+			end
+			return autre
+		end, 35, function()
+			pres = autre and ecart(GALENE, autre)
+		end)
 		local function reponse() -- l'entrée du bot à qui Galène a parlé
 			for _, f in ipairs(amebots.fiches.liste) do
 				local c = depuis(f.nom, n0[f.nom])[1]
 				if f.nom ~= GALENE and c and c.causerie and c.resultat then return c, f.surnom end
 			end
 		end
-		wait_for(reponse, 20, function()
+		wait_for(reponse, 40, function()
 			local e = depuis(GALENE, n0[GALENE])[1] or {}
 			local c, qui = reponse()
 			local p = publics_depuis(i0)
@@ -1917,6 +1986,8 @@ step("émotions et causerie", function(next_step)
 				and (e.utilisateur or ""):find("# Ton humeur\nTu es très inquiète (tu viens de faire un malaise)", 1, true)
 				and qui and contient_une(p, { qui .. ", J'ai eu peur. Ça t'arrive, à toi ?" }),
 				"Galène prend la parole pour dire ce qu'elle ressent (" .. table.concat(p, " | ") .. ")")
+			check(autre == SILLON and depart > 6 and pres ~= nil and pres < 4,
+				("elle marche vers lui, puis parle (%.1f blocs au départ, %.1f en parlant)"):format(depart, pres or -1))
 			check(c ~= nil and c.evenements[1]:find("Galène te dit", 1, true)
 				and contient_une(p, { "Galène, Oui, souvent. Courage." }), "l'autre bot lui répond")
 			check(e.resultat == "causerie (parole seule)" and next(amebots.taches.en_cours) == nil,
