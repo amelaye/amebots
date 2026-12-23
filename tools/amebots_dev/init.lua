@@ -12,7 +12,9 @@
 --   bete<TAB>bot<TAB>x,y,z entité [maître]   une bête, sauvage ou à quelqu'un, à cette distance des pieds du bot
 --   repos<TAB>bot                les bêtes autour du bot ont eu leurs 5 minutes de repos (entre deux petits)
 --   sante<TAB>bot<TAB>n          points de vie du bot (blessé par la nature du test)
---   jour<TAB>bot                 il fait grand jour (les cultures poussent à la lumière)
+--   jour<TAB>bot                 il fait grand jour (les cultures poussent à la lumière) ; nuit<TAB>bot : minuit
+--   compter<TAB>bot<TAB>nœud repère   écrit au journal combien de ces nœuds sont à moins de 16 blocs du repère ; les
+--                                 blocs de carte y sont d'abord réveillés six secondes (comme si un joueur était là)
 -- Tout passe par les VRAIS callbacks de chat, y compris celui du moteur qui exécute les commandes et vérifie les
 -- privilèges : un test ne contourne jamais un contrôle d'autorité.
 -- Boîte de sortie <monde>/amebots_outbox.txt : chaque message de chat émis, « horodatage<TAB>destinataire<TAB>texte »
@@ -395,6 +397,22 @@ local function reposer(nom)
 	end)
 end
 
+local function compter(nom, reste)
+	local noeud, repere = reste:match("^(%S+) (.+)$")
+	local p = repere and amebots.zones.reperes()[repere]
+	if not p then return core.log("warning", "[amebots_dev] compter : ordre invalide : " .. nom .. " " .. reste) end
+	local blocs = {}
+	for dx = -8, 8, 16 do for dz = -8, 8, 16 do
+		local q = { x = p.x + dx, y = p.y, z = p.z + dz }
+		if core.forceload_block(q, true, 64) then blocs[#blocs + 1] = q end
+	end end
+	core.after(6, function()
+		local l = core.find_nodes_in_area(vector.subtract(p, 16), vector.add(p, 16), { noeud })
+		for _, q in ipairs(blocs) do core.forceload_free_block(q, true) end
+		core.log("action", ("[amebots_dev] compte %s : %d (heure %.2f)"):format(noeud, #l, core.get_timeofday()))
+	end)
+end
+
 local function regler_sante(nom, n)
 	local _, f = pieds_de(nom)
 	if f and tonumber(n) then amebots.etat.bot(amebots.e, f.nom).pv = math.max(1, math.min(20, tonumber(n))) end
@@ -427,6 +445,10 @@ local function run_line(line)
 		regler_sante(a, b)
 	elseif kind == "jour" then
 		core.set_timeofday(0.4)
+	elseif kind == "nuit" then
+		core.set_timeofday(0)
+	elseif kind == "compter" and a ~= "" then
+		compter(a, b)
 	else
 		core.log("warning", "[amebots_dev] ligne ignorée : " .. line)
 	end

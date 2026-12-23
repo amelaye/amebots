@@ -34,7 +34,7 @@ confiance est un humain : sa zone est protégée des bots comme les autres (sauf
 
 ## Listes (à valider avec l'administratrice, Q7)
 - **Liste noire de pose** : lave (source et coulante), **corium** (source et coulant), **chernobylite** (bloc),
-  feu, TNT et explosifs, blocs de protection, source d'eau à moins de 2 blocs du bord d'une zone, nœuds de mods
+  TNT et explosifs (le feu est permis depuis le 2026-12-23, décision de l'administratrice), blocs de protection, source d'eau à moins de 2 blocs du bord d'une zone, nœuds de mods
   cachés, contrôleur automatique de Digtron, toute pièce de Digtron hors zone `mine`, réacteur nucléaire de technic.
 - **Jamais creuser** : coffres et portes verrouillés, coffres non vides, rails et éléments d'advtrains d'autrui,
   panneaux et enseignes d'autrui, nœuds `unbreakable`/`not_diggable`, blocs de protection.

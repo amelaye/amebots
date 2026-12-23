@@ -106,6 +106,29 @@ function M.propres(bot, objet)
 	return math.max(0, M.porte(bot, objet) - ((lire("communs")[bot] or {})[objet] or 0))
 end
 
+-- Ce que contient le sac : { [objet] = nombre } ; et ce qui a changé depuis une telle photo : gagné, perdu (ou nil).
+function M.photo(bot)
+	local t = {}
+	for _, pile in ipairs(M.get(bot):get_list("main")) do
+		if not pile:is_empty() then t[pile:get_name()] = (t[pile:get_name()] or 0) + pile:get_count() end
+	end
+	return t
+end
+function M.depuis_photo(bot, avant)
+	local apres, gagne, perdu = M.photo(bot), {}, {}
+	for o, n in pairs(apres) do if n > (avant[o] or 0) then gagne[o] = n - (avant[o] or 0) end end
+	for o, n in pairs(avant) do if n > (apres[o] or 0) then perdu[o] = n - (apres[o] or 0) end end
+	return next(gagne) and gagne or nil, next(perdu) and perdu or nil
+end
+
+-- Ce qu'une pose a changé dans le sac : gagné (le seau vide), perdu (l'objet posé) ; son annulation fait l'inverse. Les
+-- fournitures d'Archi ne reviennent pas : elles viennent de rien, et rempliraient son sac.
+function M.pris(bot, avant)
+	local gagne, perdu = M.depuis_photo(bot, avant)
+	for objet in pairs(perdu or {}) do if M.est_fourniture(bot, objet) then return gagne, nil end end
+	return gagne, perdu
+end
+
 -- Première case de l'inventaire principal qui contient cet objet, ou nil.
 function M.case_de(bot, objet)
 	for i, pile in ipairs(M.get(bot):get_list("main")) do

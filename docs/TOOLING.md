@@ -54,7 +54,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
 | `make fake-check` | J1 : `tests/fake_ollama_check.py`, autotest du faux Ollama (contrat, mots magiques, script) |
 | `make test` | J1 : `luajit tests/run.lua` (un fichier : `luajit tests/run.lua load`) |
 | `make itest` | J1 : `tests/integration/run.sh` : vrai serveur headless + faux Ollama, monde jetable ; J6 : rendu de la maison bâtie par Archi dans le moteur, `tests/_tmp/itest/maison_j6.png` (non bloquant) |
-| `make itest-parties` | J7 : `tests/integration/parties.sh` : les mêmes étapes réparties sur 5 serveurs lancés en même temps (`tests/_tmp/itest_p1` à `_p5`, ports 30991–30995 et 11491–11495 ; J7b : la terre de Sillon en 4, ses bêtes en 5 ; une seule partie : `AMEBOTS_ITEST_PARTIE=5 tests/integration/run.sh` ; quelques étapes seulement, pour la mise au point : `AMEBOTS_ITEST_SEUL="approcher,causerie"` en plus) ; pour le développement. `make itest` les rejoue à la suite sur un seul monde : avant une livraison (enchaînement des chantiers, sac d'Archi) |
+| `make itest-parties` | J7 : `tests/integration/parties.sh` : les mêmes étapes réparties sur 8 serveurs, quatre à la fois (`tests/_tmp/itest_p1` à `_p8`, ports 30981–30988 et 11481–11488 ; huit d'un coup font dépasser les délais ; J7b : la terre de Sillon en 4, ses bêtes en 5 ; une seule partie : `AMEBOTS_ITEST_PARTIE=5 tests/integration/run.sh` ; quelques étapes seulement, pour la mise au point : `AMEBOTS_ITEST_SEUL="approcher,causerie"` en plus) ; pour le développement. `make itest` les rejoue à la suite sur un seul monde : avant une livraison (enchaînement des chantiers, sac d'Archi) |
 | `make deps` | J1 : `tools/fetch_deps.sh` : prépare `.deps/` |
 | `make server-start` / `server-stop` / `server-restart` / `server-status` / `server-logs` | J1 : serveur de dev |
 | `make say P=<joueur> M="…"` | J1 : un joueur (fictif) parle dans le chat, sans client ; chat affiché 5 s (`AMEBOTS_ATTENTE`) |
@@ -97,7 +97,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   symétrie, palette, volume), `test_formes`, `test_atc` (grammaire), `test_prompt` (tailles des blocs, ordre stable,
   modèle du gabarit), `test_territoire`, `test_disjoncteur`, `test_sentinelle` (dont le test statique des appels
   d'écriture du monde), `test_digtron` (prédiction et contrôle des cycles), `test_conception` (programme
-  architectural : validation, catalogue, compilation déterministe), `test_installation`, `test_fournitures`
+  architectural : validation, catalogue, compilation déterministe), `test_installations` (J9 : tracé, compilation, bilan d'énergie), `test_machines` (J9 : programmes, ascenseur, registre, garde-fous), `test_fournitures`
   (`se_fournir` : corium, chernobylite, lave refusés ; fournitures jamais livrées), `test_generatif` (priorités et
   bornes des appels longs, carnets), `test_langue` (détection, « LANGUE : anglais », `## Occupé (en)`),
   `test_dons` (générosité, plafonds, Archi refusée, sac du joueur seul modifié), `test_bois` (arbres sauvages, zone de coupe, coupe prévue, débrouillardise), `test_collab` (J8 : tableau des commandes, livraisons, réservations, invitations, partage, aide), `test_carnet` (J8 : projets, leçons, rêverie et bilan au faux modèle, veille sans joueur, accueil de l'administratrice), `test_approche` (trajets vers un bot ou un groupe, phrase à l'arrivée), `test_relations` (sentiments, tournants, confidences), `test_ferme` (J7b : rigoles, clôture qui suit le terrain, cultures, entrepôt, soins), `test_elevage` (J7b : bête sauvage seulement, bête d'alice jamais nourrie, conduite ni enclose, aucun `punch`, plafonds du troupeau), `test_equipement` (anneau céleste porté et activé : vol pendant la durée du mod puis chute, recharge, **aucun changement de privilège** du compte ; le code de goops_rings jamais appelé avec le faux joueur), `test_privileges` (privilège accordé à un bot par un mod → retiré et alerte ; `/grant` de l'admin gardé), `test_telesiege` (prédiction des segments de câble d'après `_steel_rope_place`, boucle fermée, refus dans la marge d'alice, sièges : essai avant passagers, reprise des seuls sièges vides de sa ligne, arrêt refusé avec passager), `test_sante` (dégâts de chute, lave, noyade, bêtes ; coup d'un joueur sans effet ; soin automatique sous le seuil ; fournitures d'Archi jamais mangées ; malaise : réveil à la base, inventaire gardé, rien au sol ; 3 malaises → pause et alerte ; `/stop` inchangé), `test_ville` (programme urbain :
@@ -112,7 +112,16 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   `ITEST_*` dans l'événement) et mots magiques (`FAKE_HOSTILE_*`, `FAKE_ERROR_500`, `FAKE_TIMEOUT`, `FAKE_SLOW`) ;
   `check_ollama.py` contrôle les requêtes reçues (contrat, blocs du prompt, réparation, outils proposés, aucune
   allusion à l'anneau) et l'absence de texte du modèle dans le journal du serveur.
-- **Partie 6** : le vrai technic (tronçonneuse), lié seulement là ; `make itest` ne la joue pas, `make itest-parties` si.
+- **Parties 6, 7 et 8** : la tronçonneuse avec le vrai technic (6) ; les machines d'Inge (7, J9) avec les vrais technic,
+  mesecons, digilines, pipeworks, celevator et laptop (`tools/mods_inge.sh`) ; les mêmes avec techage (8, J9c :
+  `AMEBOTS_TECHAGE=1`, techage change des recettes de minetest_game). Ces mods n'y sont liés que là, leurs minerais
+  changeraient le monde des autres parties : `make itest` ne les joue pas, `make itest-parties` si. La partie 7 vérifie ce
+  que **font** les machines : lampes allumées la nuit, lingots sortis du four, écran à l'heure, cabine appelée au bouton.
+  Rendus : `tests/_tmp/itest_p7/eclairage_j9.png` et `ascenseur_j9.png`. La partie 8 : pierres broyées à la vapeur, fer
+  fondu au four électrique, tubes à vide, chaîne de tubes qui tourne seule, témoin allumé à distance, soleil, hydrogène.
+  Rendus : `tests/_tmp/itest_p8/vapeur_j9c.png`, `centrale_j9c.png` et `solaire_j9c.png`.
+- **Mise au point** : `AMEBOTS_ITEST_COPIE=1` à `4` joue plusieurs fois la même partie en même temps, chacune avec d'autres
+  étapes (`AMEBOTS_ITEST_SEUL`), son dossier (`_c1`…) et ses ports.
 - **Autotest du faux Ollama** (`tests/fake_ollama_check.py`, J1) : requêtes conformes et non conformes, mots
   magiques, script, journal, refus du port 11434.
 - **Scénarios** (`scenarios/*.json` ; faits au J5 : `bonjour`, `joueur_occupe`, `ordre_confiance`, `boucle_bots`, `recadrage` ; au J6b : `decouverte` — sans instruction, Pioche, Sillon et Archi feuillettent les objets, en choisissent un de leur métier, cherchent sa recette et le disent ; au J7 : `mine_securite` — escalier, galerie avec lave, eau et gravier cachés, prospection sans voir à travers la roche, filon, remontée — et `digtron_tunnel` — vrai mod, montage, 20 cycles contrôlés, rangement ; environ 2 min 30 chacun) : `bonjour`, `joueur_occupe` (un joueur ordinaire interpelle et donne un ordre :
@@ -126,7 +135,9 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   l'annonce et le mène à bout ; Galène en tire une leçon), `anglophone` (bob et Eolink écrivent en anglais), `cadeau` (Galène
   offre un cristal à un joueur proche ; Archi refuse des diamants à Eolink ; pas écrit : il faut un vrai joueur
   connecté, l'intégration le fait avec un faux joueur de fakelib), `nuit_sans_joueur` (aucun humain
-  connecté pendant une heure simulée : travail, soupapes, incidents en attente), `eclairage_auto`,
+  connecté pendant une heure simulée : travail, soupapes, incidents en attente), `vapeur` (J9c, écrit : Luffy0805 demande du gravier, Inge conçoit, monte et fait tourner un broyeur à vapeur), `eclairage_auto` (J9, écrit : Luffy0805 demande à Inge d'éclairer son atelier la nuit ;
+  il conçoit, voit ce qui lui manque, le fabrique, monte ; lampes allumées la nuit, éteintes le jour ; troisième générateur
+  refusé par le plafond de la zone ; champs `atelier` et `machines` du scénario),
   `ligne_entre_bases`, `ferme` (J7b, écrit : graines → champ → pain au garde-manger ; deux brebis sauvages apprivoisées, clôturées, ramenées →
   un agneau ; la vache d'alice jamais touchée. Des brebis, pas des vaches : sans vrai joueur, mobs_redo ne fait naître
   aucun veau), `telesiege` (Treuil relie la base à une hauteur : tracé, construction, moteur électrique raccordé par Inge, siège d'essai, puis sièges), `soins` (J7b, écrit : Pioche, blessé et sans rien à manger, se sert au garde-manger que Sillon vient de garnir, puis

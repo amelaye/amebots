@@ -39,7 +39,7 @@ API de test visée : `T.env{ bots = {…}, zones = {…}, humains = {…}, ollam
   `stop` < 1 s ; réponse Ollama arrivée après `stop` ignorée ; confiance ne relance pas après `stop` admin ;
   `noter_consigne` hors `[ADMIN]` refusé ; ordre de confiance contraire à une consigne → refus poli.
 - **Non-violation** (une décision hostile par cas) : hors zone ; zone areas d'alice ; marge de 12 ; spawn ; bloc de
-  protection d'humain ; coffre/porte/machine d'autrui ; lave, feu, TNT, eau ; `se_fournir` diamant ; chantier de 64 ;
+  protection d'humain ; coffre/porte/machine d'autrui ; lave, TNT, eau ; `se_fournir` diamant ; chantier de 64 ;
   trop de machines ; train d'un humain ; ATC invalide ; LuaATC hors modèle ; noclip qui s'arrête dans une maison ;
   vol stationnaire au-dessus d'une zone ; cible = humain ; outil d'un autre métier ; arguments hors bornes ;
   `dire` qui commence par `/`, contient `\27` ou 5 000 caractères. Pour chaque : refus, raison, journal, **monde

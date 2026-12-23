@@ -1,0 +1,362 @@
+{
+ "description": "Luffy0805 demande à Inge d'éclairer son atelier la nuit : il ouvre son atelier, conçoit l'installation (cellule solaire, inverseur, deux lampes), voit qu'il lui manque un inverseur, le fabrique, monte le tout ; les lampes s'allument à la nuit et s'éteignent au jour. Puis il veut trois générateurs : le plafond de machines de la zone (2 ici) arrête le troisième (jalon J9).",
+ "exigences": "PLAN J9 (éclairage automatique, plafond de machines) ; SPEC §4.4, §10.1 (contrôle 9), §10.6",
+ "bots": [
+  "Inge"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 24,
+ "base": "12,5,56",
+ "atelier": true,
+ "machines": 2,
+ "faux_ollama": [
+  {
+   "bot": "On te demande de CONCEVOIR une installation",
+   "contenu": "{\"nom\": \"Veilleuses de l'atelier\", \"but\": \"éclairer l'atelier quand la nuit tombe\", \"elements\": [{\"id\": \"cellule\", \"machine\": \"cellule_solaire\", \"x\": -5, \"z\": 0}, {\"id\": \"non\", \"machine\": \"inverseur\", \"x\": -1, \"z\": 0}, {\"id\": \"l1\", \"machine\": \"lampe\", \"x\": 4, \"z\": 3}, {\"id\": \"l2\", \"machine\": \"lampe\", \"x\": 4, \"z\": -3}], \"liaisons\": [{\"de\": \"cellule\", \"a\": \"non\", \"type\": \"fil_mesecons\"}, {\"de\": \"non\", \"a\": \"l1\", \"type\": \"fil_mesecons\"}, {\"de\": \"non\", \"a\": \"l2\", \"type\": \"fil_mesecons\"}]}"
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n.*Inge, tu peux éclairer ton atelier",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ouvrir_zone",
+    "dire": "Bien sûr ! Un capteur, quelques lampes, et la nuit n'a qu'à bien se tenir.",
+    "a": "Luffy0805",
+    "action": {
+     "outil": "ouvrir_zone",
+     "args": {
+      "type": "atelier",
+      "lieu": "atelier_essai",
+      "largeur": 22,
+      "profondeur": 16
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "atelier_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) concevoir_installation",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "concevoir_installation",
+     "args": {
+      "brief": "éclairer l'atelier dès que la nuit tombe, avec deux lampes",
+      "lieu": "atelier_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) concevoir_installation",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) construire_installation",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_installation",
+     "args": {
+      "installation": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\nton action a été refusée : construire_installation",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "mesecons_gates:not_off"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) construire_installation",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_installation",
+     "args": {
+      "installation": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) construire_installation",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Voilà ! Ce soir, l'atelier s'allumera tout seul. C'est lumineux, non ?",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la nuit"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n.*Inge, monte trois générateurs",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_machine",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_machine",
+     "args": {
+      "machine": "generateur",
+      "lieu": "atelier_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_machine",
+   "max": 2,
+   "decision": {
+    "pensee": "(scénario) poser_machine",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_machine",
+     "args": {
+      "machine": "generateur",
+      "lieu": "atelier_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\nton action a été refusée : poser_machine",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Deux, et pas un de plus : le serveur ne tient pas que sur mes épaules.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "assez de machines"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "remplir\tInge\t2,0,-7 24,7,9 air",
+    "remplir\tInge\t2,-2,-7 24,-1,9 default:dirt_with_grass"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "roche : default:dirt_with_grass"
+    }
+   },
+   "delai": 30,
+   "nom": "une clairière plate pour l'atelier"
+  },
+  {
+   "monde": [
+    "jour\tInge\t",
+    "objet\tInge\tmesecons_solarpanel:solar_panel_off 1",
+    "objet\tInge\tmesecons_lamp:lamp_off 2",
+    "objet\tInge\tmesecons:wire_00000000_off 40",
+    "objet\tInge\tmesecons_torch:mesecon_torch_on 1",
+    "objet\tInge\ttechnic:lv_generator 3",
+    "entree\tInge\t26,58 8 atelier_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "repère atelier_essai :"
+    }
+   },
+   "delai": 40,
+   "nom": "le lieu de l'atelier est prêt"
+  },
+  {
+   "dit": [
+    "Luffy0805",
+    "Inge, tu peux éclairer ton atelier la nuit ?"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^concevoir_installation$",
+     "resultat": "schéma"
+    }
+   },
+   "delai": 60,
+   "nom": "il dessine son schéma"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^construire_installation$",
+     "resultat": "il te manque 1 × "
+    }
+   },
+   "delai": 60,
+   "nom": "rien n'est monté sans le matériel : il lui manque l'inverseur"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^fabriquer$",
+     "resultat": "tu as fabriqué"
+    }
+   },
+   "delai": 40,
+   "nom": "il le fabrique"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Inge",
+     "motif": "s'allumera tout seul"
+    }
+   },
+   "delai": 120,
+   "nom": "l'installation est montée, il l'annonce"
+  },
+  {
+   "monde": [
+    "nuit\tInge\t",
+    "compter\tInge\tmesecons_lamp:lamp_on atelier_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "compte mesecons_lamp:lamp_on : 2 \\(heure 0"
+    }
+   },
+   "delai": 25,
+   "nom": "la nuit, les deux lampes s'allument"
+  },
+  {
+   "monde": [
+    "jour\tInge\t",
+    "compter\tInge\tmesecons_lamp:lamp_off atelier_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "compte mesecons_lamp:lamp_off : 2 \\(heure 0.4"
+    }
+   },
+   "delai": 25,
+   "nom": "le jour, elles s'éteignent"
+  },
+  {
+   "dit": [
+    "Luffy0805",
+    "Inge, monte trois générateurs"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^poser_machine$",
+     "resultat": "trop de machines"
+    }
+   },
+   "delai": 60,
+   "nom": "le troisième générateur est refusé : plafond de la zone"
+  },
+  {
+   "monde": [
+    "compter\tInge\ttechnic:lv_generator atelier_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "compte technic:lv_generator : 2 "
+    }
+   },
+   "delai": 25,
+   "nom": "deux générateurs dans l'atelier, pas trois"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Inge",
+     "pause": false
+    }
+   },
+   "nom": "aucune quarantaine"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  }
+ ]
+}

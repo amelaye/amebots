@@ -48,7 +48,7 @@ function M.placer(bot, pos, objet, param2, attendu, sur)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison
 	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case)
-	local inv = inventaire.get(bot)
+	local inv, avant = inventaire.get(bot), inventaire.photo(bot)
 	local pile = inv:get_stack("main", case)
 	local def = core.registered_items[objet]
 	local pointe = { type = "node", under = sur and { x = pos.x, y = pos.y - 1, z = pos.z } or pos, above = pos }
@@ -61,10 +61,40 @@ function M.placer(bot, pos, objet, param2, attendu, sur)
 		reste = (def.on_place or core.item_place)(pile, faux, pointe)
 	end
 	if reste then inv:set_stack("main", case, reste) end
-	amebots.annulation.completer(bot, entree)
+	amebots.annulation.completer(bot, entree, inventaire.pris(bot, avant))
 	local change = amebots.sentinelle.apres_action(bot, "placer", pos, entree.ancien, attendu or objet)
 	inventaire.sauver(bot)
 	if core.get_node(pos).name == entree.ancien.name and not change then return false, S("rien n'a été posé") end
+	amebots.machines.noter(bot, pos, objet)
+	return true
+end
+
+-- Pose un objet qui occupe plusieurs cases (positions, la première est celle de l'objet) ; est(nom) : ce qu'on doit
+-- trouver dans chacune après la pose. Renvoie true | false, raison.
+function M.placer_groupe(bot, objet, param2, positions, est)
+	local pos = positions[1]
+	local loin = hors_de_portee(bot, pos)
+	if loin then
+		amebots.disjoncteur.refus(bot, "leger", loin)
+		return false, loin
+	end
+	local case = inventaire.case_de(bot, objet)
+	if not case then return false, S("tu n'as pas de @1", objet) end
+	local entrees, raison = amebots.garde.verifier_groupe(bot, objet, positions)
+	if not entrees then return false, raison end
+	local inv, avant = inventaire.get(bot), inventaire.photo(bot)
+	local reste = core.item_place_node(inv:get_stack("main", case),
+		inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case),
+		{ type = "node", under = pos, above = pos }, param2)
+	if reste then inv:set_stack("main", case, reste) end
+	local gagne, perdu = inventaire.pris(bot, avant)
+	for i, e in ipairs(entrees) do
+		amebots.annulation.completer(bot, e, i == 1 and gagne or nil, i == 1 and perdu or nil)
+	end
+	local en_place = amebots.sentinelle.apres_groupe(bot, entrees, est)
+	inventaire.sauver(bot)
+	if not en_place then return false, S("rien n'a été posé") end
+	amebots.machines.noter(bot, pos, objet)
 	return true
 end
 
@@ -80,12 +110,12 @@ function M.puiser(bot, pos, case)
 	local ok, entree = amebots.garde.verifier(bot, "puiser", pos)
 	if not ok then return false, entree end
 	local inv = inventaire.get(bot)
-	local pile = inv:get_stack("main", case)
+	local pile, avant = inv:get_stack("main", case), inventaire.photo(bot)
 	local rendu = core.registered_items[pile:get_name()].on_use(pile,
 		inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case),
 		{ type = "node", under = pos, above = pos })
 	if rendu then inv:set_stack("main", case, rendu) end
-	amebots.annulation.completer(bot, entree)
+	amebots.annulation.completer(bot, entree, inventaire.depuis_photo(bot, avant))
 	amebots.sentinelle.apres_action(bot, "puiser", pos, entree.ancien, "air")
 	inventaire.sauver(bot)
 	if not inventaire.case_de(bot, "bucket:bucket_water") then return false, S("le seau est resté vide") end
@@ -179,12 +209,14 @@ function M.creuser(bot, pos, index)
 	local entree = entree_ou_raison
 	local def = core.registered_nodes[node.name] or {}
 	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), index or 1)
-	local creuser = def.on_dig or core.node_dig
+	local creuser, avant = def.on_dig or core.node_dig, inventaire.photo(bot)
+	entree.machine = amebots.machines.fiche(pos) ~= nil or nil -- remise par une annulation, elle est de nouveau à lui
 	creuser(pos, node, faux)
-	amebots.annulation.completer(bot, entree)
+	amebots.annulation.completer(bot, entree, (inventaire.depuis_photo(bot, avant)))
 	amebots.sentinelle.apres_action(bot, "creuser", pos, entree.ancien, "air")
 	inventaire.sauver(bot)
 	if core.get_node(pos).name == entree.ancien.name then return false, S("rien n'a été creusé") end
+	amebots.machines.oublier(pos)
 	return true
 end
 

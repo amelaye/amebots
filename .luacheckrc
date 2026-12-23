@@ -14,7 +14,7 @@ read_globals = {
 	table = { fields = { "copy", "indexof", "insert_all", "key_value_swap" } },
 	-- mods tiers (lecture seule, intégrations facultatives)
 	"areas", "protector", "fakelib", "player_api", "default",
-	"advtrains", "atlatc", "technic", "techage", "mesecon", "digilines", "pipeworks", "celevator", "laptop",
+	"advtrains", "atlatc", "technic", "techage", "tubelib2", "networks", "mesecon", "digilines", "pipeworks", "celevator", "laptop",
 	"digtron", "farming", "mobs", "chair_lift", "power_generators", "appliances", "chester",
 }
 

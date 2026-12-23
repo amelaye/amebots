@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 6
+local PARTIES = 8
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -451,6 +451,28 @@ step("annulation", function(next_step)
 	next_step()
 end)
 
+-- Annuler un creusage : le bloc revient, et l'objet repart du sac ; un bloc posé que l'on annule y retourne.
+step("annuler un creusage", function(next_step)
+	local P, inv = { x = -12, y = 10, z = -10 }, amebots.actions.inventaire
+	poser_corps(ARCHI, { x = -12, y = 9.5, z = -12 })
+	core.set_node(P, { name = "default:stone" })
+	inv.get(ARCHI):add_item("main", "default:cobble 10")
+	local avant = inv.porte(ARCHI, "default:cobble")
+	local function pave() return inv.porte(ARCHI, "default:cobble") - avant end
+	check(amebots.actions.creuser(ARCHI, P) and pave() == 1, "une pierre creusée : un pavé de plus")
+	check(amebots.actions.placer(ARCHI, P, "default:cobble") and pave() == 0, "ce pavé posé : un de moins")
+	tape("itest_admin", "/amebots annuler Archi 1")
+	check(noeud(P) == "default:stone" and pave() == 0,
+		("tout annulé : la pierre est revenue, ni un pavé de plus, ni un de moins (%d)"):format(pave()))
+	amebots.actions.creuser(ARCHI, P)
+	inv.get(ARCHI):remove_item("main", "default:cobble " .. (avant + 1) % 100) -- il a tout employé
+	local r = tape("itest_admin", "/amebots annuler Archi 1")
+	check(noeud(P) == "default:stone" and r:find("1 objet", 1, true) ~= nil,
+		"objet déjà employé : le bloc revient quand même, et c'est dit (" .. r .. ")")
+	core.set_node(P, { name = "air" })
+	next_step()
+end)
+
 -- J3b. Déplacements et santé.
 local INGE, TREUIL, GALENE, SILLON = "AmeBot-Inge1", "AmeBot-Inge2", "AmeBot-Miner2", "AmeBot-Fermier1"
 
@@ -634,6 +656,34 @@ core.register_globalstep(function(dt) if mesure and dt > pas_max then pas_max = 
 
 local MINE_A, MINE_B
 
+-- Une boîte du monde pour le rendu PNG (run.sh, tools/render_build.py) ; ni plantes ni neige.
+local function exporter(nom, p1, p2)
+	local noeuds, defs = {}, {}
+	for x = p1.x, p2.x do
+		for y = p1.y, p2.y do
+			for z = p1.z, p2.z do
+				local n = core.get_node({ x = x, y = y, z = z })
+				local g = (core.registered_nodes[n.name] or {}).groups or {}
+				if n.name ~= "air" and n.name ~= "ignore" and (g.flora or 0) + (g.grass or 0) + (g.snowy or 0) == 0 then
+					noeuds[#noeuds + 1] = { x, y, z, n.name, n.param2 }
+					local d = core.registered_nodes[n.name]
+					if d and not defs[n.name] then -- de quoi les dessiner sans le registre du monde de dev
+						local tiles, boite = {}, (d.node_box or {}).type == "fixed" and d.node_box.fixed or nil
+						for i, t in ipairs(d.tiles or {}) do tiles[i] = type(t) == "table" and (t.name or "") or t end
+						defs[n.name] = { tiles = tiles, drawtype = d.drawtype or "normal", paramtype2 = d.paramtype2 or "none",
+							boite = boite and (type(boite[1]) == "table" and boite or { boite }) }
+					end
+				end
+			end
+		end
+	end
+	local f = io.open(core.get_worldpath() .. "/" .. nom .. ".json", "w")
+	if f then
+		f:write(core.write_json({ noeuds = noeuds, defs = defs }))
+		f:close()
+	end
+end
+
 -- J6. Archi construit une maison dans son chantier, bloc à bloc, par les garde-fous (avant l'Esprit : aucune décision
 -- ne vient la déplacer). Repère : sol à y = 8 ; maison 7 × 5 centrée en (−12, −12), façade au sud.
 partie(1)
@@ -693,23 +743,7 @@ step("construction d'une maison (J6)", function(next_step)
 		if e then
 			local bas = { x = e[1].x, y = e[1].y - 2, z = e[1].z } -- fondations comprises
 			core.load_area(bas, e[2])
-			local noeuds = {}
-			for x = e[1].x, e[2].x do
-				for y = bas.y, e[2].y do
-					for z = e[1].z, e[2].z do
-						local n = core.get_node({ x = x, y = y, z = z })
-						local g = (core.registered_nodes[n.name] or {}).groups or {}
-						if n.name ~= "air" and n.name ~= "ignore" and (g.flora or 0) + (g.grass or 0) + (g.snowy or 0) == 0 then
-							noeuds[#noeuds + 1] = { x, y, z, n.name, n.param2 }
-						end
-					end
-				end
-			end
-			local f = io.open(core.get_worldpath() .. "/maison_j6.json", "w")
-			if f then
-				f:write(core.write_json({ noeuds = noeuds }))
-				f:close()
-			end
+			exporter("maison_j6", bas, e[2])
 		end
 		next_step()
 	end)
@@ -1771,9 +1805,17 @@ step("modèle propre à un bot", function(next_step)
 end)
 
 step("journal de décisions", function(next_step)
+	-- la commande montre vingt entrées : on y cherche la dernière décision et la dernière erreur, pas une décision du
+	-- début de la partie (constaté le 2026-12-23 : une réflexion de plus, et elle était la vingt et unième)
 	local r = tape("itest_admin", "/amebots journal Pioche 20")
-	check(r:find("observer", 1, true) ~= nil and r:find("erreur : http 500", 1, true) ~= nil,
-		"/amebots journal : décisions et erreurs résumées pour l'administratrice")
+	local outil, erreur
+	for _, e in ipairs(amebots.journal.derniers(PIOCHE, 20)) do
+		outil = outil or e.decision and e.decision.action.outil
+		erreur = erreur or e.erreur
+	end
+	check(outil and erreur and r:find(outil, 1, true) ~= nil and r:find("erreur : " .. erreur, 1, true) ~= nil,
+		("/amebots journal : décisions et erreurs résumées pour l'administratrice (%s ; %s)"):format(tostring(outil),
+			tostring(erreur)))
 	check(tape("itest_confiance", "/amebots journal Pioche"):find("réservée", 1, true) ~= nil,
 		"/amebots journal refusé aux joueurs de confiance (prompts complets)")
 	check(tape("itest_joueur", "/amebots journal Pioche"):find("réservée", 1, true) ~= nil,
@@ -2001,14 +2043,19 @@ step("émotions et causerie", function(next_step)
 		end, 35, function()
 			pres = autre and ecart(GALENE, autre)
 		end)
+		local function causerie_de(nom) -- sa causerie : une réflexion d'inactivité a pu passer juste avant
+			for _, e in ipairs(depuis(nom, n0[nom])) do
+				if e.causerie then return e end
+			end
+		end
 		local function reponse() -- l'entrée du bot à qui Galène a parlé
 			for _, f in ipairs(amebots.fiches.liste) do
-				local c = depuis(f.nom, n0[f.nom])[1]
-				if f.nom ~= GALENE and c and c.causerie and c.resultat then return c, f.surnom end
+				local c = f.nom ~= GALENE and causerie_de(f.nom)
+				if c and c.resultat then return c, f.surnom end
 			end
 		end
 		wait_for(reponse, 40, function()
-			local e = depuis(GALENE, n0[GALENE])[1] or {}
+			local e = causerie_de(GALENE) or {}
 			local c, qui = reponse()
 			local p = publics_depuis(i0)
 			check(e.causerie and e.evenements[1]:find("ce que tu ressens (tu es très inquiète", 1, true)
@@ -2401,6 +2448,950 @@ step("rêverie, projet, bilan (J8)", function(next_step)
 			end)
 		end)
 	end)
+end)
+
+partie(7)
+-- Machines d'Inge (J9), avec les vrais technic, mesecons, digilines et pipeworks (AMEBOTS_ITEST_PARTIE=7). On vérifie
+-- ce que fait l'installation (la lampe s'allume la nuit), pas seulement qu'elle est posée.
+local ATELIER = { x = 18, z = -18 } -- centre de l'atelier, dans la clairière du second chantier d'Archi
+local FIL, CABLE = "mesecons:wire_00000000_off", "technic:lv_cable"
+
+-- Un sac neuf : ces objets, et rien d'autre.
+local function sac(bot, objets)
+	local inv = amebots.actions.inventaire.get(bot)
+	inv:set_list("main", {})
+	for _, o in ipairs(objets) do inv:add_item("main", ItemStack(o)) end
+	amebots.actions.inventaire.sauver(bot)
+end
+
+local function sans_technic(next_step)
+	if core.get_modpath("technic") and core.get_modpath("mesecons") then return false end
+	log("OK", "technic ou mesecons absent : étape sautée (AMEBOTS_ITEST_PARTIE=7)")
+	next_step()
+	return true
+end
+
+-- Monte une installation écrite ici (comme celle que le modèle aurait conçue) : suite(ok, texte, poses compilées).
+local function monter(prog, lieu, delai, suite)
+	local at = amebots.esprit.ateliers
+	local c = at.carnet(INGE)
+	local id = c.suivant
+	c.suivant, c.liste[tostring(id)] = id + 1, { id = id, nom = prog.nom or "essai", programme = prog, lieu = lieu }
+	amebots.stockage:set_string("installations:" .. INGE, core.write_json(c))
+	local avant = amebots.machines.dans({ x = -48, y = 0, z = -48 }, { x = 48, y = 48, z = 48 }, INGE)
+	faire(INGE, "construire_installation", { installation = id }, delai, function(ok, dit)
+		local vues, neuves = {}, {}
+		for _, m in ipairs(avant) do vues[core.pos_to_string(m.pos)] = true end
+		for _, m in ipairs(amebots.machines.dans({ x = -48, y = 0, z = -48 }, { x = 48, y = 48, z = 48 }, INGE)) do
+			if not vues[core.pos_to_string(m.pos)] then neuves[#neuves + 1] = m end
+		end
+		suite(ok, dit, function(role)
+			local t = {}
+			for _, m in ipairs(neuves) do if m.role == role then t[#t + 1] = m.pos end end
+			return t[1], t[2]
+		end, neuves)
+	end)
+end
+
+-- Tout remettre à nu dans l'atelier (la nature du test) : l'étape suivante a la place.
+local function balayer()
+	for _, p in ipairs(core.find_nodes_in_area({ x = 8, y = 9, z = -28 }, { x = 28, y = 36, z = -8 }, { "group:mesecon",
+			"group:dig_immediate", "group:technic_machine", "group:technic_lv_cable", "group:tube", "group:tubedevice",
+			"group:cracky", "group:snappy", "group:choppy" })) do
+		core.remove_node(p)
+	end
+	amebots.machines.dans({ x = -48, y = 0, z = -48 }, { x = 48, y = 48, z = 48 })
+end
+
+step("atelier d'Inge (J9)", function(next_step)
+	if sans_technic(next_step) then return end
+	for _, z in pairs(table.copy(amebots.zones.zones())) do -- Archi laisse la place : son second chantier ne sert pas
+		if z.type == "chantier" and z.p1.x >= 8 then amebots.zones.fermer(z.id) end
+	end
+	check(tape("itest_admin", "/amebots zone ouvrir Inge atelier 8,5,-28 28,20,-8"):find("ouverte", 1, true) ~= nil,
+		"atelier d'Inge ouvert dans la clairière")
+	tape("itest_admin", "/amebots pause tous")
+	tape("itest_admin", "/amebots reprendre Inge")
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	-- comme si un joueur était là : cellules solaires, machines et tubes ne vivent que dans des blocs actifs
+	for _, x in ipairs({ 8, 24 }) do for _, z in ipairs({ -24, -8 }) do
+		core.forceload_block({ x = x, y = 9, z = z }, true)
+	end end
+	local roles, manquants = {}, {}
+	for _, r in ipairs(amebots.machines.roles()) do roles[r] = true end
+	for r, d in pairs(amebots.machines.catalogue.CATALOGUE) do
+		if d.filiere ~= "techage" and not amebots.machines.noeud(r) then manquants[#manquants + 1] = r end
+	end
+	check(roles.generateur and not roles.ascenseur, "l'ascenseur a son propre outil")
+	check(#manquants == 0, "chaque machine du catalogue existe sur ce serveur (" .. table.concat(manquants, ", ") .. ")")
+	check(#amebots.machines.liaisons() == 4, "les quatre sortes de liaison aussi")
+	-- les consommations écrites dans le catalogue sont celles que le mod demande
+	for r, d in pairs(amebots.machines.catalogue.CATALOGUE) do
+		if d.recette then
+			check(type(technic.recipes[d.recette]) == "table" and technic.recipes[d.recette].input_size == d.cases,
+				("%s : recettes « %s », %d case(s)"):format(r, d.recette, d.cases))
+		end
+	end
+	local taille = 0
+	for _, n in ipairs(amebots.esprit.outils(amebots.fiches.par_nom[INGE]).liste) do
+		taille = taille + #outils_de(INGE)[n].ligne + 1
+	end
+	check(taille <= amebots.esprit.prompt.BUDGET.outils_grand, ("outils d'Inge dans le prompt : %d octets"):format(taille))
+	core.after(1, next_step)
+end)
+
+-- Conçue par le (faux) modèle, montée par Inge, essayée la nuit puis le jour.
+step("éclairage automatique (J9)", function(next_step)
+	if sans_technic(next_step) then return end
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z }
+	faire(INGE, "concevoir_installation", { brief = "ITEST éclairer l'atelier", lieu = lieu }, 30, function(ok, dit)
+		check(ok and dit:find("Éclairage ITEST", 1, true) and dit:find("il te manque", 1, true),
+			"installation conçue, avec la liste de ce qui manque (" .. dit .. ")")
+		local id = tonumber(dit:match("n° (%d+)")) or 0
+		faire(INGE, "construire_installation", { installation = id }, 5, function(ok2, dit2)
+			check(not ok2 and dit2:find("il te manque", 1, true), "rien n'est monté sans le matériel (" .. dit2 .. ")")
+			sac(INGE, { "mesecons_solarpanel:solar_panel_off", "mesecons_gates:not_off", "mesecons_lamp:lamp_off 2",
+				FIL .. " 60" })
+			core.set_timeofday(0.5)
+			faire(INGE, "construire_installation", { installation = id }, 60, function(ok3, dit3)
+				check(ok3, "installation montée (" .. dit3 .. ")")
+				local lampes = {}
+				for _, m in ipairs(amebots.machines.dans({ x = 8, y = 5, z = -28 }, { x = 28, y = 20, z = -8 }, INGE)) do
+					if m.role == "lampe" then lampes[#lampes + 1] = m.pos end
+				end
+				check(#lampes == 2, "deux lampes, à son nom")
+				exporter("eclairage_j9", { x = lieu.x - 8, y = 8, z = lieu.z + 2 }, { x = lieu.x + 5, y = 10, z = lieu.z + 10 })
+				local function allumees()
+					local n = 0
+					for _, p in ipairs(lampes) do if noeud(p) == "mesecons_lamp:lamp_on" then n = n + 1 end end
+					return n
+				end
+				wait_for(function() return allumees() == 0 end, 8, function()
+					check(allumees() == 0, "en plein jour, elles sont éteintes")
+					core.set_timeofday(0)
+					wait_for(function() return allumees() == 2 end, 10, function()
+						check(allumees() == 2, "la nuit, les deux s'allument")
+						core.after(4, function()
+							check(allumees() == 2, "et restent allumées (elles n'éclairent pas la cellule)")
+							core.set_timeofday(0.5)
+							wait_for(function() return allumees() == 0 end, 10, function()
+								check(allumees() == 0, "au matin, elles s'éteignent")
+								check((amebots.e.bots[INGE] or {}).quarantaine == nil, "la sentinelle n'a rien à redire")
+								-- défaire : ce que le bot a posé a changé de nom (relié, allumé), et c'est toujours à lui
+								local n = #core.find_nodes_in_area({ x = 8, y = 9, z = -28 }, { x = 28, y = 20, z = -8 },
+									{ "group:mesecon_conductor_craftable", "mesecons_lamp:lamp_off", "mesecons_lamp:lamp_on" })
+								amebots.annulation.annuler(INGE, 0)
+								local reste = #core.find_nodes_in_area({ x = 8, y = 9, z = -28 }, { x = 28, y = 20, z = -8 },
+									{ "group:mesecon_conductor_craftable", "mesecons_lamp:lamp_off", "mesecons_lamp:lamp_on" })
+								check(n > 5 and reste == 0, ("annulation : %d blocs de l'installation, il en reste %d"):format(n,
+									reste))
+								balayer()
+								next_step()
+							end)
+						end)
+					end)
+				end)
+			end)
+		end)
+	end)
+end)
+
+-- Courant basse tension : deux générateurs, un four électrique ; ce qu'on en fait ; puis la tronçonneuse à recharger.
+step("courant et machines (J9)", function(next_step)
+	if sans_technic(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z }
+	sac(INGE, { "technic:lv_generator 2", "technic:lv_electric_furnace", "technic:lv_battery_box0",
+		"technic:switching_station", CABLE .. " 60", "default:coal_lump 20", "default:iron_lump 6" })
+	monter({ nom = "Atelier", elements = { { id = "g1", machine = "generateur", x = -6, z = 0 },
+		{ id = "g2", machine = "generateur", x = -6, z = 5 }, { id = "four", machine = "four_electrique", x = 0, z = 0 },
+		{ id = "bat", machine = "batterie", x = 4, z = 4 } }, liaisons = { { de = "g1", a = "four", type = "cable_lv" },
+			{ de = "g2", a = "four", type = "cable_lv" }, { de = "g1", a = "bat", type = "cable_lv" } } }, lieu, 60,
+		function(ok, dit, pos)
+			check(ok and pos("poste_commutation") ~= nil, "atelier monté, poste de commutation compris (" .. dit .. ")")
+			local four = pos("four_electrique")
+			local g1, g2 = pos("generateur")
+			if not (four and g1 and g2) then balayer(); return next_step() end
+			faire(INGE, "alimenter", { lieu = g1, objet = "default:coal_lump", quantite = 6 }, 20, function(ok1, d1)
+				faire(INGE, "alimenter", { lieu = g2, objet = "default:coal_lump", quantite = 6 }, 20, function(ok2, d2)
+					check(ok1 and ok2, "générateurs remplis (" .. d1 .. " ; " .. d2 .. ")")
+					core.after(4, function()
+						local _, vu = nil, plain(outils_de(INGE).inspecter_machine.executer(INGE, { lieu = lieu }).resume)
+						check(vu:find("400 EU produits", 1, true) ~= nil, "le courant passe : " .. vu:sub(1, 200))
+						faire(INGE, "alimenter", { lieu = four, objet = "default:iron_lump", quantite = 6 }, 60, function(ok3, d3)
+							check(ok3 and amebots.actions.inventaire.porte(INGE, "default:steel_ingot") == 6,
+								"six lingots au four électrique (" .. d3 .. ")")
+							local scie = ItemStack("technic:chainsaw")
+							scie:get_meta():set_int("technic:charge", 27000)
+							amebots.actions.inventaire.get(INGE):add_item("main", scie)
+							core.after(6, function()
+								faire(INGE, "alimenter", { lieu = pos("batterie"), objet = "technic:chainsaw" }, 90, function(ok4, d4)
+									local i = amebots.actions.inventaire.case_de(INGE, "technic:chainsaw")
+									local charge = i and technic.get_charge(amebots.actions.inventaire.get(INGE):get_stack("main", i))
+									check(ok4 and charge == 30000, ("tronçonneuse rechargée : %s EU (%s)"):format(tostring(charge), d4))
+									local function suite()
+										local plein = amebots.actions.inventaire.porte(INGE, "technic:lv_generator")
+										faire(INGE, "retirer_machine", { lieu = g1 }, 20, function(ok5, d5)
+											check(ok5 and noeud(g1) == "air"
+												and amebots.actions.inventaire.porte(INGE, "technic:lv_generator") == plein + 1,
+												"un générateur repris avec son charbon (" .. d5 .. ")")
+											local function cables()
+												return #core.find_nodes_in_area({ x = 8, y = 9, z = -28 }, { x = 28, y = 12, z = -8 }, { CABLE })
+											end
+											local n = cables()
+											faire(INGE, "retirer_machine", { lieu = four, fils = true }, 60, function(ok6, d6)
+												check(ok6 and n > 5 and cables() == 0 and noeud(four) == "air"
+													and amebots.actions.inventaire.porte(INGE, CABLE) == 60,
+													("le four et ses %d câbles repris (%s)"):format(n, d6))
+												-- le poste verrouille ses blocs de carte à chaque seconde : repris, il n'en garde aucun
+												local poste = pos("poste_commutation")
+												local avant = core.forceload_block(poste, false, 0)
+												faire(INGE, "retirer_machine", { lieu = poste }, 20, function(ok8, d8)
+													core.after(1.5, function()
+														check(ok8 and avant and not core.forceload_block(poste, false, 0),
+															"poste de commutation repris : plus aucun bloc de carte verrouillé (" .. d8 .. ")")
+														core.forceload_free_block(poste)
+														balayer()
+														next_step()
+													end)
+												end)
+											end)
+										end)
+									end
+									-- un travail coupé par /stop : l'outil est resté dans la machine
+									local bat = core.get_meta(pos("batterie")):get_inventory()
+									bat:set_stack("src", 1, amebots.actions.inventaire.get(INGE):get_stack("main", i))
+									amebots.actions.inventaire.get(INGE):set_stack("main", i, "")
+									faire(INGE, "alimenter", { lieu = pos("batterie"), objet = "technic:chainsaw" }, 20, function(ok7, d7)
+										check(ok7 and amebots.actions.inventaire.case_de(INGE, "technic:chainsaw") ~= nil
+											and bat:is_empty("src"), "un outil resté dans la machine se reprend (" .. d7 .. ")")
+										suite()
+									end)
+								end)
+							end)
+						end)
+					end)
+				end)
+			end)
+		end)
+end)
+
+-- La chaîne qui mène à la tronçonneuse : l'inox sort du four à alliage au charbon, d'acier au carbone et de chrome.
+step("four à alliage (J9)", function(next_step)
+	if sans_technic(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	sac(INGE, { "technic:coal_alloy_furnace", "technic:carbon_steel_ingot 8", "technic:chromium_ingot 2",
+		"default:coal_lump 5" })
+	local lieu = { x = ATELIER.x + 3, y = 9, z = ATELIER.z }
+	faire(INGE, "poser_machine", { machine = "four_alliage_charbon", lieu = lieu }, 20, function(ok, dit)
+		check(ok, "four à alliage posé (" .. dit .. ")")
+		faire(INGE, "alimenter", { lieu = lieu, objet = "technic:carbon_steel_ingot", quantite = 3,
+			objet2 = "technic:chromium_ingot", quantite2 = 1 }, 5, function(ok1, d1)
+			check(not ok1 and d1:find("bonnes quantités", 1, true), "mauvaises quantités : refusé (" .. d1 .. ")")
+			faire(INGE, "alimenter", { lieu = lieu, objet = "technic:carbon_steel_ingot", quantite = 8,
+				objet2 = "technic:chromium_ingot", quantite2 = 2 }, 60, function(ok2, d2)
+				check(ok2 and amebots.actions.inventaire.porte(INGE, "technic:stainless_steel_ingot") == 10,
+					"dix lingots d'inox (" .. d2 .. ")")
+				-- le reste de la recette, puis la tronçonneuse elle-même, à l'établi
+				for _, o in ipairs({ "technic:battery", "technic:battery", "mesecons_button:button_off",
+						"basic_materials:copper_wire", "basic_materials:motor" }) do
+					amebots.actions.inventaire.get(INGE):add_item("main", o)
+				end
+				faire(INGE, "fabriquer", { objet = "technic:chainsaw", quantite = 1 }, 5, function(ok3, d3)
+					check(ok3 and amebots.actions.inventaire.porte(INGE, "technic:chainsaw") == 1,
+						"avec cet inox, Inge fabrique une tronçonneuse (" .. d3 .. ")")
+				end)
+				balayer()
+				next_step()
+			end)
+		end)
+	end)
+end)
+
+-- Contrôleur, horloge, écran ; bascule à l'interrupteur ; tri par tube.
+step("contrôleur, écran, tubes (J9)", function(next_step)
+	if sans_technic(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z }
+	for dx = -9, -7 do core.set_node({ x = lieu.x + dx, y = 9, z = lieu.z + 9 }, { name = "default:brick" }) end -- un mur
+	sac(INGE, { "mesecons_luacontroller:luacontroller0000 2", "digilines:rtc", "digilines:lcd",
+		"digilines:wire_std_00000000 60", FIL .. " 60", "mesecons_switch:mesecon_switch_off 2", "mesecons_lamp:lamp_off",
+		"default:chest 2", "pipeworks:filter", "pipeworks:tube_1 20" })
+	monter({ nom = "Tableau", elements = { { id = "ctrl", machine = "controleur", x = -5, z = 4 },
+		{ id = "h", machine = "horloge", x = -2, z = 7 }, { id = "e", machine = "ecran", x = -8, z = 8 },
+		{ id = "b", machine = "controleur", x = 4, z = -4 }, { id = "i", machine = "interrupteur", x = 4, z = 1 },
+		{ id = "l", machine = "lampe", x = 0, z = -4 } },
+		liaisons = { { de = "ctrl", a = "h", type = "fil_digiline" }, { de = "ctrl", a = "e", type = "fil_digiline" },
+			{ de = "i", a = "b", type = "fil_mesecons" }, { de = "b", a = "l", type = "fil_mesecons" } },
+		programmes = { { element = "ctrl", modele = "heure_ecran" }, { element = "b", modele = "bascule" } } }, lieu, 90,
+		function(ok, dit, pos)
+			check(ok, "tableau monté (" .. dit .. ")")
+			local e, i, l = pos("ecran"), pos("interrupteur"), pos("lampe")
+			if not (e and i and l) then balayer(); return next_step() end
+			wait_for(function() return core.get_meta(e):get_string("text") ~= "" end, 25, function()
+				check(core.get_meta(e):get_string("text"):find("Il est | %d%d h %d%d") ~= nil,
+					"l'écran donne l'heure : « " .. core.get_meta(e):get_string("text") .. " »")
+				local function appuyer() core.registered_nodes[noeud(i)].on_rightclick(i, core.get_node(i)) end
+				appuyer()
+				core.after(1.5, function()
+					check(noeud(l) == "mesecons_lamp:lamp_on", "un signal allume la lampe par le contrôleur")
+					appuyer()
+					core.after(1.5, function()
+						check(noeud(l) == "mesecons_lamp:lamp_on", "le relâcher ne l'éteint pas")
+						appuyer()
+						core.after(1.5, function()
+							check(noeud(l) == "mesecons_lamp:lamp_off", "le signal suivant l'éteint")
+							faire(INGE, "afficher", { lieu = e, texte = "Bienvenue à l'atelier" }, 5, function(ok2, d2)
+								check(ok2 and core.get_meta(e):get_string("text"):find("Bienvenue a l'atelier", 1, true) ~= nil,
+									"afficher : « " .. core.get_meta(e):get_string("text") .. " » (" .. d2 .. ")")
+								faire(INGE, "afficher", { lieu = e, texte = "Ici, je suis un humain" }, 5, function(ok3, d3)
+									check(not ok3 and not core.get_meta(e):get_string("text"):find("humain"),
+										"jamais « je suis un humain » sur un écran (" .. d3 .. ")")
+								end)
+								balayer()
+								monter({ nom = "Tri", elements = { { id = "c1", machine = "coffre", x = -4, z = 0 },
+									{ id = "c2", machine = "coffre", x = 4, z = 0 }, { id = "inj", machine = "injecteur", x = 0, z = 0 },
+									{ id = "i", machine = "interrupteur", x = -4, z = -5 } }, liaisons = {
+									{ de = "c1", a = "inj", type = "tube" }, { de = "inj", a = "c2", type = "tube" },
+									{ de = "i", a = "inj", type = "fil_mesecons" } } }, lieu, 60, function(ok3, d3, pos3)
+									local c1, c2 = pos3("coffre")
+									local inj = pos3("injecteur")
+									check(ok3 and c1 and c2 and inj, "tri monté (" .. d3 .. ")")
+									if not (c1 and c2 and inj) then balayer(); return next_step() end
+									if vector.distance(c2, inj) < vector.distance(c1, inj) then c1, c2 = c2, c1 end
+									core.get_meta(c1):get_inventory():add_item("main", "default:mese_crystal 3")
+									i = pos3("interrupteur")
+									appuyer()
+									local function arrives()
+										return core.get_meta(c2):get_inventory():contains_item("main", "default:mese_crystal")
+									end
+									wait_for(arrives, 15, function()
+										check(arrives(), "un signal, et un cristal passe d'un coffre à l'autre par le tube")
+										balayer()
+										next_step()
+									end)
+								end)
+							end)
+						end)
+					end)
+				end)
+			end)
+		end)
+end)
+
+-- Ascenseur : monté, réglé et essayé par Inge, dans une gaine à moitié bâtie ; puis un joueur l'appelle au bouton.
+step("ascenseur (J9)", function(next_step)
+	if sans_technic(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z - 6 })
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z - 4 }
+	local n, h, mur = 3, 4, "default:stonebrick"
+	sac(INGE, { mur .. " 99", "celevator:car_glassback", "celevator:hwdoor_glass 3", "celevator:controller",
+		"celevator:drive", "celevator:machine", "celevator:governor", "celevator:callbutton_up",
+		"celevator:callbutton_both", "celevator:callbutton_down", "celevator:guide_rail 60", "celevator:tape 30",
+		"celevator:tape_magnets 3" })
+	for y = 9, 21 do -- trois murs déjà là (le bâtisseur) : il ne monte que la façade
+		for x = -2, 3 do core.set_node({ x = lieu.x + x, y = y, z = lieu.z + 5 }, { name = "default:brick" }) end
+		for z = 2, 4 do for _, x in ipairs({ -2, 3 }) do
+			core.set_node({ x = lieu.x + x, y = y, z = lieu.z + z }, { name = "default:brick" })
+		end end
+	end
+	local args = { lieu = lieu, etages = n, hauteur = h, mur = mur, cabine = "dos_vitre", portes = "verre",
+		orientation = "sud" }
+	faire(INGE, "installer_ascenseur", args, 5, function(ok0, d0)
+		check(not ok0 and d0:find("sort de ta zone", 1, true), "trop haut pour son atelier : refusé d'avance (" .. d0 .. ")")
+		for _, z in pairs(table.copy(amebots.zones.zones())) do if z.bot == INGE then amebots.zones.fermer(z.id) end end
+		tape("itest_admin", "/amebots zone ouvrir Inge chantier 8,5,-28 28,36,-8")
+		local debit = amebots.cfg.blocs_par_seconde
+		amebots.cfg.blocs_par_seconde = 40
+		faire(INGE, "installer_ascenseur", args, 300, function(ok, dit)
+			amebots.cfg.blocs_par_seconde = debit
+			check(ok, "ascenseur monté (" .. dit .. ")")
+			check((amebots.e.bots[INGE] or {}).quarantaine == nil, "la sentinelle n'a rien à redire")
+			local racine = { x = lieu.x, y = lieu.y, z = lieu.z + 2 }
+			local function cabine(palier)
+				local p = { x = racine.x, y = racine.y + (palier - 1) * h, z = racine.z }
+				return core.get_item_group(noeud(p), "_celevator_car_root") > 0
+			end
+			check(cabine(n) and not cabine(1), "la cabine est au dernier palier")
+			exporter("ascenseur_j9", { x = lieu.x - 3, y = 8, z = lieu.z - 1 }, { x = lieu.x + 4, y = 24, z = lieu.z + 6 })
+			if not ok then return next_step() end
+			local bouton = { x = lieu.x + 2, y = lieu.y + 1, z = lieu.z }
+			check(noeud(bouton) == "celevator:callbutton_up", "bouton d'appel à droite de la porte")
+			core.registered_nodes[noeud(bouton)].on_rightclick(bouton, core.get_node(bouton))
+			wait_for(function() return cabine(1) end, 60, function()
+				check(cabine(1), "appelée au bouton du bas, elle redescend")
+				core.after(3, function()
+					check(noeud({ x = lieu.x, y = lieu.y, z = lieu.z + 1 }) == "celevator:hwdoor_placeholder",
+						"et ses portes s'ouvrent")
+					local controleur
+					for _, m in ipairs(amebots.machines.dans({ x = 8, y = 0, z = -28 }, { x = 28, y = 36, z = -8 }, INGE)) do
+						if m.role == "ascenseur" then controleur = m.pos end
+					end
+					core.after(12, function() amebots.machines.appeler_ascenseur(controleur, n, "down") end)
+					wait_for(function() return cabine(n) end, 60, function()
+						check(cabine(n), "rappelée en haut")
+						amebots.annulation.annuler(INGE, 0) -- la cabine n'est plus où il l'a posée
+						local reste = core.find_nodes_in_area({ x = 8, y = 9, z = -28 }, { x = 28, y = 36, z = -8 },
+							{ mur, "group:_celevator_car", "celevator:controller", "celevator:machine", "celevator:motor",
+								"celevator:guide_rail", "group:_celevator_hwdoor_root", "celevator:hwdoor_placeholder" })
+						check(#reste == 0, ("annulation, cabine en haut : il en reste %d bloc(s)"):format(#reste))
+						balayer()
+						for _, z in pairs(table.copy(amebots.zones.zones())) do
+							if z.bot == INGE then amebots.zones.fermer(z.id) end
+						end
+						tape("itest_admin", "/amebots zone ouvrir Inge atelier 8,5,-28 28,20,-8")
+						next_step()
+					end)
+				end)
+			end)
+		end)
+	end)
+end)
+
+-- Non-violation : ce qui doit être refusé, et le reste intact.
+step("machines : refus (J9)", function(next_step)
+	if sans_technic(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x + 2, y = 9, z = ATELIER.z }
+	local garde, dis = amebots.garde, amebots.disjoncteur
+	local function propre() dis.refus_recents[INGE] = nil end
+	sac(INGE, { "mesecons_pistons:piston_normal_off", "technic:lv_generator 3", "technic:hv_nuclear_reactor_core",
+		"mesecons_luacontroller:luacontroller0000", "technic:lv_lamp" })
+	for _, objet in ipairs({ "mesecons_pistons:piston_normal_off", "technic:hv_nuclear_reactor_core",
+		"technic:lv_lamp" }) do
+		local ok, raison = amebots.actions.placer(INGE, lieu, objet)
+		check(core.registered_nodes[objet] ~= nil and not ok and noeud(lieu) == "air",
+			objet .. " refusé (" .. plain(tostring(raison)) .. ")")
+		propre()
+	end
+	-- la machine d'un autre, au milieu de son atelier : ni réglée, ni vidée, ni programmée, ni creusée
+	core.set_node(lieu, { name = "mesecons_luacontroller:luacontroller0000" })
+	local ok1 = amebots.machines.programmer(INGE, lieu, "bascule", {})
+	local ok2 = garde.verifier(INGE, "inventaire", lieu)
+	check(not ok1 and not ok2 and core.get_meta(lieu):get_string("code") == "", "le contrôleur d'un autre reste vierge")
+	propre()
+	core.remove_node(lieu)
+	-- le coffre et la lampe d'un autre, dans sa zone : il ne les branche pas (il les viderait, ou les commanderait)
+	local loin = { x = lieu.x, y = 9, z = lieu.z + 6 }
+	for _, x in ipairs({ { "default:chest", "tube" }, { "mesecons_lamp:lamp_off", "fil_mesecons" } }) do
+		core.set_node(lieu, { name = x[1] })
+		core.set_node(loin, { name = x[1] })
+		local r = outils_de(INGE).relier.executer(INGE, { liaison = x[2], de = lieu, a = loin }, function() end)
+		check(not r.ok and plain(r.resume):find("rien à relier", 1, true) ~= nil,
+			x[1] .. " d'un autre : pas de liaison (" .. plain(r.resume) .. ")")
+	end
+	core.remove_node(lieu)
+	core.remove_node(loin)
+	-- annuler quand son sac est plein : la machine reste avec ce qu'elle contient, rien n'est perdu
+	sac(INGE, { "technic:lv_generator" })
+	amebots.actions.placer(INGE, lieu, "technic:lv_generator")
+	core.get_meta(lieu):get_inventory():add_item("src", "default:coal_lump 5")
+	local plein = {}
+	for i = 1, amebots.actions.inventaire.get(INGE):get_size("main") do plein[i] = "default:dirt 99" end
+	sac(INGE, plein)
+	amebots.annulation.annuler(INGE, 0)
+	local reste = noeud(lieu) == "technic:lv_generator"
+		and core.get_meta(lieu):get_inventory():contains_item("src", "default:coal_lump 5")
+	sac(INGE, {})
+	amebots.annulation.annuler(INGE, 0)
+	check(reste and noeud(lieu) == "air" and amebots.actions.inventaire.porte(INGE, "default:coal_lump") == 5,
+		"annulation avec un sac plein : la machine attend, puis rend son charbon")
+	sac(INGE, { "technic:lv_generator 3" })
+	propre()
+	-- un programme ne vient que de modeles/, et ses paramètres ne sont jamais du code
+	local ok3 = amebots.machines.modeles.programme("while true do end")
+	local code = amebots.machines.modeles.programme("eclairage_nuit", { canal = '") os.exit() --' })
+	check(ok3 == nil and code:find("os.exit", 1, true) == nil and loadstring(code) ~= nil,
+		"aucun code du modèle de langue")
+	-- le plafond de machines, tenu par garde.lua lui-même
+	local vrai = amebots.cfg.max_machines_zone
+	amebots.cfg.max_machines_zone = 1
+	local un = amebots.actions.placer(INGE, lieu, "technic:lv_generator")
+	local deux, raison = amebots.actions.placer(INGE, { x = lieu.x, y = 9, z = lieu.z + 2 }, "technic:lv_generator")
+	check(un and not deux and noeud({ x = lieu.x, y = 9, z = lieu.z + 2 }) == "air",
+		"plafond de machines par zone (" .. plain(tostring(raison)) .. ")")
+	local r = outils_de(INGE).poser_machine.executer(INGE, { machine = "generateur", lieu = lieu }, function() end)
+	check(not r.ok and plain(r.resume):find("trop de machines", 1, true) ~= nil,
+		"l'outil le dit d'avance (" .. r.resume .. ")")
+	amebots.cfg.max_machines_zone = vrai
+	propre()
+	check((amebots.e.bots[INGE] or {}).quarantaine == nil, "aucune quarantaine")
+	balayer()
+	tape("itest_admin", "/amebots reprendre tous")
+	next_step()
+end)
+
+partie(8)
+-- Techage (J9c), avec le vrai mod à côté de technic, comme sur le serveur (AMEBOTS_ITEST_PARTIE=8). On vérifie que la
+-- vapeur, le courant, les objets et l'hydrogène passent vraiment, pas seulement que les blocs sont posés.
+local TUYAU, AXE, ENGRENAGE = "techage:steam_pipeS", "techage:axle", "techage:gearbox"
+local CABLE_TA, JONCTION = "techage:electric_cableS", "techage:electric_junction0"
+local PIECES_VAPEUR = { "techage:firebox", "techage:boiler1", "techage:boiler2", "techage:cylinder", "techage:flywheel",
+	TUYAU .. " 6" }
+local PIECES_CENTRALE = { "techage:coalfirebox", "techage:coalboiler_base", "techage:coalboiler_top", "techage:turbine",
+	"techage:generator", "techage:cooler", TUYAU .. " 16" }
+
+local function sans_techage(next_step)
+	if core.get_modpath("techage") then return false end
+	log("OK", "techage absent : étape sautée (AMEBOTS_ITEST_PARTIE=8)")
+	next_step()
+	return true
+end
+
+local function ajouter(bot, objets)
+	for _, o in ipairs(objets) do amebots.actions.inventaire.get(bot):add_item("main", ItemStack(o)) end
+	amebots.actions.inventaire.sauver(bot)
+end
+
+local function porte(objet) return amebots.actions.inventaire.porte(INGE, objet) end
+
+-- Blocs de techage encore là.
+local function restes()
+	local n, noms = 0, {}
+	for x = 8, 28 do for y = 9, 20 do for z = -28, -8 do
+		local nom = noeud({ x = x, y = y, z = z })
+		if nom:find("^techage:") then n, noms[nom] = n + 1, true end
+	end end end
+	local t = {}
+	for nom in pairs(noms) do t[#t + 1] = nom end
+	return n, table.concat(t, ", ")
+end
+
+local function defaire(titre)
+	local avant = restes()
+	amebots.annulation.annuler(INGE, 0)
+	local apres, quoi = restes()
+	check(avant > 0 and apres == 0, ("%s : annulation, %d blocs de techage, il en reste %d %s"):format(titre, avant, apres,
+		quoi))
+	balayer()
+	sac(INGE, {})
+end
+
+step("atelier techage (J9c)", function(next_step)
+	if sans_techage(next_step) then return end
+	for _, z in pairs(table.copy(amebots.zones.zones())) do
+		if z.type == "chantier" and z.p1.x >= 8 then amebots.zones.fermer(z.id) end
+	end
+	check(tape("itest_admin", "/amebots zone ouvrir Inge atelier 8,5,-28 28,20,-8"):find("ouverte", 1, true) ~= nil,
+		"atelier d'Inge ouvert dans la clairière")
+	tape("itest_admin", "/amebots pause tous")
+	tape("itest_admin", "/amebots reprendre Inge")
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	for _, x in ipairs({ 8, 24 }) do for _, z in ipairs({ -24, -8 }) do
+		core.forceload_block({ x = x, y = 9, z = z }, true)
+	end end
+	local C = amebots.machines.catalogue
+	local manquants, faux = {}, {}
+	for r, d in pairs(C.CATALOGUE) do
+		if d.filiere == "techage" then
+			if not amebots.machines.noeud(r) then manquants[#manquants + 1] = r end
+			-- les consommations du catalogue sont celles que le mod demande
+			local c = (core.registered_nodes[d.noeud] or {}).consumer
+			local ku = d.ku and not d.pieces and (d.ku.axe or d.ku.cable_ta)
+			if c and ku and c.power_consumption ~= -ku then faux[#faux + 1] = r .. "=" .. c.power_consumption end
+		end
+	end
+	check(#manquants == 0, "chaque machine techage du catalogue existe (" .. table.concat(manquants, ", ") .. ")")
+	check(#faux == 0, "leurs consommations sont celles du mod (" .. table.concat(faux, ", ") .. ")")
+	check(#amebots.machines.liaisons("techage") == 5 and #amebots.machines.filieres() == 2,
+		"deux filières, cinq liaisons techage (" .. table.concat(amebots.machines.liaisons("techage"), ", ") .. ")")
+	local taille = 0
+	for _, n in ipairs(amebots.esprit.outils(amebots.fiches.par_nom[INGE]).liste) do
+		taille = taille + #outils_de(INGE)[n].ligne + 1
+	end
+	check(taille <= amebots.esprit.prompt.BUDGET.outils_grand, ("outils d'Inge dans le prompt : %d octets"):format(taille))
+	log("OK", ("catalogue techage du prompt : %d octets"):format(#amebots.esprit.ateliers.catalogue_texte("techage")))
+	core.after(1, next_step)
+end)
+
+-- Conçue par le (faux) modèle : vapeur, broyeur et tamis sur un axe.
+step("machine à vapeur (J9c)", function(next_step)
+	if sans_techage(next_step) then return end
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z }
+	faire(INGE, "concevoir_installation", { brief = "ITEST broyer à la vapeur", lieu = lieu, filiere = "techage" }, 30,
+		function(ok, dit)
+			check(ok and dit:find("Vapeur ITEST", 1, true) and dit:find("25 ku produits", 1, true),
+				"installation à vapeur conçue (" .. dit .. ")")
+			local id = tonumber(dit:match("n° (%d+)")) or 0
+			sac(INGE, PIECES_VAPEUR)
+			ajouter(INGE, { "techage:ta2_grinder_pas", "techage:ta2_gravelsieve_pas", AXE .. " 40", ENGRENAGE .. " 12" })
+			faire(INGE, "construire_installation", { installation = id }, 90, function(ok2, dit2)
+				check(ok2 and dit2:find("alimenter", 1, true), "montée d'un bloc, et il lui faut eau et charbon (" .. dit2 .. ")")
+				exporter("vapeur_j9c", { x = 9, y = 8, z = -21 }, { x = 25, y = 13, z = -11 })
+				local pos = {}
+				for _, m in ipairs(amebots.machines.dans({ x = 8, y = 5, z = -28 }, { x = 28, y = 20, z = -8 }, INGE)) do
+					pos[m.role] = m.pos
+				end
+				if not (pos.machine_vapeur and pos.broyeur_ta2) then defaire("vapeur"); return next_step() end
+				faire(INGE, "configurer", { lieu = pos.machine_vapeur, marche = "marche" }, 5, function(ok3, d3)
+					check(not ok3 and d3:find("eau", 1, true), "sans eau, elle ne part pas (" .. d3 .. ")")
+					ajouter(INGE, { "bucket:bucket_water", "default:coal_lump 20", "default:cobble 12", "default:gravel 8" })
+					faire(INGE, "alimenter", { lieu = pos.tamis_ta2, objet = "bucket:bucket_water",
+						objet2 = "default:coal_lump", quantite2 = 20 }, 120, function(ok4, d4)
+						check(ok4 and d4:find("en marche", 1, true), "un seau d'eau, du charbon : elle tourne (" .. d4 .. ")")
+						check(porte("bucket:bucket_empty") == 1, "le seau vide revient dans son sac")
+						faire(INGE, "alimenter", { lieu = pos.broyeur_ta2, objet = "default:cobble", quantite = 12 }, 90,
+							function(ok5, d5)
+								check(ok5 and porte("default:gravel") == 20, "douze pierres broyées à la vapeur (" .. d5 .. ")")
+								faire(INGE, "alimenter", { lieu = pos.tamis_ta2, objet = "default:gravel", quantite = 8 }, 60,
+									function(ok6, d6)
+										check(ok6, "gravier tamisé (" .. d6 .. ")")
+										local vu = plain(outils_de(INGE).inspecter_machine.executer(INGE, { lieu = lieu }).resume)
+										check(vu:find("degrés", 1, true) ~= nil, "elle lit sa machine : " .. vu:sub(1, 260))
+										ajouter(INGE, { "default:steel_ingot" })
+										local lingots = porte("default:steel_ingot")
+										faire(INGE, "alimenter", { lieu = pos.broyeur_ta2, objet = "default:steel_ingot",
+											quantite = 1 }, 40, function(ok7, d7)
+											check(not ok7 and porte("default:steel_ingot") == lingots,
+												"ce qu'elle ne broie pas est rendu (" .. d7 .. ")")
+											faire(INGE, "configurer", { lieu = pos.machine_vapeur, marche = "arret" }, 10, function(ok8, d8)
+												check(ok8, "arrêtée (" .. d8 .. ")")
+												core.after(3, function()
+													faire(INGE, "retirer_machine", { lieu = pos.tamis_ta2, fils = true }, 60, function(ok9, d9)
+														check(ok9 and porte("techage:ta2_gravelsieve_pas") == 1 and porte(AXE) > 0,
+															"tamis et axes repris (" .. d9 .. ")")
+														check((amebots.e.bots[INGE] or {}).quarantaine == nil, "la sentinelle n'a rien à redire")
+														defaire("vapeur")
+														next_step()
+													end)
+												end)
+											end)
+										end)
+									end)
+							end)
+					end)
+				end)
+			end)
+		end)
+end)
+
+-- Courant du troisième âge : centrale, accumulateur, broyeur, four industriel, usine d'électronique, deux lampes.
+step("centrale au charbon (J9c)", function(next_step)
+	if sans_techage(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z }
+	sac(INGE, PIECES_CENTRALE)
+	ajouter(INGE, { "techage:ta3_akku", "techage:ta3_grinder_pas", "techage:furnace_heater", "techage:ta3_furnace_pas",
+		"techage:ta3_electronic_fab_pas", "techage:simplelamp_off 2", CABLE_TA .. " 80", JONCTION .. " 10" })
+	local L = {}
+	for _, a in ipairs({ "accu", "broyeur", "four", "usine", "l1", "l2" }) do
+		L[#L + 1] = { de = "centrale", a = a, type = "cable_ta" }
+	end
+	monter({ nom = "Centrale", elements = { { id = "centrale", machine = "centrale_charbon", x = -7, z = -6 },
+		{ id = "accu", machine = "accumulateur", x = 6, z = -6 }, { id = "broyeur", machine = "broyeur_ta3", x = 6, z = 0 },
+		{ id = "four", machine = "four_industriel", x = 6, z = 5 },
+		{ id = "usine", machine = "electronique_ta3", x = -1, z = 5 },
+		{ id = "l1", machine = "lampe_ta", x = -6, z = 5 }, { id = "l2", machine = "lampe_ta", x = 0, z = 0 } },
+		liaisons = L }, lieu, 120, function(ok, dit, pos)
+			check(ok and dit:find("pas encore en marche", 1, true), "centrale montée, encore froide (" .. dit .. ")")
+			exporter("centrale_j9c", { x = 8, y = 8, z = -28 }, { x = 27, y = 14, z = -10 })
+			local p = pos("centrale_charbon")
+			if not (ok and p) then defaire("centrale"); return next_step() end
+			ajouter(INGE, { "bucket:bucket_water", "default:coal_lump 40", "default:cobble 10", "default:iron_lump 6" })
+			faire(INGE, "alimenter", { lieu = p, objet = "default:coal_lump", quantite = 40, objet2 = "bucket:bucket_water" },
+				150, function(ok1, d1)
+					check(ok1 and d1:find("en marche", 1, true), "la centrale tourne (" .. d1 .. ")")
+					local l1, l2 = pos("lampe_ta")
+					wait_for(function() return noeud(l1) == "techage:simplelamp_on" and noeud(l2) == noeud(l1) end, 20, function()
+						check(noeud(l1) == "techage:simplelamp_on" and noeud(l2) == noeud(l1), "les deux lampes éclairent")
+						local accu = techage.get_nvm(pos("accumulateur"))
+						check((accu.capa or 0) > 0, ("l'accumulateur se charge (%.0f ku)"):format(accu.capa or 0))
+						faire(INGE, "alimenter", { lieu = pos("broyeur_ta3"), objet = "default:cobble", quantite = 10 }, 60,
+							function(ok2, d2)
+								check(ok2 and porte("default:gravel") == 10, "dix pierres broyées au courant (" .. d2 .. ")")
+								faire(INGE, "alimenter", { lieu = pos("four_industriel"), objet = "default:iron_lump", quantite = 6 },
+									60, function(ok3, d3)
+										check(ok3 and porte("techage:iron_ingot") == 6, "six lingots de fer TA1 sans une flamme (" .. d3 .. ")")
+										faire(INGE, "alimenter", { lieu = pos("electronique_ta3"), objet = "techage:vacuum_tube",
+											quantite = 2 }, 5, function(ok4, d4)
+											check(not ok4 and d4:find("il te manque", 1, true), "usine : elle dit ce qui manque (" .. d4 .. ")")
+											local r = amebots.machines.techage.recette(INGE, "techage:ta3_electronic_fab_pas",
+												"techage:vacuum_tube")
+											for _, i in ipairs(r and r.recette.input or {}) do
+												if i.name ~= "" then ajouter(INGE, { i.name .. " " .. 2 * i.num }) end
+											end
+											faire(INGE, "alimenter", { lieu = pos("electronique_ta3"), objet = "techage:vacuum_tube",
+												quantite = 2 * (r and r.recette.output.num or 1) }, 60, function(ok5, d5)
+												check(ok5 and porte("techage:vacuum_tube") >= 2, "tubes à vide fabriqués (" .. d5 .. ")")
+												-- une lampe de plus, sur une ligne déjà posée et sous tension
+												ajouter(INGE, { "techage:simplelamp_off" })
+												local ou = { x = ATELIER.x + 1, y = 9, z = ATELIER.z - 5 }
+												faire(INGE, "poser_machine", { machine = "lampe_ta", lieu = ou }, 20, function(_, d6)
+													local x, y, z = d6:match("en (%-?%d+),(%-?%d+),(%-?%d+)")
+													local l3 = x and { x = tonumber(x), y = tonumber(y), z = tonumber(z) } or ou
+													faire(INGE, "relier", { liaison = "cable_ta", de = p, a = l3 }, 40, function(ok7, d7)
+														faire(INGE, "configurer", { lieu = l3, marche = "marche" }, 15, function(ok8, d8)
+															check(ok7 and ok8 and noeud(l3) == "techage:simplelamp_on" and noeud(l1) == noeud(l3),
+																("branchée sur la ligne en marche, elle éclaire (%s ; %s)"):format(d7, d8))
+															check((amebots.e.bots[INGE] or {}).quarantaine == nil,
+																"la sentinelle n'a rien à redire")
+															defaire("centrale")
+															next_step()
+														end)
+													end)
+												end)
+											end)
+										end)
+									end)
+							end)
+					end)
+				end)
+		end)
+end)
+
+-- Une chaîne de tubes qui travaille seule, mise en marche par un bouton ; un écran.
+step("tubes et ordres techage (J9c)", function(next_step)
+	if sans_techage(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z }
+	sac(INGE, PIECES_CENTRALE)
+	ajouter(INGE, { "default:chest 2", "techage:ta3_pusher_pas 2", "techage:ta3_grinder_pas", "techage:tubeS 60",
+		"techage:ta3_button_off", "techage:color_lamp_off", CABLE_TA .. " 60", JONCTION .. " 6" })
+	monter({ nom = "Chaîne", elements = { { id = "c", machine = "centrale_charbon", x = -7, z = -7 },
+		{ id = "src", machine = "coffre", x = -8, z = 2 }, { id = "p1", machine = "pousseur_ta3", x = -4, z = 2 },
+		{ id = "b", machine = "broyeur_ta3", x = 0, z = 2 }, { id = "p2", machine = "pousseur_ta3", x = 4, z = 2 },
+		{ id = "dst", machine = "coffre", x = 8, z = 2 }, { id = "bouton", machine = "bouton_ta", x = 0, z = 7 },
+		{ id = "temoin", machine = "temoin_ta", x = 5, z = 7 } }, liaisons = { { de = "c", a = "b", type = "cable_ta" },
+			{ de = "src", a = "p1", type = "tube_ta" }, { de = "p1", a = "b", type = "tube_ta" },
+			{ de = "b", a = "p2", type = "tube_ta" }, { de = "p2", a = "dst", type = "tube_ta" },
+			{ de = "bouton", a = "temoin", type = "commande" }, { de = "bouton", a = "p1", type = "commande" } } }, lieu, 120,
+		function(ok, dit, pos)
+			check(ok, "chaîne montée (" .. dit .. ")")
+			local c1, c2 = pos("coffre")
+			local p = pos("centrale_charbon")
+			if not (ok and c1 and c2 and p) then defaire("chaîne"); return next_step() end
+			if c1.x > c2.x then c1, c2 = c2, c1 end
+			ajouter(INGE, { "bucket:bucket_water", "default:coal_lump 40" })
+			core.get_meta(c1):get_inventory():add_item("main", "default:cobble 8")
+			faire(INGE, "alimenter", { lieu = p, objet = "bucket:bucket_water", objet2 = "default:coal_lump", quantite2 = 40 },
+				150, function(ok1, d1)
+					check(ok1, "centrale en marche (" .. d1 .. ")")
+					local arrive = core.get_meta(c2):get_inventory()
+					wait_for(function() return arrive:contains_item("main", "default:gravel 8") end, 60, function()
+						check(arrive:contains_item("main", "default:gravel 8"),
+							"huit pierres entrées, huit graviers au bout de la chaîne")
+						local bouton = pos("bouton_ta")
+						local un = fakelib.create_player("itest_joueur")
+						core.registered_nodes[noeud(bouton)].on_rightclick(bouton, core.get_node(bouton), un)
+						check(noeud(pos("temoin_ta")) == "techage:color_lamp_on", "un joueur appuie : le témoin s'allume à distance")
+						core.registered_nodes[noeud(bouton)].on_rightclick(bouton, core.get_node(bouton), un)
+						check(noeud(pos("temoin_ta")) == "techage:color_lamp_off", "il appuie encore : le témoin s'éteint")
+						-- l'écran, accroché à un mur
+						local mur = { x = ATELIER.x + 9, y = 9, z = ATELIER.z + 9 }
+						core.set_node(mur, { name = "default:brick" })
+						sac(INGE, { "techage:ta4_display" })
+						faire(INGE, "poser_machine", { machine = "ecran_ta", lieu = { x = mur.x - 1, y = 9, z = mur.z } }, 20,
+							function(ok2, d2)
+								check(ok2, "écran posé (" .. d2 .. ")")
+								local e = amebots.machines.dans({ x = 8, y = 5, z = -28 }, { x = 28, y = 20, z = -8 }, INGE)
+								local ecran
+								for _, m in ipairs(e) do if m.role == "ecran_ta" then ecran = m.pos end end
+								local r = ecran and outils_de(INGE).afficher.executer(INGE, { lieu = ecran, texte = "Atelier d'été ouvert" })
+								local lu = ecran and table.concat(techage.get_nvm(ecran).text or {}, "|")
+								check(r and r.ok and lu == "Atelier|d'ete|ouvert", "texte à l'écran : " .. tostring(lu))
+								local non = ecran and outils_de(INGE).afficher.executer(INGE, { lieu = ecran, texte = "Je suis un humain" })
+								check(non and not non.ok, "« je suis un humain » : refusé là aussi")
+								core.remove_node(mur)
+								defaire("chaîne")
+								next_step()
+							end)
+					end)
+				end)
+		end)
+end)
+
+-- Le soleil le jour ; et du courant changé en hydrogène, puis rendu.
+step("solaire et hydrogène (J9c)", function(next_step)
+	if sans_techage(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x, y = 9, z = ATELIER.z }
+	core.set_timeofday(0.5)
+	sac(INGE, { "techage:ta4_solar_inverter", "techage:ta4_solar_carrier 5", "techage:ta4_solar_module 10",
+		"techage:ta3_akku", "techage:simplelamp_off", CABLE_TA .. " 40", JONCTION .. " 4" })
+	monter({ nom = "Soleil", elements = { { id = "s", machine = "champ_solaire", x = -5, z = 0 },
+		{ id = "accu", machine = "accumulateur", x = 3, z = -3 }, { id = "l", machine = "lampe_ta", x = 3, z = 3 } },
+		liaisons = { { de = "s", a = "accu", type = "cable_ta" }, { de = "s", a = "l", type = "cable_ta" } } }, lieu, 90,
+		function(ok, dit, pos)
+			check(ok, "champ solaire monté (" .. dit .. ")")
+			exporter("solaire_j9c", { x = 10, y = 8, z = -26 }, { x = 24, y = 12, z = -10 })
+			local s, l = pos("champ_solaire"), pos("lampe_ta")
+			if not (s and l) then defaire("soleil"); return next_step() end
+			wait_for(function() return noeud(l) == "techage:simplelamp_on" end, 15, function()
+				check((techage.get_nvm(s).max_power or 0) > 0 and noeud(l) == "techage:simplelamp_on",
+					("le soleil allume la lampe (%s ku ; %s)"):format(tostring(techage.get_nvm(s).max_power),
+						plain(amebots.machines.etat(s))))
+				defaire("soleil")
+				sac(INGE, PIECES_CENTRALE)
+				ajouter(INGE, { "techage:ta4_electrolyzer", "techage:t4_pump", "techage:ta4_fuelcell", "techage:ta4_tank",
+					"techage:ta3_pipeS 40", "techage:ta3_junctionpipe25 4", CABLE_TA .. " 60", JONCTION .. " 6" })
+				monter({ nom = "Hydrogène", elements = { { id = "c", machine = "centrale_charbon", x = -7, z = -7 },
+					{ id = "e", machine = "electrolyseur", x = -6, z = 3 }, { id = "p", machine = "pompe_ta", x = -1, z = 3 },
+					{ id = "r", machine = "reservoir_ta", x = 3, z = 7 }, { id = "pile", machine = "pile_hydrogene", x = 6, z = 1 } },
+					liaisons = { { de = "c", a = "e", type = "cable_ta" }, { de = "e", a = "p", type = "tuyau_ta" },
+						{ de = "p", a = "r", type = "tuyau_ta" }, { de = "p", a = "pile", type = "tuyau_ta" },
+						{ de = "pile", a = "c", type = "cable_ta" } } }, lieu, 120, function(ok1, d1, pos1)
+						check(ok1, "électrolyseur, pompe, réservoir et pile montés (" .. d1 .. ")")
+						local c = pos1("centrale_charbon")
+						if not (ok1 and c) then defaire("hydrogène"); return next_step() end
+						ajouter(INGE, { "bucket:bucket_water", "default:coal_lump 40" })
+						faire(INGE, "alimenter", { lieu = c, objet = "bucket:bucket_water", objet2 = "default:coal_lump",
+							quantite2 = 40 }, 150, function(ok2, d2)
+							check(ok2, "centrale en marche (" .. d2 .. ")")
+							faire(INGE, "configurer", { lieu = pos1("pompe_ta"), marche = "marche" }, 10, function()
+								local function stock()
+									local n = 0
+									for _, r in ipairs({ "reservoir_ta", "pile_hydrogene" }) do
+										local q = techage.get_nvm(pos1(r)).liquid or {}
+										if q.name == "techage:hydrogen" then n = n + (q.amount or 0) end
+									end
+									return n
+								end
+								wait_for(function() return stock() > 0 end, 40, function()
+									check(stock() > 0, ("l'hydrogène passe la pompe (%d) ; %s"):format(stock(),
+										plain(amebots.machines.etat(pos1("electrolyseur")))))
+									defaire("hydrogène")
+									next_step()
+								end)
+							end)
+						end)
+					end)
+			end)
+		end)
+end)
+
+-- Le premier âge : une meule, du charbon de bois, un haut fourneau allumé pour de vrai, du fer et de l'acier.
+step("premier âge (J9c)", function(next_step)
+	if sans_techage(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x - 4, y = 9, z = ATELIER.z }
+	sac(INGE, { "techage:lighter", "fire:flint_and_steel", "default:wood 30", "default:dirt 80" })
+	faire(INGE, "poser_machine", { machine = "meule", lieu = lieu }, 120, function(ok, dit)
+		local meule
+		for _, m in ipairs(amebots.machines.dans({ x = 8, y = 5, z = -28 }, { x = 28, y = 20, z = -8 }, INGE)) do
+			if m.role == "meule" then meule = m.pos end
+		end
+		check(ok and meule ~= nil and noeud(meule) == "techage:lighter_burn",
+			"meule bâtie, allumée, refermée (" .. dit .. ")")
+		if not meule then defaire("meule"); return next_step() end
+		check(plain(amebots.machines.etat(meule)):find("brûle encore", 1, true) ~= nil,
+			"elle fume : " .. plain(amebots.machines.etat(meule)))
+		faire(INGE, "retirer_machine", { lieu = meule }, 5, function(ok1, d1)
+			check(not ok1 and d1:find("brûle encore", 1, true) ~= nil, "pas touche tant qu'elle brûle (" .. d1 .. ")")
+			-- vingt minutes d'un coup
+			core.get_meta(meule):set_int("ignite", core.get_gametime() - 1300)
+			wait_for(function() return noeud(meule) == "techage:charcoal" end, 30, function()
+				faire(INGE, "retirer_machine", { lieu = meule }, 90, function(ok2, d2)
+					check(ok2 and porte("techage:charcoal") == 9 and porte("default:dirt") >= 80,
+						("neuf charbons de bois, et sa terre (%s ; %d)"):format(d2, porte("default:dirt")))
+					ajouter(INGE, { "techage:lighter", "techage:meltingpot", "default:cobble 70", "default:iron_lump 11",
+						"default:coal_lump 2" })
+					faire(INGE, "poser_machine", { machine = "haut_fourneau", lieu = lieu }, 90, function(ok3, d3)
+						local creuset
+						for _, m in ipairs(amebots.machines.dans({ x = 8, y = 5, z = -28 }, { x = 28, y = 24, z = -8 }, INGE)) do
+							if m.role == "haut_fourneau" then creuset = m.pos end
+						end
+						local flamme = creuset and { x = creuset.x, y = creuset.y - 1, z = creuset.z }
+						check(ok3 and flamme and noeud(flamme):find("techage:flame", 1, true) ~= nil,
+							"haut fourneau monté et allumé, la flamme sous le creuset (" .. d3 .. ")")
+						exporter("fourneau_j9c", { x = lieu.x - 5, y = 8, z = lieu.z - 5 }, { x = lieu.x + 5, y = 19, z = lieu.z + 5 })
+						if not flamme then defaire("fourneau"); return next_step() end
+						faire(INGE, "alimenter", { lieu = creuset, objet = "default:iron_lump", quantite = 5 }, 60, function(ok4, d4)
+							check(ok4 and porte("techage:iron_ingot") == 5, "cinq lingots de fer TA1 à la flamme (" .. d4 .. ")")
+							faire(INGE, "alimenter", { lieu = creuset, objet = "default:coal_lump", quantite = 2,
+								objet2 = "default:iron_lump", quantite2 = 6 }, 60, function(ok5, d5)
+								check(ok5 and porte("default:steel_ingot") == 8, "huit lingots d'acier (" .. d5 .. ")")
+								check(amebots.sante.pv(INGE) == 20, "sans se brûler")
+								faire(INGE, "configurer", { lieu = creuset, marche = "arret" }, 15, function(ok6, d6)
+									check(ok6 and noeud(flamme) == "air", "éteint, plus de flamme (" .. d6 .. ")")
+									ajouter(INGE, { "default:iron_lump" })
+									faire(INGE, "alimenter", { lieu = creuset, objet = "default:iron_lump", quantite = 1 }, 5,
+										function(ok7, d7)
+											check(not ok7 and d7:find("éteint", 1, true) ~= nil, "éteint, il ne fond rien (" .. d7 .. ")")
+											ajouter(INGE, { "techage:charcoal 7", "techage:lighter" })
+											faire(INGE, "alimenter", { lieu = creuset, objet = "techage:charcoal" }, 60, function(ok8, d8)
+												check(ok8 and noeud(flamme):find("techage:flame", 1, true) ~= nil,
+													"du charbon de bois neuf : rallumé (" .. d8 .. ")")
+												check((amebots.e.bots[INGE] or {}).quarantaine == nil, "la sentinelle n'a rien à redire")
+												local pave = porte("default:cobble")
+												amebots.annulation.annuler(INGE, 0)
+												check(porte("default:cobble") == pave + 63 and noeud(creuset) == "air",
+													("annulé en plein feu : le pavé lui revient (%d)"):format(porte("default:cobble") - pave))
+												local n, quoi = restes()
+												check(n == 0, ("et il ne reste rien, ni flamme ni cendre (%d %s)"):format(n, quoi))
+												balayer()
+												sac(INGE, {})
+												next_step()
+											end)
+										end)
+								end)
+							end)
+						end)
+					end)
+				end)
+			end)
+		end)
+	end)
+end)
+
+step("techage : refus (J9c)", function(next_step)
+	if sans_techage(next_step) then return end
+	poser_corps(INGE, { x = ATELIER.x, y = 9.5, z = ATELIER.z })
+	local lieu = { x = ATELIER.x + 2, y = 9, z = ATELIER.z }
+	local garde, dis = amebots.garde, amebots.disjoncteur
+	local function propre() dis.refus_recents[INGE] = nil end
+	local interdits = { "techage:ta4_reactor", "techage:ta2_winch", "techage:ta3_quarry_pas", "techage:ta3_drillbox_pas",
+		"techage:oilexplorer", "techage:ta4_movecontroller", "techage:ta4_movecontroller2", "techage:ta4_turncontroller",
+		"techage:ta5_flycontroller", "techage:ta3_doorcontroller2", "techage:forceload", "techage:ta4_waterremover_pas",
+		"techage:ta1_sluice_closed", "techage:ta4_icta_controller", "techage:ta4_lua_controller", "techage:ta4_terminal",
+		"techage:ta5_digitizer_pas", "techage:ta5_tele_tube", "techage:ta4_collider_cooler" }
+	for _, objet in ipairs(interdits) do
+		sac(INGE, { objet })
+		local ok, raison = amebots.actions.placer(INGE, lieu, objet)
+		if not (core.registered_nodes[objet] and not ok and noeud(lieu) == "air"
+				and plain(tostring(raison)):find("interdit", 1, true)) then
+			check(false, objet .. " : " .. plain(tostring(raison)))
+		end
+		propre()
+	end
+	check(noeud(lieu) == "air", #interdits
+		.. " blocs de techage qui creusent, versent, bougent ou prennent du code : refusés")
+	-- l'allumeur d'un autre : jamais allumé ; et si le serveur laissait le feu se propager, rien ne flambe près du bois
+	core.set_node(lieu, { name = "techage:lighter" })
+	sac(INGE, { "fire:flint_and_steel", "fire:permanent_flame 2" })
+	local feu, pourquoi = amebots.machines.techage.allumer(INGE, lieu)
+	check(not feu and noeud(lieu) == "techage:lighter", "l'allumeur d'un autre reste froid (" .. plain(pourquoi) .. ")")
+	propre()
+	core.set_node(lieu, { name = "air" })
+	local bois = { x = lieu.x + 1, y = 9, z = lieu.z }
+	core.set_node(bois, { name = "default:wood" })
+	core.settings:set("enable_fire", "true")
+	local flambe, dit = amebots.actions.placer(INGE, lieu, "fire:permanent_flame")
+	core.settings:set("enable_fire", "auto")
+	check(not flambe and plain(dit):find("prendrait feu", 1, true) ~= nil,
+		"feu qui se propage, près du bois : refusé (" .. plain(tostring(dit)) .. ")")
+	propre()
+	check(amebots.actions.placer(INGE, lieu, "fire:permanent_flame") and noeud(lieu) == "fire:permanent_flame",
+		"ici, il ne se propage pas : la flamme est permise")
+	core.remove_node(lieu)
+	core.remove_node(bois)
+	-- la machine d'alice, au milieu de l'atelier : ni démarrée, ni vidée, ni reliée à un bouton
+	core.set_node(lieu, { name = "techage:ta3_grinder_pas" })
+	core.registered_nodes["techage:ta3_grinder_pas"].after_place_node(lieu, fakelib.create_player("alice"))
+	core.get_meta(lieu):get_inventory():add_item("src", "default:cobble 5")
+	local d = amebots.machines.catalogue.CATALOGUE.broyeur_ta3
+	local ok1 = amebots.machines.techage.mettre(INGE, lieu, d, true)
+	propre()
+	local ok2 = amebots.machines.vider(INGE, lieu)
+	propre()
+	local ok3 = garde.verifier(INGE, "creuser", lieu)
+	propre()
+	check(not ok1 and not ok2 and not ok3 and core.get_meta(lieu):get_inventory():contains_item("src", "default:cobble 5")
+		and noeud(lieu) == "techage:ta3_grinder_pas", "le broyeur d'alice : ni démarré, ni vidé, ni repris")
+	core.remove_node(lieu)
+	check((amebots.e.bots[INGE] or {}).quarantaine == nil, "aucune quarantaine")
+	balayer()
+	tape("itest_admin", "/amebots reprendre tous")
+	next_step()
 end)
 
 partie(nil)

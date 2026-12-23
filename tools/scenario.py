@@ -11,6 +11,7 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
     "reverie": 0, "bilan": 0,                secondes entre deux rêveries, deux bilans d'un bot (défaut 0 : aucun)
     "appels_minute": 3,                      plafond d'appels au modèle (défaut du mod : 3) ; faux Ollama seulement
     "stade": 3,                              secondes par stade de culture (défaut 200, comme farming redo)
+    "atelier": true, "machines": 12,         mods de métier d'Inge (technic, mesecons…) ; machines par zone au plus
     "carte": 40,                             rayon de la vue de dessus finale autour de la base (0 : aucune)
     "faux_ollama": [ … ],                    règles du faux Ollama (tools/fake_ollama.py), ignorées avec le vrai
     "calme": false,                          sans la règle par défaut (prise de poste et inactivité : attendre 600 s)
@@ -565,7 +566,10 @@ def main():
     env = dict(os.environ, AMEBOTS_INVOQUES=",".join(f["nom"] for f in ex.bots) or "aucun",
                AMEBOTS_REFLEXION=str(sc.get("reflexion", 3600)), AMEBOTS_CAUSERIE=str(sc.get("causerie", 0)),
                AMEBOTS_STADE=str(sc.get("stade", 200)), AMEBOTS_REVERIE=str(sc.get("reverie", 0)),
-               AMEBOTS_BILAN=str(sc.get("bilan", 0)))
+               AMEBOTS_BILAN=str(sc.get("bilan", 0)), AMEBOTS_ATELIER="1" if sc.get("atelier") else "0",
+               AMEBOTS_MACHINES=str(sc.get("machines", 12)))
+    if sc.get("techage"):  # techage en plus, avec « atelier » (J9c)
+        env["AMEBOTS_TECHAGE"] = "1"
     if not REEL:
         env["AMEBOTS_APPELS_MINUTE"] = str(sc.get("appels_minute", 3))
         if re.fullmatch(r"-?\d+,-?\d+,-?\d+", sc.get("base", "")):

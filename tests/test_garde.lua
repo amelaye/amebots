@@ -47,9 +47,13 @@ end)
 
 T.describe("liste noire de pose (docs/SPEC.md §10.1, contrôle 8)", function()
 	T.env({ settings = REGLAGES })
-	T.it("lave, corium, chernobylite, feu, TNT, blocs de protection, contrôleur automatique de Digtron", function()
+	T.it("le feu est permis (décision du 2026-12-23)", function()
+		T.ok(not amebots.garde.en_liste_noire("fire:permanent_flame"))
+		T.ok(not amebots.garde.imposable("techage:lighter"))
+	end)
+	T.it("lave, corium, chernobylite, TNT, blocs de protection, contrôleur automatique de Digtron", function()
 		for _, n in ipairs({ "default:lava_source", "default:lava_flowing", "technic:corium_source",
-			"technic:chernobylite_block", "fire:basic_flame", "tnt:tnt", "protector:protect",
+			"technic:chernobylite_block", "tnt:tnt", "protector:protect",
 			"digtron:auto_controller" }) do
 			T.ok(amebots.garde.en_liste_noire(n), n)
 		end

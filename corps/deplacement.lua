@@ -20,9 +20,15 @@ local function solide(p)
 	return def == nil or def.walkable
 end
 
+-- Une flamme, de la lave : on y passe, mais on s'y brûle (le haut fourneau de techage a une flamme au sommet, J9c).
+local function brule(p)
+	return ((core.registered_nodes[core.get_node(p).name] or {}).damage_per_second or 0) > 0
+end
+
 -- Place pour un corps (pieds et tête) ?
 local function libre(p)
-	return not solide(p) and not solide({ x = p.x, y = p.y + 1, z = p.z })
+	local tete = { x = p.x, y = p.y + 1, z = p.z }
+	return not solide(p) and not solide(tete) and not brule(p) and not brule(tete)
 end
 M.libre = libre
 
@@ -136,8 +142,18 @@ local function charger(depart, cible, mode)
 	core.load_area({ x = x0 - 2, y = y0, z = z0 - 2 }, { x = x1 + 2, y = y1, z = z1 + 2 })
 end
 
--- Chemin vers la cible, ou nil, raison.
-function M.chemin(bot, depart, cible, mode)
+local function a_pied(depart, cible)
+	local chemin = core.find_path(amebots.presence.entite.noeud(depart), cible, 48, 1, 4, "A*_noprefetch")
+	return chemin and sans_coins(chemin)
+end
+
+local function degage(chemin)
+	for _, p in ipairs(chemin) do if not libre(p) then return false end end
+	return true
+end
+
+-- Chemin vers la cible, ou nil, raison. bloque : le précédent n'a pas mené au but.
+function M.chemin(bot, depart, cible, mode, bloque)
 	cible = vector.round(cible)
 	charger(depart, cible, mode)
 	if mode == "marche" then cible = au_sol(cible) or cible end
@@ -147,11 +163,14 @@ function M.chemin(bot, depart, cible, mode)
 	if mode ~= "noclip" and not libre(cible) then return nil, S("la place est prise") end
 	local chemin
 	if mode == "marche" then
-		chemin = core.find_path(amebots.presence.entite.noeud(depart), cible, 48, 1, 4, "A*_noprefetch")
+		chemin = a_pied(depart, cible)
 		if not chemin then return nil, S("pas de chemin à pied jusque-là") end
-		chemin = sans_coins(chemin)
 	elseif mode == "vol" then
-		chemin = vol(depart, cible)
+		-- sous des arbres, par-dessus ne mène à rien : il suit alors le sol, comme à pied (constaté le 2026-12-23,
+		-- scénario eclairage_auto : Inge suspendu une minute au-dessus d'une lampe à poser)
+		local dessus = vol(depart, cible)
+		local debout = (bloque or not dessus or not degage(dessus)) and au_sol(cible)
+		chemin = debout and a_pied(depart, debout) or dessus
 		if not chemin then return nil, S("pas de passage en vol jusque-là") end
 	else
 		chemin = ligne(depart, cible)
@@ -227,7 +246,7 @@ end
 -- Coincé : nouveau chemin depuis là où il est (ESSAIS au total), sinon abandon.
 local function recalculer(bot, d, obj)
 	if d.essais >= ESSAIS then return arreter(bot, false, S("bloqué en chemin")) end
-	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode)
+	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode, true)
 	if not chemin then return arreter(bot, false, S("bloqué en chemin")) end
 	d.chemin, d.i, d.progres, d.t, d.essais = chemin, 1, math.huge, 0, d.essais + 1
 end

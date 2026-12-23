@@ -22,12 +22,13 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 | J7 | Mineurs : descente, galeries, prospection exposée, filons, temps de minage réel, fonte, dangers (lave, eau, gravier) ; puis Digtron (assemblage par modèle, forage cycle par cycle contrôlé, rangement) | scénarios `mine_securite` et `digtron_tunnel` ; aucune vision à travers la roche ; aucun cycle Digtron non prédit — ✅ 2026-12-22 : `mine_securite` et `digtron_tunnel` réussis (faux Ollama, vrai mod Digtron, 20 cycles), `make check` (204 tests simulés), `make itest-parties` (576 contrôles, 0 échec), `make itest` sur un seul monde (288 contrôles, 0 échec) |
 | J7b | Sillon : cueillette, champs (labour, rigoles, semis, récolte), cuisine, enclos, apprivoisement (vrai `on_rightclick` avec le faux joueur), conduite des bêtes, reproduction plafonnée, lait, laine, œufs ; soins des bots par la nourriture (garde-manger, porter à manger aux blessés) | scénarios `ferme` (graines → champ → pain au garde-manger ; pré clôturé autour de vaches sauvages, apprivoisées dedans → un veau ; lait ; au moins un enclos peuplé quelle que soit la méthode) et `soins` ; `test_elevage` : la vache d'alice jamais touchée, aucun coup, plafonds du troupeau — ✅ 2026-12-23 : scénarios `ferme` (deux brebis au lieu de vaches, un agneau : sans vrai joueur, mobs_redo ne fait naître aucun veau ; le lait est testé en simulé seulement), `soins` et `causerie` réussis (faux Ollama, vrais farming redo, mobs_redo, mobs_animal), `make check` (295 tests simulés), `make itest` sur un seul monde (352 contrôles, 0 échec, environ 16 min) |
 | J8 | Collaboration et vie propre : commandes, livraisons, entrepôt, projets ; rêverie (projets personnels) et bilan (leçons apprises), carnets, `/amebots carnet` ; dons selon le caractère (`donner`, plafonds) ; vie sans joueur connecté | scénarios `collab_minerai` (R6) et `vie_propre` (chaque bot se donne un projet et le mène) — ✅ 2026-12-23 : les deux réussis (faux Ollama, sans joueur connecté ni ordre humain), `make check` (339 tests simulés), `make itest` sur un seul monde (384 contrôles, 0 échec), puis les parties 4 et 5 seules après les corrections de la ferme (0 échec), scénario `ferme` réussi ; dons vérifiés avec un faux joueur seulement ; qualité des projets et des leçons d'un vrai modèle au J11 |
-| J9 | Inge : technic LV, mesecons et digilines (modèles), pipeworks, `concevoir_installation`, puis celevator et laptop ; sans réacteur nucléaire | scénario `eclairage_auto` ; plafond de machines respecté |
+| J9 | Inge : technic LV, mesecons et digilines (modèles), pipeworks, `concevoir_installation`, puis celevator et laptop ; sans réacteur nucléaire | scénario `eclairage_auto` ; plafond de machines respecté — ✅ 2026-12-23 : `eclairage_auto` réussi (faux Ollama, vrais technic, mesecons, digilines, pipeworks) ; 381 tests simulés ; intégration par parties : 1 à 7, 0 échec ; `make itest` sur un seul monde : 401 contrôles réussis, 2 échecs dans l'étape « émotions et causerie » (J7b), dus au test et non au mod (il ne lisait que la première décision du bot : corrigé avec l'accord de l'administratrice, voir J9c). Techage : J9c ; relecture `security-reviewer` faite avec le J9c ; ordinateur jamais essayé ; qualité des installations d'un vrai modèle au J11 |
+| J9c | Techage pour Inge (réponse de l'administratrice du 2026-12-23 : « fais tout ») : filière à part (axes, engrenages, câbles, tubes, tuyaux, ordres à distance), assemblages (machine à vapeur, centrale au charbon, champ solaire, four industriel), ateliers TA2 à TA4, hydrogène ; premier âge au feu (meule, haut fourneau) ; sans pétrole, sans TA5, sans code libre | scénario `vapeur` ; partie 8 de l'intégration avec le vrai techage ; relecture `security-reviewer` du J9 et du J9c — ✅ 2026-12-23 : scénarios `vapeur` et `eclairage_auto` réussis (faux Ollama) ; 399 tests simulés ; intégration par parties : 1 à 8, 0 échec ; `make itest` sur un seul monde : 409 contrôles, 0 échec avant le premier âge et l'annulation du sac, **à rejouer à la fin du projet, au J12** (consigne de l'administratrice, 2026-12-23) ; au dernier passage complet, 4 échecs : trois venaient d'un contrôle neuf mal placé (corrigé), le quatrième d'un vieux test du J4 trop juste (`/amebots journal` : une décision cherchée parmi les vingt dernières), corrigé aussi ; relecture faite, rien de critique, points importants corrigés et rejoués dans le moteur. Reste : `minerland_fix_techage` (mod local du serveur, sources inconnues) jamais essayé avec ; ordinateur jamais essayé ; qualité des installations d'un vrai modèle au J11 |
 | J9b | Treuil : objets portés et utilisés (`equiper`, `utiliser`, effet de l'anneau céleste reproduit sans privilège, SPEC §3.8), portée et hauteur ; savoir tiré du code (chair_lift, power_generators), `etudier_trace`, `tracer_telesiege` (compilateur `telesieges.lua`, stations modèles `modeles/telesiege/` établies par essais dans le moteur), pose du câble par le vrai `on_place` (cases prédites et contrôlées, sentinelle), motorisation (moteur électrique raccordé par Inge, ou à combustion), sièges, entretien, inspection | itest avec le vrai chair_lift : boucle fermée, siège d'essai qui fait le tour sans tomber ; câble jamais posé dans la marge d'une zone d'humain ; télésiège d'alice jamais touché ; scénario `telesiege` |
 | J10 | Le Chef : tracés libres dans le territoire (`tracer_ligne`), pose de voies, éléments, train, ATC, LuaATC par modèles | scénario `ligne_entre_bases` sur un monde de test ; aucun couloir hors territoire ni près d'un humain |
 | J10b | La ville : `concevoir_ville` (programme urbain, compilateur `plans/ville.lua`, rendu vu de dessus), zone `ville`, outil `ville` (parcelles par métier), ligne d'état dans les prompts, contrôle « sous la ville », `/amebots ville` | `test_ville` ; scénario `ville` (faux Ollama) : Archi fonde une ville sans instruction, ≥ 6 parcelles finies par au moins trois métiers, aucune modification hors des parcelles tenues ; rendu vu de dessus ≥ 14/20 (`build-architect`) |
 | J11 | Vrai Ollama (à la demande de l'utilisatrice) : mesure des sept modèles des fiches (un par bot, SPEC §5.4), remplacement de ceux qui déçoivent (toujours par un modèle qu'aucun autre bot n'a), mesures sur la machine du serveur ou équivalente (français, voix, décisions valides, latence médiane et p95, lag de Luanti pendant l'inférence), réglage des budgets | rapport `sim-analyst` ; réglages par défaut fixés |
-| J12 | Livraison : revue `security-reviewer`, archive, notes, procédure d'installation ; essai par l'administratrice sur son serveur de test, puis production (Q20) | skill `release-deploy` |
+| J12 | Livraison : le grand test `make itest` sur un seul monde (gardé pour ici, consigne de l'administratrice ; d'ici là, `make itest-parties` et les tests simulés), revue `security-reviewer`, archive, notes, procédure d'installation ; essai par l'administratrice sur son serveur de test, puis production (Q20) | skill `release-deploy` |
 
 ## Décisions
 - 2026-12-15 — **Entités pilotées par le serveur** plutôt que vrais clients réseau (SPEC §3.1) ; compte
@@ -527,7 +528,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   faisable à la hache. Vérifié dans le moteur : pin de 13 blocs abattu, redescendu, replanté ; vraie tronçonneuse de
   technic (75 blocs d'un geste, la sentinelle d'accord). Notes de débrouillardise proposées par la rédaction d'après les
   voix (Inge 5, Treuil, Sillon et Galène 4, Archi 3, Pioche et le Chef 2) : à ajuster par l'administratrice.
-- **Reste au J9** : fabriquer et recharger la tronçonneuse (acier inoxydable, moteur, batterie, boîte à batteries). D'ici
+- **Laissé au J9 (fait)** : fabriquer et recharger la tronçonneuse (acier inoxydable, moteur, batterie, boîte à batteries). D'ici
   là, un bot ne s'en sert que si on lui en donne une chargée (par l'entrepôt).
 - 2026-12-23 — **Bloc d'outils** : 2 800 octets pour un petit modèle (2 200 avant), 3 000 pour un grand (2 400) : six outils de plus
   pour tous. C'est du préfixe, gardé en cache par Ollama ; effet sur les petits modèles à mesurer au J11.
@@ -538,6 +539,43 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-22 — **Causeries** (demande de l'administratrice ; SPEC §6.7) : le Lua choisit qui parle à qui et le sujet, le
   modèle fait la conversation ; parole seule, pour ne jamais couper un travail. Une toutes les 15 min par défaut : à
   5 appels au plus par causerie et 3 appels par minute, elles laissent la place aux décisions. Rythme à revoir au J11.
+
+- 2026-12-23 — **J9, machines d'Inge** (`installations.lua`, `plans/machines.lua`, `plans/reseaux.lua`, `corps/machines.lua`,
+  `outils/machines.lua` ; OUTILS §6). Le modèle dit quoi relier à quoi ; le Lua choisit les cases, tourne les portes logiques,
+  ajoute le poste de commutation et tire les fils sans qu'un circuit en touche un autre. Il refuse avant la première pose, avec
+  la raison (courant insuffisant, machine oubliée, lampe qui rallumerait sa cellule solaire).
+- 2026-12-23 — **Rien qui change le monde tout seul** : pistons, déployeurs, casse-blocs, carrière et champ de force ne sont posés
+  par aucun bot, car leurs effets échapperaient à `garde.lua`. De même la lampe LV de technic, qui remplit 147 cases de lumière
+  invisible : la LED et la lampe à signal la remplacent. OUTILS.md prévoyait piston et déployeur : retirés du catalogue.
+- 2026-12-23 — **Outil ajouté : `alimenter`** (absent du contrat). Sans lui, Inge posait des machines sans pouvoir s'en servir ;
+  il débloque l'inox et la recharge de la tronçonneuse, laissés au J9 par le J8.
+- 2026-12-23 — **Le propriétaire d'une machine** : technic, mesecons et digilines n'en notent aucun, contrairement à ce que disait la
+  SPEC §3.4. Registre des bots en mod storage, et le nœud doit être encore de la même famille.
+- 2026-12-23 — **Tracé des fils** : le premier calcul pouvait figer le serveur des dizaines de secondes quand aucun passage n'existe
+  (vu en le chronométrant). Recherche dirigée et bornée, cases examinées une fois : 9 ms pour douze machines, 28 ms au pire
+  (mesuré hors moteur, sur le Mac).
+- 2026-12-23 — **Vol sous les arbres** (scénario `eclairage_auto`) : Inge restait suspendu une minute au-dessus d'une lampe à poser
+  sous un feuillage. En vol, quand passer par-dessus ne mène à rien, il suit le sol.
+- 2026-12-23 — **Ascenseur** (`modeles/ascenseur.lua`) : monté de l'extérieur de la gaine (de l'intérieur, Inge se coinçait entre ses
+  rails), fini seulement quand la cabine est montée tout en haut. Il ne se démonte que par l'administratrice.
+- 2026-12-23 — **Techage : jalon J9c**, à la demande de l'administratrice. Une filière à part, choisie à la conception : le modèle ne
+  voit que le catalogue de technic, ou celui de techage (2,7 Ko chacun environ), jamais les deux.
+- 2026-12-23 — **Le feu est permis aux bots** (administratrice : « il ne fait pas de dégâts sur mon serveur » ; minetest_game coupe
+  la propagation d'office sur un serveur). Techage a donc son premier âge : meule et haut fourneau, allumés au briquet. Seule
+  précaution gardée : si un serveur active `enable_fire`, rien ne s'allume à moins de trois blocs de ce qui brûle.
+- 2026-12-23 — **Annuler défait aussi le sac** (administratrice : « c'est illogique ») : un bloc creusé qui revient reprend son objet.
+  Pour que les comptes tombent juste, un bloc posé que l'on annule revient dans le sac, sauf les fournitures d'Archi.
+- 2026-12-23 — **Bouton techage public** : accepté par l'administratrice, tout joueur entré là peut l'actionner.
+- 2026-12-23 — **Lignes de techage** (tubelib2) : un tronçon se branche seul sur tout ce qu'il touche et n'a que deux bouts. Une ligne
+  ne frôle donc rien, pas même son propre réseau, sauf là où elle s'y joint : la case devient une jonction.
+- 2026-12-23 — **Assemblages** : une machine à vapeur se pose d'un seul tenant, depuis deux blocs devant ou derrière (Inge s'enfermait
+  dans la boucle des tuyaux). Elle ne se démonte que par l'administratrice, comme l'ascenseur.
+- 2026-12-23 — **Relecture de sécurité du J9 et du J9c** : rien de critique. Corrigé : verrous de carte du poste de commutation jamais
+  rendus, cabine orpheline à l'annulation, `relier` sur la machine d'un autre, oublis dans la liste des blocs jamais posés (et
+  catalogue d'Archi qui l'ignorait), refus graves pour une machine disparue, contenu perdu si le sac est plein, portes en
+  boucle, pousseur sans arrivée.
+- 2026-12-23 — **Tests en parallèle** : quatre serveurs à la fois. Neuf d'un coup ralentissaient le moteur au point de dépasser les
+  délais, et de faire échouer des étapes saines.
 
 ## Questions
 

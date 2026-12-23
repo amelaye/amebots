@@ -42,7 +42,7 @@ local function catalogue_courant()
 	local caches = amebots.cfg.mods_caches or {}
 	cat = catalogue.construire(noms, function(n) return core.registered_nodes[n] end,
 		function(n) return formes_de(n) ~= nil end,
-		function(n) return amebots.garde.en_liste_noire(n) or caches[n:match("^([^:]+):") or ""] end)
+		function(n) return amebots.garde.imposable(n) or caches[n:match("^([^:]+):") or ""] end)
 	return cat
 end
 

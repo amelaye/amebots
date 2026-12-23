@@ -1,0 +1,290 @@
+{
+ "description": "Luffy0805 demande du gravier à Inge : elle ouvre son atelier, conçoit une installation techage (machine à vapeur, axe, broyeur), la monte, lui donne du charbon, apprend qu'il lui manque de l'eau, en verse un seau ; la chaudière chauffe, la roue tourne, seize pierres deviennent du gravier (jalon J9c).",
+ "exigences": "PLAN J9c (techage) ; SPEC §4.4, §10.6",
+ "bots": [
+  "Inge"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 24,
+ "base": "12,5,56",
+ "atelier": true,
+ "techage": true,
+ "machines": 4,
+ "faux_ollama": [
+  {
+   "bot": "On te demande de CONCEVOIR une installation TECHAGE",
+   "contenu": "{\"nom\": \"Broyeur à vapeur\", \"but\": \"faire du gravier pour les chemins\", \"elements\": [{\"id\": \"vapeur\", \"machine\": \"machine_vapeur\", \"x\": -6, \"z\": 0}, {\"id\": \"broyeur\", \"machine\": \"broyeur_ta2\", \"x\": 5, \"z\": 0}], \"liaisons\": [{\"de\": \"vapeur\", \"a\": \"broyeur\", \"type\": \"axe\"}]}"
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n.*Inge, il me faut du gravier",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ouvrir_zone",
+    "dire": "Du gravier ? À la vapeur, alors. Ça va souffler !",
+    "a": "Luffy0805",
+    "action": {
+     "outil": "ouvrir_zone",
+     "args": {
+      "type": "atelier",
+      "lieu": "atelier_essai",
+      "largeur": 22,
+      "profondeur": 16
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "atelier_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) concevoir_installation",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "concevoir_installation",
+     "args": {
+      "brief": "un broyeur à vapeur pour faire du gravier",
+      "lieu": "atelier_essai",
+      "filiere": "techage"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) concevoir_installation",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) construire_installation",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_installation",
+     "args": {
+      "installation": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) construire_installation",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) alimenter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "alimenter",
+     "args": {
+      "lieu": "installation:1",
+      "objet": "default:coal_lump",
+      "quantite": 20
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) alimenter.*il lui faut encore de l'eau",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) alimenter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "alimenter",
+     "args": {
+      "lieu": "installation:1",
+      "objet": "bucket:bucket_water"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) alimenter.*en marche",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) alimenter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "alimenter",
+     "args": {
+      "lieu": "broyeur_essai",
+      "objet": "default:cobble",
+      "quantite": 16
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) alimenter.*tu as fait 16",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Et voilà, seize graviers tout chauds.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "le gravier est prêt"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "remplir\tInge\t2,0,-7 24,7,9 air",
+    "remplir\tInge\t2,-2,-7 24,-1,9 default:dirt_with_grass"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "roche : default:dirt_with_grass"
+    }
+   },
+   "delai": 30,
+   "nom": "une clairière plate pour l'atelier"
+  },
+  {
+   "monde": [
+    "jour\tInge\t",
+    "objet\tInge\ttechage:firebox 1",
+    "objet\tInge\ttechage:boiler1 1",
+    "objet\tInge\ttechage:boiler2 1",
+    "objet\tInge\ttechage:cylinder 1",
+    "objet\tInge\ttechage:flywheel 1",
+    "objet\tInge\ttechage:steam_pipeS 6",
+    "objet\tInge\ttechage:ta2_grinder_pas 1",
+    "objet\tInge\ttechage:axle 20",
+    "objet\tInge\ttechage:gearbox 6",
+    "objet\tInge\tdefault:coal_lump 20",
+    "objet\tInge\tdefault:cobble 16",
+    "objet\tInge\tbucket:bucket_water 1",
+    "entree\tInge\t26,58 8 atelier_essai",
+    "entree\tInge\t31,58 8 broyeur_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "repère broyeur_essai :"
+    }
+   },
+   "delai": 40,
+   "nom": "le lieu de l'atelier est prêt"
+  },
+  {
+   "dit": [
+    "Luffy0805",
+    "Inge, il me faut du gravier, tu peux en faire ?"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^concevoir_installation$",
+     "resultat": "schéma"
+    }
+   },
+   "delai": 60,
+   "nom": "elle dessine son schéma"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^alimenter$",
+     "args": "coal_lump"
+    }
+   },
+   "delai": 150,
+   "nom": "machine à vapeur, axe et broyeur montés : elle y met du charbon"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^alimenter$",
+     "args": "bucket_water"
+    }
+   },
+   "delai": 60,
+   "nom": "le charbon ne suffit pas : elle voit qu'il manque l'eau, et en verse un seau"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^alimenter$",
+     "args": "cobble"
+    }
+   },
+   "delai": 120,
+   "nom": "la chaudière chauffe, la roue tourne : elle donne ses pierres au broyeur"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Inge",
+     "motif": "seize graviers"
+    }
+   },
+   "delai": 120,
+   "nom": "seize pierres broyées, elle l'annonce"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Inge",
+     "pause": false
+    }
+   },
+   "nom": "aucune quarantaine"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  }
+ ]
+}

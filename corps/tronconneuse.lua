@@ -115,6 +115,7 @@ function M.etape(bot, t, e)
 	local photo = amebots.sentinelle.avant_coupe(bot, positions)
 	if not photo then return "arret", S("coupe refusée par la sentinelle") end
 	local inv, avant = amebots.actions.inventaire, au_sol(e.pos)
+	local photo_sac = inv.photo(bot)
 	local pile = inv.get(bot):get_stack("main", i)
 	local ok, rendu = pcall(core.registered_items[M.ID].on_use, pile, inv.faux_joueur(bot, p, nil, i),
 		{ type = "node", under = e.pos, above = { x = e.pos.x, y = e.pos.y + 1, z = e.pos.z } })
@@ -124,6 +125,9 @@ function M.etape(bot, t, e)
 		if coupe then amebots.annulation.completer(bot, en) else amebots.annulation.oublier(bot, en) end
 	end
 	ramasser(bot, t, e.pos, avant)
+	if coupe and entrees[1] then -- tout le bois de la coupe, noté sur son premier bloc
+		amebots.annulation.completer(bot, entrees[1], (inv.depuis_photo(bot, photo_sac)))
+	end
 	if not amebots.sentinelle.apres_coupe(bot, photo, coupe) then
 		return "arret", S("la coupe n'a pas été celle prévue")
 	end

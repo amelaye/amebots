@@ -27,6 +27,9 @@
 #   AMEBOTS_BASE=8,7,0         base des bots (scénarios : champ « base »)
 #   AMEBOTS_REFLEXION=300      secondes entre deux réflexions d'un bot inactif
 #   AMEBOTS_INVOQUES=tous      bots invoqués au démarrage (surnoms ou comptes, séparés par des virgules)
+#   AMEBOTS_ATELIER=1          mods de métier d'Inge en plus (tools/mods_inge.sh), sur un monde neuf (reset)
+#   AMEBOTS_TECHAGE=1          avec AMEBOTS_ATELIER=1 : techage en plus
+#   AMEBOTS_MACHINES=12        machines par zone au plus
 #   AMEBOTS_PORT=30002         port UDP du serveur (chester utilise 30001)
 #   AMEBOTS_OLLAMA_PORT=11435  port du faux Ollama (jamais 11434)
 #   AMEBOTS_LAN=1              écoute sur toutes les interfaces (sinon 127.0.0.1)
@@ -68,6 +71,9 @@ prepare() {
 			ln -s "$ROOT/../Awards/.audit_src/$m" "$WORLD/worldmods/$m"
 		fi
 	done
+	# mods de métier d'Inge (technic, mesecons, digilines, pipeworks, celevator, laptop) : seulement à la demande, leurs
+	# minerais changeraient la carte des autres scénarios
+	[ "${AMEBOTS_ATELIER:-0}" = 1 ] && "$ROOT/tools/mods_inge.sh" "$WORLD/worldmods"
 	[ -f "$WORLD/world.mt" ] || cat > "$WORLD/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -111,6 +117,7 @@ amebots_max_appels_minute = ${AMEBOTS_APPELS_MINUTE:-3}
 # secondes par stade de culture (farming redo : 200) ; 32 blocs gardés chargés, comme conseillé en production
 farming_stage_length = ${AMEBOTS_STADE:-200}
 max_forceloaded_blocks = 32
+amebots_max_machines_zone = ${AMEBOTS_MACHINES:-12}
 amebots_lag_max = ${AMEBOTS_LAG_MAX:-0.5}
 amebots_territoire = -96,-96,96,96
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)
@@ -254,5 +261,5 @@ EOF
 		[ -f "$f" ] || { echo "liste absente : démarrer le serveur (make server-start)"; exit 1; }
 		if [ -n "${2:-}" ]; then grep -i -- "$2" "$f"; else cat "$f"; fi ;;
 	reset) cmd_reset ;;
-	*) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+	*) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

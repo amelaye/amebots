@@ -231,7 +231,10 @@ function M.etape(bot, t, e)
 	for _, l in ipairs({ { plan.STOCK, "main" }, { plan.FEU, "fuel" } }) do
 		local pos = m and piece(m, l[1])
 		if pos and lire(pos) == l[1] then
+			local photo = amebots.actions.inventaire.photo(bot)
 			local ok, raison = vider(bot, pos, l[2])
+			local butin = amebots.actions.inventaire.depuis_photo(bot, photo)
+			if butin and l[2] == "main" then amebots.annulation.noter_objets(bot, pos, butin) end
 			if not ok then return "arret", raison end
 		end
 	end

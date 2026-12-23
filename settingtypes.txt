@@ -27,6 +27,10 @@ amebots_max_blocs_forces (Blocs gardés chargés) int 24 1 64
 # Zones de travail ouvertes en même temps par un bot (la base commune ne compte pas).
 amebots_max_zones_bot (Zones par bot) int 4 1 16
 
+# Machines (générateurs, fours électriques, contrôleurs…) qu'Inge peut installer dans une même zone ; lampes,
+# interrupteurs, câbles et fils ne comptent pas. Règle du serveur : « un nombre raisonnable de machines ».
+amebots_max_machines_zone (Machines par zone) int 12 0 60
+
 # Distance minimale (en blocs) entre ce que touche un bot et la zone ou le bloc de protection d'un humain.
 amebots_marge_humains (Marge autour des humains) int 12 4 64
 

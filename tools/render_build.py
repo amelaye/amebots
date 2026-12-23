@@ -100,7 +100,10 @@ TEXTURES = {}
 
 
 def indexer_textures():
-    for base in (os.path.join(ROOT, ".deps", "games"), os.path.join(ROOT, ".deps", "mods")):
+    audit = os.path.join(ROOT, "..", "Awards", ".audit_src")  # mods de métier d'Inge (J9), lus sur place
+    for base in [os.path.join(ROOT, ".deps", "games"), os.path.join(ROOT, ".deps", "mods")] + [
+            os.path.join(audit, m) for m in ("celevator", "technic", "mesecons", "digilines", "pipeworks",
+                                             os.path.join("techage_modpack", "techage"))]:
         for dossier, _, fichiers in os.walk(base):
             for f in fichiers:
                 if f.endswith(".png"):
@@ -198,6 +201,42 @@ def decoupe(nom):
     return None
 
 
+def tourner(x, y, z, param2):
+    """Un point de la boîte d'un nœud (facedir 0) dans le monde : la rotation du moteur (mapnode.cpp)."""
+    def tour(a, b, q):  # q quarts de tour
+        for _ in range(q % 4):
+            a, b = -b, a
+        return a, b
+    axe, q = divmod(param2 % 32 % 24, 4)  # au-delà de 32 : les bouts reliés (tubelib2)
+    if axe == 0:
+        x, z = tour(x, z, -q)
+    elif axe in (1, 2):
+        y, z = tour(y, z, 1 if axe == 1 else -1)
+        x, y = tour(x, y, q if axe == 1 else -q)
+    elif axe in (3, 4):
+        x, y = tour(x, y, -1 if axe == 3 else 1)
+        y, z = tour(y, z, q if axe == 3 else -q)
+    else:
+        x, y = tour(x, y, 2)
+        x, z = tour(x, z, q)
+    return x, y, z
+
+
+def forme_boite(boites, param2):
+    """Sous-cubes touchés par les boîtes d'un nœud (tuyau, axe, câble)."""
+    pris = set()
+    for b in boites:
+        p, q = tourner(b[0], b[1], b[2], param2), tourner(b[3], b[4], b[5], param2)
+        bornes = []
+        for u, v in zip(p, q):
+            u, v = min(u, v) + 0.5, max(u, v) + 0.5
+            milieu = max(0, min(N - 1, int((u + v) / 2 * N)))
+            dedans = [i for i in range(N) if u * N <= i + 0.5 <= v * N]
+            bornes.append(dedans or [milieu])
+        pris.update((i, j, k) for i in bornes[0] for j in bornes[1] for k in bornes[2])
+    return sorted(pris)
+
+
 def forme(nom, param2, d):
     """Sous-cubes (i, j, k) d'un nœud (i : x, j : y, k : z ; 0..N−1)."""
     tout = [(i, j, k) for i in range(N) for j in range(N) for k in range(N)]
@@ -212,11 +251,22 @@ def forme(nom, param2, d):
             if test(i0, N - 1 - j if renverse else j, k0):
                 res.append((i, j, k))
         return res
+    if (d or {}).get("boite") and nom.startswith("techage:"):
+        return forme_boite(d["boite"], param2 if "facedir" in d.get("paramtype2", "") else 0)
     if nom.startswith("xpanes:") or dt == "glasslike_framed_optional" and "pane" in nom:
         le_long_de_x = param2 % 2 == 0
         return [(i, j, k) for i, j, k in tout if (k == N // 2 if le_long_de_x else i == N // 2)]
     if nom.startswith("doors:door_"):
         return [(i, j, k) for i in range(N) for j in range(2 * N) for k in (0,)]
+    if ":wire_" in nom or nom.startswith(("technic:lv_cable", "pipeworks:tube")):  # fil au sol, câble, tube
+        bas = 0 if ":wire_" in nom else 1
+        return [(i, j, k) for i, j, k in tout if j == bas and (1 <= i <= 2 or 1 <= k <= 2)]
+    if nom.startswith(("celevator:guide_rail", "celevator:tape")):
+        return [(i, j, k) for i, j, k in tout if 1 <= i <= 2 and 1 <= k <= 2]
+    if nom.startswith("celevator:callbutton"):  # une plaque contre son mur (façade au sud)
+        return [(i, j, k) for i, j, k in tout if k == N - 1 and 1 <= i <= 2 and j <= 2]
+    if nom.startswith(("mesecons_lamp:", "mesecons_solarpanel:", "mesecons_gates:")):
+        return [(i, j, k) for i, j, k in tout if j == 0]
     if "ladder" in nom:  # échelle : une plaque contre le mur qui la porte (wallmounted)
         cote = {2: lambda i, k: i == N - 1, 3: lambda i, k: i == 0, 4: lambda i, k: k == N - 1,
                 5: lambda i, k: k == 0}.get(param2, lambda i, k: k == N - 1)
@@ -356,6 +406,7 @@ def main():
     bat["noeuds"] = [[int(round(n[0])), int(round(n[1])), int(round(n[2])), n[3], int(n[4] if len(n) > 4 else 0)]
                      + list(n[5:]) for n in bat["noeuds"]]
     noeuds_def = json.load(open(NODES_JSON, encoding="utf-8")) if os.path.exists(NODES_JSON) else {}
+    noeuds_def.update(bat.get("defs") or {})  # ce que l'export sait de ses nœuds (tests d'intégration)
     indexer_textures()
     cubes = sous_cubes(bat["noeuds"], noeuds_def)
     comptes = {}

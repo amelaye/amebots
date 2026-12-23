@@ -127,6 +127,18 @@ local function inventaire(piles)
 		end
 		return p
 	end
+	function inv:remove_item(_, p)
+		p = ItemStack(p)
+		local pris = 0
+		for i, q in ipairs(self.piles) do
+			if q:get_name() == p:get_name() then
+				local n = math.min(q:get_count(), p:get_count() - pris)
+				pris = pris + n
+				self.piles[i] = ItemStack(q:get_count() > n and q:get_name() .. " " .. (q:get_count() - n) or "")
+			end
+		end
+		return ItemStack(pris > 0 and p:get_name() .. " " .. pris or "")
+	end
 	function inv:compte(nom)
 		local n = 0
 		for _, p in ipairs(self.piles) do if p:get_name() == nom then n = n + p:get_count() end end
@@ -192,6 +204,33 @@ T.describe("entrepôt commun (corps/coffre.lua)", function()
 		T.contains(r.resume, "fournitures")
 		r = defs.coffre.executer(ARCHI, { operation = "deposer", objet = "default:dirt" }, function() end)
 		T.eq(r.ok, true, r.resume)
+	end)
+
+	T.it("annulation : le bloc creusé revient, son objet repart du sac ; le bloc posé y retourne", function()
+		local b = entrepot(ARCHI)
+		b.sacs[ARCHI] = inventaire({ "default:cobble 11" })
+		core.set_node = function(_, n) b.noeud = n.name end
+		core.serialize = function() return nil end
+		core.get_meta = function() return { to_table = function() return { fields = {}, inventory = {} } end,
+			get_inventory = function() return b.coffre end } end
+		local inv = amebots.actions.inventaire
+		local function creuser(recu, rendu, avant, apres)
+			b.noeud = avant
+			local e = amebots.annulation.noter(ARCHI, b.pos, 1, "creuser")
+			b.noeud = apres
+			amebots.annulation.completer(ARCHI, e, recu, rendu)
+		end
+		creuser({ ["default:cobble"] = 1 }, nil, "default:stone", "air")
+		creuser(nil, { ["default:cobble"] = 1 }, "air", "default:cobble") -- puis il l'a posé là
+		b.sacs[ARCHI] = inventaire({ "default:cobble 10" })
+		local faits, _, manquants = amebots.annulation.annuler(ARCHI, 0)
+		T.eq(faits .. "/" .. manquants, "2/0")
+		T.eq(b.noeud, "default:stone")
+		T.eq(inv.porte(ARCHI, "default:cobble"), 10, "ni un de plus, ni un de moins")
+		-- déjà employé : le bloc revient quand même, et on le sait
+		creuser({ ["default:cobble"] = 12 }, nil, "default:stone", "air")
+		T.eq(select(3, amebots.annulation.annuler(ARCHI, 0)), 2)
+		T.eq(inv.porte(ARCHI, "default:cobble"), 0)
 	end)
 
 	T.it("annulation : un coffre plein n'est jamais défait (son contenu serait perdu)", function()

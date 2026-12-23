@@ -232,21 +232,25 @@ function sous.repere(_, _, args)
 	return true, S("Repère @1 : @2", a, core.pos_to_string(p))
 end
 
+local function bilan_annulation(faits, laisses, manquants)
+	local dit = S("@1 bloc(s) remis, @2 laissé(s) car modifiés depuis par quelqu'un d'autre.", faits, laisses)
+	if manquants == 0 then return dit end
+	return dit .. " " .. S("@1 objet(s) déjà employés ou rangés : le bot ne les avait plus.", manquants)
+end
+
 -- Annulation large (docs/SPEC.md §10.7, point 5) et d'une zone : jamais d'écrasement d'une modification d'autrui.
 function sous.annuler(_, _, args)
 	local qui, minutes = args:match("^(%S+)%s+(%d+)$")
 	local f = qui and amebots.trouver(qui)
 	if not f then return false, S("Usage : /amebots annuler <bot> <minutes>") end
-	local faits, laisses = amebots.annulation.annuler(f.nom, os.time() - tonumber(minutes) * 60, nil)
-	return true, S("@1 bloc(s) remis, @2 laissé(s) car modifiés depuis par quelqu'un d'autre.", faits, laisses)
+	return true, bilan_annulation(amebots.annulation.annuler(f.nom, os.time() - tonumber(minutes) * 60, nil))
 end
 
 function sous.annuler_chantier(_, _, args)
 	local qui, id = args:match("^(%S+)%s+(%d+)$")
 	local f = qui and amebots.trouver(qui)
 	if not f then return false, S("Usage : /amebots annuler_chantier <bot> <zone>") end
-	local faits, laisses = amebots.annulation.annuler(f.nom, 0, tonumber(id))
-	return true, S("@1 bloc(s) remis, @2 laissé(s) car modifiés depuis par quelqu'un d'autre.", faits, laisses)
+	return true, bilan_annulation(amebots.annulation.annuler(f.nom, 0, tonumber(id)))
 end
 
 -- Journal de décisions (administratrice seulement) : un résumé par décision ; le détail complet (prompts, sorties
@@ -348,6 +352,7 @@ function sous.carnet(nom, statut, args)
 		sorte, id = sorte:lower(), tonumber(id)
 		local ok
 		if sorte == "c" then ok = amebots.esprit.conception.effacer(f.nom, id)
+		elseif sorte == "i" then ok = amebots.esprit.ateliers.effacer(f.nom, id)
 		else ok = amebots.carnet.effacer(f.nom, sorte, id) end
 		if not ok then return false, S("Rien de ce numéro dans son carnet : @1", nettoyer(reste, 20)) end
 		core.log("action", ("[amebots] carnet de %s : %s effacé par %s"):format(f.nom, nettoyer(reste, 20), nom))
@@ -355,6 +360,7 @@ function sous.carnet(nom, statut, args)
 	end
 	local t = amebots.carnet.registre(f.nom)
 	for _, l in ipairs(amebots.esprit.conception.registre(f.nom)) do t[#t + 1] = l end
+	for _, l in ipairs(amebots.esprit.ateliers.registre(f.nom)) do t[#t + 1] = l end
 	return true, #t > 0 and table.concat(t, "\n") or S("Carnet vide.")
 end
 

@@ -91,7 +91,8 @@ phase 1).
 Beaucoup de callbacks de mods attendent un joueur (`on_place`, `after_place_node` qui écrit le propriétaire,
 `on_receive_fields`, placement des rails). Chaque bot dispose d'un **faux joueur** `fakelib.create_player{ name = bot,
 … }` (mod `fakelib`, présent sur le serveur), recréé avec la position, la direction et l'inventaire courants avant
-chaque action. Ainsi les machines posées par Inge ont `owner = AmeBot-Inge1`, les trains du Chef lui appartiennent.
+chaque action. Ainsi les trains du Chef lui appartiennent. Technic, mesecons et digilines n'écrivent aucun propriétaire :
+pour les machines d'Inge, c'est le registre des bots (`corps/machines.lua`, J9) qui dit à qui elles sont.
 
 ### 3.5 Inventaire
 Inventaire propre (listes `main` 32 cases, `craft` 9), sauvegardé dans le mod storage (sérialisé) à chaque fin de
@@ -602,6 +603,7 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
 - **Tronçonneuse de technic** (`corps/tronconneuse.lua`) : un seul geste prend tout ce qui se touche. Coupe calculée
   avant, chaque bloc vérifié, un refus annule tout, la sentinelle compare avant et après ; 250 blocs au plus. Faits du
   mod : à plat elle ne coupe rien ; sa sécurité bloque sur un tronc orienté, ce qui arrive à des arbres sauvages.
+  Depuis le J9, Inge sait la recharger (boîte à batteries, outil `alimenter`) et faire l'inox qui sert à la fabriquer.
 - **Débrouillardise** : champ `debrouillardise:` de la fiche, de 1 à 5. Pour comprendre seul la tronçonneuse, il faut
   6 − n essais, un de plus pour un peureux. Su une fois, su pour toujours. Un débrouillard pense de lui-même à l'outil
   qu'il porte ; un autre se voit suggérer de demander de l'aide.
@@ -719,7 +721,7 @@ Dans cet ordre, le premier refus gagne, la raison est renvoyée au bot et journa
    blocs, sauf zone explicitement validée par l'admin avec cette proximité.
 7. Nœud existant : pas de meta `owner` différente du bot ; pas d'inventaire non vide (sauf coffres du bot et
    entrepôt) ; pas dans la liste « jamais creuser » (portes verrouillées, coffres, rails d'autrui, panneaux…).
-8. Objet posé : pas dans la liste noire (lave, **corium**, **chernobylite**, feu, TNT, blocs de protection, source
+8. Objet posé : pas dans la liste noire (lave, **corium**, **chernobylite**, TNT, blocs de protection, source
    d'eau à moins de 2 blocs du bord d'une zone, nœuds `not_in_creative` non prévus).
 9. Budgets : blocs par seconde, blocs par chantier, volume d'un chantier (`amebots_cote_max_chantier`, défaut 32 ;
    au-delà, validation), machines par zone (`amebots_max_machines_zone`, défaut 12, règle « nombre raisonnable de
@@ -729,11 +731,43 @@ Dans cet ordre, le premier refus gagne, la raison est renvoyée au bot et journa
 Opérations de la ferme (J7b), aux mêmes contrôles :
 - `labourer` et `puiser` : seulement dans une zone `ferme` ; de la terre non labourée, une source d'eau ;
 - dans une zone `cueillette`, seulement creuser, et seulement une plante ;
-- `inventaire` : outre le four et le tunnelier du bot, l'entrepôt des AmeBots, qui est commun à tous ;
+- `inventaire` : outre le four et le tunnelier du bot, l'entrepôt des AmeBots, qui est commun à tous, et ses machines (J9) ;
 - `garde.verifier_bete(bot, op, bete)` pour nourrir, traire, tondre et mener : bot actif, espèce de ferme, dans le
   territoire, loin des humains, budget. Une bête sauvage peut seulement être nourrie ; celle d'un autre, ou une bête
   apprivoisée sans maître connu, est un refus **grave**. Aucune opération ne blesse. Ni journal ni jeton : aucun nœud
   ne change.
+
+Machines d'Inge (J9), aux mêmes contrôles :
+- `regler` (menu, programme, écran) et `inventaire` : seulement une machine que ce bot a posée ; sinon refus **grave** ;
+- le plafond de machines par zone est vérifié à chaque pose par `garde.lua`, pas seulement par l'outil ; lampes,
+  interrupteurs, câbles et fils n'y comptent pas ;
+- ce qui **change le monde de lui-même** (piston, déployeur, casse-blocs, carrière, champ de force…) n'est posé par aucun
+  bot : ses effets viendraient plus tard, sans passer par ici. Exception voulue : l'ascenseur, dont la cabine ne bouge que
+  dans une gaine contrôlée case par case avant la pose ;
+- **le feu** est permis (décision de l'administratrice, 2026-12-23 : sur son serveur il ne se propage pas) ; opération
+  `allumer` : le vrai coup de briquet, sur un allumeur que ce bot a posé. Si un serveur active `enable_fire`, un bot ne
+  pose ni n'allume rien à moins de trois blocs de ce qui brûle ;
+- cette liste (`AUTONOMES`, `garde.imposable`) sert aussi au catalogue de construction d'Archi, qui ne les propose pas ;
+- techage (J9c) : même règle (carrière, derrick, contrôleurs de mouvement, `forceload`, assécheur, TA5…), plus ce qui
+  prend du code libre (contrôleurs ICTA et Lua, terminaux). La bouche d'une centrale au charbon, que le mod pose
+  lui-même, est contrôlée avec sa boîte à feu (`verifier_groupe`) ;
+- `garde.verifier_groupe` : un objet qui occupe plusieurs cases (cabine, porte palière, treuil) est contrôlé en entier ;
+  la sentinelle vérifie ensuite chaque case ;
+- un bloc qui change de nom sans changer de nature (fil relié, lampe allumée, machine en marche) reste celui que le bot
+  a posé : familles de `plans/machines.lua`, pour l'annulation comme pour la reprise d'un chantier ; avant une
+  annulation, ce que contient une machine revient dans le sac de son bot, et la cabine d'un ascenseur est retirée ; un
+  bloc de techage annulé prévient son mod (`after_dig_node`), sinon les tronçons voisins se croiraient encore reliés ;
+- **annuler défait aussi le sac** (demande de l'administratrice, 2026-12-23) : l'objet d'un bloc creusé repart du sac,
+  un bloc posé y retourne (sauf les fournitures d'Archi), de même pour le bois d'une coupe et le butin d'un tunnelier
+  rangé ; ce qui a déjà servi est compté et dit ;
+- à l'annulation, une machine dont le contenu ne tient pas dans le sac reste en place, et reste annulable ; les cabines
+  d'ascenseur sont retirées d'abord, où qu'elles soient ;
+- le poste de commutation de technic verrouille ses blocs de carte une fois par seconde et n'en rend qu'un verrou quand
+  on le retire : le mod rend les autres (`corps/machines.lua`), sinon le quota du serveur se remplirait ;
+- une machine du registre qu'un autre retire ou remplace n'est plus au bot ; une étape dont la machine a disparu
+  s'arrête, sans refus grave ;
+- un assemblage (machine à vapeur, centrale) : sa première pièce est au registre des machines, les autres sont à lui
+  d'après le journal d'annulation.
 
 ### 10.2 Ce que les bots ne font jamais (refus codés en dur)
 Donner un objet à un humain hors des règles de dons (§10.6) ; ouvrir l'inventaire d'un humain ou de son coffre (un
@@ -770,11 +804,13 @@ stationnaire au-dessus de la zone d'un humain.
   coulante, et leurs seaux). Ce qu'elle se donne va dans une liste d'inventaire à part, ses **fournitures**,
   consommée seulement par ses outils de construction : jamais livrée à un autre bot ni posée dans un coffre (sinon
   les mineurs ne serviraient plus à Inge et au Chef). La pose reste soumise à la liste noire (blocs de protection,
-  TNT, feu…). Plafond horaire de quantité.
+  TNT…). Plafond horaire de quantité.
 - **Le Chef, `train_admin`** : ne touche qu'aux trains et éléments dont il est propriétaire, même si le privilège
   permet plus. **`atlatc`** : uniquement des modèles de `modeles/` paramétrés ; aucune chaîne venant du modèle n'est
   du code (Q5).
-- **Inge** : programmes luacontroller uniquement depuis `modeles/` ; textes d'écran nettoyés et bornés ; **pas de
+- **Inge** : programmes luacontroller uniquement depuis `modeles/luacontroller.lua` (paramètres : nombres bornés, canaux
+  réduits à des lettres et des chiffres ; jamais plus d'un réveil toutes les deux secondes) ; textes d'écran nettoyés,
+  bornés, et passés au filtre « jamais humain » comme la parole ; **pas de
   réacteur nucléaire** technic dans son catalogue (sa fusion produit du corium, que l'administratrice exclut).
 - **Mineurs** : pas de « vision à travers la roche » : `prospecter` ne voit que les minerais exposés à l'air dans un
   rayon de 8 + le savoir des profondeurs ; galeries ≤ 3×3 ; pas de creusement à la verticale sous soi ; lave

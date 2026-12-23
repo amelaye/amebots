@@ -30,8 +30,8 @@ test avant la production.
 actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions, prompt, journal), J5 (dialogue,
 autorité, langue, secret), J6 (Archi : plans, construction, conception générative), J6b (savoir et objets :
 unified_inventory, recettes, fabriquer, savoir des blocs, jeter), J7 (mineurs : mine, fonte, Digtron), J7b (Sillon :
-champs, bêtes, garde-manger, soins) et J8 (commandes entre bots, livraisons, projets, rêverie et leçons, dons)
-faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
+champs, bêtes, garde-manger, soins), J8 (commandes entre bots, livraisons, projets, rêverie et leçons, dons), J9
+(Inge : machines, installations, ascenseur) et J9c (techage : vapeur, électricité, tubes, hydrogène) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
@@ -134,6 +134,8 @@ amebots/                   -- le dépôt EST le mod
     actions.lua            --   placer / creuser / labourer / puiser : UNIQUEMENT via garde.lua
     four.lua               --   fonte et cuisson dans un vrai four, à la base du bot
     coffre.lua             --   l'entrepôt commun, qui est aussi le garde-manger (un coffre à la base)
+    machines.lua           --   machines d'Inge : registre, bornes réelles, régler, programmer, alimenter (SPEC §10.1)
+    techage.lua            --   les mêmes pour techage : branchements, mise en marche, eau et charbon, ateliers (J9c)
     tronconneuse.lua       --   tronçonneuse de technic : coupe calculée d'avance, chaque bloc vérifié (SPEC §7.9)
     digtron.lua            --   tunnelier : un cycle prédit, contrôlé, puis comparé
     betes.lua              --   bêtes de Sillon : recenser, nourrir, traire, tondre, mener (garde.verifier_bete)
@@ -168,11 +170,12 @@ amebots/                   -- le dépôt EST le mod
   outils/                  -- implémentation des outils de docs/OUTILS.md (communs, savoir, collab, bois, construction,
                            --   conception, machines, rail, mine, ferme, télésièges)
   plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes,
-                           --   mine, tunnelier, ferme (champs, clôtures, plafonds du troupeau)
+                           --   mine, tunnelier, ferme (champs, clôtures, plafonds du troupeau), machines (catalogue,
+                           --   familles de nœuds, techage), réseaux (tracé des câbles, fils et tubes)
   telesieges.lua           -- compilateur des télésièges : tracé, stations modèles, boucle du câble, motorisation
-  installations.lua        -- compilateur des installations conçues par Inge (catalogue, liaisons, bilan d'énergie)
+  installations.lua        -- compilateur des installations conçues par Inge (places, liaisons, bilan d'énergie) ; pur
   palettes.lua             -- styles -> nœuds réels, vérifiés contre le registre au premier pas
-  modeles/                 -- LuaATC / luacontroller, Digtron, stations de télésiège : relus, paramétrés
+  modeles/                 -- luacontroller, ascenseur (J9) ; à venir : LuaATC, stations de télésiège : relus, paramétrés
   savoir.lua               -- objets comme unified_inventory (liste, catégories, recherche), recettes et usages,
                            --   noms en jeu, fabrication, savoir des blocs (minerais, décors, ce qu'on creuse) ;
                            --   logique pure, sans base extérieure

@@ -192,7 +192,7 @@ local function etape(bot, t, e)
 		n = core.get_node_or_nil(e.pos)
 	end
 	if not n then return "approcher" end
-	if e.op == "placer" and n.name == (e.attendu or e.nom) then return "suivante" end
+	if e.op == "placer" and amebots.machines.catalogue.meme(n.name, e.attendu or e.nom) then return "suivante" end
 	if e.op == "creuser" and n.name == "air" then return "suivante" end
 	local p = pieds(bot)
 	if not p then return "echec", S("tu n'es pas là") end

@@ -228,38 +228,77 @@ le veut, à des lieux et orientations différents.
 
 ## 6. Inge — AmeBot-Inge1 (ingénieur)
 
+Jalons J9 et J9c (techage), écrits dans `outils/machines.lua`. Partout, « sa machine » : posée par lui, d'après le registre de
+`corps/machines.lua` (technic, mesecons et digilines ne notent pas de propriétaire).
+
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `poser_machine` | `machine` (catalogue), `lieu`, `orientation` | pose via le vrai `on_place` (faux joueur : `owner` = Inge) | catalogue fermé ; plafond machines/zone ; ingrédients réels requis |
-| `retirer_machine` | `lieu` | récupère **sa** machine | `owner` = Inge, sinon refus |
-| `relier` | `liaison` (cable_lv, cable_mv, cable_hv, tube, fil_mesecons, fil_digiline, axe_ta, tuyau_ta, cable_ta), `de`, `a` | pose le chemin le plus court (≤ 48 nœuds) | dans ses zones ; matériaux en inventaire |
-| `configurer` | `lieu`, `reglages` (objet clé → valeur) | remplit un menu de machine (`on_receive_fields` avec le faux joueur) | **champs autorisés par machine** seulement (canal digiline, nom d'étage…) ; valeurs ≤ 40 car. nettoyées |
-| `programmer` | `lieu`, `modele`, `parametres` | charge un programme luacontroller **depuis `modeles/`** | aucun code venant du modèle ; paramètres typés |
-| `afficher` | `lieu`, `texte` ≤ 80 car. | texte sur un écran digilines (via son canal) | texte nettoyé |
-| `installer_ascenseur` | `lieu`, `etages` 2–8, `cabine` (standard, dos_vitre, metal, metal_verre), `portes` (verre, acier) | installation celevator complète d'après un modèle | jalon J9, en dernier ; gaine dans un bâtiment de ses zones ou d'une commande de travaux |
-| `inspecter_machine` | `lieu` | état, énergie, erreurs, contenu, propriétaire | aucun bloc touché |
-| `concevoir_installation` | `brief` ≤ 300 car. (but : « éclairer la base la nuit »), `lieu` | **appel de conception** : le modèle compose une installation (éléments du catalogue, positions relatives, liaisons, réglages autorisés) ; compilée, bilan d'énergie calculé ; renvoie l'id et ce qui manque | ≤ 12 éléments, ≤ 16 liaisons ; catalogue seulement ; plafond de machines ; pas de code |
-| `construire_installation` | `installation` (id), `orientation` | pose et relie l'installation compilée | comme `poser_machine` et `relier` |
+| `poser_machine` | `machine` (catalogue), `lieu`, `orientation` | pose une machine de son sac, au sol, à la place libre la plus proche du lieu (3 blocs au plus) ; dit où | catalogue fermé ; plafond `amebots_max_machines_zone` ; pas à côté d'un circuit où elle se brancherait seule |
+| `retirer_machine` | `lieu`, `fils` (oui/non) | vide puis reprend **sa** machine ; `fils` : aussi les câbles et fils qui en partent, s'ils sont à lui | registre des machines, sinon refus |
+| `relier` | `liaison` (cable_lv, tube, fil_mesecons, fil_digiline ; techage : axe, cable_ta, tube_ta, tuyau_ta, commande), `de`, `a` | pose le chemin le plus court (≤ 48 blocs) entre deux de **ses** machines, ou jusqu'à une porte ; se raccorde à ses fils déjà là | dans sa zone ; matériaux dans le sac ; ne touche jamais un autre circuit ; ni machine, ni coffre, ni tronçon d'un autre, ni l'entrepôt |
+| `configurer` | `lieu`, `canal`, `marche` (marche, arret) | règle le canal d'un écran, d'une horloge ou d'un capteur ; met en marche ou arrête une machine techage (vrais menus et clics du mod, avec le faux joueur) | sa machine ; canal : lettres, chiffres et tirets, 24 au plus |
+| `programmer` | `lieu`, `modele`, `canal`, `canal_ecran`, `secondes` 2–600, `seuil` 1–14 | charge un programme luacontroller **depuis `modeles/luacontroller.lua`** | aucun code venant du modèle ; paramètres typés et bornés |
+| `afficher` | `lieu`, `texte` ≤ 80 car. | texte sur un de ses écrans (60 signes visibles, sans accents : la police du mod n'en a pas) | texte nettoyé |
+| `alimenter` | `lieu`, `objet`, `quantite`, `objet2`, `quantite2` | fait travailler sa machine et reprend le résultat (four à alliage, broyeur…) ; remplit un générateur ; recharge un outil électrique dans la boîte à batteries ; techage : charbon et seaux d'eau d'une machine à vapeur ou d'une centrale, qui chauffe puis démarre ; broyeur, tamis, four industriel ; usine d'électronique (`objet` = le produit voulu, ingrédients pris dans le sac) | sa machine ; vraies recettes de technic, vraie durée ; s'arrête et reprend tout si le courant manque 15 s |
+| `installer_ascenseur` | `lieu` (devant la porte du bas), `etages` 2–8, `mur` (bloc plein de son sac), `hauteur` d'étage 4–6 (défaut 5), `cabine` (standard, dos_vitre, metal, metal_verre), `portes` (verre, acier), `orientation` (façade) | ascenseur celevator complet d'après `modeles/ascenseur.lua` : cabine, portes et boutons à chaque palier, treuil, variateur, contrôleur réglé, murs de la gaine là où il n'y en a pas ; rails et ruban s'il en a ; fini quand la cabine est montée tout en haut | 6 × 5 au sol, 6 blocs au-dessus du dernier palier ; toutes les cases contrôlées avant la première ; une machine au plafond de la zone ; ne se démonte que par l'administratrice (`/amebots annuler`) |
+| `inspecter_machine` | `lieu` | ses machines à 16 blocs : position, état, courant, contenu | aucun bloc touché |
+| `concevoir_installation` | `brief` ≤ 300 car. (but : « éclairer la base la nuit »), `lieu`, `filiere` (technic, techage : celles du serveur) | **appel de conception** : le modèle compose une installation ; compilée sur place, bilan d'énergie calculé ; renvoie l'id et ce qui manque | ≤ 12 éléments, ≤ 16 liaisons ; catalogue seulement ; plafond de machines ; pas de code |
+| `construire_installation` | `installation` (id), `orientation` | pose et relie l'installation compilée, règle et programme ; repère `installation:<id>` | comme `poser_machine` et `relier` ; tout le matériel dans le sac avant la première pose |
 
-Catalogue de `machine` (noms de rôle → nœuds réels vérifiés au chargement ; extrait, à compléter au jalon J9) :
-technic LV (générateur, poste de commutation, boîte à batteries, four électrique, broyeur, four à alliage,
-extracteur, compresseur, panneau solaire), techage TA1–TA3 (meule, brûleur, chaudière, machine à vapeur, broyeur,
-tamis, centrale, accumulateur), mesecons (interrupteur, bouton, lampe, piston, détecteurs, portes logiques,
-luacontroller), digilines (écran LCD, horloge), digistuff (bouton, écran tactile), pipeworks (tubes, filtre-injecteur,
-déployeur, coffre à tube), laptop (ordinateurs : décoration et usage), celevator (via `installer_ascenseur`).
+Catalogue (`plans/machines.lua` : rôle → nœud réel ; un rôle n'est proposé que si son nœud existe sur le serveur) :
+- technic, basse tension : `generateur` (200 EU), `panneau_solaire`, `centrale_solaire`, `poste_commutation`,
+  `batterie`, `four_electrique`, `broyeur`, `four_alliage`, `extracteur`, `compresseur`, `led` ; et
+  `four_alliage_charbon`, sans électricité ;
+- mesecons : `interrupteur`, `plaque_pression`, `detecteur_joueur`, `cellule_solaire`, `inverseur`, `porte_et`,
+  `porte_ou`, `lampe`, `controleur` ;
+- digilines : `ecran`, `horloge`, `capteur_lumiere` ; pipeworks : `coffre`, `injecteur` ; laptop : `ordinateur`.
+
+Techage est une **filière à part** (`plans/techage.lua`) : ni les mêmes câbles, ni le même courant. Le modèle ne reçoit
+que le catalogue de la filière demandée (`coffre` sert dans les deux) :
+- premier âge : `meule` (neuf charbons de bois en vingt minutes, repris par `retirer_machine`), `haut_fourneau` (fer
+  TA1, acier, bronze ; brûle vingt minutes ; `alimenter` avec du charbon de bois le rallume) ; il faut un briquet ;
+- vapeur (TA2, l'axe) : `machine_vapeur` (+25 ku), `alternateur` ; électricité (TA3, TA4, `cable_ta`) :
+  `centrale_charbon` (+80 ku), `champ_solaire` (15 ku au mieux, selon la chaleur du lieu), `accumulateur` ;
+- ateliers `broyeur_ta2` à `_ta4`, `tamis_ta2` à `_ta4`, `electronique_ta2` à `_ta4`, `four_industriel` (électrique) ;
+- objets : `pousseur_ta2` à `_ta4` (rien n'avance dans un tube sans pousseur) ; hydrogène : `electrolyseur`,
+  `pompe_ta`, `reservoir_ta`, `pile_hydrogene` ;
+- `lampe_ta`, `temoin_ta`, `bouton_ta`, `detecteur_joueur_ta`, `detecteur_lumiere_ta`, `ecran_ta` ; la liaison
+  `commande` relie à distance, sans rien poser.
+
+Une machine à vapeur, une centrale, un champ solaire et le four industriel sont des **assemblages** : leurs pièces
+(11, 22, 16 et 2) se posent d'un seul tenant, à plat ; ils ne se démontent que par l'administratrice. La meule et le
+haut fourneau, eux, se démontent (`retirer_machine`), une fois éteints.
 **Exclu** : le réacteur nucléaire de technic (sa fusion produit du corium, exclu par l'administratrice) et tout ce qui
-produit ou contient corium ou chernobylite.
+produit ou contient corium ou chernobylite ; et ce qui **change le monde de lui-même**, plus tard et sans repasser par
+`garde.lua` : piston, bloc mobile, bloc de commande, déployeur, distributeur et casse-blocs de pipeworks, carrière,
+constructeur, champ de force, moteurs de charpente, et la lampe LV de technic (elle remplit 147 cases de lumière
+invisible). `garde.lua` refuse leur pose à tous les bots ; ils restent des ingrédients. De techage, exclus de même :
+carrière, derrick et explorateur (donc le pétrole), contrôleurs de mouvement, de porte et de vol, `forceload`,
+assécheur, écluse, treuil, réacteur chimique, laser, numériseur, téléporteurs, collisionneur et fusion (TA5) ; ce qui
+prend du **code libre** (contrôleurs ICTA et Lua, blocs logiques à formule, terminaux). L'éolienne n'y est pas non
+plus : elle veut 41 × 41 blocs d'océan.
 
 Installation (sortie de l'appel `concevoir_installation`, SPEC §4.4) :
 ```json
-{ "nom": "Éclairage du soir", "but": "allumer les lanternes de la base à la tombée de la nuit",
-  "elements": [ { "id": "capteur", "machine": "capteur_lumiere", "x": 0, "y": 1, "z": 0 },
-                { "id": "lampe1", "machine": "lampe_mesecons", "x": 3, "y": 2, "z": 0 } ],
-  "liaisons": [ { "de": "capteur", "a": "lampe1", "type": "fil_mesecons" } ],
-  "reglages": [ { "element": "capteur", "champ": "seuil", "valeur": "8" } ] }
+{ "nom": "Éclairage du soir", "but": "allumer les lampes à la tombée de la nuit",
+  "elements": [ { "id": "cellule", "machine": "cellule_solaire", "x": 0, "z": 0 },
+                { "id": "non", "machine": "inverseur", "x": 4, "z": 0 },
+                { "id": "lampe", "machine": "lampe", "x": 8, "z": 0 } ],
+  "liaisons": [ { "de": "cellule", "a": "non", "type": "fil_mesecons" },
+                { "de": "non", "a": "lampe", "type": "fil_mesecons" } ],
+  "programmes": [ { "element": "ctrl", "modele": "bascule" } ],
+  "reglages": [ { "element": "ecran", "canal": "accueil" } ] }
 ```
-Machines, types de liaison et champs de réglage en énumérations tirées du catalogue ; positions relatives bornées
-(±16) ; compilé, bilan d'énergie (technic, techage) et plafond de machines vérifiés avant toute pose.
+Machines, types de liaison et programmes en énumérations tirées du serveur ; positions relatives bornées (±12), `y`
+seulement pour accrocher à un mur ou un plafond. Le compilateur (`installations.lua`, logique pure) décide des cases :
+machines posées au sol, injecteur collé à son coffre, portes logiques tournées, poste de commutation ajouté, fils
+tracés sans qu'un réseau en touche un autre. Il refuse avec une raison : courant insuffisant (dans technic, s'il en
+manque, plus rien ne marche), machine oubliée, deux postes, lampe à moins de 4 blocs d'une cellule solaire (elle se
+rallumerait), plafond de machines, pas de passage. Pour techage : les engrenages et les boîtes de jonction s'ajoutent
+seuls (un tronçon n'a que deux bouts ; un axe veut un engrenage à chaque coude et tous les neuf blocs, chacun prend
+1 ku), les machines se tournent dans le sens des tubes, et ce qui n'a pas pu démarrer est dit à la fin. Ce qui a été
+fabriqué par `alimenter` avec des objets de l'entrepôt reste
+« commun » (SPEC §10.6).
 
 ## 7. Le Chef — AmeBot-Cheminot1 (chef de gare)
 
@@ -369,7 +408,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | `etudier_terrain`, `terrasser`, `construire_plan`, `construire_formes`, `concevoir_batiment`, `construire_conception`, `creer_style`, `decorer`, `inspecter_chantier`, `demolir_chantier`, `concevoir_ville` | ✓ | | | | | | |
 | `se_fournir` | ✓ (`give`) | | | | | | |
 | `donner` (§4.1) | ✗ (refus) | ✓ modérée | ✓ rare | ✓ rare | ✓ généreuse | ✓ généreuse | ✓ rare |
-| `poser_machine`, `retirer_machine`, `relier`, `configurer`, `programmer`, `afficher`, `installer_ascenseur`, `inspecter_machine`, `concevoir_installation`, `construire_installation` | | ✓ | | | | | |
+| `poser_machine`, `retirer_machine`, `relier`, `configurer`, `programmer`, `afficher`, `alimenter`, `installer_ascenseur`, `inspecter_machine`, `concevoir_installation`, `construire_installation` | | ✓ | | | | | |
 | `tracer_ligne`, `poser_voie`, `poser_element`, `retirer_element`, `mettre_en_service`, `programmer_atc`, `programmer_luaatc`, `inspecter_ligne` | | | ✓ | | | | |
 | `descendre`, `creuser_galerie`, `prospecter`, `extraire_filon`, `eclairer`, `securiser`, `remonter` | | | | ✓ | ✓ | | |
 | `assembler_digtron`, `forer_digtron`, `ranger_digtron` | | | | ✓ | ✓ | | |

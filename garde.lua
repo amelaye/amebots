@@ -2,7 +2,8 @@
 -- garde.verifier(bot, operation, pos, objet) -> true, entrée du journal | false, raison, gravité ("grave"|"leger").
 -- Dans l'ordre, le premier refus gagne ; chaque refus est compté par le disjoncteur. Aucune sécurité ne repose sur
 -- le modèle : il ne fait que proposer. Opérations : « placer » (objet = nom de l'objet), « creuser », et « inventaire »
--- (le four ou le tunnelier du bot, J7, et l'entrepôt commun, J7b : ni journal ni jeton, aucun nœud ne change),
+-- (le four, le tunnelier ou une machine du bot, et l'entrepôt commun : ni journal ni jeton, aucun nœud ne change),
+-- « regler » (une machine du bot, J9), « allumer » (son allumeur de techage, au briquet, J9c),
 -- « labourer » (la houe change la terre, J7b). Les bêtes de Sillon : garde.verifier_bete. Un cycle de Digtron change
 -- plusieurs nœuds d'un coup : garde.verifier_cycle contrôle TOUTES les positions prédites, ou refuse le cycle entier.
 local M = {}
@@ -15,7 +16,28 @@ local terrain = dofile(amebots.modpath .. "/plans/terrain.lua")
 local JAMAIS_CREUSER = { "^protector:", "_locked", "chest", "door", "sign", "^advtrains", "travelnet", "bedrock",
 	"^bones:" }
 -- Liste noire de pose (docs/SPEC.md §10.1, contrôle 8 ; Q7).
-local LISTE_NOIRE = { "lava", "corium", "chernobylite", "^fire:", "tnt", "^protector:", "^digtron:auto_controller" }
+-- Le feu n'y est plus depuis le 2026-12-23 (décision de l'administratrice : il ne se propage pas sur son serveur) ;
+-- feu_dangereux, plus bas, veille au cas où un serveur le laisserait se propager.
+local LISTE_NOIRE = { "lava", "corium", "chernobylite", "tnt", "^protector:", "^digtron:auto_controller",
+	"nuclear_reactor" }
+-- Machines qui changent le monde d'elles-mêmes, plus tard et sans repasser par ici (J9) : jamais posées par un bot. On
+-- peut les nommer et les fabriquer (un piston entre dans la recette du compresseur).
+local AUTONOMES = { "^mesecons_pistons:", "^mesecons_movestones:", "^mesecons_commandblock:",
+	"^mesecons_random:removestone", "^pipeworks:deployer", "^pipeworks:dispenser", "^pipeworks:nodebreaker",
+	"^pipeworks:pump_", "^pipeworks:spigot", "^pipeworks:fountainhead", "^pipeworks:lua_tube",
+	"^technic:quarry", "^technic:constructor", "^technic:forcefield", "^technic:frame_motor", "^technic:template_motor",
+	"^technic:admin_anchor", "^technic:lv_lamp", "^digistuff:piston", "^digistuff:movestone", "^digistuff:controller",
+	"^digistuff:nic",
+	-- techage (J9c) : ce qui creuse, déplace, assèche, verse, charge la carte ou crée des objets ; la torchère, qui ne
+	-- sert qu'au pétrole ; ce qui prend du code libre
+	"^techage:.*quarry", "^techage:.*drill", "^techage:oil_", "^techage:oilexplorer", "^techage:.*movecontroller",
+	"^techage:moveblock", "^techage:.*turncontroller", "^techage:.*flycontroller", "^techage:.*doorcontroller",
+	"^techage:.*forceload", "^techage:.*digitizer", "^techage:.*waterremover", "^techage:.*sluice",
+	"^techage:.*gasflare", "^techage:ta2_winch",
+	"^techage:ta2_weight_chest", "^techage:ta4_reactor", "^techage:ta4_laser", "^techage:.*collider",
+	"^techage:ta5_fr_", "^techage:ta5_tele", "^techage:lightblock", "^techage:itemsource", "^techage:t%d_source",
+	"^techage:ta3_logic", "^techage:.*icta_controller", "^techage:.*lua_", "^techage:.*terminal",
+	"^techage:.*beduino", "^signs_bot:", "^towercrane:", "^hyperloop:", "^minecart:hopper" }
 
 local function correspond(nom, motifs)
 	for _, m in ipairs(motifs) do
@@ -24,6 +46,21 @@ local function correspond(nom, motifs)
 	return false
 end
 M.en_liste_noire = function(nom) return correspond(nom, LISTE_NOIRE) end
+-- Jamais posé par un bot : ce qu'un catalogue de construction ne doit pas proposer (sinon des refus en série, et une
+-- quarantaine sans faute).
+M.imposable = function(nom) return correspond(nom, LISTE_NOIRE) or correspond(nom, AUTONOMES) end
+
+-- Le feu se propage-t-il ici (minetest_game, enable_fire ; « auto » : pas sur un serveur), et y a-t-il de quoi ? Une
+-- flamme au-dessus d'une cheminée monte jusqu'à douze blocs.
+local PROCHE, COLONNE = 3, 12
+local function feu_dangereux(pos, sauf)
+	if not core.is_yes(core.settings:get("enable_fire") or "") then return false end
+	for _, p in ipairs(core.find_nodes_in_area({ x = pos.x - PROCHE, y = pos.y - 1, z = pos.z - PROCHE },
+			{ x = pos.x + PROCHE, y = pos.y + COLONNE, z = pos.z + PROCHE }, "group:flammable")) do
+		if not sauf or not core.get_node(p).name:find(sauf) then return true end
+	end
+	return false
+end
 
 local budgets = {} -- [bot] = { jetons, t } : seau de blocs par seconde
 
@@ -115,12 +152,31 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 				or (noeud and correspond(noeud, LISTE_NOIRE)) then
 			return S("interdit de poser ça (@1)", objet), "grave"
 		end
+		if correspond(objet, AUTONOMES) then
+			return S("interdit de poser ça (@1) : elle change le monde toute seule", objet), "leger"
+		end
+		if amebots.machines.est_lourde(objet) and amebots.machines.compter(zone) >= cfg.max_machines_zone then
+			return S("trop de machines dans cette zone (@1 au plus)", cfg.max_machines_zone), "leger"
+		end
+		if ((idef.groups or {}).igniter or 0) > 0 and feu_dangereux(pos) then
+			return S("ça prendrait feu : trop de choses brûlent autour"), "leger"
+		end
 		if source_eau_au_bord(noeud or objet, pos, zone) then return S("eau trop près du bord de la zone"), "grave" end
 	elseif op == "inventaire" then
 		-- inventaire d'un nœud : seulement le four (corps/four.lua) ou le tunnelier (corps/digtron.lua) de ce bot, ou
 		-- l'entrepôt des AmeBots (corps/coffre.lua)
-		if not commun and not amebots.four.a_lui(bot, pos) and not amebots.digtron.a_lui(bot, pos) then
+		if not commun and not amebots.four.a_lui(bot, pos) and not amebots.digtron.a_lui(bot, pos)
+				and not amebots.machines.a_lui(bot, pos) then
 			return S("ce n'est pas à toi"), "grave"
+		end
+	elseif op == "regler" then -- le menu, le programme ou l'écran d'une machine qu'il a posée (corps/machines.lua)
+		if not amebots.machines.a_lui(bot, pos) then return S("ce n'est pas à toi"), "grave" end
+	elseif op == "allumer" then -- un allumeur de techage qu'il a posé (corps/techage.lua)
+		if not a_lui then return S("ce n'est pas à toi"), "grave" end
+		if node.name ~= "techage:lighter" then return S("ça ne s'allume pas (@1)", node.name), "leger" end
+		-- une meule est fermée : seule la cheminée d'un haut fourneau fait des flammes
+		if core.find_node_near(pos, 1, "techage:charcoal") and feu_dangereux(pos, "^techage:") then
+			return S("ça prendrait feu : trop de choses brûlent autour"), "leger"
 		end
 	elseif op == "puiser" then
 		if zone.type ~= "ferme" then return S("l'eau se puise dans ta zone de ferme"), "leger" end
@@ -157,8 +213,8 @@ function M.verifier(bot, op, pos, objet, noeud)
 		core.log("action", ("[amebots] refus %s %s %s : %s"):format(bot, op, core.pos_to_string(pos), raison))
 		return false, raison, gravite
 	end
-	-- un inventaire ne change aucun nœud : ni journal d'annulation, ni jeton
-	if op == "inventaire" then return true end
+	-- un inventaire ou un réglage ne change aucun nœud, un allumeur reste celui qu'il a posé : ni journal, ni jeton
+	if op == "inventaire" or op == "regler" or op == "allumer" then return true end
 	-- 10. journal d'annulation AVANT l'effet, puis jeton à usage unique pour la sentinelle
 	local entree = amebots.annulation.noter(bot, pos, zone.id, op)
 	amebots.sentinelle.emettre(bot, op, pos)
@@ -223,6 +279,27 @@ function M.autoriser_coupe(bot, positions)
 	for i, pos in ipairs(positions) do
 		entrees[i] = amebots.annulation.noter(bot, pos, amebots.zones.zone_de_travail(bot, pos).id, "coupe")
 	end
+	return entrees
+end
+
+-- Un objet qui se pose sur plusieurs cases d'un coup (cabine, porte palière, treuil d'ascenseur : J9), et qui écrit
+-- lui-même les autres : toutes les cases sont contrôlées avant, un seul refus refuse tout. Renvoie les entrées du
+-- journal (à compléter), ou nil, raison.
+function M.verifier_groupe(bot, objet, positions)
+	for _, pos in ipairs(positions) do
+		local raison, gravite = controles(bot, "placer", pos, objet, true)
+		if raison then
+			amebots.disjoncteur.refus(bot, gravite, raison)
+			core.log("action", ("[amebots] refus %s groupe %s : %s"):format(bot, core.pos_to_string(pos), raison))
+			return nil, raison
+		end
+	end
+	if not budget_ok(bot) then return nil, S("trop vite") end
+	local entrees = {}
+	for i, pos in ipairs(positions) do
+		entrees[i] = amebots.annulation.noter(bot, pos, amebots.zones.zone_de_travail(bot, pos).id, "placer")
+	end
+	amebots.sentinelle.emettre(bot, "placer", positions[1])
 	return entrees
 end
 

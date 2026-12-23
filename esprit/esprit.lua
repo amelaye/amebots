@@ -22,12 +22,13 @@ local ferme = dofile(mp .. "/outils/ferme.lua")
 local elevage = dofile(mp .. "/outils/elevage.lua").init(ferme)
 local collab = dofile(mp .. "/outils/collab.lua")
 local bois = dofile(mp .. "/outils/bois.lua")
+local ateliers = dofile(mp .. "/outils/machines.lua")
 local vie = dofile(mp .. "/esprit/vie.lua")
 conception.init(construction)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
 local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif,
-	vie = vie, conception = conception, bois = bois }
+	vie = vie, conception = conception, bois = bois, ateliers = ateliers }
 vie.init(M)
 local f = file_mod.nouvelle()
 M.file = f
@@ -94,10 +95,11 @@ function M.outils(fiche)
 			end
 		end
 	end
-	for _, famille in ipairs({ construction, conception, mine, digtron, ferme, elevage, collab.dons }) do -- de métier
+	-- de métier
+	for _, famille in ipairs({ construction, conception, ateliers, mine, digtron, ferme, elevage, collab.dons }) do
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (not famille.disponible or famille.disponible()) then
-				if famille == conception then conception.preparer_defs() end
+				if famille == conception or famille == ateliers then famille.preparer_defs() end
 				t.liste[#t.liste + 1] = nom
 				t.defs[nom] = famille.defs[nom]
 			end
@@ -238,9 +240,9 @@ local function besoin(nom)
 	end
 	if manque then return { texte = manque.texte, force = 45 } end
 	-- une envie se dit une fois, à qui a de quoi la combler (SPEC §7.9)
-	local e, vers = amebots.carnet.envie_a_dire(nom)
-	return e and { force = 25, vers = vers, envie = e.id, texte = ("tu aimerais avoir : %s%s"):format(
-		amebots.savoir().nom(e.objet), e.raison ~= "" and (", " .. e.raison) or "") } or nil
+	local envie, vers = amebots.carnet.envie_a_dire(nom)
+	return envie and { force = 25, vers = vers, envie = envie.id, texte = ("tu aimerais avoir : %s%s"):format(
+		amebots.savoir().nom(envie.objet), envie.raison ~= "" and (", " .. envie.raison) or "") } or nil
 end
 
 -- Contexte de parole d'une décision : réponse à un humain, à un bot, ou parole spontanée.

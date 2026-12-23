@@ -78,6 +78,23 @@ function M.apres_action(bot, op, pos, ancien, attendu)
 	return false
 end
 
+-- Objet à plusieurs cases (garde.verifier_groupe) : ses autres cases sont écrites sans callback. Chacune doit porter ce
+-- qui était prévu (est(nom)), ou rien n'a changé (la pose a échoué). Renvoie vrai si tout est en place.
+function M.apres_groupe(bot, entrees, est)
+	local change, faux = false, nil
+	for _, e in ipairs(entrees) do
+		jetons[cle(bot, "placer", e.pos)] = nil
+		local nom = core.get_node(e.pos).name
+		if nom ~= e.ancien.name then change = true end
+		if not est(nom) then faux = faux or e end
+	end
+	if not faux then return true end
+	if change then
+		infraction(bot, "placer (résultat imprévu : " .. core.get_node(faux.pos).name .. ")", faux.pos)
+	end
+	return false
+end
+
 -- Cycle de tunnelier (docs/SPEC.md §10.7) : Digtron écrit le monde lui-même, et prévient les autres mods avec SON
 -- faux joueur, sans nom : les callbacks ci-dessus ne le voient pas. La sentinelle photographie donc la machine et ses
 -- alentours avant, et compare après : seules les positions prédites ont le droit d'avoir changé, et comme prévu.

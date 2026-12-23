@@ -143,6 +143,24 @@ T.describe("déplacement : carte chargée avant le chemin", function()
 		T.eq(#charges, 0, "trop loin : rien de chargé (find_path refuserait de toute façon)")
 	end)
 
+	-- constaté le 2026-12-23 (scénario eclairage_auto) : une minute suspendu au-dessus d'une lampe à poser sous un arbre
+	T.it("en vol, la cible sous un toit : il suit le sol au lieu de rester bloqué au-dessus", function()
+		banc()
+		local vrai = core.get_node
+		core.get_node = function(p) -- un feuillage de x = 5 à 30 en y = 13, qui descend jusqu'à y = 11 en x = 8
+			local plein = p.x >= 5 and p.x <= 30 and p.y == 13 or p.x == 8 and p.y >= 11 and p.y <= 13
+			return { name = p.y <= 8 and "default:dirt" or plein and "default:leaves" or "air" }
+		end
+		core.registered_nodes["default:leaves"] = { walkable = true, groups = { leaves = 1 } }
+		core.get_node_or_nil = core.get_node
+		local vers
+		core.find_path = function(a, b) vers = b; return { a, b } end
+		local ch = amebots.deplacement.chemin("AmeBot-Inge1", { x = 0, y = 9.5, z = 0 }, { x = 15, y = 11, z = 0 }, "vol")
+		T.ok(ch and vers, "chemin au sol demandé")
+		T.eq(vers.y, 9, "jusqu'au sol, sous la cible")
+		core.get_node = vrai
+	end)
+
 	T.it("debout sous y = 0 (pieds à -2,5) : le départ est le bloc des pieds, pas la roche d'en dessous", function()
 		T.env({ settings = { amebots_territoire = "-200,-200,200,200" } })
 		local noeud = amebots.presence.entite.noeud

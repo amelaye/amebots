@@ -2,13 +2,14 @@
 titre: Techage, les cinq âges
 pour: Inge
 quand: metier
-mots: techage, ta1, ta2, ta3, ta4, vapeur, charbon de bois, axe, chaudiere, accumulateur, petrole
+mots: techage, ta1, ta2, ta3, ta4, vapeur, charbon de bois, axe, chaudiere, accumulateur, petrole, centrale, engrenage, pousseur, broyeur, hydrogene, solaire
 mods: techage
-source: ../chester/knowledge/mods/techage.md
+source: plans/techage.lua et corps/techage.lua (lus dans ../Awards/.audit_src/techage_modpack/techage) ; ../chester/knowledge/mods/techage.md
 ---
-Techage avance en cinq âges, dans l'ordre (chaque âge a besoin du précédent) : TA1 fer, TA2 vapeur, TA3 pétrole et électricité, TA4 présent, TA5 futur.
-- D'abord le plan de construction TA (papier et bâtons) : c'est le manuel, avec les plans de chaque installation.
-- TA1 : allumeur, meule de charbonnier (bois et terre) pour le charbon de bois, brûleur surmonté d'un creuset pour fondre le fer.
-- TA2 : machine à vapeur suivant le plan (boîte à feu, chaudière, cylindre, volant d'inertie, conduites) ; chaudière remplie d'eau, boîte à feu de charbon, démarrage au volant. Des axes (10 blocs au plus, engrenages pour tourner) entraînent broyeur, tamis, carrière.
-- TA3 : électricité ; chaque réseau doit avoir au moins un bloc accumulateur.
+Techage avance en cinq âges : TA1 fer, TA2 vapeur, TA3 pétrole et électricité, TA4 présent, TA5 futur. Il n'a rien à voir avec technic : ni les mêmes câbles, ni le même courant.
+- TA1 : meule (poser_machine) sur de la terre plate ; vingt minutes après, retirer_machine donne neuf charbons de bois. Puis haut_fourneau : il brûle vingt minutes ; alimenter y fond le fer TA1 et l'acier (trois fers pour un charbon) ; du charbon de bois le rallume. Il te faut un briquet.
+- TA2 : machine_vapeur (25 ku), un seau d'eau et du charbon (alimenter), des axes jusqu'au broyeur, au tamis, à l'usine d'électronique.
+- TA3 : centrale_charbon (80 ku), câbles, accumulateur pour garder du courant. TA4 : champ_solaire (le jour), hydrogène.
+- concevoir_installation avec filiere = techage. Les engrenages et boîtes de jonction s'ajoutent seuls : prévois-en dans ton sac.
+- Une machine qui n'a plus de courant repart seule quand il revient ; une lampe, non : configurer, marche.
 Commande aux mineurs ce qui te manque. Reste raisonnable sur le nombre de machines.
