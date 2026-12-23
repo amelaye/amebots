@@ -582,6 +582,15 @@
    ]
   },
   {
+   "attendre": {
+    "log": {
+     "motif": "bêtes reposées"
+    }
+   },
+   "delai": 15,
+   "nom": "les brebis ont eu leurs cinq minutes de repos"
+  },
+  {
    "dit": [
     "dev",
     "Sillon, FERME_4 : fais grandir le troupeau"
@@ -664,10 +673,20 @@
    "verifier": {
     "prompt": {
      "bot": "Sillon",
+     "motif": "16 repas donné\\(s\\)"
+    }
+   },
+   "nom": "le couple a mangé de quoi faire un petit"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Sillon",
      "motif": "1 petit\\(s\\) né"
     }
    },
-   "nom": "un agneau est né"
+   "nom": "un agneau est né, et se porte bien (mobs_redo le pose un demi-bloc dans le sol : il peut ne pas survivre)",
+   "mode": "mesure"
   },
   {
    "verifier": {

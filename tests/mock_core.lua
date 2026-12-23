@@ -264,6 +264,28 @@ function Mock.new(opts)
 		end
 		function inv:get_stack(l, i) return ItemStack(listes[l][i]) end
 		function inv:set_stack(l, i, p) listes[l][i] = ItemStack(p) end
+		-- piles de 99, comme le moteur par défaut
+		function inv:add_item(l, p)
+			p = ItemStack(p)
+			local nom, n = p:get_name(), p:get_count()
+			for tour = 1, 2 do -- les piles entamées d'abord, puis les cases vides
+				for i, q in ipairs(listes[l]) do
+					local place = (tour == 1 and q:get_name() == nom and not q:is_empty()) and 99 - q:get_count()
+						or (tour == 2 and q:is_empty()) and 99 or 0
+					local k = math.min(n, math.max(0, place))
+					if k > 0 then listes[l][i], n = ItemStack(nom .. " " .. (q:get_count() + k)), n - k end
+				end
+			end
+			return ItemStack(n > 0 and (nom .. " " .. n) or "")
+		end
+		function inv:room_for_item(l, p)
+			p = ItemStack(p)
+			local libre = 0
+			for _, q in ipairs(listes[l]) do
+				libre = libre + (q:is_empty() and 99 or q:get_name() == p:get_name() and 99 - q:get_count() or 0)
+			end
+			return libre >= p:get_count()
+		end
 		return inv
 	end
 

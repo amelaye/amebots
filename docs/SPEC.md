@@ -186,12 +186,14 @@ Ordre fixe, du plus stable au plus variable (Ollama réutilise le cache du préf
 |---|---|---|
 | 1. Commun | règles AIM, autorité, dialogue (langue), collaboration, sécurité, secret des AmeBots (`bots/competences/commun/`), format de réponse | ≤ 3 500 car. (3 401 mesurés le 2026-12-15 ; retirer avant d’ajouter), identique pour tous |
 | 2. Persona | voix, caractère, exemples (fiche du bot) | ≤ 1 400 car. |
-| 3. Outils du bot | catalogue compact (nom, paramètres, une ligne) | ≤ 2 200 car. (grand gabarit : 2 400) |
+| 3. Outils du bot | catalogue compact (nom, paramètres, une ligne) | ≤ 2 800 car. (grand gabarit : 3 000) |
 | 4. Compétences métier | 1 ou 2 fiches choisies par mots-clés de l'événement (après les outils : elles changent d'un appel à l'autre, le préfixe 1–3 reste en cache) | ≤ 2 × 1 600 car. |
 | 5. État | position (repère le plus proche), zone, tâche, inventaire résumé, dernier résultat, joueurs connectés à proximité (noms seulement) | ≤ 800 car. |
 | 6. Consignes de l'admin | permanentes, toujours présentes | ≤ 10 consignes |
 | 7. Mémoire | souvenirs pertinents (top 6) | ≤ 900 car. |
-| 8. Commandes | ouvertes qui concernent le bot | ≤ 5 |
+| 7 bis. Leçons | celles du carnet qui ont un mot commun avec l'événement (J8) | 3, ≤ 480 car. |
+| 8. Commandes | ouvertes qui concernent le bot (J8) | ≤ 5, ≤ 900 car. |
+| 8 bis. Projets | les siens, avec l'étape en cours, et ceux d'un collègue qui compte sur lui (J8) ; puis ce qui lui manque pour travailler, à commander | ≤ 600 car. |
 | 9. Conversation | `<conversation>` : 10 dernières lignes entendues, auteur marqué `[ADMIN]`, `[CONFIANCE]`, `[BOT]` (les joueurs ordinaires n'y figurent pas, §6.1) | ≤ 1 500 car. |
 | 9 bis. Humeur | les deux émotions les plus fortes et leur cause (§7.7) ; absent si le bot est calme | ≈ 300 car. |
 | 10. Événement | ce qui déclenche la décision | ≤ 400 car. |
@@ -207,7 +209,7 @@ modèles) ne sont qu'un point de départ et un repli. Ce qui est génératif :
 | Quoi | Qui | Comment | Garde-fou |
 |---|---|---|---|
 | Décisions, paroles | tous | chaque décision (§4.2) | outils et bornes |
-| **Projets personnels** | tous | « rêverie » : à l'invocation puis une fois par jour de jeu, le bot imagine 1 à 3 projets (nom, but, lieu souhaité, étapes) qu'il poursuit, ajuste, abandonne, et annonce | territoire, zones, taille (§9.6) |
+| **Projets personnels** | tous | « rêverie » (`esprit/vie.lua`) : quand il n'a **aucun projet en cours**, au plus une fois par `amebots_reverie` (1 200 s, un jour de jeu), le bot imagine 1 à 3 projets (nom, but, lieu souhaité, étapes) qu'il poursuit, ajuste, abandonne, et annonce | territoire, zones, taille (§9.6) |
 | **Conception de bâtiments** | Archi | `concevoir_batiment` : un appel dédié où le modèle écrit un **programme architectural** structuré (volumes, étages, pièces, toits, ouvertures, ornements, matériaux) ; le Corps le compile en blocs, le vérifie, le construit, le mesure ; Archi corrige | schéma borné, compilateur, garde-fous ; matériaux choisis **parmi les nœuds réels** proposés |
 | **Styles** | Archi | `creer_style` : elle compose une palette nommée à partir des nœuds réels du registre | nœuds vérifiés ; liste noire |
 | **Carnet d'Archi** | Archi | conceptions et styles réussis gardés, réutilisés, déclinés : son répertoire grandit avec le temps | taille bornée |
@@ -215,7 +217,7 @@ modèles) ne sont qu'un point de départ et un repli. Ce qui est génératif :
 | **Lignes** | le Chef | il invente ses lignes, ses gares et leurs noms, ses horaires (ATC générés puis validés par la grammaire) | territoire, grammaire ATC |
 | **Ville** | Archi (conception), tous (parcelles) | `concevoir_ville` : un appel long où le modèle écrit un **programme urbain** (nom, caractère, tracé, quartiers, parcelles avec fonction et style, place, gare, entrée de mine) ; le Corps le compile en plan de ville ; chaque bot y prend ensuite les parcelles de son métier (§7.5) | emprise ≤ `amebots_ville_cote_max`, une ville à la fois, parcelles ≤ 32, garde-fous inchangés ; sans validation dans le territoire (Q20) |
 | **Télésièges** | Treuil | il choisit ce qu'il relie (ville, mine, sommets) et nomme ses lignes ; le tracé est compilé à partir de stations modèles relues | territoire, couloir, garde-fous, boucle essayée à vide |
-| **Leçons apprises** | tous | « bilan » en fin de tâche : le modèle tire une leçon (« à -200 dans la mine est, beaucoup de lave ») ; carnet de 30 leçons par bot, injectées quand elles sont pertinentes, lisibles par l'admin (`/amebots carnet <bot>`) | bornées, effaçables |
+| **Leçons apprises** | tous | « bilan » après un travail d'une minute au moins, ou raté, au plus un par `amebots_bilan` (1 800 s) : le modèle tire une leçon (« à -200 dans la mine est, beaucoup de lave ») ; carnet de 30 leçons par bot, injectées quand elles sont pertinentes, lisibles par l'admin (`/amebots carnet <bot>`) | bornées, effaçables |
 
 Ce qui **n'est pas** génératif, volontairement :
 - les **faits** (recettes, profondeurs, noms d'objets) : registre réel du serveur (sur AIM, ses mods), lu par le mod
@@ -443,12 +445,19 @@ Mod storage, liste bornée (100 entrées, purge des terminées après 24 h) :
 - Créée par `commander`, traitée par `repondre_commande` et `livrer` (`docs/OUTILS.md`). Le destinataire est notifié
   (événement, priorité 3). Les commandes ouvertes qui concernent un bot sont dans son prompt : c'est ce qui garantit
   que les bots **se comprennent** même si leurs phrases sont fleuries.
-- Une commande de travaux n'est acceptable que si le lieu est dans une zone du destinataire.
+- Une commande de travaux n'est acceptable que si le lieu est dans une zone du destinataire, à la base, ou dans une zone
+  du client : accepter l'y **invite** (sous-zone areas), et l'invitation finit avec la commande.
+- Bornes (J8, `collab.lua`) : 5 commandes en cours par bot, pas de doublon, une demi-heure avant de redemander ce qui
+  vient d'être refusé ; sans nouvelle pendant trois jours, une commande est annulée.
+- `/amebots commandes [bot]` : le tableau, pour l'administratrice et les joueurs de confiance.
 - Les humains ne peuvent pas créer de commande (phase 1).
 
 ### 7.2 Livraison
 Physique : le livreur va à l'**entrepôt des AmeBots** (coffre de la zone `base`, repère `entrepot`) ou à moins de
-3 blocs du destinataire, et transfère les objets d'inventaire à inventaire. Jamais dans un coffre d'humain.
+3 blocs du destinataire, et transfère les objets d'inventaire à inventaire. Jamais dans un coffre d'humain. Le Lua
+choisit : en main propre si le client est là et accessible, sinon l'entrepôt, où sa livraison lui est **réservée** (un
+blessé peut pourtant y prendre à manger). Une commande tenue rapproche les deux bots, un refus agace un peu (§7.8) ;
+jamais l'inverse : aucun sentiment ne change une réponse.
 
 ### 7.3 Flux prévus
 | Fournisseur | Client | Quoi |
@@ -467,9 +476,12 @@ Physique : le livreur va à l'**entrepôt des AmeBots** (coffre de la zone `base
 | le Chef | tous | ligne entre les zones des bots (libre dans le territoire, Q14) |
 
 ### 7.4 Projets
-Carnet de projets (mod storage) : `{ id, nom, responsable, participants, lieu, etat, etapes (texte court) }`,
+Carnet de projets (`carnet.lua`, mod storage, par bot) : `{ id, nom, but, etapes, fait, lieu, avec, etat }`,
 alimenté par les projets personnels générés (§4.4) et par les projets communs. Un projet de plus de 32 blocs de
 côté exige une **validation** de l'administratrice (§9.6), sauf la ville (§7.5).
+
+Une étape ne se coche que si le bot a réussi quelque chose depuis la précédente : un projet ne finit pas en paroles.
+À sa réflexion d'inactivité, un bot qui a un projet s'y remet.
 
 ### 7.5 La ville (Q20)
 Sans plan d'ensemble, sept bots autonomes font un hameau : chaque bâtiment est soigné, mais posé au hasard. Le
@@ -572,6 +584,31 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
 - `/amebots liens [bot]` : qui ressent quoi pour qui, et le dernier tournant ; l'administratrice seule (`status`, ouvert
   à tous, n'en dit rien). `amebots_emotions = false` éteint tout.
 
+### 7.9 Partager, avoir envie, se débrouiller (demandes de l'administratrice, 2026-12-23)
+« Qu'ils se redistribuent les ressources selon leurs envies. » « Ils peuvent abattre les arbres s'ils le veulent. »
+« Selon leur caractère et leur débrouillardise, qu'ils sachent employer la tronçonneuse, voire demander de l'aide. »
+- **Envies** (`carnet.lua`) : trois objets au plus par bot, avec la raison ; dites par l'outil `envie`, nées d'une rêverie,
+  ou d'un fait (ce qui lui manque pour fabriquer). Elles passent en trois jours, ou quand il a ce qu'il voulait. Il en
+  parle une fois, en causerie, à qui peut la combler.
+- **Partager** (outil `partager`) : chacun lit ce que d'autres aimeraient **et qu'il a** ; il donne ce qu'il veut, à qui il
+  veut, ou garde. Le modèle décide ; ses liens et son humeur sont dans son prompt. En main propre, sinon à
+  l'entrepôt, réservé. Un cadeau fait plaisir et rapproche ; qui voulait la même chose est un peu jaloux. Bornes :
+  six par heure, pas de renvoi le jour même, jamais ce qui est promis ni les fournitures d'Archi.
+- **Abattre** (outil `abattre`, `outils/bois.lua`), à tous : des arbres **sauvages** seulement (`plans/bois.lua` : troncs sur
+  de la terre, vrai feuillage ; jamais une poutre, un jardin, un tronc posé par un bot), jamais chez un humain ni chez un
+  autre bot. À la hache, comme un joueur : il coupe le pied, grimpe sur des blocs qu'il pose sous lui jusqu'à la cime
+  (24 blocs au plus), redescend en les reprenant, et replante s'il a une pousse. Une coupe interrompue en l'air : il
+  redescend dès qu'il est libre. Douze arbres par bot et par jour réel (`amebots_arbres_jour`).
+- **Tronçonneuse de technic** (`corps/tronconneuse.lua`) : un seul geste prend tout ce qui se touche. Coupe calculée
+  avant, chaque bloc vérifié, un refus annule tout, la sentinelle compare avant et après ; 250 blocs au plus. Faits du
+  mod : à plat elle ne coupe rien ; sa sécurité bloque sur un tronc orienté, ce qui arrive à des arbres sauvages.
+- **Débrouillardise** : champ `debrouillardise:` de la fiche, de 1 à 5. Pour comprendre seul la tronçonneuse, il faut
+  6 − n essais, un de plus pour un peureux. Su une fois, su pour toujours. Un débrouillard pense de lui-même à l'outil
+  qu'il porte ; un autre se voit suggérer de demander de l'aide.
+- **Aide** (`commander`, type `aide`) : un collègue vient lui **montrer** un outil, s'il sait lui-même s'en servir, ou fait
+  quelque part ce qu'il n'arrive pas à faire.
+- Aucun de ces choix ne change l'obéissance, les garde-fous ni les soupapes.
+
 ## 8. Mémoire
 
 | Mémoire | Contenu | Limite | Persistance |
@@ -619,7 +656,8 @@ de… » écrit par un autre joueur ne vaut rien). Comparaison exacte des noms (
 | `signaler <bot> [raison]` | prévient l'admin et les joueurs de confiance ; **alerte seulement**, aucun effet sur le bot (Q13) | **tous** |
 | `journal <bot> [n]` | n dernières décisions (résumé) | admin |
 | `liens [bot]` | ce que les bots ressentent les uns pour les autres, dernier tournant (§7.8) | admin |
-| `carnet <bot> [effacer <id>]` | projets, leçons apprises, conceptions et styles (Archi) ; effacer une leçon ou une conception | admin (lecture : confiance aussi) |
+| `commandes [bot]` | tableau des commandes entre bots, les plus récentes d'abord (§7.1) | admin, confiance |
+| `carnet <bot> [effacer <L3\|P1\|C2>]` | projets, leçons apprises, conceptions et styles (Archi) ; effacer une leçon (L), un projet (P) ou une conception (C) | admin (lecture : confiance aussi) |
 | `ville [voir\|suspendre\|reprendre\|abandonner]` | plan de ville, avancement par parcelle et par bot ; suspendre gèle les prises de parcelles ; abandonner fige la ville sans rien démolir (§7.5) | admin (voir : confiance aussi) |
 | `oublie <bot>` | efface les souvenirs | admin |
 | `privs sync <bot>` | réapplique les privilèges de la fiche | admin |
@@ -809,6 +847,9 @@ stationnaire au-dessus de la zone d'un humain.
   demander (il reçoit « occupé ») : le bot offre de lui-même, selon son caractère (il voit les joueurs proches dans son
   état), ou à la demande de l'admin ou d'un joueur de confiance. Chaque don est journalisé et visible dans
   `/amebots incidents`.
+  Fait au J8 (`dons.lua`) : le jour est le jour réel ; « gagné lui-même » se compte (`corps/inventaire.lua`) : ce qui
+  vient de l'entrepôt ou d'une livraison, et ce qu'on en fabrique, ne s'offre pas. Don interdit (arme, monnaie,
+  fourniture, Archi) : refus grave ; plafond, distance, sac plein : refus léger.
 
 ### 10.7 Soupapes de sécurité (Q1 : exigence de l'administratrice)
 Les garde-fous refusent ce qui est interdit ; les soupapes prévoient le cas où **cela ne suffit pas** (bug du code,
@@ -843,7 +884,7 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
    `/rollback` si `enable_rollback_recording` est actif (enregistrement des actions faites au nom d'un faux joueur à
    vérifier).
 6. **Alertes** : message privé aux admins et joueurs de confiance connectés, ligne `[amebots] ALERTE …` dans le
-   journal du serveur, liste des incidents non lus montrée à l'admin à sa connexion.
+   journal du serveur, liste des incidents non lus montrée à l'admin à sa connexion (J8 : les 5 derniers, et leur nombre).
 7. **Soupape de charge** : lag du serveur (§5.2).
 8. **Mise en service prudente** (Q16 : oui) : le territoire commence restreint à un carré d'essai de 200 × 200 en son
    centre (§12.1), puis il est élargi par réglage.
@@ -917,6 +958,7 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 | `telesiege` | Treuil | couloir de largeur ≤ 9 le long du tracé, du sol à 5 blocs au-dessus du câble ; deux stations ≤ 16 × 16 | créé par `tracer_telesiege` si tout passe les contrôles ; sans validation dans le territoire (Q24) |
 | `cueillette` | Sillon | ≤ 32 × 32 au sol, surface seulement | plantes seulement ; fermée à la fin de la cueillette |
 | `couloir` | le Chef | largeur 7, hauteur 8, le long d'un tracé | créé par `tracer_ligne` si tout le couloir passe les contrôles (Q14 : sans validation dans le territoire) |
+| `bois` | tous, par l'outil `abattre` | ≤ 32 × 32 au sol, hauteur ≤ 40 | une par bot, hors du plafond ; troncs, feuilles, pousses, et de quoi grimper (§7.9) |
 | `ville` | Archi (`concevoir_ville`) | emprise ≤ `amebots_ville_cote_max` (128) de côté, du sol −16 à +48 | une seule ; sans validation dans le territoire (Q20) ; hors du plafond de zones ; dedans, on n'agit que sur ses parcelles (§7.5) |
 | `base` | admin (ou première invocation, au repère `base`) | ≤ 32 × 32 | entrepôt, four, coffres communs ; partagée par les sept ; le garde-manger y est |
 - À l'ouverture : entièrement dans le territoire ; aucune zone areas ni bloc de protection d'un humain dans la zone
@@ -988,6 +1030,9 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_sante_soin` | 10 | sous ce nombre de points de vie (sur 20), le bot mange pour se soigner (§7.6) |
 | `amebots_malaises_max` | 3 | malaises d'un bot en une heure avant pause et alerte (§10.7) |
 | `amebots_troupeau_espece_max` / `amebots_troupeau_max` | 8 / 24 | bêtes de Sillon par espèce / en tout |
+| `amebots_reverie` | 1200 | secondes entre deux rêveries d'un bot sans projet (§4.4) ; 0 : jamais |
+| `amebots_bilan` | 1800 | secondes entre deux bilans d'un bot (§4.4) ; 0 : jamais |
+| `amebots_arbres_jour` | 12 | arbres sauvages qu'un bot peut abattre par jour réel (§7.9) ; 0 : jamais |
 | `amebots_dons_actifs` | true | interrupteur général des dons (plafonds par caractère : §10.6, champ `generosite:` des fiches) |
 | `amebots_journal_entrees` | 100 | décisions gardées par bot dans le journal (anneau) |
 

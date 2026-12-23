@@ -211,6 +211,14 @@ local function ramasser(bot, t, e)
 	return "attendre"
 end
 
+-- La bête menée retrouve l'ordre qu'elle avait (« stand » si elle est retenue pour toute la tâche).
+local function lacher_menee(t)
+	local e = t and t.menee
+	if not e then return end
+	t.menee = nil
+	if e.ent.object and e.ent.object:get_pos() then e.ent.order = e.ordre or "" end
+end
+
 -- Étape « mener » : e = { ent, vers (centre de l'enclos) ou vers_bete (une autre bête) }. Le bot rejoint la bête,
 -- puis marche vers l'enclos ; elle passe où il est passé, TRAINE pas derrière lui (par-dessus la clôture aussi,
 -- puisqu'il l'enjambe).
@@ -235,7 +243,7 @@ local function mener(bot, t, e)
 			e.fini, e.pourquoi = arrive and "oui" or "non", r
 		end)
 		if not parti then
-			M.lacher(t)
+			lacher_menee(t)
 			return "echec", pourquoi
 		end
 		return "patienter"
@@ -250,25 +258,27 @@ local function mener(bot, t, e)
 		e.ent.object:set_pos({ x = cible.x, y = cible.y - e.bas + 0.05, z = cible.z })
 	end
 	if not e.fini then return "patienter" end
-	M.lacher(t)
+	lacher_menee(t) -- elle seule : une autre attend peut-être encore son tour
 	if e.fini == "non" then return "echec", e.pourquoi end
 	-- arrivée : la bête finit sur la place du bot, au milieu de l'enclos
 	e.ent.object:set_pos({ x = p.x, y = p.y - e.bas + 0.1, z = p.z })
 	t.menees = (t.menees or 0) + 1
+	-- un couple réuni est libre aussitôt : figés l'un sur l'autre contre la clôture, leur agneau, né sur leur dos, n'était
+	-- plus dans l'enclos trois secondes après (constaté au J8, trace de l'intégration)
+	for _, ent in ipairs(e.vers_bete and { e.ent, e.vers_bete } or {}) do
+		if ent.amebots_retenue then ent.order, ent.amebots_retenue = "", nil end
+	end
 	return "suivante"
 end
 
--- La bête menée et celles retenues retrouvent leur liberté (fin de l'étape ou de la tâche, ou /stop).
+-- La bête menée et celles retenues retrouvent leur liberté (fin de la tâche, ou /stop).
 function M.lacher(t)
+	lacher_menee(t)
 	for _, ent in ipairs(t and t.retenues or {}) do
 		if ent.object and ent.object:get_pos() and ent.order == "stand" then ent.order = "" end
 		ent.amebots_retenue = nil
 	end
 	if t then t.retenues = nil end
-	local e = t and t.menee
-	if not e then return end
-	t.menee = nil
-	if e.ent.object and e.ent.object:get_pos() then e.ent.order = e.ordre or "" end
 end
 
 local function immobiliser(t, ent)
@@ -346,12 +356,13 @@ function M.places(bot, espece)
 end
 
 -- Étape « recenser » : le temps que le moteur réveille les bêtes de ces blocs, puis e.suite(betes) -> étapes en plus,
--- ou nil, raison. e : { r, y, lieu (où noter le compte), suite, reveil (secondes, 3 par défaut) }.
+-- ou nil, raison. e : { r, y, lieu (où noter le compte), suite, reveil (secondes, 3 par défaut), tenir (blocs à garder
+-- actifs dès maintenant, à la place de ceux de la tâche) }.
 function M.recenser(bot, champs)
 	local e = { op = "recenser", pos = { x = champs.r.x0, y = champs.y, z = champs.r.z0 } }
 	for k, v in pairs(champs) do e[k] = v end
 	e.faire = function(b, t)
-		e.debut = e.debut or maintenant()
+		if not e.debut then e.debut, t.tenir = maintenant(), e.tenir or t.tenir end
 		if maintenant() - e.debut < (e.reveil or REVEIL) then return "patienter" end
 		local p1, p2 = M.boite(e.r, e.y)
 		local centre = { x = (e.r.x0 + e.r.x1) / 2, y = e.y, z = (e.r.z0 + e.r.z1) / 2 }

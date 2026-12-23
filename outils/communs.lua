@@ -43,13 +43,13 @@ M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "ob
 -- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
 local function types_ouvrables()
 	local t = {}
-	for n in pairs(amebots.zones.TYPES) do if n ~= "base" then t[#t + 1] = n end end
+	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" then t[#t + 1] = n end end
 	table.sort(t)
 	return t
 end
 
 -- Objet du sac désigné par son identifiant ou son nom en jeu (exact, sinon un morceau unique), ou nil, raison.
-local function dans_le_sac(liste, texte_objet)
+function M.dans_le_sac(liste, texte_objet)
 	local t = tostring(texte_objet or ""):match("^%s*(.-)%s*$")
 	local ids, vus = {}, {}
 	for _, p in ipairs(liste) do
@@ -112,55 +112,75 @@ local function place_du_coffre(bot)
 	return pos, objet
 end
 
-function M.coffre(bot, args, fini)
+-- Trajet à l'entrepôt, puis dépôt ou retrait de n × id (outils `coffre` et `livrer`). fini(ok, raison, nombre).
+function M.au_coffre(bot, sens, id, n, fini)
 	local coffre, pos = amebots.coffre, amebots.coffre.position()
-	local contenu = coffre.contenu()
+	local etapes = {}
+	if not pos then
+		if sens ~= "deposer" then return refus("il n'y a pas encore d'entrepôt") end
+		local objet
+		pos, objet = place_du_coffre(bot)
+		if not pos then return refus(objet) end
+		if objet == id then return refus("c'est le coffre à poser : dépose autre chose") end
+		etapes[1] = { op = "placer", pos = pos, nom = objet, param2 = 0 }
+	end
+	local depuis = coffre.devant(pos, amebots.deplacement.libre, porte)
+	if not depuis then return refus("on ne peut pas s'approcher de l'entrepôt") end
+	etapes[#etapes + 1] = { op = "coffre", pos = pos, depuis = depuis, faire = coffre.etape, sens = sens, nom = id, n = n }
+	amebots.taches.lancer(bot, "coffre", etapes, function(ok, raison, t)
+		local fait = t and t.deplaces or 0
+		if fait > 0 then return fini(true, nil, fait) end
+		fini(false, texte(tostring(raison or (t and t.derniere) or "rien n'a bougé")) or ok, 0)
+	end)
+	return { ok = true, resume = "tu vas à l'entrepôt", duree = "tache" }
+end
+
+local FOURNITURES = "ce sont tes fournitures (ou ce que tu en as fait) : elles servent à bâtir, pas aux autres"
+
+-- Objet du sac qu'il a le droit de mettre en commun, ou nil, raison.
+function M.a_partager(bot, objet)
+	local inv = amebots.actions.inventaire
+	local id, err = M.dans_le_sac(inv.get(bot):get_list("main"), objet)
+	if id and inv.est_fourniture(bot, id) then return nil, FOURNITURES end
+	return id, err
+end
+
+function M.coffre(bot, args, fini)
+	local contenu = amebots.coffre.contenu()
 	if args.operation == "voir" then
-		if not pos then return { ok = true, resume = "il n'y a pas encore d'entrepôt", duree = "instant" } end
+		if not amebots.coffre.position() then
+			return { ok = true, resume = "il n'y a pas encore d'entrepôt", duree = "instant" }
+		end
 		return { ok = true, duree = "instant", resume = "à l'entrepôt : " .. (next(contenu)
 			and liste_en_clair(contenu, 12) or "rien") }
 	end
 	if not args.objet then return refus("quel objet ?") end
-	local deposer = args.operation == "deposer"
-	local etapes = {}
-	local id, err
-	if deposer then
-		id, err = dans_le_sac(amebots.actions.inventaire.get(bot):get_list("main"), args.objet)
-		if not id then return refus(err) end
-		local lu = amebots.stockage:get_string("fournitures")
-		local f = lu ~= "" and core.parse_json(lu) or {}
-		if (f[bot] or {})[id] then
-			return refus("ce sont tes fournitures : elles servent à bâtir, pas à garnir l'entrepôt")
-		end
-		if not pos then
-			local objet
-			pos, objet = place_du_coffre(bot)
-			if not pos then return refus(objet) end
-			if objet == id then return refus("c'est le coffre à poser : dépose autre chose") end
-			etapes[1] = { op = "placer", pos = pos, nom = objet, param2 = 0 }
-		end
-	else
-		if not pos then return refus("il n'y a pas encore d'entrepôt") end
-		id = amebots.savoir().resoudre(args.objet)
-		if not id or not contenu[id] then
-			return refus(("pas de « %s » à l'entrepôt ; il y a : %s"):format(args.objet, next(contenu)
-				and liste_en_clair(contenu, 8) or "rien"))
-		end
-	end
-	local depuis = coffre.devant(pos, amebots.deplacement.libre, porte)
-	if not depuis then return refus("on ne peut pas s'approcher de l'entrepôt") end
 	local n = math.floor(args.quantite or 999)
-	etapes[#etapes + 1] = { op = "coffre", pos = pos, depuis = depuis, faire = coffre.etape, sens = args.operation,
-		nom = id, n = n }
-	amebots.taches.lancer(bot, "coffre", etapes, function(ok, raison, t)
-		local fait = t and t.deplaces or 0
-		if fait > 0 then
-			return fini(true, ("%d × %s %s"):format(fait, nom_de(id), deposer and "déposé(s) à l'entrepôt"
-				or "pris à l'entrepôt"))
-		end
-		fini(false, texte(tostring(raison or (t and t.derniere) or "rien n'a bougé")) or ok)
+	if args.operation == "deposer" then
+		local id, err = M.a_partager(bot, args.objet)
+		if not id then return refus(err) end
+		return M.au_coffre(bot, "deposer", id, n, function(ok, raison, fait)
+			if not ok then return fini(false, raison) end
+			local c = amebots.collab.depot(bot, id, fait)
+			fini(true, ("%d × %s déposé(s) à l'entrepôt%s"):format(fait, nom_de(id),
+				c and (", pour la commande n° %d"):format(c.id) or ""))
+		end)
+	end
+	if not amebots.coffre.position() then return refus("il n'y a pas encore d'entrepôt") end
+	local id = amebots.savoir().resoudre(args.objet)
+	if not id or not contenu[id] then
+		return refus(("pas de « %s » à l'entrepôt ; il y a : %s"):format(args.objet, next(contenu)
+			and liste_en_clair(contenu, 8) or "rien"))
+	end
+	-- ce qu'un collègue a commandé et qui l'attend là n'est pas à prendre
+	local libre = contenu[id] - amebots.collab.reserve_pour_autrui(id, bot)
+	if libre <= 0 then return refus("c'est livré pour un collègue qui l'a commandé : passe ta propre commande") end
+	return M.au_coffre(bot, "prendre", id, math.min(n, libre), function(ok, raison, fait)
+		if not ok then return fini(false, raison) end
+		amebots.collab.retrait(bot, id, fait)
+		amebots.actions.inventaire.noter_commun(bot, id, fait)
+		fini(true, ("%d × %s pris à l'entrepôt"):format(fait, nom_de(id)))
 	end)
-	return { ok = true, resume = "tu vas à l'entrepôt", duree = "tache" }
 end
 
 M.defs = {
@@ -219,7 +239,7 @@ M.defs = {
 		executer = function(bot, args)
 			local inv = amebots.actions.inventaire.get(bot)
 			local liste = inv:get_list("main")
-			local id, err = dans_le_sac(liste, args.objet)
+			local id, err = M.dans_le_sac(liste, args.objet)
 			if not id then return { ok = false, resume = err, duree = "instant" } end
 			local reste, jete = args.quantite or math.huge, 0
 			for i, p in ipairs(liste) do

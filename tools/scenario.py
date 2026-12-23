@@ -8,6 +8,7 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
     "reflexion": 3600,                       secondes entre deux réflexions d'un bot inactif (défaut 3600 : calme)
     "base": "12,5,56",                       base des bots, si celle du monde de dev (falaise, lac) ne convient pas
     "causerie": 0,                           secondes entre deux causeries spontanées (défaut 0 : aucune)
+    "reverie": 0, "bilan": 0,                secondes entre deux rêveries, deux bilans d'un bot (défaut 0 : aucun)
     "appels_minute": 3,                      plafond d'appels au modèle (défaut du mod : 3) ; faux Ollama seulement
     "stade": 3,                              secondes par stade de culture (défaut 200, comme farming redo)
     "carte": 40,                             rayon de la vue de dessus finale autour de la base (0 : aucune)
@@ -477,7 +478,12 @@ class Execution:
             langues[langue(l["texte"])] = langues.get(langue(l["texte"]), 0) + 1
         r += ["", "## Mesures", f"- messages des bots : {len(bots_msgs)} ; plus de {MESSAGE_MAX} caractères : "
               f"{len(longs)} ; langue apparente : {langues or '-'}"]
-        toutes = [e for f in self.bots for e in self.entrees(f["surnom"], self.t0)]
+        # les appels génératifs (champ « sorte » : conception, rêverie, bilan) ne sont pas des décisions
+        entrees = [e for f in self.bots for e in self.entrees(f["surnom"], self.t0)]
+        toutes = [e for e in entrees if not e.get("sorte")]
+        if len(entrees) > len(toutes):
+            r.append(f"- appels génératifs : {len(entrees) - len(toutes)} ("
+                     + ", ".join(sorted({e["sorte"] for e in entrees if e.get("sorte")})) + ")")
         sans = [e for e in toutes if not e.get("decision")]
         durees = sorted(e.get("duree") or 0 for e in toutes if e.get("decision"))
         r.append(f"- décisions : {len(toutes)} ; sans décision valide (délai, erreur) : {len(sans)} ; durée des appels "
@@ -558,7 +564,8 @@ def main():
     os.makedirs(SORTIE, exist_ok=True)
     env = dict(os.environ, AMEBOTS_INVOQUES=",".join(f["nom"] for f in ex.bots) or "aucun",
                AMEBOTS_REFLEXION=str(sc.get("reflexion", 3600)), AMEBOTS_CAUSERIE=str(sc.get("causerie", 0)),
-               AMEBOTS_STADE=str(sc.get("stade", 200)))
+               AMEBOTS_STADE=str(sc.get("stade", 200)), AMEBOTS_REVERIE=str(sc.get("reverie", 0)),
+               AMEBOTS_BILAN=str(sc.get("bilan", 0)))
     if not REEL:
         env["AMEBOTS_APPELS_MINUTE"] = str(sc.get("appels_minute", 3))
         if re.fullmatch(r"-?\d+,-?\d+,-?\d+", sc.get("base", "")):

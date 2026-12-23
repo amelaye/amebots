@@ -137,6 +137,19 @@ amebots_max_messages_bots_minute (Phrases des bots par minute) int 6 1 60
 # serveur (0 : jamais). Une causerie coûte jusqu'à 5 appels au modèle ; elle passe après tout le reste.
 amebots_causerie (Secondes entre deux causeries) int 900 0 86400
 
+# Rêverie (docs/SPEC.md §4.4) : un bot sans projet s'en invente un à trois, au plus une fois par ce délai (secondes ;
+# 1200 = un jour de jeu ; 0 : jamais). Un appel long, qui passe après tout le reste.
+amebots_reverie (Secondes entre deux rêveries d'un bot) int 1200 0 604800
+
+# Bilan : leçon tirée d'un travail long ou raté, au plus une par bot et par ce délai (secondes ; 0 : jamais).
+amebots_bilan (Secondes entre deux bilans d'un bot) int 1800 0 604800
+
+# Arbres sauvages qu'un bot peut abattre en un jour réel (docs/SPEC.md §7.9) ; 0 : jamais. Il replante s'il a une pousse.
+amebots_arbres_jour (Arbres abattus par bot et par jour) int 12 0 200
+
+# Dons des bots aux joueurs, selon leur caractère (docs/SPEC.md §10.6) ; Archi ne donne jamais rien.
+amebots_dons_actifs (Dons aux joueurs) bool true
+
 # Longueur d'un fil de conversation entre deux bots avant qu'il soit clos 5 minutes (anti-boucle).
 amebots_max_echanges_entre_bots (Échanges entre bots) int 4 0 20
 

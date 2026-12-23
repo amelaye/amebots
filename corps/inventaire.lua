@@ -3,6 +3,7 @@
 -- Le faux joueur (fakelib) porte le nom du bot, sa position, sa direction et CET inventaire : ce que les mods
 -- attribuent au « joueur » (propriétaire d'une machine, objets ramassés en creusant) va au bot.
 local M = { inventaires = {} }
+local terrain = dofile(amebots.modpath .. "/plans/terrain.lua")
 
 local LISTES = { main = 32, craft = 9 }
 local REFUS = { allow_move = function() return 0 end, allow_put = function() return 0 end,
@@ -13,6 +14,7 @@ local function cle(bot) return "inv:" .. bot end
 function M.sauver(bot)
 	local inv = M.inventaires[bot]
 	if not inv then return end
+	M.ajuster(bot)
 	local t = {}
 	for liste in pairs(LISTES) do
 		t[liste] = {}
@@ -43,6 +45,65 @@ end
 function M.faux_joueur(bot, pos, direction, index)
 	return fakelib.create_player({ name = bot, position = pos, direction = direction or { x = 0, y = 0, z = 1 },
 		inventory = M.get(bot), wield_list = "main", wield_index = index or 1 })
+end
+
+-- Provenance des objets du sac (docs/SPEC.md §10.6) : les fournitures d'Archi, et ce qu'elle en fabrique, ne se
+-- livrent ni ne se donnent ; ce qui vient de l'entrepôt ou d'une livraison ne se donne pas à un joueur.
+-- Stockage : « fournitures » et « communs », { [bot] = { [objet] = nombre } }, relus une fois, gardés en mémoire.
+local registres = {}
+
+local function lire(registre)
+	if not registres[registre] then
+		local lu = amebots.stockage:get_string(registre)
+		registres[registre] = lu ~= "" and core.parse_json(lu) or {}
+	end
+	return registres[registre]
+end
+
+local function ecrire(registre) amebots.stockage:set_string(registre, core.write_json(lire(registre))) end
+
+local function compter(registre, bot, objet, n)
+	local d = lire(registre)
+	d[bot] = d[bot] or {}
+	d[bot][objet] = (d[bot][objet] or 0) + n
+	ecrire(registre)
+end
+
+function M.porte(bot, objet)
+	local n = 0
+	for _, pile in ipairs(M.get(bot):get_list("main")) do
+		if pile:get_name() == objet then n = n + pile:get_count() end
+	end
+	return n
+end
+
+-- Un compte ne dépasse jamais ce que le bot porte encore : ce qui est employé est oublié. Pour une fourniture, le
+-- terrain naturel seulement (Archi pose un tronc, puis en abat dix : ceux-là sont à elle) ; une brique le reste.
+function M.ajuster(bot)
+	for _, registre in ipairs({ "fournitures", "communs" }) do
+		local change = false
+		for objet, n in pairs(lire(registre)[bot] or {}) do
+			if registre == "communs" or terrain.naturel(core.registered_nodes[objet]) then
+				local reste = math.min(n, M.porte(bot, objet))
+				if reste ~= n then
+					lire(registre)[bot][objet] = reste > 0 and reste or nil
+					change = true
+				end
+			end
+		end
+		if change then ecrire(registre) end
+	end
+end
+
+function M.est_fourniture(bot, objet) return ((lire("fournitures")[bot] or {})[objet] or 0) > 0 end
+function M.noter_fourniture(bot, objet, n) compter("fournitures", bot, objet, n) end
+
+-- Reçu de l'entrepôt ou d'un collègue.
+function M.noter_commun(bot, objet, n) compter("communs", bot, objet, n) end
+
+-- Combien de ces objets il a gagnés lui-même.
+function M.propres(bot, objet)
+	return math.max(0, M.porte(bot, objet) - ((lire("communs")[bot] or {})[objet] or 0))
 end
 
 -- Première case de l'inventaire principal qui contient cet objet, ou nil.

@@ -126,6 +126,35 @@ function M.pose_par(bot, pos)
 	end
 end
 
+-- Blocs posés par un bot (n'importe lequel) dans cette boîte : { ["x,y,z"] = true }. Une pousse replantée n'en est
+-- pas : l'arbre qui en vient est un arbre comme un autre.
+function M.poses_dans(p1, p2)
+	local t = {}
+	for _, j in pairs(M.entrees) do
+		for i = j.debut, j.fin do
+			local e = j[i]
+			local p = e and e.nouveau and not e.annulee and e.pos
+			if p and p.x >= p1.x and p.x <= p2.x and p.y >= p1.y and p.y <= p2.y and p.z >= p1.z and p.z <= p2.z then
+				-- repris depuis : ce n'est plus à lui (sa perche, une fois redescendu)
+				local pose = e.nouveau ~= "air" and core.get_item_group(e.nouveau, "sapling") == 0
+				t[p.x .. "," .. p.y .. "," .. p.z] = pose or nil
+			end
+		end
+	end
+	return t
+end
+
+-- Le bot a-t-il changé quelque chose à moins de `rayon` blocs de pos depuis t ? (des travaux finis se voient)
+function M.a_travaille(bot, pos, rayon, t)
+	local j = M.entrees[bot] or { debut = 1, fin = 0 }
+	for i = j.fin, j.debut, -1 do
+		local e = j[i]
+		if e and e.t < t then return false end
+		if e and e.nouveau and not e.annulee and vector.distance(e.pos, pos) <= rayon then return true end
+	end
+	return false
+end
+
 local function restaurer_entree(e)
 	core.set_node(e.pos, { name = e.ancien.name, param2 = e.ancien.param2 or 0 })
 	if e.meta then core.get_meta(e.pos):from_table(core.deserialize(e.meta)) end

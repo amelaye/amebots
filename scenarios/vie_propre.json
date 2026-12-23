@@ -1,0 +1,898 @@
+{
+ "description": "Personne n'est connecté et personne ne demande rien : chacun des sept rêve un projet à lui, l'annonce, le mène étape par étape jusqu'au bout ; Galène, qui a passé plus d'une minute au four, en tire une leçon pour son carnet (jalon J8).",
+ "exigences": "SPEC §4.4 (rêverie, bilan), §3.7 (vie sans joueur), §7.4 ; PLAN J8",
+ "bots": [
+  "Archi",
+  "Inge",
+  "le Chef",
+  "Pioche",
+  "Galène",
+  "Sillon",
+  "Treuil"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 0,
+ "base": "12,5,56",
+ "reverie": 60,
+ "bilan": 60,
+ "faux_ollama": [
+  {
+   "bot": "Tires-en UNE leçon",
+   "max": 1,
+   "contenu": "{\"lecon\": \"Fondre le sable d'une vitrine prend plus d'une minute : partir avec assez de charbon.\"}"
+  },
+  {
+   "bot": "IMAGINE un à trois projets[\\s\\S]*Tu es Archi,",
+   "max": 1,
+   "contenu": "{\"projets\": [{\"nom\": \"Le coffre à idées\", \"but\": \"Un coffre pour y serrer mes croquis.\", \"etapes\": [\"Prendre huit planches dans mes fournitures\", \"Fabriquer le coffre\"]}], \"annonce\": \"Je vais me faire un coffre à idées : mes croquis traînent partout.\"}",
+   "attente": 12
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\nTON PROJET",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) se_fournir",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "se_fournir",
+     "args": {
+      "objet": "default:wood",
+      "quantite": 8
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) se_fournir",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Le coffre à idées"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* », étape suivante",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "default:chest"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Le coffre à idées"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* » mené à bout",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "IMAGINE un à trois projets[\\s\\S]*Tu es Inge,",
+   "max": 1,
+   "contenu": "{\"projets\": [{\"nom\": \"La réserve de cuivre\", \"but\": \"Avoir du cuivre prêt pour mes câbles.\", \"etapes\": [\"Tasser les lingots en un bloc\", \"Compter ma réserve\"]}], \"annonce\": \"Je me constitue une petite réserve de cuivre, on ne sait jamais.\"}"
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\nTON PROJET",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "default:copperblock"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "La réserve de cuivre"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* », étape suivante",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) chercher_recette",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "chercher_recette",
+     "args": {
+      "objet": "default:copperblock",
+      "sens": "usages"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) chercher_recette",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "La réserve de cuivre"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* » mené à bout",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "IMAGINE un à trois projets[\\s\\S]*Tu es le Chef,",
+   "max": 1,
+   "contenu": "{\"projets\": [{\"nom\": \"Les barrières du quai\", \"but\": \"Que personne ne tombe sur la voie.\", \"etapes\": [\"Fabriquer des barrières\", \"Chercher où trouver le métal des rails\"]}], \"annonce\": \"Attention au départ : je prépare les barrières du futur quai.\"}"
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\nTON PROJET",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "default:fence_pine_wood"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Les barrières du quai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* », étape suivante",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) chercher_savoir",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "chercher_savoir",
+     "args": {
+      "question": "où trouver du fer ?"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) chercher_savoir",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Les barrières du quai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* » mené à bout",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "IMAGINE un à trois projets[\\s\\S]*Tu es Pioche,",
+   "max": 1,
+   "contenu": "{\"projets\": [{\"nom\": \"La lampe du fond\", \"but\": \"Qu'on n'y tombe plus.\", \"etapes\": [\"Fabriquer huit torches\", \"Voir ce qui m'entoure\"]}], \"annonce\": \"Marre de me cogner. J'éclaire le fond.\"}"
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nTON PROJET",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "default:torch",
+      "quantite": 8
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "La lampe du fond"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* », étape suivante",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) observer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "observer",
+     "args": {
+      "rayon": 8
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) observer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "La lampe du fond"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* » mené à bout",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "IMAGINE un à trois projets[\\s\\S]*Tu es Galène,",
+   "max": 1,
+   "contenu": "{\"projets\": [{\"nom\": \"Le verre des cristaux\", \"but\": \"Une vitrine pour mes plus beaux cristaux.\", \"etapes\": [\"Fondre du verre à la base\", \"Fabriquer les vitres\"]}], \"annonce\": \"Oh, une vitrine pour mes cristaux ! Je fonds du verre.\"}"
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "# Événement\\nTON PROJET",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) cuire",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "cuire",
+     "args": {
+      "objet": "default:sand",
+      "quantite": 24
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) cuire",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Le verre des cristaux"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* », étape suivante",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "xpanes:pane_flat",
+      "quantite": 16
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Le verre des cristaux"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* » mené à bout",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "IMAGINE un à trois projets[\\s\\S]*Tu es Sillon,",
+   "max": 1,
+   "contenu": "{\"projets\": [{\"nom\": \"L'échelle du grenier\", \"but\": \"Monter le foin sans se casser le dos.\", \"etapes\": [\"Fabriquer l'échelle\", \"Faire le tour de la ferme\"]}], \"annonce\": \"Une échelle pour le grenier, et mon dos dira merci.\"}"
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nTON PROJET",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "default:ladder_wood"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "L'échelle du grenier"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* », étape suivante",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) inspecter_ferme",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "inspecter_ferme",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) inspecter_ferme",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "L'échelle du grenier"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* » mené à bout",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "IMAGINE un à trois projets[\\s\\S]*Tu es Treuil,",
+   "max": 1,
+   "contenu": "{\"projets\": [{\"nom\": \"Le panneau d'avertissement\", \"but\": \"Prévenir avant de monter.\", \"etapes\": [\"Fabriquer le panneau\", \"Lire à quoi il sert\"]}], \"annonce\": \"Je prépare un panneau : on vérifie avant de monter, point.\"}"
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\nTON PROJET",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "default:sign_wall_wood"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Le panneau d'avertissement"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* », étape suivante",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) chercher_recette",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "chercher_recette",
+     "args": {
+      "objet": "default:sign_wall_wood"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) chercher_recette",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) projet",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "projet",
+     "args": {
+      "operation": "avancer",
+      "nom": "Le panneau d'avertissement"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\nrésultat de projet : projet « .* » mené à bout",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tInge\tdefault:copper_ingot 9",
+    "objet\tle Chef\tdefault:pine_wood 4",
+    "objet\tle Chef\tdefault:stick 2",
+    "objet\tPioche\tdefault:coal_lump 2",
+    "objet\tPioche\tdefault:stick 2",
+    "objet\tGalène\tdefault:furnace 1",
+    "objet\tGalène\tdefault:sand 24",
+    "objet\tGalène\tdefault:coal_lump 4",
+    "objet\tSillon\tdefault:stick 7",
+    "objet\tTreuil\tdefault:wood 6",
+    "objet\tTreuil\tdefault:stick 1"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Archi",
+     "motif": "mené à bout, bravo",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "Archi a rêvé un projet et l'a mené à bout"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Inge",
+     "motif": "mené à bout, bravo",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "Inge a rêvé un projet et l'a mené à bout"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "le Chef",
+     "motif": "mené à bout, bravo",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "le Chef a rêvé un projet et l'a mené à bout"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "mené à bout, bravo",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "Pioche a rêvé un projet et l'a mené à bout"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Galène",
+     "motif": "mené à bout, bravo",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "Galène a rêvé un projet et l'a mené à bout"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "mené à bout, bravo",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "Sillon a rêvé un projet et l'a mené à bout"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Treuil",
+     "motif": "mené à bout, bravo",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "Treuil a rêvé un projet et l'a mené à bout"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "AmeBot-Miner2 : une leçon de plus à son carnet"
+    }
+   },
+   "delai": 60,
+   "nom": "Galène tire une leçon de son long travail au four"
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Pioche",
+     "motif": "éclaire le fond",
+     "depuis": "debut"
+    }
+   },
+   "nom": "Pioche annonce son projet aux autres"
+  },
+  {
+   "admin": "carnet Galène"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "a": "dev",
+     "motif": "« Le verre des cristaux » : fini \\(2/2\\)[\\s\\S]*leçon : Fondre le sable"
+    }
+   },
+   "delai": 20,
+   "nom": "/amebots carnet : le projet fini et la leçon"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Archi",
+     "outil": "^projet$",
+     "resultat": "refus",
+     "aucune": true,
+     "depuis": "debut"
+    }
+   },
+   "nom": "aucune étape cochée sans travail"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Archi",
+     "pause": false
+    }
+   },
+   "nom": "Archi : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Inge",
+     "pause": false
+    }
+   },
+   "nom": "Inge : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "le Chef",
+     "pause": false
+    }
+   },
+   "nom": "le Chef : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "nom": "Pioche : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Galène",
+     "pause": false
+    }
+   },
+   "nom": "Galène : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Sillon",
+     "pause": false
+    }
+   },
+   "nom": "Sillon : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Treuil",
+     "pause": false
+    }
+   },
+   "nom": "Treuil : ni pause ni quarantaine",
+   "mode": "toujours"
+  }
+ ]
+}

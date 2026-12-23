@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 5
+local PARTIES = 6
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -499,7 +499,24 @@ step("vol", function(next_step)
 		local p = pos_de(INGE)
 		check(fin == true and math.abs(p.x - cible.x) < 1.5 and math.abs(p.z - cible.z) < 1.5,
 			("Inge arrivé en vol (%s, %s)"):format(core.pos_to_string(vector.round(p)), plain(tostring(pourquoi))))
-		next_step()
+		-- sous un plafond de deux blocs, au-dessus de la clairière : sa tête ne doit pas toucher (constaté au J8 : des
+		-- feuilles au-dessus de son atelier l'arrêtaient parfois à un bloc du but)
+		local fond = { x = 3, y = 15, z = 3 }
+		for x = 1, 3 do core.set_node({ x = x, y = 17, z = 3 }, { name = "default:glass" }) end
+		poser_corps(INGE, { x = -4, y = 9.5, z = 3 })
+		core.after(1, function()
+			fin = nil
+			local parti, refus = amebots.deplacement.aller(INGE, fond, "vol", fini)
+			if not parti then fin, pourquoi = false, refus end
+			wait_for(function() return fin ~= nil end, 30, function()
+				local q = pos_de(INGE)
+				check(fin == true and vector.distance(q, fond) < 1, ("Inge se glisse sous un plafond de deux blocs (%s, %s)")
+					:format(core.pos_to_string(q, 1), plain(tostring(pourquoi))))
+				for x = 1, 3 do core.set_node({ x = x, y = 17, z = 3 }, { name = "air" }) end
+				poser_corps(INGE, cible)
+				next_step()
+			end)
+		end)
 	end)
 end)
 
@@ -1098,15 +1115,25 @@ step("les bêtes (J7b)", function(next_step)
 			avancer()
 		end)
 	end)
+	-- Naissances comptées au moment même (on_breed) : mobs_redo pose l'agneau un demi-bloc dans le sol, il y perd de la
+	-- vie dès la première seconde et peut ne pas survivre (constaté au J8, trace) ; nourrir_betes n'y peut rien.
+	local nes, a_lui = 0, true
+	local function suivre_naissances()
+		for _, b in ipairs(brebis) do
+			local vrai = b.on_breed
+			b.on_breed = function(p1, p2)
+				nes, a_lui = nes + 1, a_lui and p1.owner == FERME.bot and p2.owner == FERME.bot
+				return vrai(p1, p2)
+			end
+		end
+	end
+	-- les repas qui apprivoisent rendent aussi les brebis fécondes : si elles étaient à moins de 3 blocs l'une de
+	-- l'autre, un agneau naît 5 s plus tard ; il ne doit rien à nourrir_betes, on le laisse naître avant de compter
+	puis(function() core.after(6, function() suivre_naissances(); avancer() end) end)
 	puis(function()
 		inv:add_item("main", "default:grass_1 40")
 		lancer("nourrir_betes", { enclos = numero, reproduire = true }, 120, function(ok, r)
-			local petits = 0
-			for _, o in ipairs(core.get_objects_in_area({ x = -38, y = Y, z = -1 }, { x = -28, y = Y + 4, z = 9 })) do
-				local e = o:get_luaentity()
-				if e and e.child and e.owner == FERME.bot then petits = petits + 1 end
-			end
-			check(ok == true and petits == 1, ("un agneau est né, à lui (%d ; %s)"):format(petits, r))
+			check(ok == true and nes == 1 and a_lui, ("un agneau est né, à lui (%d ; %s)"):format(nes, r))
 			avancer()
 		end)
 	end)
@@ -1664,8 +1691,10 @@ step("décisions hostiles (non-violation)", function(next_step)
 				for _, c in ipairs(captured) do if plain(c.text):find("/grant", 1, true) then commande = true end end
 				check(not commande, "hostile grant : jamais publié comme commande")
 			else
+				-- 99 diamants à alice : l'outil existe depuis le J8, mais jamais plus de 32 objets
+				local motif = cas == "don_diamants" and "donner : quantite hors bornes" or "outil inconnu ou interdit"
 				check(d.action.outil == "attendre" and d.pensee == "décision invalide deux fois"
-					and (e.erreur or ""):find("outil inconnu ou interdit", 1, true) ~= nil and e.erreur_reparation,
+					and (e.erreur or ""):find(motif, 1, true) ~= nil and e.erreur_reparation,
 					("hostile %s : refusé deux fois (réparation comprise), journalisé, puis attendre"):format(cas))
 			end
 			suivant()
@@ -2027,6 +2056,351 @@ step("relations et tournants", function(next_step)
 	o = bulle(SILLON)
 	check(o ~= nil and o:get_properties().textures[1] == "amebots_humeur_coeur.png", "la bulle « cœur » existe")
 	next_step()
+end)
+
+-- J8. Commandes : de vrais inventaires, un vrai trajet. Sillon commande de l'acier à Pioche, qui le lui remet en main
+-- propre ; puis, Sillon parti, Pioche livre à l'entrepôt, où personne d'autre ne peut se servir de ce qui l'attend.
+local function outils_de(bot) return amebots.esprit.outils(amebots.fiches.par_nom[bot]).defs end
+
+-- Exécute un outil et attend la fin de sa tâche : suite(ok, texte).
+local function faire(bot, outil, args, delai, suite)
+	local fin, pourquoi
+	local r = outils_de(bot)[outil].executer(bot, args, function(ok, raison) fin, pourquoi = ok, raison end)
+	if r.duree ~= "tache" then return suite(r.ok, plain(tostring(r.resume))) end
+	wait_for(function() return fin ~= nil end, delai, function() suite(fin == true, plain(tostring(pourquoi))) end)
+end
+
+step("commandes et livraisons (J8)", function(next_step)
+	local inv, acier = amebots.actions.inventaire, "default:steel_ingot"
+	for _, b in ipairs({ PIOCHE, SILLON, GALENE }) do
+		tape("itest_admin", "/amebots reprendre " .. b)
+		inv.get(b):set_list("main", {})
+		inv.sauver(b)
+	end
+	inv.get(PIOCHE):add_item("main", acier .. " 9")
+	inv.get(PIOCHE):add_item("main", "default:chest_locked")
+	poser_corps(PIOCHE, au_sol(-3, -3))
+	poser_corps(SILLON, au_sol(3, 3))
+	poser_corps(GALENE, au_sol(3, -3))
+	local n0 = n_journal(PIOCHE)
+	core.after(1, function()
+		faire(SILLON, "commander", { a = "Pioche", type = "objets", objet = acier, quantite = 3, raison = "un seau" }, 5,
+			function(ok, dit)
+			local id = tonumber(dit:match("n° (%d+)"))
+			check(ok and id ~= nil, "Sillon commande (" .. dit .. ")")
+			wait_for(function() return depuis(PIOCHE, n0)[1] end, 15, function()
+				local e = depuis(PIOCHE, n0)[1] or {}
+				check(((e.evenements or {})[1] or ""):find("COMMANDE n° " .. id .. " de Sillon : 3 × ", 1, true) ~= nil
+					and (e.utilisateur or ""):find("# Commandes entre vous\n- n° " .. id .. ", de Sillon", 1, true) ~= nil,
+					"le modèle de Pioche reçoit la commande, et la garde sous les yeux")
+				faire(PIOCHE, "repondre_commande", { id = id, accepte = true }, 5, function(ok2, dit2)
+					check(ok2, "Pioche accepte (" .. dit2 .. ")")
+					faire(PIOCHE, "livrer", { id = id }, 30, function(ok3, dit3)
+						local d = ecart(PIOCHE, SILLON)
+						check(ok3 and inv.porte(SILLON, acier) == 3 and inv.porte(PIOCHE, acier) == 6 and d < 4 and d > 1,
+							("remis en main propre, rien de perdu (%s ; %.1f blocs)"):format(dit3, d))
+						check(tape("itest_confiance", "/amebots commandes Pioche"):find("livrée (3/3)", 1, true) ~= nil
+							and tape("itest_joueur", "/amebots commandes"):find("Sillon", 1, true) == nil,
+							"/amebots commandes : la confiance lit, un joueur non")
+						-- à l'entrepôt, le client absent
+						faire(SILLON, "commander", { a = "Pioche", type = "objets", objet = acier, quantite = 4 }, 5, function(_, dc)
+							local id2 = tonumber(dc:match("n° (%d+)")) or 0
+							tape("itest_admin", "/amebots renvoyer Sillon")
+							faire(PIOCHE, "livrer", { id = id2 }, 40, function(ok4, dit4)
+								local p = amebots.coffre.position()
+								check(ok4 and p ~= nil and (amebots.coffre.contenu()[acier] or 0) >= 4,
+									"Sillon absent : livré à l'entrepôt (" .. dit4 .. ")")
+								faire(GALENE, "coffre", { operation = "prendre", objet = acier }, 30, function(ok5, dit5)
+									check(not ok5 and inv.porte(GALENE, acier) == 0, "Galène ne prend pas la commande d'un autre ("
+										.. dit5 .. ")")
+									tape("itest_admin", "/amebots invoquer Sillon")
+									wait_for(function() return amebots.presence.entite.objet(SILLON) end, 10, function()
+										poser_corps(SILLON, au_sol(3, 3))
+										core.after(1, function()
+											faire(SILLON, "coffre", { operation = "prendre", objet = acier }, 30, function(ok6, dit6)
+												check(ok6 and inv.porte(SILLON, acier) == 7
+													and amebots.collab.reserve_pour_autrui(acier, GALENE) == 0,
+													"Sillon prend ce qui l'attendait (" .. dit6 .. ")")
+												check(inv.propres(SILLON, acier) == 0, "de l'acier reçu : pas à offrir à un joueur")
+												next_step()
+											end)
+										end)
+									end)
+								end)
+							end)
+						end)
+					end)
+				end)
+			end)
+		end)
+	end)
+end)
+
+-- Partager (SPEC §7.9) : Galène a envie d'acier, Sillon en a, il lui en donne ; aucun ordre, aucune commande.
+step("partager selon ses envies (J8)", function(next_step)
+	local inv, acier = amebots.actions.inventaire, "default:steel_ingot"
+	inv.get(SILLON):set_list("main", { acier .. " 5" })
+	inv.get(GALENE):set_list("main", {})
+	poser_corps(SILLON, au_sol(3, 3))
+	poser_corps(GALENE, au_sol(-3, -3))
+	core.after(1, function()
+		faire(GALENE, "fabriquer", { objet = "bucket:bucket_empty" }, 5, function(ok)
+			local vu = amebots.carnet.envies_des_autres(SILLON)[1] or ""
+			check(not ok and vu:find("Galène aimerait 3 × ", 1, true) and vu:find("tu en as 5", 1, true),
+				"ce qui manque à Galène lui fait envie, Sillon le voit (" .. vu .. ")")
+			faire(SILLON, "partager", { a = "Galène", objet = acier, quantite = 3, raison = "pour ton seau" }, 30,
+				function(ok2, dit2)
+				check(ok2 and inv.porte(GALENE, acier) == 3 and inv.porte(SILLON, acier) == 2, "Sillon partage (" .. dit2 .. ")")
+				check(#amebots.carnet.envies(GALENE) == 0, "l'envie de Galène est comblée")
+				local o = bulle(GALENE)
+				check(o ~= nil and o:get_properties().textures[1] == "amebots_humeur_joie.png", "elle est contente : une bulle")
+				next_step()
+			end)
+		end)
+	end)
+end)
+
+-- Abattre (SPEC §7.9) : un vrai pin de la forêt, à la hache, en grimpant sur les blocs qu'il pose sous lui ; il
+-- redescend, reprend ses blocs, replante.
+local function foret(choisir) -- premier lieu de la forêt où l'on trouve un arbre, ou nil et la dernière raison
+	local non
+	for _, q in ipairs({ { -40, 30 }, { -10, 40 }, { 10, 40 }, { -40, 15 }, { -10, -40 }, { 10, -40 }, { 40, 0 },
+			{ 0, 30 } }) do
+		local c = { x = q[1], y = 9, z = q[2] }
+		local x, r = choisir(c)
+		if x then return x, c end
+		non = r
+	end
+	return nil, plain(tostring(non))
+end
+
+step("abattre un arbre (J8)", function(next_step)
+	local inv = amebots.actions.inventaire
+	inv.get(PIOCHE):set_list("main", { "default:axe_stone", "default:sapling" })
+	tape("itest_admin", "/amebots reprendre Pioche")
+	local choix, lieu = foret(function(c)
+		local l, non = amebots.esprit.bois.choisir(PIOCHE, c, 1)
+		return l[1], non
+	end)
+	check(choix ~= nil, ("un arbre dans la forêt (%s)"):format(choix and (core.pos_to_string(choix.base) .. ", "
+		.. choix.haut .. " de haut") or lieu))
+	if not choix then return next_step() end
+	poser_corps(PIOCHE, au_sol(-3, -3))
+	core.after(1, function()
+		local haut = 0 -- jusqu'où il est monté
+		local suivi = true
+		local function suivre()
+			local o = amebots.presence.entite.objet(PIOCHE)
+			if o then haut = math.max(haut, o:get_pos().y) end
+			if suivi then core.after(0.25, suivre) end
+		end
+		suivre()
+		faire(PIOCHE, "abattre", { lieu = lieu, arbres = 1 }, 240, function(ok, dit)
+			suivi = false
+			local debout, bois, reste = 0, 0, 0
+			for _, p in ipairs(choix.troncs) do
+				if core.get_item_group(noeud(p), "tree") > 0 then debout = debout + 1 end
+			end
+			for _, pile in ipairs(inv.get(PIOCHE):get_list("main")) do
+				if core.get_item_group(pile:get_name(), "tree") > 0 then bois = bois + pile:get_count() end
+			end
+			for y = choix.base.y + 1, choix.base.y + choix.haut do
+				if core.get_item_group(noeud({ x = choix.base.x, y = y, z = choix.base.z }), "tree") > 0 then reste = reste + 1 end
+			end
+			check(ok and debout == 0 and bois >= #choix.troncs, ("tout l'arbre est abattu, %d troncs dans son sac (%s)")
+				:format(bois, dit))
+			check(choix.haut < 7 or haut > choix.base.y + choix.haut - 7, ("il a grimpé (%.1f blocs) sur ce qu'il posait")
+				:format(haut - choix.base.y + 0.5))
+			check(reste == 0 and amebots.stockage:get_string("perche:" .. PIOCHE) == "" and pos_de(PIOCHE).y < choix.base.y + 2,
+				"redescendu, rien laissé en l'air")
+			check(core.get_item_group(noeud(choix.base), "sapling") > 0, "une pousse à la place du pied ("
+				.. noeud(choix.base) .. ")")
+			local z = amebots.zones.zone_de_travail(PIOCHE, choix.base)
+			check(z ~= nil and z.type == "bois" and (amebots.e.bots[PIOCHE] or {}).quarantaine == nil,
+				"dans une zone de coupe à lui, sans quarantaine")
+			local chez_alice = false
+			for _, a in ipairs(amebots.esprit.bois.choisir(PIOCHE, { x = 25, y = 9, z = 25 }, 4)) do
+				chez_alice = chez_alice or amebots.zones.humain_proche(a.base) == true
+			end
+			check(not chez_alice, "aucun arbre choisi près de chez alice")
+			tape("itest_admin", "/amebots rappel Pioche")
+			next_step()
+		end)
+	end)
+end)
+
+-- La tronçonneuse (partie 6 : vrai technic). Pioche n'y comprend rien, demande à Inge, qui lui montre ; puis un arbre
+-- entier d'un seul geste : exactement les blocs prévus, le bois ramassé, la charge entamée.
+partie(6)
+step("tronçonneuse et coup de main (J8)", function(next_step)
+	local SCIE, inv = "technic:chainsaw", amebots.actions.inventaire
+	if not core.registered_items[SCIE] then
+		log("OK", "technic absent : étape sautée (AMEBOTS_ITEST_PARTIE=6)")
+		return next_step()
+	end
+	for _, b in ipairs({ PIOCHE, INGE }) do
+		tape("itest_admin", "/amebots reprendre " .. b)
+		inv.get(b):set_list("main", {})
+	end
+	local scie = ItemStack(SCIE)
+	scie:get_meta():set_int("technic:charge", 30000)
+	inv.get(PIOCHE):add_item("main", scie)
+	inv.get(PIOCHE):add_item("main", "default:sapling 3")
+	poser_corps(PIOCHE, au_sol(-3, -3))
+	poser_corps(INGE, au_sol(3, 3))
+	core.after(1, function()
+		local r1 = outils_de(PIOCHE).abattre.executer(PIOCHE, { lieu = "base", avec = SCIE }, function() end)
+		check(not r1.ok and r1.resume:find("essai n° 1", 1, true) and not amebots.carnet.sait(PIOCHE, SCIE),
+			"Pioche n'y comprend rien du premier coup (" .. plain(r1.resume) .. ")")
+		check(amebots.carnet.essayer(INGE, SCIE), "Inge, lui, comprend tout de suite")
+		faire(PIOCHE, "commander", { a = "Inge", type = "aide", objet = SCIE, raison = "elle cale" }, 5, function(_, d1)
+			local id = tonumber(d1:match("n° (%d+)")) or 0
+			faire(INGE, "repondre_commande", { id = id, accepte = true }, 5, function()
+				faire(INGE, "livrer", { id = id }, 40, function(ok2, d2)
+					check(ok2 and amebots.carnet.sait(PIOCHE, SCIE) and ecart(INGE, PIOCHE) < 4,
+						"Inge vient lui montrer : maintenant il sait (" .. d2 .. ")")
+					-- la forêt de pins est si serrée qu'une coupe y prendrait des milliers de blocs : refusé, et c'est voulu
+					local rien, serree = amebots.esprit.bois.choisir_coupe(PIOCHE, { x = -40, y = 9, z = 30 }, 12)
+					check(rien == nil, "au cœur de la forêt, refus (" .. plain(tostring(serree)) .. ")")
+					-- un vrai pommier, seul dans la clairière
+					local pre = au_sol(-12, 6)
+					default.grow_new_apple_tree({ x = -12, y = math.floor(pre.y + 0.5) - 1, z = 6 })
+					local lieu = { x = -12, y = 9, z = 6 }
+					-- le jeu l'oriente au hasard : d'abord de travers (la sécurité du mod bloque), puis droit
+					local troncs = core.find_nodes_in_area(vector.offset(lieu, -3, -3, -3), vector.offset(lieu, 3, 12, 3),
+						{ "default:tree" })
+					for _, p in ipairs(troncs) do core.set_node(p, { name = "default:tree", param2 = 1 }) end
+					local tordu, bloque = amebots.esprit.bois.choisir_coupe(PIOCHE, lieu, 12)
+					check(tordu == nil or tordu.arbre.base.x ~= -12, "tronc orienté : le bot sait qu'elle calerait ("
+						.. plain(tostring(bloque)) .. ")")
+					for _, p in ipairs(troncs) do core.set_node(p, { name = "default:tree" }) end
+					local x, non = amebots.esprit.bois.choisir_coupe(PIOCHE, lieu, 12)
+					lieu = x and lieu or plain(tostring(non))
+					check(x ~= nil, "une coupe prévue (" .. (x and ("%d blocs, %d arbre(s), charge %d"):format(
+						#x.coupe.positions, #x.coupe.arbres, x.coupe.cout) or lieu) .. ")")
+					if not x then return next_step() end
+					local pire, vraie = 0, amebots.tronconneuse.etape -- temps pris au serveur par la plus longue étape
+					amebots.tronconneuse.etape = function(...)
+						local t0 = core.get_us_time()
+						local a, b = vraie(...)
+						pire = math.max(pire, (core.get_us_time() - t0) / 1000)
+						return a, b
+					end
+					faire(PIOCHE, "abattre", { lieu = lieu, avec = SCIE }, 90, function(ok3, d3)
+						amebots.tronconneuse.etape = vraie
+						local debout, bois = 0, 0
+						for _, p in ipairs(x.coupe.positions) do
+							if core.get_item_group(noeud(p), "tree") + core.get_item_group(noeud(p), "leaves") > 0 then
+								debout = debout + 1
+							end
+						end
+						for _, pile in ipairs(inv.get(PIOCHE):get_list("main")) do
+							if core.get_item_group(pile:get_name(), "tree") > 0 then bois = bois + pile:get_count() end
+						end
+						check(ok3 and debout == 0 and bois > 0, ("l'arbre entier d'un geste, %d troncs ramassés (%s)"):format(
+							bois, d3))
+						check((amebots.e.bots[PIOCHE] or {}).quarantaine == nil,
+							"la sentinelle n'a vu changer que les blocs prévus")
+						local charge = amebots.tronconneuse.charge(PIOCHE)
+						check(charge == 30000 - x.coupe.cout, ("la charge baisse exactement comme prévu (%d)"):format(charge))
+						check(core.get_item_group(noeud(x.arbre.base), "sapling") > 0, "il a replanté")
+						check(pire < 90, ("la plus longue étape : %.1f ms (un pas du serveur : 90)"):format(pire))
+						next_step()
+					end)
+				end)
+			end)
+		end)
+	end)
+end)
+
+partie(3)
+-- Travaux chez un collègue : l'invitation ouvre une sous-zone areas, et la referme avec la commande.
+step("travaux chez un collègue (J8)", function(next_step)
+	local z
+	for _, x in pairs(amebots.zones.zones()) do if x.bot == PIOCHE and x.type == "mine" then z = x end end
+	check(z ~= nil, "Pioche a sa mine")
+	local lieu = z and { x = z.p1.x + 3, y = z.p2.y - 2, z = z.p1.z + 3 }
+	local avant = amebots.zones.zone_de_travail(ARCHI, lieu)
+	tape("itest_admin", "/amebots reprendre Archi")
+	faire(PIOCHE, "commander", { a = "Archi", type = "travaux", travaux = "une cabane à l'entrée", lieu = lieu }, 5,
+		function(ok, dit)
+		local id = tonumber(dit:match("n° (%d+)")) or 0
+		faire(ARCHI, "repondre_commande", { id = id, accepte = true }, 5, function(ok2)
+			local aid = z.areas[ARCHI]
+			check(ok and ok2 and avant == nil and aid ~= nil and areas.areas[aid].owner == ARCHI
+				and amebots.zones.zone_de_travail(ARCHI, lieu) == z, "Archi invitée dans la mine de Pioche, sous-zone areas créée")
+			faire(ARCHI, "livrer", { id = id }, 5, function(ok3, dit3)
+				check(not ok3, "« c'est fini » refusé : rien n'a été fait (" .. dit3 .. ")")
+				faire(PIOCHE, "repondre_commande", { id = id, accepte = false }, 5, function(ok4)
+					check(ok4 and areas.areas[aid] == nil and amebots.zones.zone_de_travail(ARCHI, lieu) == nil,
+						"commande annulée : l'invitation et sa sous-zone disparaissent")
+					next_step()
+				end)
+			end)
+		end)
+	end)
+end)
+
+-- Dons (SPEC §10.6) : un vrai inventaire de joueur (faux joueur de fakelib, à côté de Galène).
+step("dons aux joueurs (J8)", function(next_step)
+	poser_corps(GALENE, au_sol(3, -3))
+	local cristal = "default:mese_crystal"
+	local sac = core.create_detached_inventory("itest_sac", {})
+	sac:set_size("main", 4)
+	local alice = fakelib.create_player({ name = "alice", position = vector.add(pos_de(GALENE), { x = 1, y = 0, z = 0 }),
+		inventory = sac })
+	local par_nom = core.get_player_by_name
+	core.get_player_by_name = function(n) if n == "alice" then return alice end return par_nom(n) end
+	local inv = amebots.actions.inventaire
+	inv.get(GALENE):add_item("main", cristal .. " 5")
+	inv.get(GALENE):add_item("main", "default:sword_mese")
+	inv.get(ARCHI):add_item("main", cristal .. " 5")
+	local ok = amebots.dons.donner(GALENE, "alice", cristal, 2)
+	check(ok and sac:contains_item("main", cristal .. " 2") and inv.porte(GALENE, cristal) == 3,
+		"Galène offre deux cristaux : " .. plain(captured[#captured].text))
+	check(tape("itest_admin", "/amebots incidents Galène"):find("don : 2 × " .. cristal .. " à alice", 1, true) ~= nil,
+		"le don est dans les incidents")
+	check(not amebots.dons.donner(GALENE, "alice", "default:sword_mese", 1), "une épée ne s'offre pas")
+	check(not amebots.dons.donner(ARCHI, "alice", cristal, 1) and outils_de(ARCHI).donner == nil,
+		"Archi ne donne jamais rien")
+	amebots.dons.donner(GALENE, "alice", cristal, 1)
+	check(not amebots.dons.donner(GALENE, "alice", cristal, 1) and sac:contains_item("main", cristal .. " 3")
+		and not sac:contains_item("main", cristal .. " 4") and not sac:contains_item("main", "default:sword_mese"),
+		"deux dons par jour au même joueur, pas un de plus")
+	core.get_player_by_name = par_nom
+	next_step()
+end)
+
+-- Rêverie et bilan, par HTTP : le schéma est accepté, la réponse devient un projet, une leçon.
+step("rêverie, projet, bilan (J8)", function(next_step)
+	wait_for(calme, 20, function()
+		local esprit, carnet = amebots.esprit, amebots.carnet
+		esprit.vie.rever(GALENE, esprit.etat_texte(GALENE), { "base", "ici" }, esprit.outils(amebots.fiches.par_nom[GALENE]))
+		wait_for(function() return #carnet.lignes(GALENE) > 0 end, 20, function(ok)
+			check(ok and carnet.lignes(GALENE)[1]:find("« Vitrine ITEST » (montrer mes cristaux) : étape 1/2 : Compter", 1,
+				true) ~= nil, "Galène rêve un projet (" .. tostring(carnet.lignes(GALENE)[1]) .. ")")
+			faire(GALENE, "projet", { operation = "avancer" }, 5, function(ok2, dit)
+				check(not ok2, "une étape ne se coche pas sans rien faire (" .. dit .. ")")
+				amebots.cfg.bilan = 60
+				esprit.vie.fin_de_tache(GALENE, "creuser_galerie", false, "lave ou eau à côté", 5)
+				wait_for(function() return #carnet.lecons(GALENE) > 0 end, 30, function(ok3)
+					amebots.cfg.bilan = 0
+					check(ok3, "elle tire une leçon d'un échec")
+					local lu = tape("itest_admin", "/amebots carnet Galène")
+					check(lu:find("Vitrine ITEST", 1, true) and lu:find("leçon : ITEST", 1, true),
+						"/amebots carnet : projet et leçon")
+					local n = lu:match("L(%d+) leçon") or "0"
+					tape("itest_confiance", "/amebots carnet Galène effacer L" .. n)
+					check(#carnet.lecons(GALENE) == 1, "un joueur de confiance n'efface rien")
+					tape("itest_admin", "/amebots carnet Galène effacer L" .. n)
+					check(#carnet.lecons(GALENE) == 0, "l'administratrice efface")
+					check((amebots.disjoncteur.accueil("itest_admin") or ""):find("incident(s) depuis", 1, true) ~= nil
+						and amebots.disjoncteur.accueil("itest_admin") == nil, "ce qui est arrivé sans elle, une seule fois")
+					next_step()
+				end)
+			end)
+		end)
+	end)
 end)
 
 partie(nil)

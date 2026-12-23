@@ -63,6 +63,28 @@ end
 
 local function ecrire(bot, c) amebots.stockage:set_string(cle(bot), core.write_json(c)) end
 
+-- Pour /amebots carnet : conceptions et styles en clair, et effacer une conception.
+function M.registre(bot)
+	local c, t, ids, styles = M.carnet(bot), {}, {}, {}
+	for _, v in pairs(c.conceptions) do ids[#ids + 1] = v end
+	table.sort(ids, function(a, b) return a.id < b.id end)
+	for _, v in ipairs(ids) do
+		t[#t + 1] = ("C%d conception « %s » : %d × %d, note %d/20"):format(v.id, v.nom, v.largeur, v.profondeur, v.note or 0)
+	end
+	for n in pairs(c.styles) do styles[#styles + 1] = n end
+	table.sort(styles)
+	if #styles > 0 then t[#t + 1] = "styles : " .. table.concat(styles, ", ") end
+	return t
+end
+
+function M.effacer(bot, id)
+	local c = M.carnet(bot)
+	if not c.conceptions[tostring(id)] then return false end
+	c.conceptions[tostring(id)] = nil
+	ecrire(bot, c)
+	return true
+end
+
 -- La moins bien notée (puis la plus ancienne) part quand le carnet est plein.
 local function retirer_la_moindre(liste)
 	local pire

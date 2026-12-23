@@ -80,6 +80,12 @@ local function causerie(s)
 	return n <= 0 and 0 or borne(n, 60, 86400)
 end
 
+-- Secondes entre deux appels de même sorte d'un bot (rêverie, bilan) : 0 = jamais, sinon une minute au moins.
+local function intervalle(s, defaut)
+	local n = math.floor(tonumber(s) or defaut)
+	return n <= 0 and 0 or borne(n, 60, 604800)
+end
+
 local function booleen(s, defaut)
 	if s == nil or s == "" then return defaut end
 	return s == "true" or s == "1"
@@ -155,6 +161,10 @@ function M.lire(get)
 		actif_sans_joueur = booleen(get("amebots_actif_sans_joueur"), true),
 		max_messages_bots_minute = borne(tonumber(get("amebots_max_messages_bots_minute")) or 6, 1, 60),
 		causerie = causerie(get("amebots_causerie")),
+		reverie = intervalle(get("amebots_reverie"), 1200),
+		bilan = intervalle(get("amebots_bilan"), 1800),
+		arbres_jour = math.floor(borne(tonumber(get("amebots_arbres_jour")) or 12, 0, 200)),
+		dons_actifs = booleen(get("amebots_dons_actifs"), true),
 		max_echanges_entre_bots = borne(tonumber(get("amebots_max_echanges_entre_bots")) or 4, 0, 20),
 		longueur_max_message = math.floor(borne(tonumber(get("amebots_longueur_max_message")) or 240, 40, 400)),
 		journal_entrees = math.floor(borne(tonumber(get("amebots_journal_entrees")) or 100, 10, 1000)),

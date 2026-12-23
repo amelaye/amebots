@@ -17,15 +17,18 @@ local function mots(texte)
 	return t
 end
 
--- liste : { { t, texte, importance } } ; renvoie les textes des n meilleurs (ordre déterministe).
-function M.selectionner(liste, evenement, maintenant, n)
+-- liste : { { t, texte, importance } } ; renvoie les textes des n meilleurs (ordre déterministe). pertinents :
+-- seulement ceux qui ont un mot commun avec l'événement (les leçons du carnet).
+function M.selectionner(liste, evenement, maintenant, n, pertinents)
 	local cibles = mots(evenement)
 	local notes = {}
 	for i, s in ipairs(liste) do
 		local communs = 0
 		for m in pairs(mots(s.texte)) do if cibles[m] then communs = communs + 1 end end
 		local recence = 1 / (1 + (maintenant - s.t) / 86400)
-		notes[#notes + 1] = { s = s, i = i, note = (2 * communs + 1) * s.importance * (0.5 + 0.5 * recence) }
+		if communs > 0 or not pertinents then
+			notes[#notes + 1] = { s = s, i = i, note = (2 * communs + 1) * s.importance * (0.5 + 0.5 * recence) }
+		end
 	end
 	table.sort(notes, function(a, b)
 		if a.note ~= b.note then return a.note > b.note end

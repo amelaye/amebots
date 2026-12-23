@@ -13,6 +13,47 @@ function M.init(stockage)
 	M.incidents = lu ~= "" and core.parse_json(lu) or {}
 end
 
+-- Les bots vivent aussi quand personne n'est là (SPEC §3.7) : à sa connexion, l'administratrice voit ce qui est arrivé
+-- depuis la dernière fois (incidents, dons ; docs/SPEC.md §10.7, point 6). « vus » : [admin] = horodatage.
+local MONTRES = 5
+local function vus()
+	local lu = M.stockage:get_string("incidents_vus")
+	return lu ~= "" and core.parse_json(lu) or {}
+end
+
+local function marquer_vus(nom)
+	local v = vus()
+	v[nom] = os.time()
+	M.stockage:set_string("incidents_vus", core.write_json(v))
+end
+
+-- Renvoie le texte à montrer à cette administratrice, ou nil s'il n'y a rien de neuf.
+function M.accueil(nom)
+	local depuis, neufs = vus()[nom] or 0, {}
+	for _, inc in ipairs(M.incidents) do if inc.t > depuis then neufs[#neufs + 1] = inc end end
+	marquer_vus(nom)
+	if #neufs == 0 then return nil end
+	local t = { S("[AmeBots] @1 incident(s) depuis ta dernière visite (/amebots incidents) :", #neufs) }
+	for i = #neufs, math.max(1, #neufs - MONTRES + 1), -1 do
+		t[#t + 1] = ("%s %s%s"):format(os.date("%d/%m %H:%M", neufs[i].t), neufs[i].bot and (neufs[i].bot .. " : ") or "",
+			neufs[i].quoi)
+	end
+	return table.concat(t, "\n")
+end
+
+function M.accueillir()
+	core.register_on_joinplayer(function(joueur)
+		local nom = joueur:get_player_name()
+		if amebots.statut(nom) ~= "ADMIN" then return end
+		local texte = M.accueil(nom)
+		if texte then core.after(3, core.chat_send_player, nom, texte) end
+	end)
+	core.register_on_leaveplayer(function(joueur) -- ce qu'elle a vu en direct ne lui est pas remontré
+		local nom = joueur:get_player_name()
+		if amebots.statut(nom) == "ADMIN" then marquer_vus(nom) end
+	end)
+end
+
 function M.incident(bot, quoi)
 	local liste = M.incidents
 	liste[#liste + 1] = { t = os.time(), bot = bot, quoi = quoi }

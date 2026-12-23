@@ -105,6 +105,8 @@ amebots_ollama_modele_petit = $petit
 $par_bot
 amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
 amebots_causerie = ${AMEBOTS_CAUSERIE:-900}
+amebots_reverie = ${AMEBOTS_REVERIE:-1200}
+amebots_bilan = ${AMEBOTS_BILAN:-1800}
 amebots_max_appels_minute = ${AMEBOTS_APPELS_MINUTE:-3}
 # secondes par stade de culture (farming redo : 200) ; 32 blocs gardés chargés, comme conseillé en production
 farming_stage_length = ${AMEBOTS_STADE:-200}

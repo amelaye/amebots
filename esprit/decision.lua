@@ -55,6 +55,9 @@ schema_arg = function(d, lieux)
 	if d.type == "number" then return { type = "number" } end
 	if d.type == "string" then return { type = "string", maxLength = d.max } end
 	if d.type == "enum" then return { type = "string", enum = d.valeurs } end
+	if d.type == "textes" then
+		return { type = "array", minItems = 1, maxItems = d.max, items = { type = "string", maxLength = d.long } }
+	end
 	if d.type == "bool" then return { type = "boolean" } end
 	if d.type == "vec" then
 		return { type = "object", required = { "x", "y", "z" }, additionalProperties = false,
@@ -113,12 +116,14 @@ function M.schema(outils, repondre, defs, lieux, emotions)
 end
 
 -- Schéma JSON d'un objet aux arguments typés (programme architectural d'un appel génératif, par exemple).
-function M.schema_de(defs) return schema_objet(defs, {}) end
+-- lieux (facultatif) : ceux que le bot peut nommer, si un argument est un lieu.
+function M.schema_de(defs, lieux) return schema_objet(defs, lieux or {}) end
 
 -- Arguments d'un outil contre leur définition : { nom = { type = "number"|"string"|"enum"|"lieu"|"bool"|"vec"|
--- "objet"|"objets", min, max, valeurs, requis, (objet :) champs, (objets :) element, ou cle et variantes } }. Un
--- vecteur est arrondi et borné coordonnée par coordonnée ; un objet est validé contre ses champs ; une liste d'objets
--- est bornée, chaque objet validé contre l'élément ou sa variante.
+-- "textes"|"objet"|"objets", min, max, long, valeurs, requis, (objet :) champs, (objets :) element, ou cle et
+-- variantes } }. Un vecteur est arrondi et borné coordonnée par coordonnée ; un objet est validé contre ses champs ;
+-- une liste d'objets est bornée, chaque objet validé contre l'élément ou sa variante ; « textes » : une liste de
+-- phrases, max au plus, de long octets chacune.
 -- Renvoie les arguments propres (seuls les arguments connus), ou nil, erreur.
 function M.valider_args(defs, args)
 	if type(args) ~= "table" then return nil, "args doit être un objet" end
@@ -141,6 +146,17 @@ function M.valider_args(defs, args)
 			for _, val in ipairs(d.valeurs) do ok = ok or v == val end
 			if not ok then return nil, ("%s : une valeur parmi %s"):format(nom, table.concat(d.valeurs, ", ")) end
 			propres[nom] = v
+		elseif d.type == "textes" then -- liste de phrases courtes ; les vides sont retirées
+			if type(v) ~= "table" then return nil, nom .. " : une liste de textes" end
+			if #v > d.max then return nil, ("%s : %d au plus"):format(nom, d.max) end
+			local liste = {}
+			for _, s in ipairs(v) do
+				if type(s) ~= "string" then return nil, nom .. " : des textes seulement" end
+				s = M.nettoyer(s, d.long)
+				if s ~= "" then liste[#liste + 1] = s end
+			end
+			if d.requis and #liste == 0 then return nil, nom .. " : une liste non vide" end
+			propres[nom] = liste
 		elseif d.type == "lieu" then
 			if type(v) == "string" then
 				propres[nom] = M.nettoyer(v, 40)

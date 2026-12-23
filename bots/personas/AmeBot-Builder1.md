@@ -11,6 +11,7 @@ competences: commun/*, metier/construction, metier/chantier, metier/urbanisme
 modele: grand
 ollama: ministral-3:8b
 temperament: joie 1.3, fierte 1.5, colere 1.2, tristesse 1.2
+debrouillardise: 3
 liens: Inge amitie 55, le Chef amitie 30
 generosite: aucune
 couleur: "#E8A33D"

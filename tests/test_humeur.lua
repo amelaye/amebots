@@ -243,6 +243,8 @@ T.describe("humeur : la sécurité n'en dépend pas", function()
 	T.it("seuls l'Esprit, la santé, le dialogue et /amebots status la connaissent", function()
 		local permis = { ["init.lua"] = true, ["humeur.lua"] = true, ["sante.lua"] = true, ["dialogue.lua"] = true,
 			["admin.lua"] = true, ["esprit/esprit.lua"] = true, ["relations.lua"] = true }
+		-- J8 : une livraison ou un projet fini donne une émotion ; ces modules l'annoncent, ils ne lisent rien
+		local annoncent = { ["collab.lua"] = true, ["carnet.lua"] = true }
 		local p = io.popen('cd "' .. ROOT .. '" && grep -l "humeur" *.lua corps/*.lua esprit/*.lua outils/*.lua plans/*.lua')
 		local vus = 0
 		for f in p:lines() do
@@ -251,7 +253,8 @@ T.describe("humeur : la sécurité n'en dépend pas", function()
 			h:close()
 			if s:find("amebots.humeur", 1, true) then
 				vus = vus + 1
-				T.ok(permis[f], f .. " lit l'humeur")
+				if annoncent[f] then s = s:gsub("amebots%.humeur%.evenement%(", "") end
+				T.ok(permis[f] or not s:find("amebots.humeur", 1, true), f .. " lit l'humeur")
 			end
 		end
 		p:close()

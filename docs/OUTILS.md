@@ -2,7 +2,7 @@
 
 Version 0.5 du 2026-12-15 (territoire, `ouvrir_zone`, Digtron ; `tracer_ligne` sans validation dans le territoire ;
 outils génératifs : `concevoir_batiment`, `creer_style`, `concevoir_installation`, `projet` ; `se_fournir` sans
-liste blanche ; ville : `concevoir_ville`, `ville`, lieu `parcelle:<id>` ; Sillon le fermier §9 ; Treuil et les télésièges §10). Rien n'est implémenté. Ce document est la **source de vérité** : le schéma envoyé à
+liste blanche ; ville : `concevoir_ville`, `ville`, lieu `parcelle:<id>` ; Sillon le fermier §9 ; Treuil et les télésièges §10). Implémenté jalon par jalon (`docs/PLAN.md`). Ce document est la **source de vérité** : le schéma envoyé à
 Ollama, le catalogue injecté dans le prompt et la validation en Lua en seront dérivés. Procédure pour ajouter ou
 modifier un outil : skill `bot-tools`.
 
@@ -88,22 +88,25 @@ une cible de déplacement (pas de filature).
 | `parcourir_objets` | `categorie` (énumération : `tous`, puis celles d'unified_inventory en français — `plantes`, `construction`, `outils`, `mineraux`, `environnement`, `eclairage` —, celles des mods sous leur nom (`automation`…), `divers` pour les objets sans catégorie ; défaut `tous`), `recherche` ≤ 40 car. (facultatif), `page` 1–999 | comme l'inventaire d'unified_inventory d'un joueur : **sa liste** (objets avec description, hors `not_in_creative_inventory`, triés) et **ses catégories** ; recherche dans l'identifiant, la description et sa traduction, sans accents ni majuscules ; 20 objets par page (nom en jeu, identifiant), total et pages, page bornée ; **mods cachés et liste noire jamais montrés** ; sans unified_inventory, la même règle sur le registre, catégorie `tous` seulement | instant |
 | `fabriquer` | `objet` (nom en jeu ou identifiant), `quantite` 1–99 (défaut 1) | fabrication **à l'établi** (recettes normales et sans forme) avec ce que le bot porte : chaque case servie (pour un groupe, l'objet du groupe qu'il a le plus), résultat donné par le moteur (`core.get_craft_result`), restes rendus (seau vide…) ; sans les rappels des mods (`on_craft`) ; refus avec la liste de ce qui manque, ou « ne se fabrique pas à l'établi (cuisson au four…) » ; un souvenir « J'ai fabriqué … » | instant |
 | `cuire` | `objet` (nom en jeu ou identifiant), `quantite` 1–99 (défaut 1), `combustible` (facultatif : sinon celui du sac qui suffit en gaspillant le moins) | le vrai four du bot à sa base, en vrai temps : s'il n'en a pas, il pose celui de son sac à côté de sa place ; il charge, attend la cuisson, reprend tout. Ce qu'une cuisson coupée (`/stop`) a laissé dans le four est repris au `cuire` suivant. Seulement le four qu'il a posé (`corps/four.lua`, garde-fou « inventaire ») | tâche |
-| `coffre` | `operation` voir\|deposer\|prendre, `objet` (identifiant ou nom en jeu), `quantite` 1–999 (défaut : tout) | l'**entrepôt des AmeBots**, qui est aussi le garde-manger : un seul coffre, à la base (repères `entrepot` et `garde-manger`). Le premier bot qui dépose pose le coffre de son sac (`corps/coffre.lua`, coffre fermé d'abord : un joueur ne s'y sert pas), ou l'administratrice en désigne un (`/amebots repere entrepot x,y,z`). Jamais le coffre d'un humain ; jamais les fournitures d'Archi (ses déblais, si) ; un coffre plein n'est jamais défait par une annulation | voir : instant ; sinon tâche |
-| `commander` | `a` (bot), `type` objets\|travaux, `objet`+`quantite` **ou** `travaux` (≤ 160 car.) + `lieu`, `raison` | crée une commande (SPEC §7.1) | instant |
-| `repondre_commande` | `id`, `accepte` bool, `raison` | accepter ou refuser une commande reçue | instant |
-| `livrer` | `id`, `quantite` | porter des objets d'une commande acceptée au destinataire ou à l'entrepôt | tâche |
-| `voir_commandes` | — | commandes ouvertes reçues et émises | instant |
+| `coffre` | `operation` voir\|deposer\|prendre, `objet` (identifiant ou nom en jeu), `quantite` 1–999 (défaut : tout) | l'**entrepôt des AmeBots**, qui est aussi le garde-manger : un seul coffre, à la base (repères `entrepot` et `garde-manger`). Le premier bot qui dépose pose le coffre de son sac (`corps/coffre.lua`, coffre fermé d'abord : un joueur ne s'y sert pas), ou l'administratrice en désigne un (`/amebots repere entrepot x,y,z`). Jamais le coffre d'un humain ; jamais les fournitures d'Archi (ses déblais, si) ; ce qui attend un collègue qui l'a commandé n'est pas à prendre, et un dépôt qui répond à une commande acceptée la livre (J8) ; un coffre plein n'est jamais défait par une annulation | voir : instant ; sinon tâche |
+| `commander` | `a` (bot), `type` objets\|travaux\|aide, `objet`+`quantite` 1–999 (défaut 1) **ou** `travaux` (≤ 160 car.) + `lieu` ; aide : `objet` à lui montrer, ou `travaux` (+ `lieu`), `raison` ≤ 120 car. | crée une commande (SPEC §7.1) : l'autre est prévenu, et elle reste dans les deux prompts tant qu'elle est ouverte ; refus : objet inconnu, lieu hors du territoire, demande en double, 5 déjà en cours, ou même demande refusée depuis moins d'une demi-heure | instant |
+| `repondre_commande` | `id`, `accepte` bool, `raison` ≤ 120 car. | accepter ou refuser une commande reçue ; pour **la sienne**, `accepte` = non l'annule. Des travaux ne s'acceptent que dans une de ses zones, à la base, ou dans une zone du client, qui l'y **invite** le temps de la commande | instant |
+| `livrer` | `id`, `quantite` (défaut : tout ce qui manque) | porter les objets : en main propre si le client est présent, à 64 blocs au plus et là où le livreur peut aller, sinon à l'entrepôt, où ils lui sont **réservés** ; jamais les fournitures d'Archi ni ce qu'elle en a fabriqué. Pour des travaux : dire qu'ils sont finis, refusé si le bot n'a rien changé à moins de 24 blocs du lieu depuis qu'il a accepté (instant) | tâche |
+| `voir_commandes` | — | commandes reçues et passées, 5 au plus (à livrer, puis à accepter, puis les siennes) ; elles sont aussi dans le prompt | instant |
+| `partager` | `a` (bot), `objet`, `quantite` 1–99, `raison` ≤ 120 car. | donner à un collègue, sans commande (SPEC §7.9) : en main propre, sinon à l'entrepôt, réservé ; six par heure, pas de renvoi le jour même ; jamais ce qui est promis ni les fournitures d'Archi | tâche |
+| `envie` | `objet`, `quantite` 1–99 (défaut 1), `raison` ≤ 100 car. | dire ce qu'il aimerait avoir (trois au plus) : ceux qui en ont le voient | instant |
+| `abattre` | `lieu` (défaut : ici), `arbres` 1–4, `avec` (objet du sac, facultatif) | abattre des arbres sauvages à 20 blocs du lieu au plus, à la hache en grimpant, ou à la tronçonneuse de technic s'il sait s'en servir ; replanter (SPEC §7.9) | tâche |
 | `demander_validation` | `sujet` ≤ 80 car., `details` ≤ 300 car., `lieu` (facultatif) | demande à l'administratrice (SPEC §9.6) | instant |
 | `noter_consigne` | `texte` ≤ 200 car. | **seulement** quand le déclencheur est un message `[ADMIN]` ; sinon refus | instant |
 | `equiper` | `objet`, `retirer` (oui/non) | porte un objet de son inventaire (ou l'enlève) | effets limités à ceux que le Corps sait reproduire sans risque (SPEC §3.8) ; sinon l'objet est porté sans effet | instant |
 | `utiliser` | `objet` | utilise un objet de son inventaire (manger, activer…) | effets vérifiés et sûrs seulement (SPEC §3.8), sinon « cet objet ne te fait rien » ; jamais de changement de privilège | instant |
-| `projet` | `operation` (voir, ajouter, avancer, abandonner), `nom`, `but` ≤ 160 car., `etapes` (≤ 6 lignes courtes) | gère ses projets personnels (SPEC §4.4, §7.4) ; les projets naissent aussi de la « rêverie » quotidienne | ≤ 3 projets actifs par bot ; taille → validation si > 32 |
+| `projet` | `operation` (voir, ajouter, avancer, abandonner), `nom`, `but` ≤ 160 car., `etapes` (≤ 6 lignes de 80 car.) | gère ses projets personnels (SPEC §4.4, §7.4) ; ils naissent aussi de la rêverie ; `avancer` : l'étape en cours est faite, refusé si le bot n'a rien réussi depuis la précédente ; ≤ 3 projets en cours ; plus de 32 blocs de côté (rêverie) → validation ; sans nouvelle trois jours : laissé de côté | instant |
 | `ville` | `operation` (voir, prendre, terminer, rendre), `parcelle` (id, sauf pour voir) | voir : plan, avancement, parcelles libres de ton métier ; prendre : la parcelle devient ta zone de travail ; terminer : vérifiée (chantier ou installation fini) ; rendre : la libère (SPEC §7.5) | ≤ `amebots_ville_parcelles_bot` (2) tenues ; fonction de la parcelle = ton métier |
 
 ### 4.1 Selon le caractère (hors « communs »)
 | Outil | Arguments | Effet | Garde-fous |
 |---|---|---|---|
-| `donner` | `joueur` (nom d'un joueur connecté à ≤ 6 blocs), `objet`, `quantite` | offre un objet de son propre inventaire ; ajouté au sac du joueur | plafonds de la `generosite:` de la fiche (SPEC §10.6) ; **jamais Archi** (outil absent de son enum) ; jamais fournitures, entrepôt, arme, protection, monnaie, liste noire, mod caché ; sac plein → refus |
+| `donner` | `joueur` (nom d'un joueur connecté à ≤ 6 blocs), `objet`, `quantite` | offre un objet de son propre inventaire ; ajouté au sac du joueur | plafonds de la `generosite:` de la fiche (SPEC §10.6, `dons.lua`) ; **jamais Archi** (outil absent de son enum) ; jamais fournitures, entrepôt, arme, protection, monnaie, liste noire, mod caché ; sac plein → refus |
 
 ## 5. Archi — AmeBot-Builder1 (bâtisseuse)
 
@@ -390,5 +393,5 @@ commander(a, type, objet, quantite | travaux, lieu, raison) — demander à un a
 ville(operation, parcelle) — voir la ville, prendre ou finir une parcelle de ton métier
 donner(joueur, objet, quantite) — offrir, selon ton caractère, un petit cadeau gagné par toi à un joueur proche
 ```
-Généré depuis ce document (une seule source) ; taille vérifiée par les tests (2 200 octets au plus pour
-un petit modèle, 2 400 pour un grand).
+Généré depuis ce document (une seule source) ; taille vérifiée par les tests (2 800 octets au plus pour
+un petit modèle, 3 000 pour un grand, depuis le J8).

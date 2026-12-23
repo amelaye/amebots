@@ -372,13 +372,27 @@ local function amener_bete(nom, reste)
 	core.log("action", ("[amebots_dev] bête : %s %s"):format(entite, maitre ~= "" and ("à " .. maitre) or "sauvage"))
 end
 
+-- Les blocs de carte voisins sont d'abord réveillés, trois secondes : une bête d'un bloc inactif n'existe pas pour le
+-- moteur, et gardait sa fatigue quand Sillon restait au bord de l'enclos (constaté au J8).
 local function reposer(nom)
 	local p = pieds_de(nom)
-	for _, o in ipairs(p and core.get_objects_inside_radius(p, 24) or {}) do
-		local e = o:get_luaentity()
-		if e and e.hornytimer and not e.child then e.horny, e.hornytimer = false, 0 end
+	if not p then return core.log("warning", "[amebots_dev] repos : bot absent : " .. tostring(nom)) end
+	local blocs = {}
+	for dx = -16, 16, 16 do
+		for dz = -16, 16, 16 do
+			local q = { x = p.x + dx, y = p.y, z = p.z + dz }
+			if core.forceload_block(q, true, 64) then blocs[#blocs + 1] = q end
+		end
 	end
-	core.log("action", "[amebots_dev] bêtes reposées")
+	core.after(3, function()
+		local n = 0
+		for _, o in ipairs(core.get_objects_inside_radius(p, 24)) do
+			local e = o:get_luaentity()
+			if e and e.hornytimer and not e.child then e.horny, e.hornytimer, n = false, 0, n + 1 end
+		end
+		for _, q in ipairs(blocs) do core.forceload_free_block(q, true) end
+		core.log("action", ("[amebots_dev] bêtes reposées : %d"):format(n))
+	end)
 end
 
 local function regler_sante(nom, n)

@@ -11,6 +11,7 @@ competences: commun/*, metier/mine, metier/geologie, metier/digtron
 modele: petit
 ollama: llama3.2:3b
 temperament: joie 0.6, fierte 0.7, peur 0.5, ennui 0.4
+debrouillardise: 2
 liens: Galène amitie 70, Sillon amitie 30
 generosite: rare
 couleur: "#8E7F6F"

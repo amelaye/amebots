@@ -11,6 +11,7 @@ competences: commun/*, metier/mine, metier/geologie, metier/digtron
 modele: petit
 ollama: gemma3:4b
 temperament: joie 1.5, peur 1.5, ennui 1.3
+debrouillardise: 4
 liens: Pioche amitie 70, Inge amitie 30
 generosite: genereuse
 couleur: "#9B59B6"

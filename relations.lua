@@ -32,6 +32,11 @@ M.EVENEMENTS = {
 	taquinerie = { chamaille = 10, amitie = 2 },
 	soin_recu = { amitie = 20, amour = 10, chamaille = -30, jalousie = -20 },
 	soin_donne = { amitie = 8, amour = 3 },
+	livraison = { amitie = 8, amour = 2, chamaille = -10 }, -- il a tenu parole (commande livrée, J8)
+	commande_refusee = { chamaille = 8 },
+	cadeau = { amitie = 12, amour = 5, chamaille = -15, jalousie = -10 }, -- il a partagé avec moi (SPEC §7.9)
+	cadeau_donne = { amitie = 4, amour = 2 },
+	cadeau_ailleurs = { jalousie = 10, repos = 600 }, -- il a reçu ce dont j'avais envie
 	compliment = { amitie = 10, amour = 8, chamaille = -20, rivalite = -5 },
 	reproche = { chamaille = 45, amitie = -8 },
 	malheur = { chamaille = -40, jalousie = -30, rivalite = -10, amitie = 3 }, -- il va mal : on oublie la brouille

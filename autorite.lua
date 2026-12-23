@@ -27,7 +27,7 @@ M.DROITS = {
 	invoquer = "admin", renvoyer = "admin", privs = "admin", zone = "admin", repere = "admin", annuler = "admin",
 	annuler_chantier = "admin", journal = "admin", ordre = "admin_confiance", rappel = "admin_confiance",
 	consigne = "admin", consignes = "admin", oublie = "admin", liens = "admin", validations = "admin", valider = "admin",
-	refuser = "admin",
+	refuser = "admin", carnet = "admin_confiance", commandes = "admin_confiance",
 }
 
 function M.permis(statut, action)

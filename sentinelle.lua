@@ -109,6 +109,46 @@ function M.apres_cycle(bot, photo, attendu)
 	return false
 end
 
+-- Coupe à la tronçonneuse : elle écrit la carte d'un bloc, sans aucun callback. Même principe que le tunnelier, sur
+-- toute la boîte de la coupe : les blocs prévus deviennent de l'air, aucun autre ne change (hors sable et neige qui
+-- tombent).
+local function carte(p1, p2)
+	local vm = core.get_voxel_manip()
+	local e1, e2 = vm:read_from_map(p1, p2)
+	return VoxelArea:new({ MinEdge = e1, MaxEdge = e2 }), vm:get_data()
+end
+
+function M.avant_coupe(bot, positions)
+	for _, p in ipairs(positions) do
+		if not amebots.presence.dans_territoire(p) or chez_un_humain(p) then
+			infraction(bot, "couper", p)
+			return nil
+		end
+	end
+	local p1, p2 = cycles.boite(positions, 2)
+	local zone, data = carte(p1, p2)
+	local prevus = {}
+	for _, p in ipairs(positions) do prevus[zone:index(p.x, p.y, p.z)] = true end
+	return { p1 = p1, p2 = p2, avant = data, prevus = prevus }
+end
+
+-- coupe : elle a eu lieu ; sinon, rien ne doit avoir changé.
+function M.apres_coupe(bot, photo, coupe)
+	local zone, data = carte(photo.p1, photo.p2)
+	local air = core.get_content_id("air")
+	for i in zone:iterp(photo.p1, photo.p2) do
+		local prevu = coupe and photo.prevus[i]
+		if data[i] ~= (prevu and air or photo.avant[i])
+				and not (data[i] == air and tombe(core.get_name_from_content_id(photo.avant[i])))
+				and not tombe(core.get_name_from_content_id(data[i])) then
+			amebots.disjoncteur.quarantaine(bot, ("sentinelle : coupe imprévue : %s en %s"):format(
+				core.get_name_from_content_id(data[i]), core.pos_to_string(zone:position(i))))
+			return false
+		end
+	end
+	return true
+end
+
 -- Ménage des jetons expirés (appelé par boucle.lua).
 function M.nettoyer()
 	local maintenant = core.get_us_time()

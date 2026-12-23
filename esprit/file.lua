@@ -38,7 +38,8 @@ function M.vider(f, bot) f.attente[bot] = nil end
 
 function M.vider_tout(f) f.attente = {} end
 
--- Prochaine demande à envoyer, ou nil. cfg : { paralleles, max_appels_minute } ; lag_trop_fort : booléen.
+-- Prochaine demande à envoyer, ou nil. cfg : { paralleles, max_appels_minute, veille } ; lag_trop_fort : booléen.
+-- veille : personne n'est connecté et l'administratrice ne veut pas qu'ils vivent sans joueur : ses ordres seulement.
 -- Ordre : priorité, puis ancienneté, puis nom du bot (déterministe).
 function M.prochaine(f, t, cfg, lag_trop_fort)
 	if f.en_vol >= cfg.paralleles then return nil end
@@ -50,7 +51,8 @@ function M.prochaine(f, t, cfg, lag_trop_fort)
 	for bot, a in pairs(f.attente) do
 		if a.priorite == 4 and t - a.t > INACTIVITE_PERIMEE then
 			f.attente[bot] = nil
-		elseif (not lag_trop_fort or a.priorite == 0) and (not plafond or a.priorite <= 1) then
+		elseif (not lag_trop_fort or a.priorite == 0) and (not cfg.veille or a.priorite <= 1)
+				and (not plafond or a.priorite <= 1) then
 			if not choix or a.priorite < choix.priorite or (a.priorite == choix.priorite and (a.t < choix.t
 					or (a.t == choix.t and a.bot < choix.bot))) then
 				choix = a

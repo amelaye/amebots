@@ -74,7 +74,10 @@ end
 --   (texte) ou { code = 500 } ; sans opts.ollama, le faux modèle répond une décision « attendre ».
 function T.env(opts)
 	opts = opts or {}
-	local env = Mock.new({ settings = opts.settings or {}, http = opts.http, mods = opts.mods })
+	-- la rêverie appelle le modèle d'elle-même (J8) : éteinte, sauf dans les tests qui la demandent
+	opts.settings = opts.settings or {}
+	opts.settings.amebots_reverie = opts.settings.amebots_reverie or "0"
+	local env = Mock.new({ settings = opts.settings, http = opts.http, mods = opts.mods })
 	env.http_handler = function(req)
 		if req.url:match("/api/tags$") then -- modèles présents : ceux des réglages et des fiches (sauf opts.tags)
 			local s, models = env.settings, {}

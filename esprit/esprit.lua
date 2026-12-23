@@ -20,10 +20,15 @@ local mine = dofile(mp .. "/outils/mine.lua")
 local digtron = dofile(mp .. "/outils/digtron.lua").init(mine)
 local ferme = dofile(mp .. "/outils/ferme.lua")
 local elevage = dofile(mp .. "/outils/elevage.lua").init(ferme)
+local collab = dofile(mp .. "/outils/collab.lua")
+local bois = dofile(mp .. "/outils/bois.lua")
+local vie = dofile(mp .. "/esprit/vie.lua")
 conception.init(construction)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
-local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif }
+local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif,
+	vie = vie, conception = conception, bois = bois }
+vie.init(M)
 local f = file_mod.nouvelle()
 M.file = f
 local bots = {} -- [nom] = { prochaine, generation, occupe, dernier_refus, en_poste, recents = { … } }
@@ -36,6 +41,21 @@ M.PRISE_DE_POSTE = "PRISE DE POSTE : tu arrives au travail. Mets-toi au travail 
 -- le fabrique, comme un joueur avec unified_inventory.
 M.INACTIF = "Rien de prévu depuis un moment. Que fais-tu ? Si tu ne sais pas : feuillette les objets de ton métier "
 	.. "(parcourir_objets), choisis-en un, cherche sa recette (chercher_recette) et fabrique-le."
+
+-- Avec un projet en cours, il ne feuillette pas : il s'y remet (J8).
+function M.inactif(nom)
+	-- quelqu'un aimerait ce qu'il a : il y pense à ses moments creux, et fait comme il veut (SPEC §7.9)
+	local autre = amebots.carnet.envies_des_autres(nom)[1]
+	local suite = autre and (" Au fait : " .. autre .. " (partager, si tu en as envie).") or ""
+	for _, p in ipairs(amebots.carnet.vivants(amebots.carnet.lire(nom), os.time())) do
+		if p.etat == "actif" then
+			return ("Rien de prévu depuis un moment. Reprends ton projet « %s », étape : %s. Si elle est faite : "
+				.. "projet(avancer) ; si tu n'y arrives plus : projet(abandonner)."):format(p.nom,
+				amebots.carnet.prochaine_etape(p) or "?") .. suite
+		end
+	end
+	return M.INACTIF .. suite
+end
 
 local function maintenant() return core.get_us_time() / 1e6 end
 local function texte(s) return core.get_translated_string("fr", s or "") end
@@ -65,16 +85,16 @@ function M.outils(fiche)
 	local voulus = {}
 	for _, o in ipairs(fiche.outils) do voulus[o] = true end
 	local t = { liste = {}, defs = {} }
-	for _, famille in ipairs({ communs, savoir }) do -- outils communs (« communs » dans la fiche : tous)
+	for _, famille in ipairs({ communs, savoir, collab, bois }) do -- outils communs (« communs » dans la fiche : tous)
 		if famille == savoir then savoir.preparer_defs() end
 		for _, nom in ipairs(famille.liste) do
-			if voulus.communs or voulus[nom] then
+			if (voulus.communs or voulus[nom]) and (not famille.disponible or famille.disponible()) then
 				t.liste[#t.liste + 1] = nom
 				t.defs[nom] = famille.defs[nom]
 			end
 		end
 	end
-	for _, famille in ipairs({ construction, conception, mine, digtron, ferme, elevage }) do -- outils de métier
+	for _, famille in ipairs({ construction, conception, mine, digtron, ferme, elevage, collab.dons }) do -- de métier
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (not famille.disponible or famille.disponible()) then
 				if famille == conception then conception.preparer_defs() end
@@ -110,6 +130,7 @@ end
 function M.vider(nom)
 	file_mod.vider(f, nom)
 	generatif.annuler(nom)
+	vie.oublier(nom)
 	local e = b(nom)
 	e.generation, e.occupe = e.generation + 1, nil
 end
@@ -157,14 +178,32 @@ local function etat_texte(nom)
 		for _, v in ipairs(amebots.coffre.vivres()) do n = n + v.n end
 		t[#t + 1] = amebots.coffre.position() and ("Garde-manger : %d portion(s)."):format(n) or "Pas encore de garde-manger."
 	end
+	local sait = amebots.carnet.savoirs(nom)
+	if #sait > 0 then t[#t + 1] = "Tu sais te servir de : " .. table.concat(sait, ", ") .. "." end
+	if amebots.dons.peut_offrir(nom) then -- un cadeau vient de lui : il voit qui est là (SPEC §10.6)
+		local proches = amebots.dons.joueurs_proches(nom)
+		if #proches > 0 then
+			t[#t + 1] = "À côté de toi : " .. table.concat(proches, ", ", 1, math.min(3, #proches))
+				.. " (tu peux offrir : donner)."
+		end
+	end
 	for _, r in ipairs(b(nom).recents) do t[#t + 1] = "Récemment : " .. r end
 	return table.concat(t, "\n")
 end
 M.etat_texte = etat_texte -- l'état tel que le modèle le lit (tests, /amebots journal)
 
-local ENCHAINES_MAX = 3 -- décisions de suite sans tâche ni attente (consultations, refus)
+-- Décisions de suite sans tâche ni attente : trois consultations ou refus, et le bot attend sa prochaine réflexion. Une
+-- action instantanée qui produit quelque chose (elle a ses propres limites : ingrédients, étapes, commandes) pèse trois
+-- fois moins : sinon un projet qui se fait à l'établi s'arrêtait en route (constaté au J8, scénario `vie_propre`).
+local ENCHAINES_MAX, POIDS = 9, 3
+local PRODUIT = { fabriquer = true, commander = true, repondre_commande = true, livrer = true, projet = true,
+	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true }
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
+
+-- Actions qui ne font rien avancer : elles ne valent pas l'étape d'un projet.
+local SANS_EFFET = { attendre = true, aller = true, rentrer = true, inventaire = true, projet = true,
+	voir_commandes = true, envie = true }
 
 -- Ce qui manque à un bot pour travailler, tel que ses outils le lui disent (« il te faut une houe ») : phrases du Lua,
 -- jamais un texte de joueur ni du modèle. Oublié quand le même outil réussit, ou après une demi-heure.
@@ -197,7 +236,11 @@ local function besoin(nom)
 		return { texte = ("tu as mal, %d/20 de santé : il te faudrait à manger"):format(pv), force = (20 - pv) * 5,
 			vers = vers }
 	end
-	return manque and { texte = manque.texte, force = 45 } or nil
+	if manque then return { texte = manque.texte, force = 45 } end
+	-- une envie se dit une fois, à qui a de quoi la combler (SPEC §7.9)
+	local e, vers = amebots.carnet.envie_a_dire(nom)
+	return e and { force = 25, vers = vers, envie = e.id, texte = ("tu aimerais avoir : %s%s"):format(
+		amebots.savoir().nom(e.objet), e.raison ~= "" and (", " .. e.raison) or "") } or nil
 end
 
 -- Contexte de parole d'une décision : réponse à un humain, à un bot, ou parole spontanée.
@@ -263,6 +306,10 @@ function M.executer(nom, d, entree, meta)
 			.. (raison and (" (" .. texte(raison) .. ")") or "")
 		noter_recent(nom, fin)
 		noter_manque(nom, outil, ok, texte(tostring(raison or "")))
+		if ok and not SANS_EFFET[outil] then amebots.carnet.travail_fait(nom) end
+		if not SANS_EFFET[outil] then
+			vie.fin_de_tache(nom, outil, ok, prompt.couper(texte(tostring(raison or "")), 300), maintenant() - debut)
+		end
 		if not ok then
 			amebots.humeur.evenement(nom, "travail_rate", outil)
 		elseif maintenant() - debut >= TACHE_COURTE and not SANS_GLOIRE[outil] then
@@ -293,6 +340,7 @@ function M.executer(nom, d, entree, meta)
 	amebots.journal.completer(nom, entree)
 	noter_recent(nom, outil .. " → " .. entree.resultat)
 	if not r.ok or r.duree ~= "tache" then noter_manque(nom, outil, r.ok, texte(r.resume)) end
+	if r.ok and r.duree == "instant" and not SANS_EFFET[outil] then amebots.carnet.travail_fait(nom) end
 	local suite
 	if not r.ok then
 		amebots.humeur.evenement(nom, "refus", outil)
@@ -310,7 +358,7 @@ function M.executer(nom, d, entree, meta)
 		end
 		suite = "résultat de " .. outil .. " : " .. texte(r.resume)
 	end
-	e.enchaines = (e.enchaines or 0) + 1
+	e.enchaines = (e.enchaines or 0) + (r.ok and PRODUIT[outil] and 1 or POIDS)
 	if suite and e.enchaines < ENCHAINES_MAX then
 		M.declencher(nom, 3, suite)
 	else
@@ -354,9 +402,15 @@ local function envoyer(a)
 	local humeur = amebots.cfg.emotions and { phrase = amebots.humeur.phrase(nom, true), choix = amebots.humeur.CHOIX,
 		liens = amebots.relations.lignes(nom, meta.interlocuteur) }
 		or nil
+	local moi = b(nom)
+	local manque = moi.manque and maintenant() - moi.manque.t < BESOIN_OUBLI and moi.manque.texte or nil
 	local usr = prompt.utilisateur(etat, amebots.consignes.pour(nom),
 		memoire.selectionner(memoire.liste(nom), a.evenements[1], os.time(), 6),
-		amebots.dialogue.conversation_texte(meta.ligne), evenements, humeur)
+		amebots.dialogue.conversation_texte(meta.ligne), evenements, humeur, {
+			commandes = amebots.collab.lignes(nom), projets = amebots.carnet.lignes(nom), manque = manque,
+			envies = amebots.carnet.envies_lignes(nom), envies_autres = amebots.carnet.envies_des_autres(nom),
+			lecons = memoire.selectionner(amebots.carnet.lecons(nom),
+				table.concat(a.evenements, " ") .. " " .. (moi.travail or ""), os.time(), 3, true) })
 	-- causerie : une phrase est attendue, et la seule action permise est d'attendre
 	local schema = decision.schema(meta.causerie and { "attendre" } or outils.liste,
 		meta.statut == "ADMIN" or meta.statut == "CONFIANCE" or meta.causerie, outils.defs,
@@ -462,6 +516,9 @@ function M.causer(seuil)
 		local autres = c.sur and { c.a } or amebots.approche.entourage(c.de, c.a)
 		if amebots.approche.vers(c.de, autres, c.a) == "de loin" and #autres > 1 then amebots.approche.vers(c.de, { c.a }) end
 		if c.sur then amebots.relations.confie(c.de, c.sur) end
+		for _, x in ipairs(candidats) do
+			if x.nom == c.de and x.besoin and x.besoin.envie then amebots.carnet.envie_dite(x.nom, x.besoin.envie) end
+		end
 	end
 	return parti
 end
@@ -478,7 +535,8 @@ function M.pas()
 	end
 	if not ollama.pret() then return end
 	local cfg = amebots.cfg
-	if cfg.actif_sans_joueur or #core.get_connected_players() > 0 then
+	local veille = not cfg.actif_sans_joueur and #core.get_connected_players() == 0
+	if not veille then
 		for _, fiche in ipairs(amebots.fiches.liste) do
 			local nom, e = fiche.nom, b(fiche.nom)
 			local la = pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
@@ -492,14 +550,13 @@ function M.pas()
 			elseif t >= e.prochaine and not e.occupe and not f.attente[nom] and not amebots.deplacement.en_cours[nom] then
 				e.prochaine = t + cfg.reflexion_inactif
 				amebots.humeur.evenement(nom, "inactif")
-				file_mod.ajouter(f, nom, 4, M.INACTIF, t)
+				file_mod.ajouter(f, nom, 4, M.inactif(nom), t)
 			end
 		end
 	end
 	if ollama.suspendu() then return end
 	local lag = core.get_server_max_lag() > cfg.lag_max
-	if cfg.causerie > 0 and cfg.max_echanges_entre_bots > 0
-			and (cfg.actif_sans_joueur or #core.get_connected_players() > 0) then
+	if cfg.causerie > 0 and cfg.max_echanges_entre_bots > 0 and not veille then
 		prochaine_causerie = prochaine_causerie or t + cfg.causerie
 		if t >= prochaine_causerie and not lag then
 			prochaine_causerie = t + (M.causer() and cfg.causerie or 60) -- personne de libre : on réessaie bientôt
@@ -509,14 +566,22 @@ function M.pas()
 			if M.causer(amebots.causerie.VIVE) then prochaine_causerie = t + cfg.causerie end
 		end
 	end
-	local limites = { paralleles = cfg.ollama_paralleles, max_appels_minute = cfg.max_appels_minute }
+	local limites = { paralleles = cfg.ollama_paralleles, max_appels_minute = cfg.max_appels_minute, veille = veille }
 	while true do
 		local a = file_mod.prochaine(f, t, limites, lag)
 		if not a then break end
 		envoyer(a)
 	end
 	-- appels génératifs : seulement quand aucune décision n'attend, jamais sous un serveur qui peine
-	if not lag then
+	if not lag and not veille then
+		for _, fiche in ipairs(amebots.fiches.liste) do -- rêverie et bilan (J8)
+			local nom, e = fiche.nom, b(fiche.nom)
+			if e.en_poste and not f.attente[nom] and amebots.etat.actif(amebots.e, nom) then
+				bois.reprendre(nom)
+				vie.pas(nom, not e.occupe, function() return etat_texte(nom) end, function() return lieux_connus(nom) end,
+					function() return M.outils(fiche) end)
+			end
+		end
 		generatif.pas(f, ollama, function(nom) return cfg.modeles[nom] end, function() file_mod.terminee(f) end)
 	end
 end

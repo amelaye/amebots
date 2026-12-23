@@ -55,6 +55,7 @@ function M.decider(id, ok, raison, par)
 		if v.id == id and v.etat == "attente" then
 			v.etat, v.raison, v.par = ok and "validee" or "refusee", raison, par
 			ecrire(d)
+			amebots.carnet.validation(v.bot, id, ok) -- un projet attendait peut-être cet accord
 			amebots.esprit.declencher(v.bot, 0, ("VALIDATION : la Reine a %s ta demande n° %d « %s »%s"):format(
 				ok and "ACCEPTÉ" or "REFUSÉ", id, v.sujet, (raison and raison ~= "") and (" : " .. raison) or ""))
 			return v

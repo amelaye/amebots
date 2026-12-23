@@ -1,4 +1,6 @@
 [
+  {"bot": "IMAGINE un à trois projets", "contenu": "{\"projets\": [{\"nom\": \"Vitrine ITEST\", \"but\": \"montrer mes cristaux\", \"lieu\": \"base\", \"etapes\": [\"Compter mes cristaux\", \"Fondre du verre\"]}], \"annonce\": \"\"}"},
+  {"bot": "Tires-en UNE leçon", "contenu": "{\"lecon\": \"ITEST : prévoir du pavé contre l'eau des galeries.\"}"},
   {"motif": "CAUSERIE : tu as envie", "decision": {"pensee": "je prends des nouvelles", "dire": "J'ai eu peur. Ça t'arrive, à toi ?", "a": "", "emotion": "joie", "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
   {"motif": "CAUSERIE : réponds-lui", "max": 1, "decision": {"pensee": "c'est gentil", "dire": "Oui, souvent. Courage.", "a": "", "emotion": "tristesse", "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
   {

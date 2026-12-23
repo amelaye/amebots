@@ -90,6 +90,15 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 	if zone.type == "cueillette" and (op ~= "creuser" or not terrain.plante(def)) then
 		return S("zone de cueillette : des plantes seulement"), "leger"
 	end
+	-- troncs et feuilles à prendre, pousses à planter ; et de quoi grimper : terre, pierre ou tronc, qu'il reprend
+	if zone.type == "bois" and not (op == "creuser" and a_lui) then
+		local g, pose = def.groups or {}, (core.registered_items[objet or ""] or {}).groups or {}
+		if not (op == "creuser" and ((g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.leafdecay_drop or 0) > 0))
+				and not (op == "placer" and ((pose.sapling or 0) > 0 or (pose.soil or 0) > 0 or (pose.stone or 0) > 0
+					or (pose.tree or 0) > 0)) then
+			return S("zone de coupe : des arbres seulement"), "leger"
+		end
+	end
 	if op == "creuser" then
 		if node.name == "air" then return S("rien à creuser ici"), "leger" end
 		if not a_lui and (def.diggable == false or (def.groups or {}).unbreakable
@@ -181,6 +190,40 @@ function M.verifier_bete(bot, op, bete)
 	if maitre == "sauvage" and op ~= "nourrir" then return refuser(S("cette bête n'est pas à toi"), "leger") end
 	if not budget_ok(bot) then return refuser(S("trop vite"), "leger") end
 	return true
+end
+
+-- Une coupe à la tronçonneuse (corps/tronconneuse.lua) : des centaines de blocs d'un seul geste. Chacun est contrôlé
+-- comme s'il était creusé, en plusieurs fois (de à a), puis la coupe entière est autorisée : seulement si TOUS l'ont
+-- été, et à la suite. Renvoie vrai, ou nil, raison.
+local coupes = {} -- [bot] = { positions, vus }
+function M.verifier_coupe(bot, positions, de, a)
+	if de == 1 then coupes[bot] = { positions = positions, vus = 0 } end
+	local c = coupes[bot]
+	if not c or c.positions ~= positions or c.vus ~= de - 1 then return nil, S("opération inconnue") end
+	for i = de, a do
+		local raison, gravite = controles(bot, "creuser", positions[i], nil, true)
+		if raison then
+			coupes[bot] = nil
+			amebots.disjoncteur.refus(bot, gravite, raison)
+			core.log("action", ("[amebots] refus %s coupe %s : %s"):format(bot, core.pos_to_string(positions[i]), raison))
+			return nil, raison
+		end
+		c.vus = i
+	end
+	return true
+end
+
+function M.autoriser_coupe(bot, positions)
+	local c = coupes[bot]
+	coupes[bot] = nil
+	if not c or c.positions ~= positions or c.vus ~= #positions then return nil, S("opération inconnue") end
+	if not amebots.etat.actif(amebots.e, bot) then return nil, S("tu es en pause") end
+	if not budget_ok(bot) then return nil, S("trop vite") end
+	local entrees = {}
+	for i, pos in ipairs(positions) do
+		entrees[i] = amebots.annulation.noter(bot, pos, amebots.zones.zone_de_travail(bot, pos).id, "coupe")
+	end
+	return entrees
 end
 
 -- Un cycle de tunnelier (plans/digtron.lua, M.cycle) : la face creusée et la machine qui avance. Tout est contrôlé

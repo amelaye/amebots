@@ -45,6 +45,11 @@ M.EVENEMENTS = {
 	joie_partagee = { joie = 10, repos = 600, cause = "@ t'a mis de bonne humeur" },
 	pique = { joie = 10, colere = 10, cause = "@ t'a lancé une pique" },
 	envie = { colere = 15, tristesse = 10, cause = "@ a eu droit aux éloges, pas toi" },
+	livre = { joie = 20, cause = "@ t'a livré ce que tu attendais" },
+	compris = { fierte = 35, joie = 15, cause = "tu as compris tout seul comment marche : @" },
+	cadeau = { joie = 25, cause = "@ t'a fait un cadeau" },
+	a_donne = { joie = 10, fierte = 5, cause = "tu as fait plaisir à @" },
+	projet_fini = { fierte = 40, joie = 20, cause = "tu as mené à bout ton projet « @ »" },
 	inactif = { ennui = 20, cause = "tu n'as rien à faire depuis un moment" },
 }
 

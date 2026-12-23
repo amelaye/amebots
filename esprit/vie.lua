@@ -1,0 +1,162 @@
+-- Vie propre (docs/SPEC.md §4.4, jalon J8) : la rêverie (un bot sans projet s'en invente 1 à 3) et le bilan (il tire
+-- une leçon d'un travail long, ou raté). Deux appels génératifs (esprit/generatif.lua) : ils passent après toute
+-- décision, un à la fois, espacés (amebots_reverie, amebots_bilan ; 0 : jamais). Le modèle invente, le Lua valide et
+-- borne ; projets et leçons vont au carnet (carnet.lua). Rien ici ne touche au monde.
+local M = {}
+
+local BILAN_TRAVAIL = 60  -- secondes : un travail plus court et réussi n'apprend rien
+local RESSAI = 600        -- après un échec du modèle
+
+local BOTS = {}
+for _, f in ipairs(amebots.fiches.liste) do BOTS[#BOTS + 1] = f.surnom end
+
+local DEFS_REVERIE = {
+	projets = { type = "objets", max = 3, requis = true, element = {
+		nom = { type = "string", max = 40, requis = true }, but = { type = "string", max = 160, requis = true },
+		lieu = { type = "lieu" }, cote = { type = "number", min = 1, max = 128 },
+		avec = { type = "enum", valeurs = BOTS },
+		etapes = { type = "textes", max = 6, long = 80, requis = true } } },
+	envies = { type = "objets", max = 2, element = { objet = { type = "string", max = 80, requis = true },
+		quantite = { type = "number", min = 1, max = 99 }, raison = { type = "string", max = 100 } } },
+	annonce = { type = "string", max = 240 },
+}
+local DEFS_BILAN = { lecon = { type = "string", max = 160, requis = true } }
+
+local function lire_prompt(nom)
+	local f = io.open(amebots.modpath .. "/bots/generatif/" .. nom .. ".md")
+	if not f then return "" end
+	local t = f:read("*a")
+	f:close()
+	return (t:gsub("^%-%-%-.-\n%-%-%-\n", ""))
+end
+local PROMPTS = { reverie = lire_prompt("reverie"), bilan = lire_prompt("bilan") }
+
+local esprit -- M.init
+local a_tirer = {} -- [bot] = { outil, ok, raison, duree } : le dernier travail qui mérite un bilan
+
+function M.init(e) esprit = e end
+
+local function systeme(nom, quoi)
+	local f = amebots.fiches.par_nom[nom]
+	return ("%s\n\n# Toi\nTu es %s, %s des AmeBots.\n%s"):format(PROMPTS[quoi], f.surnom, f.metier,
+		f.sections.Voix or "")
+end
+
+local function joindre(blocs)
+	local t = {}
+	for _, b in ipairs(blocs) do if b[2] and b[2] ~= "" then t[#t + 1] = "# " .. b[1] .. "\n" .. b[2] end end
+	return table.concat(t, "\n\n")
+end
+
+local function textes(liste, n)
+	local t = {}
+	for i = math.max(1, #liste - n + 1), #liste do t[#t + 1] = "- " .. liste[i].texte end
+	return table.concat(t, "\n")
+end
+
+-- Lit et valide la réponse. Renvoie l'objet propre, ou nil, erreur.
+local function lire(defs, contenu)
+	local ok, brut = pcall(core.parse_json, contenu)
+	return esprit.decision.valider_args(defs, ok and brut or nil)
+end
+
+local function noter(nom, entree, resultat)
+	if not entree then return end -- annulée avant l'envoi : rien au journal
+	entree.resultat = resultat
+	amebots.journal.completer(nom, entree)
+end
+
+-- Rêverie -----------------------------------------------------------------------------------------------------------
+function M.rever(nom, etat, lieux, outils)
+	local c = amebots.carnet.lire(nom)
+	c.reverie = os.time()
+	amebots.carnet.ecrire(nom, c)
+	local anciens = {}
+	for _, p in ipairs(c.projets) do anciens[#anciens + 1] = "- " .. p.nom end
+	local lignes = {}
+	for _, o in ipairs(outils.liste) do lignes[#lignes + 1] = outils.defs[o].ligne end
+	local usr = joindre({ { "État", etat }, { "Ce que tu sais faire", table.concat(lignes, "\n") },
+		{ "Tes derniers souvenirs", textes(esprit.memoire.liste(nom), 6) }, { "Tes leçons", textes(c.lecons, 5) },
+		{ "Tes projets passés (fais autre chose)", table.concat(anciens, "\n") },
+		{ "Consignes de la Reine (avant tout)", table.concat(amebots.consignes.pour(nom), "\n") } })
+		.. "\n\nRéponds par l'objet JSON seul."
+	esprit.generatif.demander(nom, "reverie", systeme(nom, "reverie"), usr,
+		esprit.decision.schema_de(DEFS_REVERIE, lieux), function(ok, contenu, entree)
+			local r, err
+			if ok then r, err = lire(DEFS_REVERIE, contenu) else err = contenu end
+			if not r then
+				local cn = amebots.carnet.lire(nom)
+				cn.reverie = os.time() - amebots.cfg.reverie + RESSAI
+				amebots.carnet.ecrire(nom, cn)
+				return noter(nom, entree, "rêverie sans suite : " .. tostring(err))
+			end
+			local noms, premier = {}, nil
+			for _, p in ipairs(r.projets) do
+				local avec = p.avec and amebots.trouver(p.avec)
+				p.avec = avec and avec.nom ~= nom and avec.nom or nil
+				local x = amebots.carnet.ajouter(nom, p)
+				if x then
+					noms[#noms + 1] = x.nom
+					if x.etat == "actif" then premier = premier or x end
+				end
+			end
+			for _, v in ipairs(r.envies or {}) do -- un objet inconnu : une envie de moins, pas une rêverie perdue
+				local id = amebots.savoir().resoudre(v.objet)
+				if id then amebots.carnet.envier(nom, id, v.quantite or 1, v.raison) end
+			end
+			noter(nom, entree, #noms > 0 and ("projets : " .. table.concat(noms, ", ")) or "aucun projet retenu")
+			if (r.annonce or "") ~= "" and #noms > 0 then
+				amebots.dialogue.parler(nom, r.annonce, "", { origine = "initiative" })
+			end
+			if premier then
+				esprit.declencher(nom, 3, ("TON PROJET « %s » : %s. Première étape : %s. Commence ; quand elle est faite : "
+					.. "projet(avancer)."):format(premier.nom,
+					(premier.but:gsub("%.+$", "")), (premier.etapes[1]:gsub("%.+$", ""))))
+			end
+		end)
+end
+
+-- Bilan -------------------------------------------------------------------------------------------------------------
+-- Une tâche vient de finir (esprit.lua). Un échec apprend plus qu'une réussite : il n'est pas remplacé par elle.
+function M.fin_de_tache(nom, outil, ok, raison, duree)
+	if amebots.cfg.bilan <= 0 or (ok and duree < BILAN_TRAVAIL) then return end
+	if ok and a_tirer[nom] and not a_tirer[nom].ok then return end
+	a_tirer[nom] = { outil = outil, ok = ok, raison = raison, duree = duree }
+end
+
+function M.oublier(nom) a_tirer[nom] = nil end
+
+local function tirer(nom, etat)
+	local w = a_tirer[nom]
+	a_tirer[nom] = nil
+	local c = amebots.carnet.lire(nom)
+	c.bilan = os.time()
+	amebots.carnet.ecrire(nom, c)
+	local usr = joindre({ { "Ce que tu viens de faire", ("%s, %s après %d s%s"):format((w.outil:gsub("_", " ")),
+		w.ok and "réussi" or "raté", w.duree, w.raison ~= "" and (" : " .. w.raison) or "") },
+		{ "État", etat }, { "Leçons déjà dans ton carnet (ne les répète pas)", textes(c.lecons, 10) } })
+		.. "\n\nRéponds par l'objet JSON seul."
+	esprit.generatif.demander(nom, "bilan", systeme(nom, "bilan"), usr, esprit.decision.schema_de(DEFS_BILAN),
+		function(ok, contenu, entree)
+			local r, err
+			if ok then r, err = lire(DEFS_BILAN, contenu) else err = contenu end
+			if not r then return noter(nom, entree, "bilan sans suite : " .. tostring(err)) end
+			local id = amebots.carnet.retenir(nom, r.lecon)
+			noter(nom, entree, id and ("leçon L%d"):format(id) or "rien à retenir")
+		end)
+end
+
+-- Chaque seconde, pour un bot actif dont aucune décision n'attend (esprit.pas). libre : il n'a pas de tâche en cours.
+-- etat, lieux, outils : fonctions (rien n'est calculé si rien n'est dû).
+function M.pas(nom, libre, etat, lieux, outils)
+	if esprit.generatif.en_attente(nom) then return end
+	local cfg, t = amebots.cfg, os.time()
+	if not a_tirer[nom] and (cfg.reverie <= 0 or not libre) then return end
+	local c = amebots.carnet.lire(nom)
+	if a_tirer[nom] and cfg.bilan > 0 and t - (c.bilan or 0) >= cfg.bilan then return tirer(nom, etat()) end
+	if libre and cfg.reverie > 0 and t - (c.reverie or 0) >= cfg.reverie and #amebots.carnet.vivants(c, t) == 0 then
+		M.rever(nom, etat(), lieux(), outils())
+	end
+end
+
+return M

@@ -1,0 +1,27 @@
+---
+titre: Imaginer ses projets
+pour: tous
+quand: generatif
+source: docs/SPEC.md §4.4 (rêverie : projets personnels), §7.4 (projets) ; carnet.lua (bornes)
+---
+Tu as un moment à toi, et aucun projet en cours. IMAGINE un à trois projets personnels : ce que tu as envie de faire
+ici, avec ton métier et ton caractère. Pas une corvée, pas une liste : quelque chose dont tu serais fier.
+
+Un bon projet :
+- tient à ton métier, et se fait avec tes outils, dans tes zones ; petit et fini plutôt que grandiose ;
+- sert à quelqu'un, ou rend l'endroit plus beau, ou t'apprend quelque chose ;
+- a deux à six étapes courtes et concrètes, dans l'ordre ; chacune se fait avec un de tes outils ;
+- s'il te manque des objets ou des travaux, une étape est de les commander au collègue qui sait faire ;
+- respecte les consignes de la Reine et ne touche à rien qui appartienne à un joueur.
+
+Le programme :
+- projets : pour chacun, nom (court, à toi), but (une phrase), etapes ; facultatifs : lieu (un de ceux que tu connais),
+  cote (blocs de côté, si tu bâtis : plus de 32 demande l'accord de la Reine), avec (un collègue dont tu as besoin) ;
+- envies (facultatif) : un ou deux objets qui te feraient plaisir, avec la raison ; un collègue qui en a t'en donnera
+  peut-être ;
+- annonce : une phrase aux autres, avec ta voix, pour dire ce que tu prépares ; vide si tu préfères le garder pour toi.
+
+Exemple (un mineur ; à ne pas recopier) :
+{"projets": [{"nom": "La lampe du fond", "but": "Éclairer ma galerie la plus sombre pour qu'on n'y tombe plus.",
+"etapes": ["Fabriquer vingt torches", "Descendre dans la galerie", "Éclairer jusqu'au bout"]}],
+"annonce": "J'en ai assez de me cogner. Je vais éclairer le fond."}

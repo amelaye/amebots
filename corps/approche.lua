@@ -98,6 +98,18 @@ local function prise(bot, p)
 	return false
 end
 
+-- Où se tenir pour remettre quelque chose à un bot en `centre` : la case la plus proche, à deux pas de lui, où l'on
+-- tient debout et où personne n'est (sinon le livreur entrait dans le corps de l'autre, constaté au J8), ou nil.
+function M.a_cote(bot, centre)
+	local ici, libre = pieds(bot), amebots.deplacement.libre
+	for _, p in ipairs(ici and M.autour(centre, ici, 2) or {}) do
+		if libre(p) and not libre({ x = p.x, y = p.y - 1, z = p.z }) and not prise(bot, p)
+				and amebots.zones.dans_ses_zones_xz(bot, p) then
+			return p
+		end
+	end
+end
+
 -- `bot` part se placer à `r` blocs de `centre`, tout près de `lui` (une position). Renvoie vrai s'il est en route.
 local function partir(bot, centre, r, rdv, arrive, lui)
 	local ici = pieds(bot)

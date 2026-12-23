@@ -1,0 +1,229 @@
+{
+ "description": "Sillon n'a pas d'acier pour son seau : il en a envie, sans rien commander. Pioche, à un moment creux, voit que Sillon aimerait ce qu'il a dans son sac, et lui en donne trois de lui-même ; Sillon fait son seau et le remercie.",
+ "exigences": "SPEC §7.9 (envies, partage) ; demande de l'administratrice, 2026-12-23",
+ "bots": [
+  "Sillon",
+  "Pioche"
+ ],
+ "reflexion": 30,
+ "appels_minute": 60,
+ "carte": 0,
+ "base": "12,5,56",
+ "calme": false,
+ "faux_ollama": [
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nPRISE DE POSTE",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 20,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nPRISE DE POSTE",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 45,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nRien de prévu",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "bucket:bucket_empty"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nton action a été refusée : fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nRien de prévu depuis un moment[^\\n]*Sillon aimerait 3 ×[^\\n]*tu en as 5",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) partager",
+    "dire": "Tiens. Ça me charge pour rien.",
+    "a": "Sillon",
+    "action": {
+     "outil": "partager",
+     "args": {
+      "a": "Sillon",
+      "objet": "default:steel_ingot",
+      "quantite": 3,
+      "raison": "j'en ai de trop"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) partager",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nCADEAU : Pioche te donne 3 ×",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "Merci, vieux. Tu tombes à pic.",
+    "a": "Pioche",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "bucket:bucket_empty"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nrésultat de fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tPioche\tdefault:steel_ingot 5"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^fabriquer$",
+     "resultat": "tu as fabriqué",
+     "depuis": "debut"
+    }
+   },
+   "delai": 120,
+   "nom": "Sillon a son seau, avec l'acier donné par Pioche"
+  },
+  {
+   "verifier": {
+    "log": {
+     "motif": "cadeau : AmeBot-Miner1 donne 3 × default:steel_ingot à AmeBot-Fermier1"
+    }
+   },
+   "nom": "trois lingots donnés de lui-même"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^commander$",
+     "aucune": true,
+     "depuis": "debut"
+    }
+   },
+   "nom": "aucune commande passée"
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Pioche",
+     "motif": "Tiens",
+     "depuis": "debut"
+    }
+   },
+   "nom": "Pioche le dit à sa façon"
+  },
+  {
+   "admin": "liens Sillon"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "a": "dev",
+     "motif": "Pioche : amitié"
+    }
+   },
+   "delai": 15,
+   "nom": "leur amitié en grandit (/amebots liens)"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  }
+ ]
+}

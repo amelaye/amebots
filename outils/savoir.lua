@@ -60,6 +60,14 @@ local function fabriquer_une(bot, recette, plan, voulu)
 	if nom ~= voulu then return nil, "le moteur refuse cette recette" end
 	local inv = amebots.actions.inventaire.get(bot)
 	if not inv:room_for_item("main", sortie.item) then return nil, "ton sac est plein" end
+	-- la provenance suit la matière : ce qu'Archi tire de ses fournitures en reste une, ni livrable ni à donner
+	local prov, fourni, commun = amebots.actions.inventaire, false, false
+	for _, n in ipairs(items) do
+		if n ~= "" then
+			fourni = fourni or prov.est_fourniture(bot, n)
+			commun = commun or prov.propres(bot, n) < prov.porte(bot, n)
+		end
+	end
 	for _, n in ipairs(items) do
 		if n ~= "" then inv:remove_item("main", ItemStack(n .. " 1")) end
 	end
@@ -70,6 +78,8 @@ local function fabriquer_une(bot, recette, plan, voulu)
 		end
 	end
 	inv:add_item("main", sortie.item)
+	if fourni then prov.noter_fourniture(bot, nom, sortie.item:get_count()) end
+	if commun then prov.noter_commun(bot, nom, sortie.item:get_count()) end
 	return nom, sortie.item:get_count()
 end
 
@@ -160,6 +170,11 @@ M.defs = {
 			if manque then
 				local l = {}
 				for _, e in ipairs(manque) do l[#l + 1] = ("%d × %s"):format(e[2], s.ingredient(e[1])) end
+				-- ce qui lui manque lui fait envie : un collègue qui en a le verra (SPEC §7.9) ; pas Archi, qui se fournit
+				local spec = core.registered_items[manque[1][1]] and manque[1][1]
+				if spec and not core.check_player_privs(bot, { give = true }) then
+					amebots.carnet.envier(bot, spec, math.min(99, manque[1][2]), "pour fabriquer " .. s.nom(id))
+				end
 				return { ok = false, resume = "il te manque " .. table.concat(l, ", "), duree = "instant" }
 			end
 			return { ok = false, duree = "instant", resume = autre and
@@ -235,6 +250,9 @@ M.defs.cuire = {
 		local nom_sortie = s.nom(sortie:get_name())
 		amebots.taches.lancer(bot, "cuire", etapes, function(ok, r, t)
 			local cuit = t and t.cuit
+			if cuit and cuit.n > 0 and amebots.actions.inventaire.est_fourniture(bot, id) then
+				amebots.actions.inventaire.noter_fourniture(bot, cuit.nom, cuit.n)
+			end
 			local bilan = cuit and cuit.n > 0 and ("tu as cuit %d × %s"):format(cuit.n, s.nom(cuit.nom)) or nil
 			if bilan then amebots.esprit.memoire.ajouter(bot, ("J'ai cuit %s au four."):format(s.nom(cuit.nom))) end
 			fini(ok, ok and (bilan or "cuisson finie") or (texte(tostring(r)) .. (bilan and (" ; " .. bilan) or "")))

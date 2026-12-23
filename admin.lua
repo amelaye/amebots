@@ -334,6 +334,38 @@ function sous.oublie(nom, _, args)
 	return true, S("Souvenirs de @1 effacés (les consignes restent).", f.surnom)
 end
 
+-- Carnet d'un bot (SPEC §4.4) : projets, leçons, conceptions et styles d'Archi. Un joueur de confiance peut lire,
+-- l'administratrice seule efface : « effacer L3 » (leçon), « P2 » (projet), « E1 » (envie),
+-- « C1 » (conception).
+function sous.carnet(nom, statut, args)
+	local qui, reste = args:match("^(%S+)%s*(.-)$")
+	local f = qui and amebots.trouver(qui)
+	if not f then return false, S("Usage : /amebots carnet <bot> [effacer <numéro>]") end
+	if reste ~= "" then
+		if statut ~= "ADMIN" then return false, S("Seule l'administratrice efface une page d'un carnet.") end
+		local sorte, id = reste:match("^effacer%s+(%a)(%d+)$")
+		if not sorte then return false, S("Usage : /amebots carnet <bot> [effacer <numéro>]") end
+		sorte, id = sorte:lower(), tonumber(id)
+		local ok
+		if sorte == "c" then ok = amebots.esprit.conception.effacer(f.nom, id)
+		else ok = amebots.carnet.effacer(f.nom, sorte, id) end
+		if not ok then return false, S("Rien de ce numéro dans son carnet : @1", nettoyer(reste, 20)) end
+		core.log("action", ("[amebots] carnet de %s : %s effacé par %s"):format(f.nom, nettoyer(reste, 20), nom))
+		return true, S("Effacé.")
+	end
+	local t = amebots.carnet.registre(f.nom)
+	for _, l in ipairs(amebots.esprit.conception.registre(f.nom)) do t[#t + 1] = l end
+	return true, #t > 0 and table.concat(t, "\n") or S("Carnet vide.")
+end
+
+-- Commandes entre bots (SPEC §7.1), les plus récentes d'abord.
+function sous.commandes(_, _, args)
+	local f = args ~= "" and amebots.trouver(args)
+	if args ~= "" and not f then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+	local t = amebots.collab.registre(f and f.nom, 15)
+	return true, #t > 0 and table.concat(t, "\n") or S("Aucune commande.")
+end
+
 -- Demandes de validation (SPEC §9.6).
 function sous.validations()
 	local t = {}
@@ -361,6 +393,7 @@ local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous
 	.. "repere <nom> <x,y,z> | repere retirer <nom> | repere liste | annuler <bot> <minutes> | "
 	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
 	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | liens [bot] | oublie <bot> | "
+	.. "carnet <bot> [effacer <numéro>] | commandes [bot] | "
 	.. "validations | valider <id> | refuser <id> [raison]")
 
 -- Pause d'un bot (aussi par les mots-clés d'arrêt du chat, dialogue.lua).

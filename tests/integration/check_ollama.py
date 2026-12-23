@@ -59,21 +59,30 @@ def main():
               and "volumes" in r["format"].get("properties", {})
               and (r.get("options") or {}).get("num_predict") == 1500 for r in generatifs),
           f"appel de conception : prompt, catalogue, schéma du programme, réponse longue ({len(generatifs)} appel(s))")
+    # J8 : rêverie (projets, lieux connus en liste fermée) et bilan (une leçon)
+    def champs(r):
+        return r["format"].get("properties", {})
+    check(any("projets" in champs(r) and champs(r)["projets"]["items"]["properties"]["lieu"]["anyOf"][0]["enum"]
+              for r in generatifs) and any("lecon" in champs(r) for r in generatifs),
+          "appels de rêverie et de bilan : schémas acceptés")
     # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in decisions}
     communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "ouvrir_zone", "fermer_zone",
                "noter_consigne", "demander_validation",
-               "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire")  # J6b : savoir et objets ; J7 : fonte
+               "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire",  # J6b : savoir et objets ; J7 : fonte
+               "commander", "repondre_commande", "livrer", "voir_commandes", "partager", "envie", "projet",
+               "abattre")  # J8 : collaboration
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
              "concevoir_batiment", "construire_conception", "creer_style")
     mine = ("descendre", "creuser_galerie", "prospecter", "extraire_filon", "eclairer", "securiser", "remonter",
             "assembler_digtron", "forer_digtron", "ranger_digtron")  # J7
     ferme = ("cueillir", "amenager_champ", "semer", "recolter", "soigner", "inspecter_ferme", "construire_enclos",
              "apprivoiser", "conduire", "nourrir_betes", "recolter_betes")  # J7b
+    dons = ("donner",)  # J8 : selon la fiche, jamais Archi
     n = len(communs)
     enums.discard(("attendre",))  # causerie (SPEC §6.7) : parole seule, une seule action permise
-    check(all(t[:n] == communs and set(t[n:]) <= set(archi + mine + ferme) for t in enums) and communs + archi in enums,
+    check(all(t[:n] == communs and set(t[n:]) <= set(archi + mine + ferme + dons) for t in enums) and communs + archi in enums,
           f"outils proposés : les communs, ceux de construction (Archi, J6) de mine (J7) et de ferme (J7b) : {sorted(enums)}")
     causeries = [r for r in decisions if "CAUSERIE : " in "".join(m["content"] for m in r["messages"])]
     check(causeries and all([v["properties"]["outil"]["enum"] for v in r["format"]["properties"]["action"]["anyOf"]]

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
-# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1|2|3|4|5 : une partie seulement, avec
+# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1|2|3|4|5|6 : une partie seulement, avec
 # son dossier et ses ports (lancées ensemble par parties.sh).  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
 # Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
 # Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PARTIE=${AMEBOTS_ITEST_PARTIE:-}
 case "$PARTIE" in
 	"") WORK="$ROOT/tests/_tmp/itest"; PORT=30997; OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498} ;;
-	1|2|3|4|5) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30990 + PARTIE)); OLLAMA_PORT=$((11490 + PARTIE)) ;;
-	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 5"; exit 1 ;;
+	1|2|3|4|5|6) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30990 + PARTIE)); OLLAMA_PORT=$((11490 + PARTIE)) ;;
+	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 6"; exit 1 ;;
 esac
 SRV=$("$ROOT/tools/luanti_bin.sh") || exit 1
 [ -d "$ROOT/.deps/games/minetest" ] || { echo "dépendances absentes : make deps"; exit 1; }
@@ -32,6 +32,13 @@ for m in digtron farming mobs mobs_animal; do
 		ln -s "$ROOT/../Awards/.audit_src/$m" "$W/worldmods/$m"
 	fi
 done
+# Partie 6 seulement : le vrai technic, pour la tronçonneuse (J8). Pas ailleurs avant le J9 : ses minerais et ses objets
+# changeraient le monde des autres parties. « make itest » (un seul monde) saute donc cette partie : la jouer à part.
+if [ "$PARTIE" = 6 ]; then
+	for m in xcompat basic_materials pipeworks technic/technic_worldgen technic/technic; do
+		[ -d "$ROOT/../Awards/.audit_src/$m" ] && ln -s "$ROOT/../Awards/.audit_src/$m" "$W/worldmods/$(basename "$m")"
+	done
+fi
 cat > "$W/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -64,6 +71,9 @@ amebots_ollama_timeout = 3
 amebots_reflexion_inactif = 3600
 # causeries : seulement celle que le test lance
 amebots_causerie = 0
+# rêverie et bilan (J8) : lancés par le test, jamais d'eux-mêmes
+amebots_reverie = 0
+amebots_bilan = 0
 amebots_max_appels_minute = 60
 # un mod présent caché, hors liste noire (J6b) : ses objets (les sacs d'unified_inventory) ne doivent jamais
 # apparaître dans ce que les bots feuillettent

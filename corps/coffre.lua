@@ -92,6 +92,17 @@ function M.deplacer(bot, pos, sens, nom, n)
 	return fait
 end
 
+-- De la main à la main (livraison d'une commande, outils/collab.lua) : du sac d'un bot à celui d'un autre, sans nœud ni
+-- objet au sol. Renvoie le nombre passé (0 : l'autre sac est plein).
+function M.passer(de, vers, nom, n)
+	local inv = amebots.actions.inventaire
+	local fait = transferer(inv.get(de), inv.get(vers), nom, n)
+	inv.sauver(de)
+	inv.sauver(vers)
+	if fait > 0 then core.log("action", ("[amebots] %s remet %d × %s à %s"):format(de, fait, nom, vers)) end
+	return fait
+end
+
 -- Étape d'une tâche (corps/taches.lua, champ « faire ») ; e : { pos, depuis, sens, nom, n }.
 function M.etape(bot, t, e)
 	local o = amebots.presence.entite.objet(bot)

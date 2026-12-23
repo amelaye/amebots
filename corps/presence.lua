@@ -133,7 +133,8 @@ function M.frontiere(nom, obj)
 	if not ok then
 		amebots.deplacement.annuler(nom)
 		local retour = dernier_dedans[nom]
-		if retour then M.teleporter(nom, retour) else M.retour_base(nom) end
+		-- sa zone vient peut-être de se fermer sous ses pieds : ce point-là n'est plus dedans non plus
+		if retour and dedans(nom, retour) then M.teleporter(nom, retour) else M.retour_base(nom) end
 		amebots.disjoncteur.incident(nom, "hors de sa " .. quoi .. " : ramené à l'intérieur")
 		return
 	end

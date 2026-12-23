@@ -12,6 +12,7 @@ M.TYPES = {
 	mine = { cote = 48, hauteur = nil },
 	ferme = { cote = 48, hauteur = 16 },
 	cueillette = { cote = 32, hauteur = 8 },
+	bois = { cote = 32, hauteur = 40 }, -- ouverte par l'outil `abattre`, à tous les bots (outils/bois.lua)
 	base = { cote = 32, hauteur = 32 },
 }
 -- Le type d'une zone découle des outils du bot (docs/OUTILS.md §10) ; la base commune est à tous.
@@ -41,6 +42,7 @@ end
 function M.types_du_bot(fiche)
 	local t = { base = true }
 	for _, outil in ipairs(fiche.outils) do
+		if outil == "communs" then t.bois = true end
 		for type, o in pairs(OUTIL_DU_TYPE) do if outil == o then t[type] = true end end
 	end
 	return t
@@ -80,16 +82,16 @@ local function est_bot(nom) return amebots.fiches.par_nom[nom] ~= nil end
 function M.zones() return M.donnees.zones end
 
 -- Zones (ouvertes) où ce bot peut travailler à cette position : la sienne, une où il est invité, la base.
--- Une zone de cueillette passe après les autres : on n'y prend que des plantes (garde.lua).
+-- Une zone de cueillette ou de coupe passe après les autres : on n'y prend que des plantes, que des arbres (garde.lua).
 function M.zone_de_travail(bot, pos)
-	local cueillette
+	local seconde
 	for _, z in pairs(M.donnees.zones) do
 		if M.dedans(pos, z.p1, z.p2) and (z.bot == bot or z.type == "base" or (z.invites or {})[bot]) then
-			if z.type ~= "cueillette" then return z end
-			cueillette = z
+			if z.type ~= "cueillette" and z.type ~= "bois" then return z end
+			if not seconde or z.id < seconde.id then seconde = z end
 		end
 	end
-	return cueillette
+	return seconde
 end
 
 -- Dans une de ses zones, à l'horizontale seulement (frontière des déplacements : sauter ou tomber dans sa zone
@@ -162,7 +164,7 @@ end
 -- Ouverture -------------------------------------------------------------------------------------------------------
 local function compte_zones(bot)
 	local n = 0
-	for _, z in pairs(M.donnees.zones) do if z.bot == bot and z.type ~= "base" then n = n + 1 end end
+	for _, z in pairs(M.donnees.zones) do if z.bot == bot and z.type ~= "base" and z.type ~= "bois" then n = n + 1 end end
 	return n
 end
 
@@ -193,7 +195,7 @@ function M.refus_ouverture(fiche, type, p1, p2, par_admin)
 			return S("chevauche une zone de @1", z.bot)
 		end
 	end
-	if type ~= "base" and compte_zones(fiche.nom) >= cfg.max_zones_bot then
+	if type ~= "base" and type ~= "bois" and compte_zones(fiche.nom) >= cfg.max_zones_bot then
 		return S("déjà @1 zones ouvertes : fermes-en une", cfg.max_zones_bot)
 	end
 end
@@ -232,6 +234,48 @@ function M.fermer(id)
 	M.donnees.zones[tostring(id)] = nil
 	sauver()
 	core.log("action", ("[amebots] zone %d fermée (%s, %s)"):format(z.id, z.type, z.bot))
+	return true
+end
+
+-- Zone de coupe d'un bot (contrôles faits) : une seule, la précédente se ferme.
+function M.ouvrir_bois(fiche, p1, p2)
+	local vieilles = {}
+	for _, z in pairs(M.donnees.zones) do
+		if z.type == "bois" and z.bot == fiche.nom then vieilles[#vieilles + 1] = z.id end
+	end
+	for _, id in ipairs(vieilles) do M.fermer(id) end
+	return M.ouvrir(fiche, "bois", p1, p2, {}, fiche.nom)
+end
+
+-- Un bot travaille chez un autre le temps d'une commande de travaux (collab.lua) : invité, avec sa sous-zone areas.
+function M.inviter(id, bot)
+	local z = M.donnees.zones[tostring(id)]
+	if not z or z.bot == bot then return false end
+	z.invites = z.invites or {}
+	if z.invites[bot] then return true end
+	z.invites[bot] = true
+	if areas then
+		z.areas = z.areas or {}
+		z.areas[bot] = areas:add(bot, ("AmeBots : %s %d"):format(z.type, z.id), z.p1, z.p2, z.areas[z.bot])
+		areas:save()
+	end
+	sauver()
+	core.log("action", ("[amebots] zone %d (%s) : %s invité"):format(z.id, z.type, bot))
+	return true
+end
+
+function M.desinviter(id, bot)
+	local z = M.donnees.zones[tostring(id)]
+	if not z or not (z.invites or {})[bot] then return false end
+	z.invites[bot] = nil
+	local aid = (z.areas or {})[bot]
+	if areas and aid then
+		if areas.areas[aid] then areas:remove(aid) end
+		z.areas[bot] = nil
+		areas:save()
+	end
+	sauver()
+	core.log("action", ("[amebots] zone %d (%s) : %s n'est plus invité"):format(z.id, z.type, bot))
 	return true
 end
 

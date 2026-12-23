@@ -238,6 +238,20 @@ T.describe("élevage : gestes dans le mock", function()
 		T.contains(b.raison, "au complet")
 	end)
 
+	T.it("reproduire : la première du couple attend pendant que l'autre mange ; libres ensuite", function()
+		local b = banc({ "farming:wheat 40" })
+		core.get_connected_players = function() return { { get_pos = function() return { x = 0, y = 9, z = 0 } end } } end
+		b.enclos({ x0 = -5, z0 = -5, x1 = 5, z1 = 5 })
+		local a = b.bete({ pos = { x = 2, y = 9, z = 2 }, owner = SILLON, tamed = true, hornytimer = 0 })
+		local c = b.bete({ pos = { x = -2, y = 9, z = 2 }, owner = SILLON, tamed = true, hornytimer = 0 })
+		local ordres, vrai = {}, c.on_rightclick
+		c.on_rightclick = function(...) ordres[#ordres + 1] = a.order .. "/" .. c.order; return vrai(...) end
+		b.faire("nourrir_betes", { enclos = 1, reproduire = true })
+		T.eq(a.repas + c.repas, 16, tostring(b.raison))
+		T.eq(ordres[1], "stand/stand")
+		T.eq(a.order .. "/" .. c.order, "/", "aucune ne reste figée")
+	end)
+
 	T.it("blocs gardés chargés : les quatre coins couvrent tout le rectangle, où qu'il tombe sur la grille", function()
 		banc({})
 		local function b(v) return math.floor(v / 16) end
@@ -266,6 +280,21 @@ T.describe("élevage : gestes dans le mock", function()
 		T.eq(a.order, "")
 	end)
 
+	T.it("conduire : chaque quart du terrain est réveillé avant d'être regardé, quatre blocs à la fois", function()
+		local b = banc({})
+		b.enclos({ x0 = 20, z0 = -4, x1 = 28, z1 = 4 })
+		local vus, pas = {}, amebots.taches.pas
+		amebots.taches.pas = function(dt)
+			local t = amebots.taches.tenir(SILLON)
+			if #t > 0 then vus[t[1].x .. "," .. t[1].z .. ":" .. #t] = true end
+			return pas(dt)
+		end
+		b.faire("conduire", { espece = "vache", enclos = 1 })
+		amebots.taches.pas = pas
+		for _, coin in ipairs({ "-16,-16:4", "0,-16:4", "-16,0:4", "0,0:4", "20,-4:4" }) do T.ok(vus[coin], coin) end
+		T.contains(b.raison, "aucune bête à toi dehors")
+	end)
+
 	T.it("mener : la bête suit la trace du bot jusqu'à l'enclos, puis est libre ; /stop la libère aussi", function()
 		local b = banc({})
 		b.enclos({ x0 = 6, z0 = -4, x1 = 14, z1 = 4 })
@@ -280,7 +309,10 @@ T.describe("élevage : gestes dans le mock", function()
 		amebots.deplacement.aller = function(_, _, _, rappel) b.en_route = rappel; return true end
 		local fini
 		b.defs.conduire.executer(SILLON, { espece = "vache", enclos = 1 }, function(ok) fini = ok end)
-		for _ = 1, 20 do b.temps = b.temps + 0.25; amebots.taches.pas(0.25) end
+		for _ = 1, 60 do -- elle est dans le dernier des quatre quarts cherchés, trois secondes chacun
+			b.temps = b.temps + 0.25
+			amebots.taches.pas(0.25)
+		end
 		T.eq(v.order, "stand", "tenue pendant le trajet")
 		amebots.taches.annuler(SILLON)
 		T.eq(fini, false)

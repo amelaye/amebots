@@ -310,7 +310,12 @@ T.describe("relations : dans la vie des bots", function()
 		local vus = 0
 		for f in p:lines() do
 			vus = vus + 1
-			T.ok(permis[f], f .. " lit les liens")
+			local h = assert(io.open(T.Mock.ROOT .. "/" .. f))
+			local s = h:read("*a")
+			h:close()
+			-- J8 : une commande livrée ou refusée change un lien ; jamais un lien ne change une réponse
+			if f == "collab.lua" then s = s:gsub("amebots%.relations%.evenement%(", "") end
+			T.ok(permis[f] or not s:find("amebots.relations", 1, true), f .. " lit les liens")
 		end
 		p:close()
 		T.ok(vus >= 5, "le test voit les fichiers")

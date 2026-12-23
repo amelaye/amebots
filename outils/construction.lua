@@ -118,11 +118,7 @@ function M.fournir(bot, objet, quantite)
 	local donne = quantite - reste:get_count()
 	if donne == 0 then return false, S("ton sac est plein") end
 	r.n = r.n + donne
-	local lu = amebots.stockage:get_string("fournitures")
-	local f = lu ~= "" and core.parse_json(lu) or {}
-	f[bot] = f[bot] or {}
-	f[bot][objet] = (f[bot][objet] or 0) + donne
-	amebots.stockage:set_string("fournitures", core.write_json(f))
+	amebots.actions.inventaire.noter_fourniture(bot, objet, donne)
 	amebots.actions.inventaire.sauver(bot)
 	return true, donne
 end

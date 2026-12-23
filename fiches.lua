@@ -64,6 +64,11 @@ function M.analyser(texte)
 		temperament[emotion] = n
 	end
 	f.temperament = temperament
+	-- débrouillardise (facultatif, de 1 à 5) : essais avant de comprendre seul un outil inconnu (carnet.lua, SPEC §7.9)
+	f.debrouillardise = tonumber(f.debrouillardise or 3)
+	if not f.debrouillardise or f.debrouillardise < 1 or f.debrouillardise > 5 then
+		return nil, "débrouillardise invalide (de 1 à 5)"
+	end
 	-- liens (facultatif) : « Inge amitie 60, le Chef rivalite 40 », fond de caractère de relations.lua, de 0 à 100.
 	local liens = {}
 	for item in (f.liens or ""):gmatch("[^,]+") do

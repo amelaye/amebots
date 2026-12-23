@@ -21,7 +21,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 | J6b | **Savoir et objets** (demandes de l'administratrice, 2026-12-20) : `savoir.lua` (recettes du registre réel et types ajoutés par les mods dans unified_inventory — fours, machines —, groupes expliqués, noms en jeu en français, mods cachés exclus ; savoir des blocs tiré du serveur lui-même (minerais, décors, ce qu'on creuse ; le mod est indépendant, sans chester, décision du 2026-12-21)) ; outils communs `parcourir_objets` (tous les objets de unified_inventory, catégories, recherche, pages de 20), `chercher_recette` (recette et usages, comme le guide), `chercher_savoir` ; **initiative** : sans instruction (prise de poste, réflexion d'inactivité, projets), un bot parcourt les objets de son métier, en choisit, cherche leur recette, les fabrique ou s'en fournit (Archi), et garde en souvenir ce qu'il a découvert ; jamais la liste des ~200 mods dans le prompt : l'état cite seulement les mods de son métier présents ; champ `mods:` des compétences lu (compétence proposée seulement si son mod est là) | ✅ 2026-12-21 : `make check` (174 tests simulés, dont 20 du savoir et de `jeter`) ; `make itest` (270 contrôles, 0 échec : même liste et mêmes catégories qu'unified_inventory, mod caché et liste noire absents, vraie fabrication, « où trouver du fer ? » avec couches et roche, `jeter`, chaîne d'initiative de Pioche feuilleter → recette → fabriquer → souvenir) ; scénario `decouverte` réussi au faux Ollama (14/14 ; prompt le plus long 7 658 + 2 140 caractères, environ 2 400 tokens) ; mod indépendant (sans chester) ; vrai modèle au J11 |
 | J7 | Mineurs : descente, galeries, prospection exposée, filons, temps de minage réel, fonte, dangers (lave, eau, gravier) ; puis Digtron (assemblage par modèle, forage cycle par cycle contrôlé, rangement) | scénarios `mine_securite` et `digtron_tunnel` ; aucune vision à travers la roche ; aucun cycle Digtron non prédit — ✅ 2026-12-22 : `mine_securite` et `digtron_tunnel` réussis (faux Ollama, vrai mod Digtron, 20 cycles), `make check` (204 tests simulés), `make itest-parties` (576 contrôles, 0 échec), `make itest` sur un seul monde (288 contrôles, 0 échec) |
 | J7b | Sillon : cueillette, champs (labour, rigoles, semis, récolte), cuisine, enclos, apprivoisement (vrai `on_rightclick` avec le faux joueur), conduite des bêtes, reproduction plafonnée, lait, laine, œufs ; soins des bots par la nourriture (garde-manger, porter à manger aux blessés) | scénarios `ferme` (graines → champ → pain au garde-manger ; pré clôturé autour de vaches sauvages, apprivoisées dedans → un veau ; lait ; au moins un enclos peuplé quelle que soit la méthode) et `soins` ; `test_elevage` : la vache d'alice jamais touchée, aucun coup, plafonds du troupeau — ✅ 2026-12-23 : scénarios `ferme` (deux brebis au lieu de vaches, un agneau : sans vrai joueur, mobs_redo ne fait naître aucun veau ; le lait est testé en simulé seulement), `soins` et `causerie` réussis (faux Ollama, vrais farming redo, mobs_redo, mobs_animal), `make check` (295 tests simulés), `make itest` sur un seul monde (352 contrôles, 0 échec, environ 16 min) |
-| J8 | Collaboration et vie propre : commandes, livraisons, entrepôt, projets ; rêverie (projets personnels) et bilan (leçons apprises), carnets, `/amebots carnet` ; dons selon le caractère (`donner`, plafonds) ; vie sans joueur connecté | scénarios `collab_minerai` (R6) et `vie_propre` (chaque bot se donne un projet et le mène) |
+| J8 | Collaboration et vie propre : commandes, livraisons, entrepôt, projets ; rêverie (projets personnels) et bilan (leçons apprises), carnets, `/amebots carnet` ; dons selon le caractère (`donner`, plafonds) ; vie sans joueur connecté | scénarios `collab_minerai` (R6) et `vie_propre` (chaque bot se donne un projet et le mène) — ✅ 2026-12-23 : les deux réussis (faux Ollama, sans joueur connecté ni ordre humain), `make check` (339 tests simulés), `make itest` sur un seul monde (384 contrôles, 0 échec), puis les parties 4 et 5 seules après les corrections de la ferme (0 échec), scénario `ferme` réussi ; dons vérifiés avec un faux joueur seulement ; qualité des projets et des leçons d'un vrai modèle au J11 |
 | J9 | Inge : technic LV, mesecons et digilines (modèles), pipeworks, `concevoir_installation`, puis celevator et laptop ; sans réacteur nucléaire | scénario `eclairage_auto` ; plafond de machines respecté |
 | J9b | Treuil : objets portés et utilisés (`equiper`, `utiliser`, effet de l'anneau céleste reproduit sans privilège, SPEC §3.8), portée et hauteur ; savoir tiré du code (chair_lift, power_generators), `etudier_trace`, `tracer_telesiege` (compilateur `telesieges.lua`, stations modèles `modeles/telesiege/` établies par essais dans le moteur), pose du câble par le vrai `on_place` (cases prédites et contrôlées, sentinelle), motorisation (moteur électrique raccordé par Inge, ou à combustion), sièges, entretien, inspection | itest avec le vrai chair_lift : boucle fermée, siège d'essai qui fait le tour sans tomber ; câble jamais posé dans la marge d'une zone d'humain ; télésiège d'alice jamais touché ; scénario `telesiege` |
 | J10 | Le Chef : tracés libres dans le territoire (`tracer_ligne`), pose de voies, éléments, train, ATC, LuaATC par modèles | scénario `ligne_entre_bases` sur un monde de test ; aucun couloir hors territoire ni près d'un humain |
@@ -496,8 +496,41 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-23 — **S'approcher pour parler** (l'administratrice : « comme deux personnes » ; SPEC §6.8, `corps/approche.lua`) : le
   trajet est au Lua, pas au modèle, et se fait pendant que celui-ci réfléchit, donc sans rallonger l'attente. Un bot
   au travail parle de loin, pour garder la règle « une causerie n'interrompt rien ».
-- **Reste ouvert pour Sillon** (J8, commandes) : personne ne peut encore lui fournir de bois (clôtures, portillon)
-  ni d'acier (seau, ciseaux).
+- 2026-12-23 — **J8, commandes** (`collab.lua`, `outils/collab.lua` ; SPEC §7.1, §7.2). Le Lua choisit la main propre ou
+  l'entrepôt ; ce qui y attend un client lui est réservé. Accepter des travaux chez un collègue y invite, le temps de la
+  commande. Une commande tenue rapproche deux bots, jamais l'inverse : aucun lien ne change une réponse (test statique).
+- 2026-12-23 — **La marque « fourniture » suit la matière** : Archi pouvait fabriquer un objet avec ses fournitures puis le
+  déposer à l'entrepôt (ouvert depuis le J7b). Ce qu'elle en tire reste une fourniture. À l'inverse, un tronc fourni puis
+  posé est oublié : le bois des arbres qu'elle abat est à elle, et livrable.
+- **Sillon peut enfin s'équiper** : l'acier par les mineurs ; le bois par Archi, seulement celui des arbres qu'elle abat en
+  déblayant (elle ne livre jamais ses fournitures). Aucun bot n'a d'outil pour abattre un arbre exprès : à trancher si le
+  bois manque (Q26).
+- 2026-12-23 — **J8, vie propre** (`carnet.lua`, `esprit/vie.lua` ; SPEC §4.4, §7.4) : une rêverie quand le bot n'a plus de projet
+  (au plus une par jour de jeu), et non chaque jour quoi qu'il arrive : à sept bots sur un processeur partagé, ces appels
+  longs auraient occupé le modèle sans arrêt. Une étape ne se coche que si quelque chose a été réussi entre-temps.
+- 2026-12-23 — **Une action qui produit pèse moins qu'une consultation** (trouvé par `vie_propre`) : la limite de trois décisions
+  de suite sans tâche arrêtait six projets sur sept, ceux qui se font à l'établi. Fabriquer, commander, cocher une étape
+  pèsent trois fois moins ; neuf de suite au plus.
+- 2026-12-23 — **J8, dons** (`dons.lua` ; SPEC §10.6) : un don interdit est un refus grave, un plafond atteint un refus léger.
+  Vérifié dans le moteur avec un faux joueur : pas encore avec un vrai client connecté.
+- 2026-12-23 — **Vol sous un plafond bas** (défaut du J6, trouvé par `make itest`, où il n'échouait que parfois) : les pieds
+  visaient le milieu de la case, et la tête (1,7 bloc) touchait la troisième, que le chemin ne vérifie pas ; des
+  feuilles arrêtaient Inge à un bloc de son atelier. Ils visent maintenant le bas de la case. Une étape de l'intégration le
+  rejoue à coup sûr (plafond de deux blocs) : l'ancien code y échoue.
+- 2026-12-23 — **Bêtes de Sillon, deux défauts du J7b** (scénario `ferme`, qui échouait une fois sur deux) : `conduire` ne
+  voyait pas une brebis égarée dans un bloc de carte endormi (il cherche maintenant par quarts de terrain, quatre blocs
+  actifs à la fois, une quinzaine de secondes en tout) ; la première du couple s'éloignait pendant que l'autre mangeait
+  (elle attend, puis tous deux sont libres une fois réunis). Reste un fait de mobs_redo : l'agneau naît un demi-bloc dans
+  le sol et y perd de la vie ; il lui arrive de ne pas survivre. L'intégration compte donc les naissances.
+- 2026-12-23 — **Envies, partage, arbres, débrouillardise** (demandes de l'administratrice ; SPEC §7.9 ; Q26 réglée : tous les
+  bots abattent des arbres s'ils le veulent). Grimper sur des blocs posés sous soi : son idée ; elle rend tout pin
+  faisable à la hache. Vérifié dans le moteur : pin de 13 blocs abattu, redescendu, replanté ; vraie tronçonneuse de
+  technic (75 blocs d'un geste, la sentinelle d'accord). Notes de débrouillardise proposées par la rédaction d'après les
+  voix (Inge 5, Treuil, Sillon et Galène 4, Archi 3, Pioche et le Chef 2) : à ajuster par l'administratrice.
+- **Reste au J9** : fabriquer et recharger la tronçonneuse (acier inoxydable, moteur, batterie, boîte à batteries). D'ici
+  là, un bot ne s'en sert que si on lui en donne une chargée (par l'entrepôt).
+- 2026-12-23 — **Bloc d'outils** : 2 800 octets pour un petit modèle (2 200 avant), 3 000 pour un grand (2 400) : six outils de plus
+  pour tous. C'est du préfixe, gardé en cache par Ollama ; effet sur les petits modèles à mesurer au J11.
 - 2026-12-22 — **Émotions simulées** (demande de l'administratrice ; SPEC §7.7) : l'humeur vient des faits, pas du modèle ; le
   modèle choisit seulement ce qu'il montre, et ce choix n'a pas d'effet en retour (sinon une colère s'entretient
   seule). Montrées par une bulle à symbole, car le visage reste blanc. Tempéraments des sept fiches tirés de leurs

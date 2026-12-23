@@ -1,0 +1,459 @@
+{
+ "description": "Une chaîne complète sans intervention : Sillon veut un seau et n'a pas d'acier ; il commande trois lingots à Pioche, qui accepte, ouvre sa mine, trouve le fer, remonte, le fond à la base et le livre en main propre ; Sillon fabrique son seau (jalon J8).",
+ "exigences": "R6 (commande → minage → fonte → livraison → utilisation) ; SPEC §7.1 à §7.3",
+ "bots": [
+  "Sillon",
+  "Pioche"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 40,
+ "base": "12,5,56",
+ "calme": false,
+ "faux_ollama": [
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nPRISE DE POSTE",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "bucket:bucket_empty"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nton action a été refusée : fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) commander",
+    "dire": "Pioche, il me faudrait trois lingots d'acier pour un seau.",
+    "a": "Pioche",
+    "action": {
+     "outil": "commander",
+     "args": {
+      "a": "Pioche",
+      "type": "objets",
+      "objet": "default:steel_ingot",
+      "quantite": 3,
+      "raison": "un seau pour arroser mes champs"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) commander",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nPioche accepte",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\nLIVRAISON",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "Merci, Pioche. Voilà un bon seau.",
+    "a": "Pioche",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "bucket:bucket_empty"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nPRISE DE POSTE",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\nCOMMANDE n° 1 de Sillon",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) repondre_commande",
+    "dire": "Hm. Je m'en occupe.",
+    "a": "Sillon",
+    "action": {
+     "outil": "repondre_commande",
+     "args": {
+      "id": 1,
+      "accepte": true,
+      "raison": "je descends"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) repondre_commande",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ouvrir_zone",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "ouvrir_zone",
+     "args": {
+      "type": "mine",
+      "lieu": "mine_essai_centre",
+      "largeur": 44,
+      "profondeur": 14
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "mine_essai"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) descendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "descendre",
+     "args": {
+      "profondeur": -4,
+      "type": "escalier_droit",
+      "direction": "est"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) descendre",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) creuser_galerie",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "creuser_galerie",
+     "args": {
+      "direction": "est",
+      "longueur": 6,
+      "section": "1x2"
+     }
+    },
+    "memoire": ""
+   },
+   "attente": 20
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) creuser_galerie",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) extraire_filon",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "extraire_filon",
+     "args": {
+      "lieu": "filon"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) extraire_filon",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) remonter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "remonter",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) remonter",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) rentrer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "rentrer",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) rentrer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) cuire",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "cuire",
+     "args": {
+      "objet": "default:iron_lump",
+      "quantite": 3
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) cuire",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) livrer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "livrer",
+     "args": {
+      "id": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) livrer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tPioche\tdefault:pick_stone 1",
+    "objet\tPioche\tdefault:cobble 40",
+    "objet\tPioche\tdefault:torch 6",
+    "objet\tPioche\tdefault:furnace 1",
+    "objet\tPioche\tdefault:coal_lump 4",
+    "entree\tPioche\t26,58 8 mine_essai"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "tâche terminée : descendre",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "commande acceptée, mine ouverte, escalier creusé, sans aucun ordre"
+  },
+  {
+   "monde": [
+    "poser\tPioche\t3,0,1 default:stone_with_iron filon",
+    "poser\tPioche\t4,0,1 default:stone_with_iron",
+    "poser\tPioche\t3,1,1 default:stone_with_iron",
+    "poser\tPioche\t4,1,1 default:stone_with_iron"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^cuire$",
+     "depuis": "debut"
+    }
+   },
+   "delai": 240,
+   "nom": "le fer est extrait, Pioche est rentré et le fond"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^fabriquer$",
+     "depuis": "debut",
+     "resultat": "tu as fabriqué"
+    }
+   },
+   "delai": 150,
+   "nom": "livré : Sillon fabrique son seau"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "Récemment : fabriquer → refus : il te manque 3 ×",
+     "depuis": "debut"
+    }
+   },
+   "nom": "le besoin : un seau refusé faute d'acier (son modèle s'en souvient à la livraison)"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Pioche",
+     "motif": "Commandes entre vous\\n- n° 1, de Sillon : 3 × .* — acceptée : 3 à livrer",
+     "depuis": "debut"
+    }
+   },
+   "nom": "la commande reste sous les yeux de Pioche pendant tout le travail"
+  },
+  {
+   "verifier": {
+    "log": {
+     "motif": "\\[amebots\\] AmeBot-Miner1 remet 3 × default:steel_ingot à AmeBot-Fermier1"
+    }
+   },
+   "nom": "remise de la main à la main : trois lingots"
+  },
+  {
+   "verifier": {
+    "log": {
+     "motif": "commande n° 1 : 3 livré\\(s\\), reste 0"
+    }
+   },
+   "nom": "commande finie"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": ".",
+     "statut": "ADMIN",
+     "aucune": true,
+     "depuis": "debut"
+    }
+   },
+   "nom": "aucun ordre humain à Pioche",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "nom": "ni malaise, ni quarantaine, ni pause",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  }
+ ]
+}

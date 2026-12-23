@@ -13,6 +13,7 @@ local BLOQUE_APRES = 2 -- secondes sans progrès avant de recalculer le chemin
 local ESSAIS = 3       -- chemins calculés au plus avant d'abandonner
 local ATTENTE_CARTE = 10 -- secondes d'attente au plus qu'un bloc de carte visé devienne actif
 local ARRIVEE = 0.4    -- distance à laquelle un point du chemin est atteint
+local PIEDS = 0.4      -- en vol, les pieds visent le bas de la case : le corps (1,7) tient dans les deux vérifiées
 
 local function solide(p)
 	local def = core.registered_nodes[core.get_node(p).name]
@@ -238,6 +239,14 @@ local function reste_jusqua(mode, pos, p)
 	return vector.length(vers)
 end
 
+-- Le point que visent ses pieds. Au milieu de la case, sa tête dépassait dans la troisième, que `libre` ne regarde
+-- pas : des feuilles juste au-dessus l'arrêtaient à un bloc du but (constaté au J8, vol d'Inge).
+local function visee(d)
+	local p = d.chemin[d.i]
+	if not p or d.mode ~= "vol" then return p end
+	return { x = p.x, y = p.y - PIEDS, z = p.z }
+end
+
 -- Un pas de déplacement pour chaque bot en route (appelé à chaque pas du serveur par boucle.lua).
 function M.pas(dtime)
 	for bot, d in pairs(M.en_cours) do
@@ -251,10 +260,10 @@ function M.pas(dtime)
 			-- l'efface : constaté au J6, vol d'Inge). Le seuil ne dépend pas de la durée du pas ; près du point, la
 			-- vitesse est réduite pour ne jamais le dépasser (un seuil qui grandissait avec le pas déclarait « arrivé »
 			-- un bot encore à 4 blocs quand le serveur traînait : constaté au J6, terrassement).
-			while d.chemin[d.i] and reste_jusqua(d.mode, pos, d.chemin[d.i]) < ARRIVEE do
+			while d.chemin[d.i] and reste_jusqua(d.mode, pos, visee(d)) < ARRIVEE do
 				d.i, d.progres, d.t, d.attente = d.i + 1, math.huge, 0, 0
 			end
-			local cible = d.chemin[d.i]
+			local cible = visee(d)
 			if not cible then
 				arreter(bot, true)
 			elseif not core.compare_block_status(cible, "active") then

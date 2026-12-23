@@ -225,26 +225,44 @@ M.defs = {
 			local p = F.pieds(bot)
 			if not p then return F.refus("tu n'es pas là") end
 			local centre = { x = math.floor((f.r.x0 + f.r.x1) / 2), y = f.y + 1, z = math.floor((f.r.z0 + f.r.z1) / 2) }
-			local r = rectangle_autour(p, 16)
-			local recensement = amebots.betes.recenser(bot, { r = r, y = p.y, pres_du_bot = true, suite = function(betes, t)
-				local etapes, rentrees = {}, 0
+			-- Une bête d'un bloc de carte inactif n'existe pas pour le moteur, et un bot n'en garde que quatre actifs pour sa
+			-- tâche : on cherche donc par quarts de terrain, l'un après l'autre (constaté au J8, scénario `ferme` : une
+			-- brebis égarée à dix blocs dormait, « rien à ramener »).
+			local vues = 0
+			local function ramener(betes, t)
+				local etapes = {}
 				for _, b in ipairs(betes) do
-					if b.espece == args.espece and b.maitre == "a_lui" and enclos_de(bot, b.pos) then rentrees = rentrees + 1 end
-					if b.espece == args.espece and b.maitre == "a_lui" and #etapes < MENER_MAX and not enclos_de(bot, b.pos)
-							and amebots.zones.dans_ses_zones_xz(bot, b.pos) then
-						etapes[#etapes + 1] = amebots.betes.etape("mener", { ent = b.ent, vers = centre })
+					if b.espece == args.espece and b.maitre == "a_lui" and not enclos_de(bot, b.pos) then
+						if vues < MENER_MAX and amebots.zones.dans_ses_zones_xz(bot, b.pos) then
+							vues = vues + 1
+							amebots.betes.attirer(t, { b.ent }) -- elle attend son tour
+							etapes[#etapes + 1] = amebots.betes.etape("mener", { ent = b.ent, vers = centre })
+						end
 					end
 				end
-				if #etapes == 0 and rentrees > 0 then
-					t.note = ("rien à ramener : %s déjà dans ton enclos"):format(combien(rentrees, args.espece))
-				elseif #etapes == 0 then
-					return nil, ("aucune bête à toi dehors, à 16 blocs de toi et dans tes zones (%s)"):format(args.espece)
-				end
 				return etapes
-			end })
-			lancer(bot, "conduire", f.r, f.y, { recensement }, F.fin(fini, function(_, t)
+			end
+			local etapes = {}
+			for _, q in ipairs({ { -16, -16 }, { 0, -16 }, { -16, 0 }, { 0, 0 } }) do
+				local r = { x0 = p.x + q[1], z0 = p.z + q[2], x1 = p.x + q[1] + 16, z1 = p.z + q[2] + 16 }
+				etapes[#etapes + 1] = amebots.betes.recenser(bot, { r = r, y = p.y, suite = ramener,
+					tenir = amebots.betes.coins(r, p.y) })
+			end
+			etapes[#etapes + 1] = amebots.betes.recenser(bot, { r = f.r, y = f.y, lieu = "enclos:" .. f.id,
+				tenir = amebots.betes.coins(f.r, f.y), suite = function(betes, t)
+					local rentrees = 0
+					for _, b in ipairs(betes) do
+						if b.espece == args.espece and b.maitre == "a_lui" and dans(f.r, b.pos) then rentrees = rentrees + 1 end
+					end
+					if not t.menees and rentrees == 0 then
+						return nil, ("aucune bête à toi dehors, à 16 blocs de toi et dans tes zones (%s)"):format(args.espece)
+					elseif not t.menees then
+						t.note = ("rien à ramener : %s déjà dans ton enclos"):format(combien(rentrees, args.espece))
+					end
+					return {}
+				end })
+			lancer(bot, "conduire", f.r, f.y, etapes, F.fin(fini, function(_, t)
 				recompter(bot, f.r, f.y)
-				recompter(bot, r, p.y)
 				return t and t.menees and ("%s dans l'enclos n° %d"):format(combien(t.menees, args.espece), f.id)
 					or t and t.note
 			end))
@@ -260,7 +278,7 @@ M.defs = {
 			if not f then return F.refus(err) end
 			local avant, note, couples = 0, "", 0
 			local etapes = {}
-			etapes[1] = amebots.betes.recenser(bot, { r = f.r, y = f.y, lieu = "enclos:" .. f.id, suite = function(betes)
+			etapes[1] = amebots.betes.recenser(bot, { r = f.r, y = f.y, lieu = "enclos:" .. f.id, suite = function(betes, t)
 				local suite, par_espece = {}, {}
 				for _, b in ipairs(betes) do
 					if b.maitre == "a_lui" and dans(f.r, b.pos) then
@@ -290,6 +308,9 @@ M.defs = {
 					for i = 1, n do -- un couple : les deux nourris l'un après l'autre, puis menés côte à côte
 						local a, b = prets[2 * i - 1], prets[2 * i]
 						couples = couples + 1
+						-- le couple attend : pendant que l'autre mangeait, la première s'éloignait à plus de 3 blocs, et aucun
+						-- petit ne naissait (constaté au J8, scénario `ferme`)
+						amebots.betes.attirer(t, { a.ent, b.ent })
 						for _, x in ipairs({ a, b }) do
 							suite[#suite + 1] = amebots.betes.etape("nourrir", { ent = x.ent,
 								repas = ferme.repas(espece, x.ent.food, true) })
