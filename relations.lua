@@ -2,8 +2,8 @@
 -- amitié, amour, chamaillerie, jalousie, rivalité. Comme l'humeur (humeur.lua), elles naissent de FAITS : un repas
 -- apporté, un compliment, une pique, un éloge fait à un autre. Elles reviennent lentement au fond de caractère écrit
 -- dans la fiche (champ « liens: »). Le modèle les lit pour le ton ; il ne les écrit jamais.
--- Tout public : l'amour reste un penchant pudique, jamais avoué par le Lua ; réservé aux fiches qui portent
--- « amour: oui », un seul élu à la fois, et seulement après une vraie amitié. Rien de tout cela pour un joueur.
+-- Tous les personnages sont adultes et tous les sentiments sont possibles entre eux (l'administratrice). Tout public :
+-- l'amour reste un penchant pudique ; il vient après une vraie amitié, un seul élu à la fois. Rien envers un joueur.
 -- Des TOURNANTS les font changer pour de bon : une amitié qui naît, une brouille, une paix, un coup de cœur. Le bot
 -- s'en souvient, son caractère en garde la marque, et il va le confier à un ami (causerie.lua).
 -- Sans effet sur l'obéissance, l'aide, les garde-fous et les soupapes : ces modules ne lisent pas ce fichier (test
@@ -142,7 +142,7 @@ function M.estomper(l, t, fond)
 end
 
 -- Renvoie vrai si l'événement compte (inconnu, ou le même il y a trop peu de temps : non). options : { fond,
--- amour (permis ou non), force (multiplie ce qui monte) }.
+-- amour (son cœur est libre), force (multiplie ce qui monte) }.
 function M.ressentir(l, nom, t, options)
 	local ev, o = M.EVENEMENTS[nom], options or {}
 	if not ev then return false end
@@ -230,9 +230,8 @@ local function possible(bot, autre)
 	return amebots.cfg.emotions and bot ~= autre and fiche(bot) ~= nil and fiche(autre) ~= nil
 end
 
--- Un penchant : les deux fiches le permettent, et son cœur n'est pas déjà pris par un autre.
-local function amour_permis(bot, autre)
-	if fiche(bot).amour ~= "oui" or fiche(autre).amour ~= "oui" then return false end
+-- Un penchant pour lui, si son cœur n'est pas déjà pris par un autre.
+local function coeur_libre(bot, autre)
 	for _, f in ipairs(amebots.fiches.liste) do
 		if f.nom ~= bot and f.nom ~= autre and (lien(bot, f.nom).v.amour or 0) > (lien(bot, autre).v.amour or 0) then
 			return false
@@ -256,7 +255,7 @@ function M.evenement(bot, nom, autre, force)
 	local l, fond = lien(bot, autre)
 	local avant = {}
 	for cle, v in pairs(l.v) do avant[cle] = v end
-	if not M.ressentir(l, nom, os.time(), { fond = fond, amour = amour_permis(bot, autre), force = force }) then
+	if not M.ressentir(l, nom, os.time(), { fond = fond, amour = coeur_libre(bot, autre), force = force }) then
 		return false
 	end
 	local quoi = M.cap(l, avant, nom)

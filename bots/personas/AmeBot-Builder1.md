@@ -12,7 +12,6 @@ modele: grand
 ollama: ministral-3:8b
 temperament: joie 1.3, fierte 1.5, colere 1.2, tristesse 1.2
 liens: Inge amitie 55, le Chef amitie 30
-amour: oui
 generosite: aucune
 couleur: "#E8A33D"
 peau: amebots_builder.png

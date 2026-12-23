@@ -12,7 +12,6 @@ modele: petit
 ollama: llama3.2:3b
 temperament: joie 0.6, fierte 0.7, peur 0.5, ennui 0.4
 liens: Galène amitie 70, Sillon amitie 30
-amour: oui
 generosite: rare
 couleur: "#8E7F6F"
 peau: amebots_miner1.png

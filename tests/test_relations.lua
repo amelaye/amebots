@@ -54,13 +54,13 @@ T.describe("relations : sentiments (logique pure)", function()
 		end
 	end)
 
-	T.it("amour : seulement si les fiches le permettent, et après une vraie amitié ; borné à 100", function()
+	T.it("amour : si son cœur est libre, et après une vraie amitié ; borné à 100", function()
 		local l = R.sain(nil, 0)
 		R.ressentir(l, "compliment", 0, { amour = true })
 		T.eq(l.v.amour, nil, "pas d'amitié encore")
 		l.v.amitie = 60
 		R.ressentir(l, "compliment", 100, { amour = false })
-		T.eq(l.v.amour, nil, "pas permis")
+		T.eq(l.v.amour, nil, "son cœur est pris")
 		for k = 1, 40 do R.ressentir(l, "compliment", 100 + 60 * k, { amour = true }) end
 		T.ok(l.v.amour > 90 and l.v.amour <= 100)
 	end)
@@ -134,12 +134,11 @@ T.describe("relations : tournants (logique pure)", function()
 end)
 
 T.describe("relations : dans les fiches", function()
-	T.it("liens de caractère résolus entre les bots ; Galène n'a pas d'amour (fiche : « jeune mineuse »)", function()
+	T.it("liens de caractère résolus entre les bots", function()
 		banc({})
 		local par = amebots.fiches.par_nom
 		T.eq(par[PIOCHE].liens[GALENE].amitie, 70)
 		T.eq(par[SILLON].liens[CHEF].chamaille, 30)
-		T.eq(par[GALENE].amour, "non")
 	end)
 
 	T.it("lien mal écrit, amour décrété, bot inconnu : refusés", function()
@@ -149,7 +148,6 @@ T.describe("relations : dans les fiches", function()
 			T.eq(f, nil)
 			T.contains(err, "lien invalide")
 		end
-		T.eq(F.analyser((texte:gsub("\namour: %a+", "\namour: peut-être"))), nil)
 		local _, erreurs = F.charger("d", function() return { PIOCHE .. ".md" } end, function() return texte end)
 		T.contains(table.concat(erreurs, "|"), "lien avec un bot inconnu : Galène")
 	end)
@@ -212,7 +210,7 @@ T.describe("relations : dans la vie des bots", function()
 		T.eq(amebots.relations.valeur(SILLON, GALENE, "rivalite"), 0)
 	end)
 
-	T.it("amour : un seul élu ; jaloux quand il bavarde avec un autre ; jamais Galène", function()
+	T.it("amour : un seul élu ; jaloux quand il bavarde avec un autre ; possible entre tous", function()
 		banc({ ARCHI, INGE, CHEF, GALENE })
 		local rel = amebots.relations
 		amebots.etat.bot(amebots.e, INGE).liens[ARCHI].v = { amitie = 80, amour = 60 }
@@ -224,7 +222,7 @@ T.describe("relations : dans la vie des bots", function()
 		amebots.etat.bot(amebots.e, INGE).liens[GALENE].v = { amitie = 90 }
 		amebots.etat.bot(amebots.e, INGE).liens[ARCHI].v = {}
 		rel.evenement(INGE, "compliment", GALENE)
-		T.eq(rel.valeur(INGE, GALENE, "amour"), 0)
+		T.ok(rel.valeur(INGE, GALENE, "amour") > 0, "son cœur est libre à nouveau")
 		T.eq(rel.evenement(INGE, "compliment", "alice"), false, "jamais envers un joueur")
 	end)
 

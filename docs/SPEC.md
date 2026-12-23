@@ -563,9 +563,9 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
   l'avoir dit soulage. Comme tout se dit en public, un coup de cœur se confie **sans nom**.
 - **Empathie** : le malaise ou la peine d'un autre touche tout le monde, et jusqu'à 2,5 fois plus un ami ; la bonne
   humeur se partage ; quand il arrive malheur à l'un, on oublie la brouille.
-- **Amour** : un penchant pudique et tout public (joueurs souvent mineurs) : rien de physique. Il demande
-  `amour: oui` dans les **deux** fiches (personnages adultes), une vraie amitié d'abord (50), et un seul élu à la
-  fois. Aucune fiche ne peut le décréter : il naît en jeu. Galène, « la jeune mineuse », a `amour: non`.
+- **Amour** : tous les personnages sont adultes, et tous les sentiments sont possibles entre eux (l'administratrice :
+  « je ne veux pas avoir la main dessus »). Il naît en jeu, après une vraie amitié (50), pour un seul élu à la fois ;
+  aucune fiche ne le décrète. Il reste pudique et tout public (joueurs souvent mineurs) : rien de physique.
 - **Entre bots seulement** : jamais de lien envers un joueur.
 - **Effets** : le ton (bloc « Les autres et toi » du prompt, trois lignes au plus, l'interlocuteur d'abord), à qui l'on
   parle et de quoi (§6.7). **Aucun effet** sur l'aide, l'obéissance, les garde-fous ni les soupapes (test statique).

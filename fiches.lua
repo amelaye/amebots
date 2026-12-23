@@ -64,8 +64,7 @@ function M.analyser(texte)
 		temperament[emotion] = n
 	end
 	f.temperament = temperament
-	-- liens (facultatif) : « Inge amitie 60, le Chef rivalite 40 », fond de caractère de relations.lua, de 0 à 100 ;
-	-- amour (facultatif) : « oui » si ce personnage, adulte, peut avoir un penchant pour un autre.
+	-- liens (facultatif) : « Inge amitie 60, le Chef rivalite 40 », fond de caractère de relations.lua, de 0 à 100.
 	local liens = {}
 	for item in (f.liens or ""):gmatch("[^,]+") do
 		local qui, sentiment, n = item:match("^%s*(.-)%s+(%a+)%s+(%d+)%s*$")
@@ -76,7 +75,6 @@ function M.analyser(texte)
 		liens[#liens + 1] = { qui = qui, sentiment = sentiment, n = n }
 	end
 	f.liens_declares, f.liens = liens, {}
-	if f.amour ~= nil and f.amour ~= "oui" and f.amour ~= "non" then return nil, "amour : oui ou non" end
 	local titre
 	for ligne in (corps .. "\n"):gmatch("(.-)\n") do
 		local t = ligne:match("^## (.+)$")

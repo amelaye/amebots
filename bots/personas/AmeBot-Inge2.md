@@ -12,7 +12,6 @@ modele: petit
 ollama: qwen3:4b-instruct-2507-q4_K_M
 temperament: colere 1.3, fierte 1.2, peur 0.6
 liens: Inge amitie 50, le Chef rivalite 40
-amour: oui
 generosite: rare
 couleur: "#16A085"
 peau: amebots_inge2.png

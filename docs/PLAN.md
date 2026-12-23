@@ -484,9 +484,9 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   conversations qu'il engage, budget commun par minute). Un besoin dit n'est pas encore une commande : c'est le J8.
 - 2026-12-23 — **Relations entre bots** (l'administratrice : « amitié, amour, chamailleries, jalousie, rivalité, empathie, comme un
   humain » ; SPEC §7.8) : nées de faits, avec un fond de caractère par fiche (`liens:`, tirés de ce que les fiches
-  disaient déjà, à ajuster par elle). Choix de la rédaction : l'amour est pudique, demande deux personnages adultes
-  (`amour: oui`) et ne concerne pas Galène, écrite « jeune mineuse » sans âge ; à elle de trancher. Aucun lien envers
-  un joueur. La joie partagée ne compte qu'une fois par causerie, sinon parler donnait sans fin envie de reparler.
+  disaient déjà ; ils évoluent ensuite seuls). Tous les personnages sont adultes et tous les
+  sentiments possibles (sa décision : elle ne veut pas avoir la main dessus) ; l'amour reste pudique, et aucun lien
+  n'existe envers un joueur. La joie partagée ne compte qu'une fois par causerie, sinon parler donnait sans fin envie de reparler.
 - 2026-12-23 — **Tournants et confidences** (carte blanche de l'administratrice sur les sentiments : « surprends-moi ») : un cap
   franchi laisse un souvenir, une bulle et une marque durable, et se confie à un ami. Une simulation de 45 jours a
   montré que tout montait à 99 et n'en bougeait plus : les gains diminuent maintenant avec la force du sentiment.
