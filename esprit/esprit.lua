@@ -23,12 +23,14 @@ local elevage = dofile(mp .. "/outils/elevage.lua").init(ferme)
 local collab = dofile(mp .. "/outils/collab.lua")
 local bois = dofile(mp .. "/outils/bois.lua")
 local ateliers = dofile(mp .. "/outils/machines.lua")
+local telesieges = dofile(mp .. "/outils/telesieges.lua")
 local vie = dofile(mp .. "/esprit/vie.lua")
 conception.init(construction)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
 local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif,
-	vie = vie, conception = conception, bois = bois, ateliers = ateliers }
+	vie = vie, conception = conception, bois = bois, ateliers = ateliers,
+	telesieges = telesieges }
 vie.init(M)
 local f = file_mod.nouvelle()
 M.file = f
@@ -96,7 +98,8 @@ function M.outils(fiche)
 		end
 	end
 	-- de métier
-	for _, famille in ipairs({ construction, conception, ateliers, mine, digtron, ferme, elevage, collab.dons }) do
+	for _, famille in ipairs({ construction, conception, ateliers, mine, digtron, ferme, elevage, telesieges,
+			collab.dons }) do
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (not famille.disponible or famille.disponible()) then
 				if famille == conception or famille == ateliers then famille.preparer_defs() end
@@ -180,6 +183,12 @@ local function etat_texte(nom)
 		for _, v in ipairs(amebots.coffre.vivres()) do n = n + v.n end
 		t[#t + 1] = amebots.coffre.position() and ("Garde-manger : %d portion(s)."):format(n) or "Pas encore de garde-manger."
 	end
+	local porte = {}
+	for i, x in ipairs(amebots.objets.portes(nom)) do porte[i] = amebots.savoir().nom(x.objet) end
+	if #porte > 0 then t[#t + 1] = "Sur toi : " .. table.concat(porte, ", ") .. "." end
+	if amebots.telesiege.assis(nom) then t[#t + 1] = "Tu es assis sur un siège de télésiège, en l'air." end
+	local vole = amebots.objets.vole(nom)
+	if vole then t[#t + 1] = ("Tu tiens en l'air, encore %d s."):format(math.ceil(vole)) end
 	local sait = amebots.carnet.savoirs(nom)
 	if #sait > 0 then t[#t + 1] = "Tu sais te servir de : " .. table.concat(sait, ", ") .. "." end
 	if amebots.dons.peut_offrir(nom) then -- un cadeau vient de lui : il voit qui est là (SPEC §10.6)
@@ -202,6 +211,10 @@ local PRODUIT = { fabriquer = true, commander = true, repondre_commande = true, 
 	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true }
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
+
+-- Ce qu'on peut faire assis sur un télésiège.
+local SUR_LE_SIEGE = { attendre = true, inventaire = true, observer = true, voir_commandes = true, envie = true,
+	projet = true, repondre_commande = true, commander = true }
 
 -- Actions qui ne font rien avancer : elles ne valent pas l'étape d'un projet.
 local SANS_EFFET = { attendre = true, aller = true, rentrer = true, inventaire = true, projet = true,
@@ -301,7 +314,12 @@ function M.executer(nom, d, entree, meta)
 	-- un ordre reçu n'est pas une boucle : le compte des tâches courtes repart (constaté au J7b, scénario `ferme` : après
 	-- deux ordres vite exécutés, la fin du troisième ne lui était plus rapportée)
 	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then e.courtes = 0 end
-	local r = def.executer(nom, d.action.args, function(ok, raison)
+	-- assis sur un siège, en l'air : une autre tâche l'en ferait tomber de haut (J9b)
+	local perche = amebots.telesiege.assis(nom) and not SUR_LE_SIEGE[outil]
+	local executer = perche and function()
+		return { ok = false, resume = "tu es assis sur un siège, en l'air : attends d'être redescendu", duree = "instant" }
+	end or def.executer
+	local r = executer(nom, d.action.args, function(ok, raison)
 		if b(nom).generation ~= gen then return end
 		e.occupe = nil
 		local fin = (ok and "tâche terminée : " or "tâche échouée : ") .. outil

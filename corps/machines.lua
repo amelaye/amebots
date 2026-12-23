@@ -94,9 +94,10 @@ end
 function M.a_lui(bot, pos)
 	local f = M.fiche(pos)
 	if f then return f.bot == bot end
-	-- les pièces d'un ascenseur (treuil, boutons) ou d'une machine à vapeur : seule la première est au registre
+	-- les pièces d'un ascenseur (treuil, boutons), d'un télésiège, d'une machine à vapeur : le registre n'a que la 1re
 	local nom = core.get_node(pos).name
-	return (nom:find("^celevator:") ~= nil or catalogue.est_piece(nom)) and amebots.annulation.pose_par(bot, pos) ~= nil
+	return (nom:find("^celevator:") ~= nil or nom:find("^chair_lift:") ~= nil or nom:find("^power_generators:") ~= nil
+		or catalogue.est_piece(nom)) and amebots.annulation.pose_par(bot, pos) ~= nil
 end
 
 local function position(k)
@@ -369,6 +370,7 @@ end
 -- Avant une annulation demandée par l'administratrice : ce que contient la machine revient dans le sac de son bot.
 -- Renvoie faux s'il n'y a pas la place : la machine reste, rien n'est perdu.
 function M.avant_annulation(pos, bot)
+	if not amebots.telesiege.avant_annulation(pos) then return false end -- quelqu'un est assis sur un de ses sièges
 	local f = M.fiche(pos)
 	-- (une pièce d'assemblage, comme le four industriel au-dessus de son chauffage, n'est pas au registre)
 	if not f and not catalogue.est_piece(core.get_node(pos).name) then return true end

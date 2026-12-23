@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
-# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 8 : une partie seulement, avec
+# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 9 : une partie seulement, avec
 # son dossier et ses ports (lancées ensemble par parties.sh).  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
 # Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
 # Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PARTIE=${AMEBOTS_ITEST_PARTIE:-}
 case "$PARTIE" in
 	"") WORK="$ROOT/tests/_tmp/itest"; PORT=30997; OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498} ;;
-	1|2|3|4|5|6|7|8) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
-	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 8"; exit 1 ;;
+	1|2|3|4|5|6|7|8|9) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
+	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 9"; exit 1 ;;
 esac
 # Mise au point : plusieurs essais de la même partie en même temps (étapes différentes, AMEBOTS_ITEST_SEUL), chacun avec
 # son dossier et ses ports : AMEBOTS_ITEST_COPIE=1 à 4.
@@ -51,6 +51,8 @@ fi
 [ "$PARTIE" = 7 ] && "$ROOT/tools/mods_inge.sh" "$W/worldmods"
 # Partie 8 seulement : les mêmes, avec techage (J9c), comme sur le serveur
 [ "$PARTIE" = 8 ] && AMEBOTS_TECHAGE=1 "$ROOT/tools/mods_inge.sh" "$W/worldmods"
+# Partie 9 seulement : ceux de Treuil (J9b), avec le courant d'Inge
+[ "$PARTIE" = 9 ] && "$ROOT/tools/mods_treuil.sh" "$W/worldmods"
 cat > "$W/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -159,7 +161,7 @@ fi
 
 # Rendus de ce qui a été bâti dans le moteur (maison d'Archi, J6 ; installations d'Inge, J9), à relire : non bloquant.
 for b in maison_j6 eclairage_j9 ascenseur_j9 vapeur_j9c centrale_j9c solaire_j9c \
-	fourneau_j9c; do
+	fourneau_j9c telesiege_j9b telesiege_equerre_j9b; do
 	[ -f "$W/$b.json" ] && python3 -I "$ROOT/tools/render_build.py" "$W/$b.json" "$WORK/$b.png" >/dev/null 2>&1 \
 		&& echo "  rendu : $WORK/$b.png"
 done

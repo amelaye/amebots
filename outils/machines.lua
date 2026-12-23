@@ -243,10 +243,15 @@ local function la_machine(bot, lieu, garder_si)
 	return choix
 end
 
--- Ce qu'il a le droit de relier : ses machines, ce qu'il a posé, ou une porte. Jamais la machine ni le coffre d'un
--- autre (il les commanderait, ou les viderait par un tube), ni l'entrepôt commun.
+-- Ce qu'il a le droit de relier : ses machines, ce qu'il a posé, une porte, ou la machine de qui l'a invité. Jamais la
+-- machine ni le coffre d'un autre (il les commanderait, ou les viderait par un tube), ni l'entrepôt commun.
 local function branchable(bot, p, nom)
 	if amebots.coffre.est_entrepot(p) then return false end
+	-- le moteur de télésiège d'un collègue, dans la zone où celui-ci l'a invité pour des travaux (J9b) ; rien d'autre
+	local f, z = machines.fiche(p), amebots.zones.zone_de_travail(bot, p)
+	if f and z and f.bot == z.bot and (z.invites or {})[bot] and C.CATALOGUE[f.role].filiere == "telesiege" then
+		return true
+	end
 	return machines.a_lui(bot, p) or core.get_item_group(nom, "door") > 0 or nom:find("trapdoor", 1, true) ~= nil
 		or amebots.annulation.pose_par(bot, p) ~= nil
 end

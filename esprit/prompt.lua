@@ -11,8 +11,9 @@ local M = {}
 -- outils : bloc des outils d'un petit modèle (3–4 B) ; outils_grand : d'un grand (7–8 B : Archi, Inge, qui ont le plus
 -- d'outils ; J7 : Archi à 1 777 octets sur 1 800 avec ouvrir_zone et fermer_zone, trois outils encore à venir). Petit
 -- relevé de 1 800 à 2 200 au J7b (Sillon a 11 outils de ferme, et `coffre` est commun), puis à 2 800 au J8 (six outils
--- de collaboration ; grand : 3 000) ; c'est du préfixe, gardé en cache par Ollama d'un appel à l'autre.
-local BUDGET = { persona = 1400, outils = 2800, outils_grand = 3000, metier = 1600, etat = 800, consignes = 2200,
+-- de collaboration ; grand : 3 000), et à 2 950 au J9b (`equiper`, `utiliser` ; Sillon et Inge dépassaient, tous mods
+-- présents ; grand : 3 150) ; c'est du préfixe, gardé en cache par Ollama d'un appel à l'autre.
+local BUDGET = { persona = 1400, outils = 2950, outils_grand = 3150, metier = 1600, etat = 800, consignes = 2200,
 	souvenirs = 900, lecons = 480, commandes = 900, projets = 600, envies = 500, conversation = 1500,
 	evenement = 400, resultat = 1100 }
 M.BUDGET = BUDGET

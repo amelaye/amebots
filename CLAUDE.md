@@ -31,7 +31,8 @@ actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions,
 autorité, langue, secret), J6 (Archi : plans, construction, conception générative), J6b (savoir et objets :
 unified_inventory, recettes, fabriquer, savoir des blocs, jeter), J7 (mineurs : mine, fonte, Digtron), J7b (Sillon :
 champs, bêtes, garde-manger, soins), J8 (commandes entre bots, livraisons, projets, rêverie et leçons, dons), J9
-(Inge : machines, installations, ascenseur) et J9c (techage : vapeur, électricité, tubes, hydrogène) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
+(Inge : machines, installations, ascenseur), J9c (techage : vapeur, électricité, tubes, hydrogène) et J9b (Treuil :
+télésièges, objets portés et utilisés) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
@@ -139,6 +140,8 @@ amebots/                   -- le dépôt EST le mod
     tronconneuse.lua       --   tronçonneuse de technic : coupe calculée d'avance, chaque bloc vérifié (SPEC §7.9)
     digtron.lua            --   tunnelier : un cycle prédit, contrôlé, puis comparé
     betes.lua              --   bêtes de Sillon : recenser, nourrir, traire, tondre, mener (garde.verifier_bete)
+    telesiege.lua          --   télésièges de Treuil : carnet des lignes, étapes, moteur, sièges, veille (SPEC §10.6)
+    objets.lua             --   objets portés et utilisés : effets reproduits sans toucher aux privilèges (SPEC §3.8)
     carte.lua              --   forceload borné, emerge
     taches.lua             --   machine à états, tâches = programmes d'étapes, budgets par pas
   garde.lua                -- garde-fous (territoire, zones, protection, marges, listes, budgets), jeton, journal
@@ -172,10 +175,10 @@ amebots/                   -- le dépôt EST le mod
   plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes,
                            --   mine, tunnelier, ferme (champs, clôtures, plafonds du troupeau), machines (catalogue,
                            --   familles de nœuds, techage), réseaux (tracé des câbles, fils et tubes)
-  telesieges.lua           -- compilateur des télésièges : tracé, stations modèles, boucle du câble, motorisation
+  telesieges.lua           -- compilateur des télésièges : tracé, profil des pylônes, boucle du câble, moteur ; pur
   installations.lua        -- compilateur des installations conçues par Inge (places, liaisons, bilan d'énergie) ; pur
   palettes.lua             -- styles -> nœuds réels, vérifiés contre le registre au premier pas
-  modeles/                 -- luacontroller, ascenseur (J9) ; à venir : LuaATC, stations de télésiège : relus, paramétrés
+  modeles/                 -- luacontroller, ascenseur (J9) ; à venir : LuaATC : relus, paramétrés
   savoir.lua               -- objets comme unified_inventory (liste, catégories, recherche), recettes et usages,
                            --   noms en jeu, fabrication, savoir des blocs (minerais, décors, ce qu'on creuse) ;
                            --   logique pure, sans base extérieure

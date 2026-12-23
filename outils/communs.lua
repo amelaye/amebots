@@ -17,7 +17,10 @@ end
 -- Lieu désigné par le modèle (docs/OUTILS.md §3) : « ici », « base », un repère, un bot, ou {x, y, z}. Jamais un
 -- joueur : un humain n'est jamais une cible.
 function M.lieu(bot, cible)
-	if type(cible) == "table" then return cible end
+	if type(cible) == "table" then
+		if math.max(math.abs(cible.x), math.abs(cible.y), math.abs(cible.z)) > 30927 then return nil, S("hors du monde") end
+		return cible
+	end
 	local c = amebots.normaliser(cible)
 	if c == "ici" then return pos_bot(bot) end
 	if c == "base" then -- « la base du bot » (docs/OUTILS.md §3) : sa place, là où il apparaît et revient
@@ -38,12 +41,12 @@ function M.lieu(bot, cible)
 end
 
 M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "ouvrir_zone", "fermer_zone",
-	"noter_consigne", "demander_validation" }
+	"equiper", "utiliser", "noter_consigne", "demander_validation" }
 
 -- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
 local function types_ouvrables()
 	local t = {}
-	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" then t[#t + 1] = n end end
+	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" and n ~= "telesiege" then t[#t + 1] = n end end
 	table.sort(t)
 	return t
 end
@@ -203,7 +206,8 @@ M.defs = {
 				return { ok = true, resume = "tu y es déjà", duree = "instant" } -- pas de tâche : pas de relance sans fin
 			end
 			local f = amebots.fiches.par_nom[bot]
-			local mode = table.concat(f.deplacement, ","):find("vol", 1, true) and "vol" or "marche"
+			local mode = (table.concat(f.deplacement, ","):find("vol", 1, true) or amebots.objets.vole(bot)) and "vol"
+				or "marche"
 			local ok, r = amebots.deplacement.aller(bot, pos, mode, fini)
 			if not ok then return { ok = false, resume = texte(r), duree = "instant" } end
 			return { ok = true, resume = "en route", duree = "tache" }
@@ -328,9 +332,46 @@ M.defs = {
 			if amebots.taches.en_cours[bot] then
 				return { ok = false, resume = "finis d'abord ta tâche en cours", duree = "instant" }
 			end
+			if z.type == "telesiege" then -- la ligne entière, si rien n'est bâti
+				local ok, raison = amebots.esprit.telesieges.abandonner(bot, z.id)
+				if not ok then return refus(raison) end
+				return { ok = true, resume = "tracé abandonné, son couloir est fermé", duree = "instant" }
+			end
 			amebots.zones.fermer(z.id)
 			amebots.zones.repere(("%s:%d"):format(z.type, z.id), nil)
 			return { ok = true, resume = ("zone n° %d fermée"):format(z.id), duree = "instant" }
+		end,
+	},
+	-- Porter, se servir (corps/objets.lua, SPEC §3.8) : comme un joueur qui essaie ce qu'il a trouvé.
+	equiper = {
+		args = { objet = { type = "string", max = 80, requis = true }, retirer = { type = "bool" } },
+		ligne = "equiper(objet, retirer) — le porter sur toi",
+		executer = function(bot, args)
+			if args.retirer then
+				local mis = {}
+				for i, x in ipairs(amebots.objets.portes(bot)) do mis[i] = ItemStack(x.objet) end
+				local id, err = M.dans_le_sac(mis, args.objet)
+				if not id then return refus(#mis == 0 and "tu ne portes rien sur toi" or err) end
+				local ok, raison = amebots.objets.enlever(bot, id)
+				if not ok then return refus(raison) end
+				return { ok = true, resume = ("tu enlèves : %s"):format(nom_de(id)), duree = "instant" }
+			end
+			local id, err = M.dans_le_sac(amebots.actions.inventaire.get(bot):get_list("main"), args.objet)
+			if not id then return refus(err) end
+			local ok, raison = amebots.objets.equiper(bot, id)
+			if not ok then return refus(raison) end
+			return { ok = true, resume = ("tu portes : %s"):format(nom_de(id)), duree = "instant" }
+		end,
+	},
+	utiliser = {
+		args = { objet = { type = "string", max = 80, requis = true } },
+		ligne = "utiliser(objet) — manger, activer",
+		executer = function(bot, args)
+			local id, err = M.dans_le_sac(amebots.actions.inventaire.get(bot):get_list("main"), args.objet)
+			if not id then return refus(err) end
+			local dit, raison = amebots.objets.utiliser(bot, id)
+			if not dit then return refus(raison) end
+			return { ok = true, resume = dit, duree = "instant" }
 		end,
 	},
 	noter_consigne = {

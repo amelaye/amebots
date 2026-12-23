@@ -4,7 +4,8 @@
 -- le modèle : il ne fait que proposer. Opérations : « placer » (objet = nom de l'objet), « creuser », et « inventaire »
 -- (le four, le tunnelier ou une machine du bot, et l'entrepôt commun : ni journal ni jeton, aucun nœud ne change),
 -- « regler » (une machine du bot, J9), « allumer » (son allumeur de techage, au briquet, J9c),
--- « labourer » (la houe change la terre, J7b). Les bêtes de Sillon : garde.verifier_bete. Un cycle de Digtron change
+-- « labourer » (la houe change la terre, J7b), « raccorder » (un câble sur un bout de bras ou une roue à lui, J9b). Un
+-- siège de télésiège : garde.verifier_siege. Les bêtes de Sillon : garde.verifier_bete. Un cycle de Digtron change
 -- plusieurs nœuds d'un coup : garde.verifier_cycle contrôle TOUTES les positions prédites, ou refuse le cycle entier.
 local M = {}
 local S = core.get_translator("amebots")
@@ -171,6 +172,9 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 		end
 	elseif op == "regler" then -- le menu, le programme ou l'écran d'une machine qu'il a posée (corps/machines.lua)
 		if not amebots.machines.a_lui(bot, pos) then return S("ce n'est pas à toi"), "grave" end
+	elseif op == "raccorder" then -- le bloc change de nom sur place : son mod dit lequel (corps/telesiege.lua)
+		if not a_lui then return S("ce n'est pas à toi"), "grave" end
+		if not def._steel_rope_node then return S("aucun câble ne passe là (@1)", node.name), "leger" end
 	elseif op == "allumer" then -- un allumeur de techage qu'il a posé (corps/techage.lua)
 		if not a_lui then return S("ce n'est pas à toi"), "grave" end
 		if node.name ~= "techage:lighter" then return S("ça ne s'allume pas (@1)", node.name), "leger" end
@@ -244,6 +248,34 @@ function M.verifier_bete(bot, op, bete)
 	local proche, qui = amebots.zones.humain_proche(bete.pos)
 	if proche then return refuser(S("trop près de chez @1", qui or "?"), "grave") end
 	if maitre == "sauvage" and op ~= "nourrir" then return refuser(S("cette bête n'est pas à toi"), "leger") end
+	if not budget_ok(bot) then return refuser(S("trop vite"), "leger") end
+	return true
+end
+
+-- Un siège de télésiège (corps/telesiege.lua, docs/SPEC.md §10.6) : siege = { pos (sur le câble), roue, passager }.
+-- Poser le sien, ou reprendre un siège VIDE de sa propre ligne : la seule entité qu'un bot frappe ; « monter » : s'y
+-- asseoir, sur sa ligne ou celle du collègue qui l'a invité (hote), jamais ailleurs. Ni journal ni jeton.
+function M.verifier_siege(bot, op, siege)
+	local function refuser(raison, gravite)
+		amebots.disjoncteur.refus(bot, gravite, raison)
+		core.log("action", ("[amebots] refus %s siège %s : %s"):format(bot, op, raison))
+		return false, raison, gravite
+	end
+	if not amebots.etat.actif(amebots.e, bot) then return refuser(S("tu es en pause"), "leger") end
+	if op ~= "poser" and op ~= "reprendre" and op ~= "monter" then return refuser(S("opération inconnue"), "grave") end
+	if not amebots.presence.dans_territoire(siege.pos) then
+		return refuser(S("hors du territoire des AmeBots"), "grave")
+	end
+	local maitre = op == "monter" and siege.hote or bot
+	if not siege.roue or not amebots.fiches.par_nom[maitre] or not amebots.machines.a_lui(maitre, siege.roue)
+			or op == "poser" and not amebots.machines.a_lui(bot, siege.pos) then
+		return refuser(S("ce n'est pas à toi"), "grave")
+	end
+	local zone = amebots.zones.zone_de_travail(bot, siege.roue)
+	if not zone or zone.bot ~= maitre then return refuser(S("hors de tes zones de travail"), "leger") end
+	local proche, qui = amebots.zones.humain_proche(siege.pos)
+	if proche then return refuser(S("trop près de chez @1", qui or "?"), "grave") end
+	if op ~= "poser" and siege.passager then return refuser(S("quelqu'un est assis dessus"), "leger") end
 	if not budget_ok(bot) then return refuser(S("trop vite"), "leger") end
 	return true
 end

@@ -24,7 +24,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 | J8 | Collaboration et vie propre : commandes, livraisons, entrepôt, projets ; rêverie (projets personnels) et bilan (leçons apprises), carnets, `/amebots carnet` ; dons selon le caractère (`donner`, plafonds) ; vie sans joueur connecté | scénarios `collab_minerai` (R6) et `vie_propre` (chaque bot se donne un projet et le mène) — ✅ 2026-12-23 : les deux réussis (faux Ollama, sans joueur connecté ni ordre humain), `make check` (339 tests simulés), `make itest` sur un seul monde (384 contrôles, 0 échec), puis les parties 4 et 5 seules après les corrections de la ferme (0 échec), scénario `ferme` réussi ; dons vérifiés avec un faux joueur seulement ; qualité des projets et des leçons d'un vrai modèle au J11 |
 | J9 | Inge : technic LV, mesecons et digilines (modèles), pipeworks, `concevoir_installation`, puis celevator et laptop ; sans réacteur nucléaire | scénario `eclairage_auto` ; plafond de machines respecté — ✅ 2026-12-23 : `eclairage_auto` réussi (faux Ollama, vrais technic, mesecons, digilines, pipeworks) ; 381 tests simulés ; intégration par parties : 1 à 7, 0 échec ; `make itest` sur un seul monde : 401 contrôles réussis, 2 échecs dans l'étape « émotions et causerie » (J7b), dus au test et non au mod (il ne lisait que la première décision du bot : corrigé avec l'accord de l'administratrice, voir J9c). Techage : J9c ; relecture `security-reviewer` faite avec le J9c ; ordinateur jamais essayé ; qualité des installations d'un vrai modèle au J11 |
 | J9c | Techage pour Inge (réponse de l'administratrice du 2026-12-23 : « fais tout ») : filière à part (axes, engrenages, câbles, tubes, tuyaux, ordres à distance), assemblages (machine à vapeur, centrale au charbon, champ solaire, four industriel), ateliers TA2 à TA4, hydrogène ; premier âge au feu (meule, haut fourneau) ; sans pétrole, sans TA5, sans code libre | scénario `vapeur` ; partie 8 de l'intégration avec le vrai techage ; relecture `security-reviewer` du J9 et du J9c — ✅ 2026-12-23 : scénarios `vapeur` et `eclairage_auto` réussis (faux Ollama) ; 399 tests simulés ; intégration par parties : 1 à 8, 0 échec ; `make itest` sur un seul monde : 409 contrôles, 0 échec avant le premier âge et l'annulation du sac, **à rejouer à la fin du projet, au J12** (consigne de l'administratrice, 2026-12-23) ; au dernier passage complet, 4 échecs : trois venaient d'un contrôle neuf mal placé (corrigé), le quatrième d'un vieux test du J4 trop juste (`/amebots journal` : une décision cherchée parmi les vingt dernières), corrigé aussi ; relecture faite, rien de critique, points importants corrigés et rejoués dans le moteur. Reste : `minerland_fix_techage` (mod local du serveur, sources inconnues) jamais essayé avec ; ordinateur jamais essayé ; qualité des installations d'un vrai modèle au J11 |
-| J9b | Treuil : objets portés et utilisés (`equiper`, `utiliser`, effet de l'anneau céleste reproduit sans privilège, SPEC §3.8), portée et hauteur ; savoir tiré du code (chair_lift, power_generators), `etudier_trace`, `tracer_telesiege` (compilateur `telesieges.lua`, stations modèles `modeles/telesiege/` établies par essais dans le moteur), pose du câble par le vrai `on_place` (cases prédites et contrôlées, sentinelle), motorisation (moteur électrique raccordé par Inge, ou à combustion), sièges, entretien, inspection | itest avec le vrai chair_lift : boucle fermée, siège d'essai qui fait le tour sans tomber ; câble jamais posé dans la marge d'une zone d'humain ; télésiège d'alice jamais touché ; scénario `telesiege` |
+| J9b | Treuil : objets portés et utilisés (`equiper`, `utiliser`, effet de l'anneau céleste reproduit sans privilège, SPEC §3.8), portée et hauteur ; savoir tiré du code et mesuré, `etudier_trace`, `tracer_telesiege` (compilateur `telesieges.lua`), pose du câble par le vrai `on_place` (cases prédites et contrôlées, sentinelle), moteur électrique raccordé par Inge, sièges, entretien, inspection, veille | itest avec le vrai chair_lift : boucle fermée, siège d'essai qui fait le tour sans tomber ; câble jamais posé dans la marge d'une zone d'humain ; télésiège d'alice jamais touché ; scénario `telesiege` — ✅ 2026-12-23 : scénario `telesiege` réussi (faux Ollama, 21 contrôles, sans joueur dans les parages) : Pioche s'assoit et fait le tour ; 415 tests simulés ; intégration : partie 9 avec les vrais mods, 212 contrôles, 0 échec ; parties 1, 3, 4 et 5 après les corrections, 0 échec ; partie 7 avant les dernières, 0 échec ; relecture `security-reviewer` faite, tous ses points corrigés. Pas rejouées : 2, 6, 8 ; `make itest` au J12. `minerland_fix_powerg` vu : des recettes seulement. Reste : aucun vrai client humain assis |
 | J10 | Le Chef : tracés libres dans le territoire (`tracer_ligne`), pose de voies, éléments, train, ATC, LuaATC par modèles | scénario `ligne_entre_bases` sur un monde de test ; aucun couloir hors territoire ni près d'un humain |
 | J10b | La ville : `concevoir_ville` (programme urbain, compilateur `plans/ville.lua`, rendu vu de dessus), zone `ville`, outil `ville` (parcelles par métier), ligne d'état dans les prompts, contrôle « sous la ville », `/amebots ville` | `test_ville` ; scénario `ville` (faux Ollama) : Archi fonde une ville sans instruction, ≥ 6 parcelles finies par au moins trois métiers, aucune modification hors des parcelles tenues ; rendu vu de dessus ≥ 14/20 (`build-architect`) |
 | J11 | Vrai Ollama (à la demande de l'utilisatrice) : mesure des sept modèles des fiches (un par bot, SPEC §5.4), remplacement de ceux qui déçoivent (toujours par un modèle qu'aucun autre bot n'a), mesures sur la machine du serveur ou équivalente (français, voix, décisions valides, latence médiane et p95, lag de Luanti pendant l'inférence), réglage des budgets | rapport `sim-analyst` ; réglages par défaut fixés |
@@ -577,6 +577,35 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-23 — **Tests en parallèle** : quatre serveurs à la fois. Neuf d'un coup ralentissaient le moteur au point de dépasser les
   délais, et de faire échouer des étapes saines.
 
+- 2026-12-23 — **J9b, faits mesurés dans le moteur** (vrai chair_lift, vrai power_generators), qui corrigent nos documents :
+  une pente monte d'un bloc tous les deux blocs, pas à 45° ; le moteur de 200 EU cale, celui de 400 tient 64 blocs ; la
+  graisse double la vitesse ; le **moteur à combustion** ne démarre pas à la manivelle et s'éteint même lancé à 2 000
+  tours : `motoriser` ne propose que l'électrique.
+- 2026-12-23 — **`minerland_fix_powerg`** (source donnée par l'administratrice) : cinq recettes de power_generators qui
+  refusaient de s'appliquer, rien d'autre. Vérifié dans le moteur, avec et sans lui : tout ce que Treuil pose se fabrique,
+  43 objets suivis jusqu'aux matières premières, aucun sans recette ; confirmé par l'administratrice sur AIM.
+- 2026-12-23 — **J9b, ligne compilée plutôt que stations modèles** : `telesieges.lua` calcule tout (droite, ou un angle
+  droit), d'après les tables de pose du mod. Le dossier `modeles/telesiege/` prévu n'existe donc pas. Câble à cinq blocs du
+  sol : un bot à pied l'atteint, sans voler ; un creux, un dallage ou de l'eau l'arrêtent.
+- 2026-12-23 — **J9b, sièges** : le mod ne note pas leur propriétaire. Le carnet retient l'identifiant que le moteur donne
+  à chaque entité (`get_guid`, vérifié : il survit au déchargement) ; Treuil ne reprend que les siens.
+- 2026-12-23 — **J9b, un collègue à bord** (demande de l'administratrice : « l'ingé demande à Pioche de s'y asseoir ») : par
+  les outils qui existaient, `commander` (aide) et `livrer` ; aucun outil de plus dans le prompt.
+- 2026-12-23 — **Relecture de sécurité du J9b** (`security-reviewer`) : rien de critique ; cinq points importants et treize
+  mineurs, corrigés : sièges d'un joueur, départ du câble et cases voisines, essai et démarrage interrompus, invitation
+  après un redémarrage, invitation de travaux, `relier` limité au moteur, sac plein, usure d'un objet porté, nom de ligne
+  dans le prompt d'un autre, lieu hors du monde, un seul calcul de chemin par pas, tâche commencée assis.
+- 2026-12-23 — **J9b, courant** : Inge peut relier la machine d'un collègue, seulement dans la zone où celui-ci l'a invité
+  pour des travaux.
+- 2026-12-23 — **Défauts plus anciens trouvés au J9b**, corrigés parce qu'ils bloquaient le jalon : un bot les pieds dans une
+  fine couche de neige ne trouvait plus aucun chemin à pied ; en vol, une cime au-dessus de lui fermait tout passage ;
+  un bot dont la place à la base tombait hors de la zone de base était téléporté à chaque pas du serveur.
+- 2026-12-23 — **J9b, sièges qui tombent** : relire la carte de la ligne toutes les 0,5 s ne suffisait pas. Essai
+  contradictoire dans le moteur, trois sièges, 4 minutes : à ce rythme, une chute en moins de 40 s ; à chaque pas du
+  serveur, aucune, malgré huit déchargements de blocs.
+- 2026-12-23 — **Place des outils dans le prompt** : 2 950 octets (petit), 3 150 (grand). Avec tous les mods, Sillon dépassait
+  déjà avant ce jalon (son dernier outil était coupé) ; un test contrôle maintenant les sept bots.
+
 ## Questions
 
 Réglées le 2026-12-15 (voir Décisions) : Q1 incarnation + soupapes, Q2 matériel et gabarits, Q3 noms exacts,
@@ -594,7 +623,7 @@ Encore ouverte :
   (réveil à la base) au lieu de la mort.
 - **Q24** — reste à confirmer pour Treuil : surnom « Treuil », lignes sans validation dans le territoire, longueur
   ≤ 64 et 2 lignes au plus. À faire hors de ce dépôt : corriger `tutoriels/tutoriels_telesieges.md` dans chester
-  (boucle fermée, pose du câble, roue entraînée par un arbre).
+  (boucle fermée, pose du câble, roue entraînée par un arbre, pentes d'un bloc pour deux).
 - **Q23** — sur le serveur de test : des vaches, moutons, poules et lapins sauvages apparaissent-ils dans le
   territoire (`mobs_spawn`, réglages `mobs_animal.*` ; si `mobs_spawn_protected = false`, rien n'apparaît dans les
   zones protégées, donc pas dans la ferme : Sillon clôturera là où les bêtes sont déjà) ? Sans bêtes sauvages, Sillon ne peut pas élever (il

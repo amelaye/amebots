@@ -361,6 +361,7 @@ function sous.carnet(nom, statut, args)
 	local t = amebots.carnet.registre(f.nom)
 	for _, l in ipairs(amebots.esprit.conception.registre(f.nom)) do t[#t + 1] = l end
 	for _, l in ipairs(amebots.esprit.ateliers.registre(f.nom)) do t[#t + 1] = l end
+	for _, l in ipairs(amebots.telesiege.registre(f.nom)) do t[#t + 1] = l end
 	return true, #t > 0 and table.concat(t, "\n") or S("Carnet vide.")
 end
 

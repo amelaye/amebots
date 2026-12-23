@@ -244,8 +244,8 @@ T.describe("esprit : prompt", function()
 		T.env({ settings = REGLAGES })
 		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
 		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,coffre,observer,ouvrir_zone,fermer_zone,"
-			.. "noter_consigne,demander_validation,parcourir_objets,chercher_recette,chercher_savoir,fabriquer,cuire,"
-			.. "commander,repondre_commande,livrer,voir_commandes,partager,envie,projet,abattre,"
+			.. "equiper,utiliser,noter_consigne,demander_validation,parcourir_objets,chercher_recette,chercher_savoir,"
+			.. "fabriquer,cuire,commander,repondre_commande,livrer,voir_commandes,partager,envie,projet,abattre,"
 			.. "descendre,creuser_galerie,prospecter,extraire_filon,eclairer,securiser,remonter,donner")
 		local lignes = {}
 		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end
@@ -280,7 +280,7 @@ T.describe("esprit : prompt", function()
 		end
 		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
 		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,coffre,observer,ouvrir_zone,fermer_zone,"
-			.. "noter_consigne,demander_validation,"
+			.. "equiper,utiliser,noter_consigne,demander_validation,"
 			.. "parcourir_objets,chercher_recette,chercher_savoir,fabriquer,cuire,"
 			.. "commander,repondre_commande,livrer,voir_commandes,partager,envie,projet,abattre,"
 			.. "etudier_terrain,se_fournir,terrasser,"

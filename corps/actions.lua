@@ -98,6 +98,47 @@ function M.placer_groupe(bot, objet, param2, positions, est)
 	return true
 end
 
+-- Câble de télésiège (J9b) : le vrai on_place du mod, qui choisit la pièce d'après la face cliquée et la place du
+-- poseur, puis écrit par set_node, sans vérifier la protection ni prévenir les autres mods. Tout est donc prédit
+-- (telesieges.lua) : la case est contrôlée avant, la pièce et son sens après.
+-- c : { sur, face (position devant la face cliquée), vers (où il se place), pos, nom, param2 } ; sans `sur`, le câble
+-- se raccorde au bout de bras ou à la roue en pos. depart : ce que le plan met en `sur` ({ nom, param2 }) ; si c'est
+-- autre chose, le mod écrirait ailleurs que prévu : refusé. Renvoie true | false, raison.
+function M.tendre(bot, c, objet)
+	local op, loin = c.sur and "placer" or "raccorder", hors_de_portee(bot, c.pos)
+	if loin then
+		amebots.disjoncteur.refus(bot, "leger", loin)
+		return false, loin
+	end
+	local case = inventaire.case_de(bot, objet)
+	if not case then return false, S("tu n'as pas de @1", objet) end
+	local la = core.get_node(c.sur or c.pos)
+	if c.sur then
+		if not amebots.annulation.pose_par(bot, c.sur) then return false, S("ce n'est pas à toi") end
+		if not c.depart or not amebots.machines.catalogue.meme(la.name, c.depart.nom)
+				or la.param2 ~= c.depart.param2 then
+			return false, S("le bout d'où part ce câble n'est pas celui du plan")
+		end
+	elseif (core.registered_nodes[la.name] or {})._steel_rope_node ~= c.nom then
+		return false, S("aucun câble ne passe là (@1)", la.name)
+	end
+	local ok, entree = amebots.garde.verifier(bot, op, c.pos, objet, c.nom)
+	if not ok then return false, entree end
+	local inv, avant = inventaire.get(bot), inventaire.photo(bot)
+	local autour = amebots.sentinelle.avant_cable(c.sur or c.pos)
+	local reste = core.registered_items[objet].on_place(inv:get_stack("main", case),
+		inventaire.faux_joueur(bot, c.vers or position_du_bot(bot), direction(bot, c.pos), case),
+		{ type = "node", under = c.sur or c.pos, above = c.face or { x = c.pos.x, y = c.pos.y + 1, z = c.pos.z } })
+	if reste then inv:set_stack("main", case, reste) end
+	amebots.annulation.completer(bot, entree, inventaire.pris(bot, avant))
+	local change = amebots.sentinelle.apres_action(bot, op, c.pos, entree.ancien, c.nom)
+	inventaire.sauver(bot)
+	if not amebots.sentinelle.apres_cable(bot, autour, c.pos) then return false, S("le câble a changé une autre case") end
+	if not change then return false, S("rien n'a été posé") end
+	if c.param2 and core.get_node(c.pos).param2 ~= c.param2 then return false, S("le câble est posé de travers") end
+	return true
+end
+
 -- Case du sac où est une houe, ou nil.
 function M.houe(bot)
 	for i, pile in ipairs(inventaire.get(bot):get_list("main")) do

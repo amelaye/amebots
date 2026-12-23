@@ -12,6 +12,7 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
     "appels_minute": 3,                      plafond d'appels au modèle (défaut du mod : 3) ; faux Ollama seulement
     "stade": 3,                              secondes par stade de culture (défaut 200, comme farming redo)
     "atelier": true, "machines": 12,         mods de métier d'Inge (technic, mesecons…) ; machines par zone au plus
+    "telesiege": true,                       les mêmes, et ceux de Treuil (chair_lift, power_generators)
     "carte": 40,                             rayon de la vue de dessus finale autour de la base (0 : aucune)
     "faux_ollama": [ … ],                    règles du faux Ollama (tools/fake_ollama.py), ignorées avec le vrai
     "calme": false,                          sans la règle par défaut (prise de poste et inactivité : attendre 600 s)
@@ -570,6 +571,8 @@ def main():
                AMEBOTS_MACHINES=str(sc.get("machines", 12)))
     if sc.get("techage"):  # techage en plus, avec « atelier » (J9c)
         env["AMEBOTS_TECHAGE"] = "1"
+    if sc.get("telesiege"):  # chair_lift et power_generators, avec les mods d'Inge (J9b)
+        env["AMEBOTS_TELESIEGE"] = "1"
     if not REEL:
         env["AMEBOTS_APPELS_MINUTE"] = str(sc.get("appels_minute", 3))
         if re.fullmatch(r"-?\d+,-?\d+,-?\d+", sc.get("base", "")):

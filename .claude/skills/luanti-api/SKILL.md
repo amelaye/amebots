@@ -179,7 +179,7 @@ protéger l'appel (`if core.xxx then … end`) et noter dans `docs/PLAN.md`.
 - Siège : `on_place` sur un nœud `lift_steel_rope` → `add_entity` 2,3 blocs dessous ; chute (`cause_fall`) si le
   nœud devant n'a pas `_steel_rope` (y compris `ignore`) ; `on_punch` d'un siège sans passager → objet rendu.
 - Moteurs électriques power_generators : `LV_power` (Technic), `techage_electric_power`, réseau PG ; moteur à
-  combustion + réservoir + boîte à démarreur. `minerland_fix_powerg` (serveur, sans source) peut changer cela.
+  combustion + réservoir + boîte à démarreur. `minerland_fix_powerg` (serveur) n'ajoute que cinq recettes.
 
 ## Callbacks de surveillance (sentinelle)
 - `core.register_on_placenode(function(pos, newnode, placer, oldnode, itemstack, pointed_thing) … end)` et

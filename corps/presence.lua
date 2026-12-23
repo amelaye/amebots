@@ -56,16 +56,20 @@ local function place_a_la_base(i)
 	if not base_prete then return nil end
 	local c = centre()
 	local x, z = c.x + ((i - 1) % 4) * 2 - 3, c.z + math.floor((i - 1) / 4) * 2 - 1
+	local nom, dehors = amebots.fiches.liste[i].nom, nil
 	for r = 0, RAYON_BASE - 4 do -- la place prévue, sinon la plus proche autour (eau, falaise…)
 		for dx = -r, r do
 			for dz = -r, r do
 				if math.max(math.abs(dx), math.abs(dz)) == r then
 					local p = sol(x + dx, z + dz)
-					if p then return p end
+					-- dans une de ses zones, s'il en a : posé juste dehors, il y serait ramené sans fin
+					if p and (not amebots.zones.a_des_zones(nom) or amebots.zones.dans_ses_zones_xz(nom, p)) then return p end
+					dehors = dehors or p
 				end
 			end
 		end
 	end
+	return dehors
 end
 
 function M.invoquer(fiche)
@@ -95,6 +99,7 @@ function M.teleporter(nom, pos)
 	amebots.etat.bot(amebots.e, nom).pos = vector.round(pos)
 	local obj = entite.objet(nom)
 	if obj then
+		if obj:get_attach() then amebots.telesiege.descendre(nom) end -- assis, il n'irait nulle part
 		obj:set_velocity({ x = 0, y = 0, z = 0 })
 		obj:set_pos(pos)
 	end
@@ -125,6 +130,8 @@ local function dedans(nom, p, en_route)
 	return amebots.zones.dans_ses_zones_xz(nom, p), "zone de travail"
 end
 local REGARD = 0.6 -- secondes d'élan regardées devant
+local RAMENER = 5   -- secondes entre deux retours, si le premier n'a pas suffi
+local ramene = {}   -- [bot] = pas avant (core.get_us_time)
 
 function M.frontiere(nom, obj)
 	local p = obj:get_pos()
@@ -132,13 +139,16 @@ function M.frontiere(nom, obj)
 	local ok, quoi = dedans(nom, p, en_route)
 	if not ok then
 		amebots.deplacement.annuler(nom)
+		-- aucune place à l'intérieur : on réessaie de temps en temps, pas dix fois par seconde (constaté le 2026-12-23)
+		if core.get_us_time() < (ramene[nom] or 0) then return end
+		ramene[nom] = core.get_us_time() + RAMENER * 1e6
 		local retour = dernier_dedans[nom]
 		-- sa zone vient peut-être de se fermer sous ses pieds : ce point-là n'est plus dedans non plus
 		if retour and dedans(nom, retour) then M.teleporter(nom, retour) else M.retour_base(nom) end
 		amebots.disjoncteur.incident(nom, "hors de sa " .. quoi .. " : ramené à l'intérieur")
 		return
 	end
-	dernier_dedans[nom] = p
+	dernier_dedans[nom], ramene[nom] = p, nil
 	local v = obj:get_velocity()
 	local devant = { x = p.x + v.x * REGARD, y = p.y, z = p.z + v.z * REGARD }
 	local ok2, quoi2 = dedans(nom, devant, en_route)

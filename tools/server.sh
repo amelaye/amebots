@@ -29,6 +29,7 @@
 #   AMEBOTS_INVOQUES=tous      bots invoqués au démarrage (surnoms ou comptes, séparés par des virgules)
 #   AMEBOTS_ATELIER=1          mods de métier d'Inge en plus (tools/mods_inge.sh), sur un monde neuf (reset)
 #   AMEBOTS_TECHAGE=1          avec AMEBOTS_ATELIER=1 : techage en plus
+#   AMEBOTS_TELESIEGE=1        mods de métier de Treuil et d'Inge (tools/mods_treuil.sh), sur un monde neuf (reset)
 #   AMEBOTS_MACHINES=12        machines par zone au plus
 #   AMEBOTS_PORT=30002         port UDP du serveur (chester utilise 30001)
 #   AMEBOTS_OLLAMA_PORT=11435  port du faux Ollama (jamais 11434)
@@ -74,6 +75,7 @@ prepare() {
 	# mods de métier d'Inge (technic, mesecons, digilines, pipeworks, celevator, laptop) : seulement à la demande, leurs
 	# minerais changeraient la carte des autres scénarios
 	[ "${AMEBOTS_ATELIER:-0}" = 1 ] && "$ROOT/tools/mods_inge.sh" "$WORLD/worldmods"
+	[ "${AMEBOTS_TELESIEGE:-0}" = 1 ] && "$ROOT/tools/mods_treuil.sh" "$WORLD/worldmods"
 	[ -f "$WORLD/world.mt" ] || cat > "$WORLD/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3

@@ -1,0 +1,666 @@
+{
+ "description": "Luffy0805 demande à Treuil de relier la base au belvédère, une butte à cinquante blocs. Treuil étudie le tracé, l'arrête, dresse ses pylônes et tend le câble à pied, pose son moteur et commande le courant à Inge ; Inge, invité dans sa zone, monte deux générateurs et les relie au moteur ; Treuil lance la ligne, un siège d'essai fait le tour à vide, puis il demande à Pioche de s'y asseoir : Pioche accepte, vient à pied, fait le tour et en redescend (jalon J9b ; demande de l'administratrice).",
+ "exigences": "R12 ; PLAN J9b ; SPEC §7.1, §10.6",
+ "bots": [
+  "Treuil",
+  "Inge",
+  "Pioche"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 60,
+ "base": "12,5,56",
+ "atelier": true,
+ "telesiege": true,
+ "faux_ollama": [
+  {
+   "bot": "On te demande de CONCEVOIR une installation",
+   "contenu": "{\"nom\": \"Courant du télésiège\", \"but\": \"400 EU pour le moteur de Treuil\", \"elements\": [{\"id\": \"g1\", \"machine\": \"generateur\", \"x\": -4, \"z\": 2}, {\"id\": \"g2\", \"machine\": \"generateur\", \"x\": -4, \"z\": -2}], \"liaisons\": [{\"de\": \"g1\", \"a\": \"g2\", \"type\": \"cable_lv\"}]}"
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n.*relie la base au belvédère",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) etudier_trace",
+    "dire": "Je regarde le terrain d'abord : le papier dit une chose, le câble en dit une autre.",
+    "a": "Luffy0805",
+    "action": {
+     "outil": "etudier_trace",
+     "args": {
+      "depart": "base",
+      "arrivee": "belvedere"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) etudier_trace",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) tracer_telesiege",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "tracer_telesiege",
+     "args": {
+      "depart": "base",
+      "arrivee": "belvedere",
+      "nom": "Le Belvédère"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) tracer_telesiege",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) construire_telesiege",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_telesiege",
+     "args": {
+      "telesiege": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) construire_telesiege",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) motoriser",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "motoriser",
+     "args": {
+      "telesiege": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) motoriser",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Inge, le moteur est en place : il ne lui manque que ton courant.",
+    "a": "Inge",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "Inge amène le courant"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n.*LIVRAISON : Inge",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) piloter_telesiege",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "piloter_telesiege",
+     "args": {
+      "telesiege": 1,
+      "operation": "marche"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) piloter_telesiege",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_sieges",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_sieges",
+     "args": {
+      "telesiege": 1,
+      "nombre": 3
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n.*COMMANDE n° 1 de Treuil",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) repondre_commande",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "repondre_commande",
+     "args": {
+      "id": 1,
+      "accepte": true
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) repondre_commande",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) concevoir_installation",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "concevoir_installation",
+     "args": {
+      "brief": "deux générateurs pour le moteur du télésiège, 400 EU",
+      "lieu": "telesiege:1:moteur"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) concevoir_installation",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) construire_installation",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_installation",
+     "args": {
+      "installation": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) construire_installation",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) relier",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "relier",
+     "args": {
+      "liaison": "cable_lv",
+      "de": "installation:1",
+      "a": "telesiege:1:moteur"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) relier",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) alimenter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "alimenter",
+     "args": {
+      "lieu": "installation:1",
+      "objet": "default:coal_lump",
+      "quantite": 20
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) alimenter",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) alimenter",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "alimenter",
+     "args": {
+      "lieu": {
+       "x": 27,
+       "y": 4,
+       "z": 54
+      },
+      "objet": "default:coal_lump",
+      "quantite": 20
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) alimenter",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) livrer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "livrer",
+     "args": {
+      "id": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Inge ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) livrer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Quatre cents EU, livrés chauds. À toi de tourner, Treuil !",
+    "a": "Treuil",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "c'est branché"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_sieges",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) commander",
+    "dire": "Pioche, le siège vide est revenu sans broncher. Il me faut quelqu'un dessus : tu t'y assois ?",
+    "a": "Pioche",
+    "action": {
+     "outil": "commander",
+     "args": {
+      "a": "Pioche",
+      "type": "aide",
+      "travaux": "t'asseoir sur un siège et en faire le tour",
+      "lieu": "telesiege:1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n.*COMMANDE n° 2 de Treuil",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) repondre_commande",
+    "dire": "Hm. Un tour. Un seul.",
+    "a": "Treuil",
+    "action": {
+     "outil": "repondre_commande",
+     "args": {
+      "id": 2,
+      "accepte": true
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) repondre_commande",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) livrer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "livrer",
+     "args": {
+      "id": 2
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) livrer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Hm. Ça tient. Trop de ciel.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "retour au calme"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Treuil ",
+   "motif": "# Événement\\n.*LIVRAISON : Pioche",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "la ligne tourne"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "remplir\tTreuil\t-20,30,-8 -7,44,8 air",
+    "remplir\tTreuil\t-6,30,-8 7,44,8 air",
+    "remplir\tTreuil\t8,30,-8 21,44,8 air",
+    "remplir\tTreuil\t22,30,-8 35,44,8 air",
+    "remplir\tTreuil\t36,30,-8 49,44,8 air",
+    "remplir\tTreuil\t50,30,-8 63,44,8 air",
+    "remplir\tTreuil\t-20,15,-8 -7,29,8 air",
+    "remplir\tTreuil\t-6,15,-8 7,29,8 air",
+    "remplir\tTreuil\t8,15,-8 21,29,8 air",
+    "remplir\tTreuil\t22,15,-8 35,29,8 air",
+    "remplir\tTreuil\t36,15,-8 49,29,8 air",
+    "remplir\tTreuil\t50,15,-8 63,29,8 air",
+    "remplir\tTreuil\t-20,0,-8 -7,14,8 air",
+    "remplir\tTreuil\t-6,0,-8 7,14,8 air",
+    "remplir\tTreuil\t8,0,-8 21,14,8 air",
+    "remplir\tTreuil\t22,0,-8 35,14,8 air",
+    "remplir\tTreuil\t36,0,-8 49,14,8 air",
+    "remplir\tTreuil\t50,0,-8 63,14,8 air"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "roche : air de \\(59,"
+    }
+   },
+   "delai": 60,
+   "nom": "une clairière"
+  },
+  {
+   "pause": 8
+  },
+  {
+   "monde": [
+    "remplir\tTreuil\t-20,-2,-8 63,-1,8 default:dirt_with_grass",
+    "remplir\tTreuil\t40,0,-8 63,0,8 default:dirt_with_grass",
+    "remplir\tTreuil\t43,1,-8 63,1,8 default:dirt_with_grass",
+    "remplir\tTreuil\t46,2,-8 63,2,8 default:dirt_with_grass",
+    "remplir\tTreuil\t49,3,-8 63,3,8 default:dirt_with_grass"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "roche : default:dirt_with_grass de \\(58,"
+    }
+   },
+   "delai": 40,
+   "nom": "une butte au bout"
+  },
+  {
+   "pause": 2
+  },
+  {
+   "monde": [
+    "poser\tTreuil\t54,4,0 air belvedere",
+    "jour\tTreuil\t",
+    "objet\tTreuil\tchair_lift:steel_rope 99",
+    "objet\tTreuil\tchair_lift:steel_rope 60",
+    "objet\tTreuil\tchair_lift:pole_body 60",
+    "objet\tTreuil\tchair_lift:pole_arm 16",
+    "objet\tTreuil\tchair_lift:pole_arm_end 17",
+    "objet\tTreuil\tchair_lift:wheel_powered 1",
+    "objet\tTreuil\tchair_lift:seat 3",
+    "objet\tTreuil\tpower_generators:electric_engine_400 1",
+    "objet\tTreuil\tpower_generators:shaft_horTop 1",
+    "objet\tTreuil\tpower_generators:shaft_verFront 1",
+    "objet\tTreuil\tpower_generators:shaft_ver 6",
+    "objet\tInge\ttechnic:lv_generator 2",
+    "objet\tInge\ttechnic:switching_station 1",
+    "objet\tInge\ttechnic:lv_cable 30",
+    "objet\tInge\tdefault:coal_lump 40"
+   ]
+  },
+  {
+   "pause": 2
+  },
+  {
+   "dit": [
+    "Luffy0805",
+    "Treuil, relie la base au belvédère"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Treuil",
+     "outil": "^etudier_trace$",
+     "resultat": "faisable"
+    }
+   },
+   "delai": 40,
+   "nom": "il étudie le tracé"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Treuil",
+     "outil": "^tracer_telesiege$",
+     "resultat": "tracé"
+    }
+   },
+   "delai": 40,
+   "nom": "il arrête son tracé et ouvre le couloir"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Treuil",
+     "outil": "^motoriser$",
+     "resultat": "tu montes le moteur"
+    }
+   },
+   "delai": 200,
+   "nom": "la ligne est bâtie, il passe au moteur"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Treuil",
+     "motif": "boucle fermée"
+    }
+   },
+   "delai": 10,
+   "nom": "le résultat le lui dit : la boucle est fermée"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^repondre_commande$",
+     "resultat": "acceptée"
+    }
+   },
+   "delai": 60,
+   "nom": "Inge accepte la commande de courant"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^relier$",
+     "resultat": "commencé"
+    }
+   },
+   "delai": 120,
+   "nom": "Inge monte ses générateurs et tire son câble jusqu'au moteur"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Inge",
+     "outil": "^livrer$",
+     "resultat": "finis"
+    }
+   },
+   "delai": 90,
+   "nom": "Inge a fini, Treuil est prévenu"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Treuil",
+     "outil": "^poser_sieges$",
+     "resultat": "siège d'essai"
+    }
+   },
+   "delai": 90,
+   "nom": "la ligne tourne, il accroche le siège d'essai"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Treuil",
+     "motif": "tu t'y assois"
+    }
+   },
+   "delai": 120,
+   "nom": "le siège vide a fait le tour : il demande à Pioche de s'y asseoir"
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "Pioche",
+     "outil": "^livrer$",
+     "resultat": "tu vas t'asseoir"
+    }
+   },
+   "delai": 60,
+   "nom": "Pioche accepte, et y va"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "AmeBot-Miner1 s'assoit sur le télésiège 1"
+    }
+   },
+   "delai": 120,
+   "nom": "il s'assoit"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "AmeBot-Miner1 a fait le tour en"
+    }
+   },
+   "delai": 90,
+   "nom": "il fait le tour complet"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Treuil",
+     "motif": "LIVRAISON : Pioche a fait le tour de ton télésiège"
+    }
+   },
+   "delai": 60,
+   "nom": "Treuil est prévenu dès que Pioche est descendu"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Pioche",
+     "motif": "Trop de ciel"
+    }
+   },
+   "delai": 90,
+   "nom": "Pioche rentre, et dit ce qu'il en pense"
+  },
+  {
+   "admin": "carnet Treuil"
+  },
+  {
+   "verifier": {
+    "log": {
+     "motif": "siège d'essai revenu"
+    }
+   },
+   "nom": "le tour complet est au journal du serveur"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Treuil",
+     "pause": false
+    }
+   },
+   "nom": "aucune quarantaine de Treuil"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Inge",
+     "pause": false
+    }
+   },
+   "nom": "aucune quarantaine d'Inge"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "nom": "aucune quarantaine de Pioche"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  }
+ ]
+}

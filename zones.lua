@@ -13,11 +13,14 @@ M.TYPES = {
 	ferme = { cote = 48, hauteur = 16 },
 	cueillette = { cote = 32, hauteur = 8 },
 	bois = { cote = 32, hauteur = 40 }, -- ouverte par l'outil `abattre`, à tous les bots (outils/bois.lua)
+	telesiege = { cote = 104, hauteur = 96 }, -- ouvertes par `tracer_telesiege` seulement (outils/telesieges.lua)
 	base = { cote = 32, hauteur = 32 },
 }
 -- Le type d'une zone découle des outils du bot (docs/OUTILS.md §10) ; la base commune est à tous.
 local OUTIL_DU_TYPE = { chantier = "terrasser", atelier = "poser_machine", mine = "creuser_galerie",
-	ferme = "amenager_champ", cueillette = "cueillir" }
+	ferme = "amenager_champ", cueillette = "cueillir", telesiege = "tracer_telesiege" }
+-- Ne comptent pas dans le plafond de zones d'un bot : elles ont leurs propres limites.
+local HORS_COMPTE = { base = true, bois = true, telesiege = true }
 M.PROTECTEURS = { "protector:protect", "protector:protect2", "protector:protect_hidden" }
 local FOND_DU_MONDE = -31000
 
@@ -164,7 +167,7 @@ end
 -- Ouverture -------------------------------------------------------------------------------------------------------
 local function compte_zones(bot)
 	local n = 0
-	for _, z in pairs(M.donnees.zones) do if z.bot == bot and z.type ~= "base" and z.type ~= "bois" then n = n + 1 end end
+	for _, z in pairs(M.donnees.zones) do if z.bot == bot and not HORS_COMPTE[z.type] then n = n + 1 end end
 	return n
 end
 
@@ -195,7 +198,7 @@ function M.refus_ouverture(fiche, type, p1, p2, par_admin)
 			return S("chevauche une zone de @1", z.bot)
 		end
 	end
-	if type ~= "base" and type ~= "bois" and compte_zones(fiche.nom) >= cfg.max_zones_bot then
+	if not HORS_COMPTE[type] and compte_zones(fiche.nom) >= cfg.max_zones_bot then
 		return S("déjà @1 zones ouvertes : fermes-en une", cfg.max_zones_bot)
 	end
 end

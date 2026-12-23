@@ -60,6 +60,11 @@ M.CATALOGUE = {
 		injecte = true },
 	-- son contrôleur : toute la machinerie vient d'un modèle (modeles/ascenseur.lua, outil installer_ascenseur)
 	ascenseur = { noeud = "celevator:controller", nom = "ascenseur", lourd = true, a_part = true },
+	-- ceux d'un télésiège (J9b, Treuil) : posés par motoriser, jamais proposés à Inge, qui les raccorde
+	moteur_telesiege = { noeud = "power_generators:electric_engine_400", nom = "moteur de télésiège", lourd = true,
+		eu = -400, a_part = true, filiere = "telesiege" },
+	gros_moteur_telesiege = { noeud = "power_generators:electric_engine_800", nom = "gros moteur de télésiège",
+		lourd = true, eu = -800, a_part = true, filiere = "telesiege" },
 	ordinateur = { noeud = "laptop:cube_off", nom = "ordinateur", eu = -150 },
 }
 
@@ -92,6 +97,8 @@ local FAMILLES = {
 	{ "^celevator:controller_open$", "celevator:controller" },
 	{ "^(celevator:callbutton_%l-)_[ud][po]w?n?on[%l_]*$", "%1" },
 	{ "^(laptop:%l+)_o[nf]+$", "%1" },
+	{ "^(power_generators:[%w_]-)_active$", "%1" },
+	{ "^(chair_lift:wheel_powered_rope)_active$", "%1" },
 	{ "^(default:chest[%l_]*)_open$", "%1" },
 	{ "^(default:furnace)_active$", "%1" },
 }

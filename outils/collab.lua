@@ -48,6 +48,11 @@ local function commander(bot, args)
 			if not pos then return refus(inconnu) end
 			c.pos = vector.round(pos)
 			c.lieu = type(args.lieu) == "string" and args.lieu ~= "ici" and args.lieu or core.pos_to_string(c.pos)
+			local l = amebots.telesiege.du_lieu(bot, args.lieu) -- son télésiège : lui demander d'y faire un tour (J9b)
+			if l then
+				if not l.essayee then return refus("un siège vide doit d'abord en faire le tour (poser_sieges)") end
+				c.telesiege = l.id
+			end
 		end
 	else
 		c.travaux = propre(args.travaux, 160)
@@ -105,6 +110,7 @@ end
 -- lui montrer l'outil, si on sait soi-même s'en servir.
 local MONTRER = 5 -- secondes côte à côte
 local function aider(bot, c, fini)
+	if c.telesiege then return amebots.esprit.telesieges.faire_un_tour(bot, c, fini) end
 	if c.objet and not amebots.carnet.sait(bot, c.objet) then
 		return refus(("tu ne sais pas te servir de : %s ; dis-le-lui (repondre_commande)"):format(nom_de(c.objet)))
 	end

@@ -123,6 +123,8 @@ function M.lire(get)
 		max_blocs_forces = borne(tonumber(get("amebots_max_blocs_forces")) or 24, 1, 64),
 		max_zones_bot = borne(tonumber(get("amebots_max_zones_bot")) or 4, 1, 16),
 		max_machines_zone = math.floor(borne(tonumber(get("amebots_max_machines_zone")) or 12, 0, 60)),
+		max_telesieges = math.floor(borne(tonumber(get("amebots_max_telesieges")) or 2, 0, 8)),
+		telesiege_longueur_max = math.floor(borne(tonumber(get("amebots_telesiege_longueur_max")) or 64, 16, 96)),
 		marge_humains = borne(tonumber(get("amebots_marge_humains")) or 12, 4, 64),
 		rayon_spawn = borne(tonumber(get("amebots_rayon_spawn")) or 200, 0, 5000),
 		spawn = M.point(get("static_spawnpoint")),

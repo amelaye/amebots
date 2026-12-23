@@ -7,6 +7,8 @@
 -- Une étape peut aussi porter sa propre action, « faire(bot, tâche, étape) » (coffre, bêtes : J7b), qui renvoie les
 -- mêmes réponses ; tâche.tenir : positions à garder chargées toute la tâche ; tâche.nettoyer() : appelé à la fin,
 -- quelle qu'elle soit.
+-- e.poste(bot, e) (J9b) : d'où travailler, calculé au moment d'y aller -> position ; ou nil, raison (la tâche
+-- s'arrête), et vrai s'il suffit d'attendre un peu. e.portee : portée de cette étape, si ce n'est pas celle de tous.
 local M = { en_cours = {} } -- [bot] = { nom, etapes, i, rappel, fournir, budget, en_route, faites, sautees, refus,
                             --           approches }
 local S = core.get_translator("amebots")
@@ -60,8 +62,9 @@ local POSTES = { { 0, 2, 0 }, { 1, 2, 0 }, { -1, 2, 0 }, { 0, 2, 1 }, { 0, 2, -1
 -- Point d'où travailler : le point « depuis » de l'étape (porte : devant ; les pieds du bot y sont, à 1,5 près),
 -- sinon le premier poste libre (pieds et tête dégagés) autour du bloc : en forêt ou sous un toit, le point juste
 -- au-dessus est souvent dans des feuilles ou des blocs déjà posés, d'où le corps serait expulsé (constaté au J6).
-local function poste(e)
+local function poste(bot, e)
 	if e.depuis then return e.depuis end
+	if e.poste then return e.poste(bot, e) end
 	for _, d in ipairs(POSTES) do
 		local p = { x = e.pos.x + d[1], y = e.pos.y + d[2], z = e.pos.z + d[3] }
 		if amebots.deplacement.libre(p) then return p end
@@ -200,7 +203,7 @@ local function etape(bot, t, e)
 		return vector.distance(p, e.pos) <= 1.5 and "suivante" or "approcher"
 	end
 	local oeil = { x = p.x, y = p.y + 1.5, z = p.z }
-	if vector.distance(oeil, e.pos) > PORTEE or (e.depuis and vector.distance(p, e.depuis) > 1.5) then
+	if vector.distance(oeil, e.pos) > (e.portee or PORTEE) or (e.depuis and vector.distance(p, e.depuis) > 1.5) then
 		return "approcher"
 	end
 	local actions = amebots.actions
@@ -243,8 +246,10 @@ local function etape(bot, t, e)
 end
 
 local function approcher(bot, t, e)
+	local ou, non, attendre = poste(bot, e)
+	if not ou then return false, non, attendre and "patienter" or "arret" end
 	t.en_route = true
-	local ok, raison = amebots.deplacement.aller(bot, poste(e), "noclip", function(arrive, pourquoi)
+	local ok, raison = amebots.deplacement.aller(bot, ou, "noclip", function(arrive, pourquoi)
 		t.en_route = nil
 		if not arrive then t.refus, t.derniere = t.refus + 1, pourquoi end
 	end)
@@ -255,9 +260,15 @@ local function approcher(bot, t, e)
 	return true
 end
 
+-- quoi : « sautée », ou « arrêt » (la tâche s'arrête là).
+local function noter(bot, t, e, quoi, raison)
+	core.log("action", ("[amebots] %s : %s, étape %d %s (%s %s, lui en %s) : %s"):format(bot, t.nom, t.i, quoi, e.op,
+		core.pos_to_string(e.pos), core.pos_to_string(pieds(bot) or e.pos, 1),
+		core.get_translated_string("fr", tostring(raison))))
+end
+
 local function sauter(bot, t, e, raison)
-	core.log("action", ("[amebots] %s : %s, étape %d sautée (%s %s) : %s"):format(bot, t.nom, t.i, e.op,
-		core.pos_to_string(e.pos), core.get_translated_string("fr", tostring(raison))))
+	noter(bot, t, e, "sautée", raison)
 	t.i, t.sautees, t.refus, t.derniere, t.approches = t.i + 1, t.sautees + 1, t.refus + 1, raison, 0
 end
 
@@ -290,15 +301,20 @@ function M.pas(dtime)
 					break
 				elseif quoi == "approcher" then
 					t.approches = t.approches + 1
-					local ok, r
+					local ok, r, suite
 					if t.approches <= APPROCHES_MAX then
-						ok, r = approcher(f.nom, t, e)
+						ok, r, suite = approcher(f.nom, t, e)
 					else
 						local p = pieds(f.nom) or e.pos
 						ok, r = false, S("impossible d'approcher (à @1 blocs)",
 							("%.1f"):format(vector.distance({ x = p.x, y = p.y + 1.5, z = p.z }, e.pos)))
 					end
-					if not ok and e.op == "passer" then -- insister ne sert à rien : dix refus, et c'est la quarantaine
+					if suite == "patienter" then
+						t.approches = t.approches - 1
+					elseif suite == "arret" then
+						noter(f.nom, t, e, "arrêt", r)
+						finir(f.nom, false, r)
+					elseif not ok and e.op == "passer" then -- insister ne sert à rien : dix refus, et c'est la quarantaine
 						core.log("action", ("[amebots] %s : %s, passage bouché de %s à %s : %s (%s)"):format(f.nom, t.nom,
 							core.pos_to_string(pieds(f.nom) or e.pos, 1), core.pos_to_string(e.pos),
 							core.get_translated_string("fr", tostring(r)),

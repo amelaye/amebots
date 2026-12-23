@@ -251,7 +251,7 @@ def forme(nom, param2, d):
             if test(i0, N - 1 - j if renverse else j, k0):
                 res.append((i, j, k))
         return res
-    if (d or {}).get("boite") and nom.startswith("techage:"):
+    if (d or {}).get("boite") and nom.startswith(("techage:", "chair_lift:", "power_generators:")):
         return forme_boite(d["boite"], param2 if "facedir" in d.get("paramtype2", "") else 0)
     if nom.startswith("xpanes:") or dt == "glasslike_framed_optional" and "pane" in nom:
         le_long_de_x = param2 % 2 == 0

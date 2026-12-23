@@ -112,6 +112,14 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   `ITEST_*` dans l'événement) et mots magiques (`FAKE_HOSTILE_*`, `FAKE_ERROR_500`, `FAKE_TIMEOUT`, `FAKE_SLOW`) ;
   `check_ollama.py` contrôle les requêtes reçues (contrat, blocs du prompt, réparation, outils proposés, aucune
   allusion à l'anneau) et l'absence de texte du modèle dans le journal du serveur.
+- **Partie 9** (J9b) : Treuil, avec les vrais chair_lift, power_generators, appliances, technic et goops_rings
+  (`tools/mods_treuil.sh`, jamais dans `make itest`). Refus près d'alice et de bob, ligne d'alice jamais touchée ; une
+  ligne bâtie à pied sur une butte, raccordée par Inge ; siège d'essai suivi sur tout son tour ; Pioche assis,
+  mis en pause en vol, puis tour complet ; graisse, câble rompu, siège d'un joueur laissé ; tout annulé sans un bloc de reste ; un creux trop haut pour lui, puis l'objet
+  porté, sans privilège. Trois serveurs vont plus vite qu'un : `AMEBOTS_ITEST_COPIE=1` à `3` avec
+  `AMEBOTS_ITEST_SEUL="télésiège : mise en place,…"` (une minute et demie). Rendu :
+  `tests/_tmp/itest_p9/telesiege_j9b.png`. Tables de pose du câble pour les tests simulés : `tests/regles_chair_lift.lua`,
+  lues dans le vrai mod.
 - **Parties 6, 7 et 8** : la tronçonneuse avec le vrai technic (6) ; les machines d'Inge (7, J9) avec les vrais technic,
   mesecons, digilines, pipeworks, celevator et laptop (`tools/mods_inge.sh`) ; les mêmes avec techage (8, J9c :
   `AMEBOTS_TECHAGE=1`, techage change des recettes de minetest_game). Ces mods n'y sont liés que là, leurs minerais
@@ -140,7 +148,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   refusé par le plafond de la zone ; champs `atelier` et `machines` du scénario),
   `ligne_entre_bases`, `ferme` (J7b, écrit : graines → champ → pain au garde-manger ; deux brebis sauvages apprivoisées, clôturées, ramenées →
   un agneau ; la vache d'alice jamais touchée. Des brebis, pas des vaches : sans vrai joueur, mobs_redo ne fait naître
-  aucun veau), `telesiege` (Treuil relie la base à une hauteur : tracé, construction, moteur électrique raccordé par Inge, siège d'essai, puis sièges), `soins` (J7b, écrit : Pioche, blessé et sans rien à manger, se sert au garde-manger que Sillon vient de garnir, puis
+  aucun veau), `telesiege` (J9b, écrit : Luffy0805 demande à Treuil de relier la base à une butte ; tracé, construction à pied, moteur, courant commandé à Inge qui conçoit, monte et relie deux générateurs, siège d'essai, puis il demande à Pioche de s'y asseoir et d'en faire le tour ; champ `telesiege` du scénario), `soins` (J7b, écrit : Pioche, blessé et sans rien à manger, se sert au garde-manger que Sillon vient de garnir, puis
   Sillon le soigne jusqu'à 20/20), `ville` (aucune instruction : Archi fonde une ville, les autres prennent leurs parcelles ;
   avancement, refus, rendu vu de dessus).
 

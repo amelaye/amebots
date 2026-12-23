@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 8
+local PARTIES = 9
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -659,6 +659,7 @@ local MINE_A, MINE_B
 -- Une boîte du monde pour le rendu PNG (run.sh, tools/render_build.py) ; ni plantes ni neige.
 local function exporter(nom, p1, p2)
 	local noeuds, defs = {}, {}
+	core.load_area(p1, p2)
 	for x = p1.x, p2.x do
 		for y = p1.y, p2.y do
 			for z = p1.z, p2.z do
@@ -668,7 +669,9 @@ local function exporter(nom, p1, p2)
 					noeuds[#noeuds + 1] = { x, y, z, n.name, n.param2 }
 					local d = core.registered_nodes[n.name]
 					if d and not defs[n.name] then -- de quoi les dessiner sans le registre du monde de dev
-						local tiles, boite = {}, (d.node_box or {}).type == "fixed" and d.node_box.fixed or nil
+						-- un maillage (câbles et moteurs d'un télésiège) : sa boîte de sélection en donne la forme
+						local b = d.drawtype == "mesh" and d.selection_box or d.node_box or {}
+						local tiles, boite = {}, b.type == "fixed" and b.fixed or nil
 						for i, t in ipairs(d.tiles or {}) do tiles[i] = type(t) == "table" and (t.name or "") or t end
 						defs[n.name] = { tiles = tiles, drawtype = d.drawtype or "normal", paramtype2 = d.paramtype2 or "none",
 							boite = boite and (type(boite[1]) == "table" and boite or { boite }) }
@@ -2520,7 +2523,7 @@ step("atelier d'Inge (J9)", function(next_step)
 	local roles, manquants = {}, {}
 	for _, r in ipairs(amebots.machines.roles()) do roles[r] = true end
 	for r, d in pairs(amebots.machines.catalogue.CATALOGUE) do
-		if d.filiere ~= "techage" and not amebots.machines.noeud(r) then manquants[#manquants + 1] = r end
+		if (d.filiere or "technic") == "technic" and not amebots.machines.noeud(r) then manquants[#manquants + 1] = r end
 	end
 	check(roles.generateur and not roles.ascenseur, "l'ascenseur a son propre outil")
 	check(#manquants == 0, "chaque machine du catalogue existe sur ce serveur (" .. table.concat(manquants, ", ") .. ")")
@@ -3393,6 +3396,450 @@ step("techage : refus (J9c)", function(next_step)
 	tape("itest_admin", "/amebots reprendre tous")
 	next_step()
 end)
+
+partie(9)
+-- Télésièges de Treuil (J9b), avec les vrais chair_lift, power_generators, appliances, technic et goops_rings
+-- (AMEBOTS_ITEST_PARTIE=9). On vérifie qu'un siège fait vraiment le tour, et que rien d'autre n'est touché.
+do
+	local ts = amebots.telesiege
+	local L = ts.plans
+	local Z = -36 -- la ligne, au sud, loin d'alice et de bob
+	local DEPART, ARRIVEE = { x = -20, y = 9, z = Z }, { x = 14, y = 13, z = Z }
+	local inv = amebots.actions.inventaire
+
+	local function sans_telesiege(next_step)
+		if ts.disponible() then return false end
+		log("OK", "chair_lift ou power_generators absent : étape sautée (AMEBOTS_ITEST_PARTIE=9)")
+		next_step()
+		return true
+	end
+
+	-- Exactement ce qu'il faut pour ces besoins.
+	local function garnir(bot, besoins)
+		for n, k in pairs(besoins) do
+			while k > 0 do
+				inv.get(bot):add_item("main", ItemStack(n .. " " .. math.min(k, 99)))
+				k = k - 99
+			end
+		end
+		inv.sauver(bot)
+	end
+
+	local function defricher(x1, z1, x2, z2)
+		for _, p in ipairs(core.find_nodes_in_area({ x = x1, y = 9, z = z1 }, { x = x2, y = 40, z = z2 },
+				{ "group:tree", "group:leaves", "group:flora", "group:leafdecay", "group:leafdecay_drop", "group:choppy" })) do
+			core.remove_node(p)
+		end
+	end
+
+	local function sans_souci(titre)
+		local q = tape("itest_admin", "/amebots incidents Treuil")
+		check(q:find("quarantaine", 1, true) == nil, titre .. " : aucune quarantaine")
+	end
+
+	step("télésiège : mise en place et refus (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		tape("itest_admin", "/amebots pause tous")
+		tape("itest_admin", "/amebots reprendre Treuil")
+		for _, z in pairs(table.copy(amebots.zones.zones())) do -- les ateliers des étapes d'avant ne servent plus
+			if z.type ~= "base" and z.p1.z < -10 then amebots.zones.fermer(z.id) end
+		end
+		core.emerge_area({ x = -46, y = 0, z = -46 }, { x = 30, y = 44, z = -10 }, function(_, _, reste)
+		if reste > 0 then return end
+		defricher(-46, -44, 24, -28)
+		for x = 0, 20 do -- une butte de quatre blocs, là où la ligne arrive
+			for y = 9, 8 + math.min(4, math.floor(x / 3)) do
+				for z = -42, -30 do core.set_node({ x = x, y = y, z = z }, { name = "default:dirt" }) end
+			end
+		end
+		-- comme si un joueur était là : roue, moteur et sièges ne vivent que dans des blocs actifs
+		for x = -48, 16, 16 do for z = -48, -32, 16 do core.forceload_block({ x = x, y = 8, z = z }, true) end end
+		local defs = outils_de(TREUIL)
+		for _, o in ipairs(amebots.esprit.telesieges.liste) do
+			if not defs[o] then check(false, "outil absent : " .. o) end
+		end
+		check(outils_de(INGE).tracer_telesiege == nil, "les télésièges sont à Treuil seul")
+		check(not core.get_player_privs(TREUIL).fly, "Treuil ne vole pas")
+		local taille = 0
+		for _, n in ipairs(amebots.esprit.outils(amebots.fiches.par_nom[TREUIL]).liste) do
+			taille = taille + #defs[n].ligne + 1
+		end
+		check(taille <= amebots.esprit.prompt.BUDGET.outils, ("outils de Treuil dans le prompt : %d octets"):format(
+			taille))
+		local function non(args, motif)
+			local r = defs.etudier_trace.executer(TREUIL, args)
+			local dit = plain(tostring(r.resume))
+			check(not r.ok and dit:find(motif, 1, true) ~= nil, "tracé refusé (" .. dit .. ")")
+		end
+		non({ depart = { x = -10, y = 9, z = Z }, arrivee = { x = 26, y = 9, z = 8 } }, "alice")
+		non({ depart = { x = -40, y = 9, z = -4 }, arrivee = { x = -39, y = 9, z = 40 } }, "bob")
+		non({ depart = DEPART, arrivee = { x = 90, y = 9, z = Z } }, "hors du territoire")
+		non({ depart = DEPART, arrivee = "alice" }, "lieu inconnu")
+		-- de la base : la station se met au bord
+		local r = defs.etudier_trace.executer(TREUIL, { depart = "base", arrivee = { x = 0, y = 9, z = -40 } })
+		log("OK", "depuis la base : " .. plain(tostring(r.resume)))
+		-- les pieds dans la neige, il marche quand même (constaté pendant ce jalon)
+		core.set_node({ x = -24, y = 9, z = -40 }, { name = "default:snow" })
+		local chemin = amebots.deplacement.chemin(TREUIL, { x = -24, y = 8.75, z = -40 }, { x = -20, y = 9, z = -40 },
+			"marche")
+		check(chemin ~= nil, "un chemin part d'une fine couche de neige")
+		next_step()
+		end)
+	end)
+
+	-- La ligne d'alice, dans la zone de Treuil : rien de ce qu'il fait n'y touche.
+	step("télésiège d'alice (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		check(tape("itest_admin", "/amebots zone ouvrir Treuil telesiege -44,4,-43 -30,30,-30"):find("ouverte", 1, true)
+			~= nil, "une zone pour Treuil")
+		local bout, moteur = { x = -36, y = 12, z = -36 }, { x = -38, y = 9, z = -36 }
+		local roue, cable = { x = -36, y = 12, z = -34 }, { x = -37, y = 12, z = -36 }
+		core.set_node(bout, { name = L.BOUT, param2 = 0 })
+		core.set_node(moteur, { name = L.MOTEURS[1], param2 = 0 })
+		core.set_node(roue, { name = L.ROUE_CABLE, param2 = 0 })
+		core.set_node(cable, { name = L.CABLE, param2 = 1 })
+		poser_corps(TREUIL, { x = -36, y = 9.5, z = -37 })
+		sac(TREUIL, { L.CABLE .. " 20", L.SIEGE .. " 2" })
+		core.after(1, function()
+			local a = amebots.actions
+			local ok1, r1 = a.tendre(TREUIL, { pos = bout, nom = L.BOUT_CABLE }, L.CABLE)
+			check(not ok1 and noeud(bout) == L.BOUT, "son bout de bras n'est pas raccordé (" .. plain(tostring(r1)) .. ")")
+			local ok2, r2 = a.tendre(TREUIL, { sur = cable, face = { x = -38, y = 12, z = -36 }, vers = { x = -38, y = 12,
+				z = -36 }, pos = { x = -38, y = 12, z = -36 }, nom = L.CABLE }, L.CABLE)
+			check(not ok2 and noeud({ x = -38, y = 12, z = -36 }) == "air", "son câble n'est pas prolongé ("
+				.. plain(tostring(r2)) .. ")")
+			local ok3 = amebots.garde.verifier(TREUIL, "regler", moteur)
+			check(not ok3, "son moteur n'est pas touché")
+			tape("itest_admin", "/amebots reprendre Treuil")
+			local ok4 = amebots.garde.verifier_siege(TREUIL, "reprendre", { pos = cable, roue = roue })
+			local ok5 = amebots.garde.verifier_siege(TREUIL, "poser", { pos = cable, roue = roue })
+			check(not ok4 and not ok5, "ni ses sièges, posés ou repris")
+			check(inv.porte(TREUIL, L.CABLE) == 20, "aucun câble dépensé")
+			for _, p in ipairs({ bout, moteur, roue, cable }) do core.remove_node(p) end
+			for _, z in pairs(table.copy(amebots.zones.zones())) do
+				if z.type == "telesiege" then amebots.zones.fermer(z.id) end
+			end
+			amebots.disjoncteur.refus_recents[TREUIL] = nil -- ces refus graves étaient voulus
+			tape("itest_admin", "/amebots reprendre Treuil")
+			next_step()
+		end)
+	end)
+
+	step("télésiège : tracer et construire (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		local defs = outils_de(TREUIL)
+		sac(TREUIL, {})
+		local r = defs.tracer_telesiege.executer(TREUIL, { depart = DEPART, arrivee = ARRIVEE, nom = "La Butte" })
+		check(r.ok, "tracé (" .. plain(tostring(r.resume)) .. ")")
+		if not r.ok then return next_step() end
+		local l = ts.lignes(TREUIL)[1]
+		local plan = ts.plan(l)
+		check(plan.denivele == 4, "la ligne monte la butte : " .. plan.denivele)
+		local r2 = defs.construire_telesiege.executer(TREUIL, { telesiege = l.id }, function() end)
+		check(not r2.ok and plain(r2.resume):find("il te manque", 1, true) ~= nil, "pas sans le matériel")
+		garnir(TREUIL, plan.besoins)
+		poser_corps(TREUIL, { x = plan.montee.x, y = plan.montee.y + 0.5, z = plan.montee.z })
+		core.after(1, function()
+			local t0 = core.get_us_time()
+			faire(TREUIL, "construire_telesiege", { telesiege = l.id }, 240, function(ok, dit)
+				check(ok, ("construit en %d s (%s)"):format((core.get_us_time() - t0) / 1e6, dit))
+				check(chair_lift.measure_rope(plan.roue) ~= nil, "le mod lui-même trouve la boucle fermée")
+				check(inv.porte(TREUIL, L.CABLE) == 0, "un câble par segment, ni plus ni moins")
+				check(not core.get_player_privs(TREUIL).fly, "bâti du sol, sans voler")
+				sans_souci("construction")
+				next_step()
+			end)
+		end)
+	end)
+
+	step("télésiège : moteur et courant (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		local l = ts.lignes(TREUIL)[1]
+		if not l or not l.batie then check(false, "pas de ligne à motoriser"); return next_step() end
+		local plan = ts.plan(l)
+		garnir(TREUIL, plan.besoins_moteur)
+		faire(TREUIL, "motoriser", { telesiege = l.id }, 60, function(ok, dit)
+			check(ok and dit:find("commande n°", 1, true) ~= nil, "moteur posé, courant demandé (" .. dit .. ")")
+			faire(TREUIL, "piloter_telesiege", { telesiege = l.id, operation = "marche" }, 60, function(ok2, dit2)
+				check(not ok2 and dit2:find("courant", 1, true) ~= nil, "sans courant, elle ne part pas (" .. dit2 .. ")")
+				check(not ts.etat(l).ouvert, "et ne partira pas toute seule")
+				tape("itest_admin", "/amebots reprendre Inge")
+				local c = amebots.collab.tableau().liste[#amebots.collab.tableau().liste]
+				local m = plan.moteur_pos
+				local function placer(role, x, z)
+					return { machine = role, lieu = { x = m.x + x, y = m.y, z = m.z + z } }
+				end
+				sac(INGE, { "technic:lv_generator 2", "technic:switching_station", "technic:lv_cable 30",
+					"default:coal_lump 40" })
+				-- avant d'être invité, il ne peut rien faire chez Treuil
+				local r0 = outils_de(INGE).poser_machine.executer(INGE, placer("generateur", -4, 2), function() end)
+				check(not r0.ok, "Inge n'entre pas sans y être invité (" .. plain(tostring(r0.resume)) .. ")")
+				local rc = outils_de(INGE).repondre_commande.executer(INGE, { id = c.id, accepte = true })
+				check(rc.ok, "Inge accepte (" .. plain(tostring(rc.resume)) .. ")")
+				poser_corps(INGE, { x = m.x - 3, y = m.y + 0.5, z = m.z + 3 }) -- invité : la frontière le laisse là
+				core.after(2, function()
+				faire(INGE, "poser_machine", placer("generateur", -4, 2), 30, function(o1, d1)
+				faire(INGE, "poser_machine", placer("generateur", -4, -2), 30, function(o2, d2)
+				local g1, g2 = placer("", -4, 2).lieu, placer("", -4, -2).lieu
+				faire(INGE, "relier", { liaison = "cable_lv", de = g1, a = g2 }, 30, function(o3, d3)
+				faire(INGE, "relier", { liaison = "cable_lv", de = g1, a = ts.repere(l, ":moteur") }, 30, function(o4, d4)
+				check(o1 and o2 and o3 and o4, "Inge pose et relie (" .. table.concat({ d1, d2, d3, d4 }, " | ") .. ")")
+				local cable = core.find_nodes_in_area(vector.subtract(m, 6), vector.add(m, 6), "group:technic_lv_cable")
+				local pris
+				for _, p in ipairs(cable) do
+					if noeud({ x = p.x, y = p.y + 1, z = p.z }) == "air" then pris = pris or p end
+				end
+				faire(INGE, "poser_machine", { machine = "poste_commutation", lieu = pris and { x = pris.x, y = pris.y + 1,
+					z = pris.z } or m }, 30, function(o5, d5)
+				local poste = d5:match("en (%-?%d+,%-?%d+,%-?%d+)")
+				poste = poste and core.string_to_pos(poste) or m
+				faire(INGE, "relier", { liaison = "cable_lv", de = poste, a = g2 }, 30, function(o6, d6)
+				check(o5 and o6, "le poste de commutation, relié (" .. d5 .. " | " .. d6 .. ")")
+				local g = 0
+				local function charbon(suite)
+					g = g + 1
+					if g > 2 then return suite() end
+					faire(INGE, "alimenter", { lieu = placer("", -4, g == 1 and 2 or -2).lieu, objet = "default:coal_lump",
+						quantite = 20 }, 30, function(o, d) check(o, "charbon (" .. d .. ")"); charbon(suite) end)
+				end
+				charbon(function()
+					faire(INGE, "livrer", { id = c.id }, 10, function(o, d)
+						check(o, "Inge a fini (" .. d .. ")")
+						exporter("telesiege_j9b", { x = -30, y = 7, z = -43 }, { x = 17, y = 20, z = -29 })
+						next_step()
+					end)
+				end)
+				end) end) end) end) end) end)
+				end)
+			end)
+		end)
+	end)
+
+	step("télésiège : essai, sièges, arrêt (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		local l = ts.lignes(TREUIL)[1]
+		if not l or not l.motorisee then check(false, "pas de moteur à lancer"); return next_step() end
+		sac(TREUIL, { L.SIEGE .. " 3", "power_generators:ideal_grease 8" })
+		faire(TREUIL, "poser_sieges", { telesiege = l.id, nombre = 3 }, 5, function(ok0)
+			check(not ok0, "aucun siège sur une ligne arrêtée")
+		faire(TREUIL, "piloter_telesiege", { telesiege = l.id, operation = "marche" }, 80, function(ok, dit)
+			check(ok and l.marche, "en marche (" .. dit .. ")")
+			if not ok then return next_step() end
+			-- pendant l'essai, personne ne monte
+			local refuse
+			core.after(4, function()
+				local s = ts.sieges(l)[1]
+				if s then s.le:on_rightclick(fakelib.create_player({ name = "alice" })) end
+				refuse = s ~= nil and s.le.driver == nil
+			end)
+			faire(TREUIL, "poser_sieges", { telesiege = l.id, nombre = 3 }, 200, function(ok2, dit2)
+				check(ok2 and l.essayee, "siège d'essai revenu, puis les autres (" .. dit2 .. ")")
+				check(refuse == true, "personne n'a pu monter sur le siège d'essai")
+				check(#ts.sieges(l) == 3, "trois sièges sur la ligne : " .. #ts.sieges(l))
+				local r = outils_de(TREUIL).inspecter_telesiege.executer(TREUIL, { telesiege = l.id })
+				check(r.ok and r.resume:find("on peut monter", 1, true) ~= nil, "inspection (" .. r.resume .. ")")
+				local avant = ts.etat(l).vitesse
+				faire(TREUIL, "entretenir", { telesiege = l.id }, 60, function(ok3, dit3)
+				core.after(12, function()
+					local apres = ts.etat(l).vitesse
+					check(ok3 and apres > avant, ("graissée, elle va plus vite : %.1f puis %.1f blocs/s (%s)"):format(avant, apres,
+						dit3))
+					-- un joueur déconnecté pendant qu'il était assis : son siège se libère (le mod l'oublierait là)
+					ts.sieges(l)[1].le.driver = "alice"
+					check(#ts.passagers(l) == 0 and ts.sieges(l)[1].le.driver == nil, "le siège d'un joueur déconnecté est libéré")
+					local ailleurs = outils_de(TREUIL).commander.executer(TREUIL, { a = "Pioche", type = "aide",
+						travaux = "t'asseoir sur un siège et en faire le tour", lieu = ts.repere(l) })
+					check(ailleurs.ok, "Treuil demande à Pioche de s'y asseoir (" .. plain(tostring(ailleurs.resume)) .. ")")
+					tape("itest_admin", "/amebots reprendre Pioche")
+					local liste = amebots.collab.tableau().liste
+					local c = liste[#liste]
+					check(outils_de(PIOCHE).repondre_commande.executer(PIOCHE, { id = c.id, accepte = true }).ok, "Pioche accepte")
+					local pv = amebots.sante.pv(PIOCHE)
+					local function a_bord() return ts.assis(PIOCHE) == l and ts.passagers(l)[1] == PIOCHE end
+					local function redescendu(quand, encore_invite)
+						check(not amebots.presence.entite.objet(PIOCHE):get_attach() and #ts.passagers(l) == 0,
+							quand .. " : il n'est plus sur le siège, qui se libère")
+						local invite = false
+						for _, z in ipairs(l.zones) do
+							invite = invite or (amebots.zones.zones()[tostring(z)].invites or {})[PIOCHE] ~= nil
+						end
+						if not encore_invite then check(not invite, quand .. " : il n'est plus invité chez Treuil") end
+					end
+					-- une première fois, mis en pause en plein vol
+					core.after(3, function() -- le temps qu'il reprenne corps
+					local r1 = outils_de(PIOCHE).livrer.executer(PIOCHE, { id = c.id }, function() end)
+					check(r1.ok, "il y va (" .. plain(tostring(r1.resume)) .. ")")
+					wait_for(a_bord, 90, function(la)
+					check(la, "il vient à pied de la base et s'assoit")
+					core.after(2, function()
+					tape("itest_admin", "/amebots pause Pioche")
+					redescendu("en pause")
+					tape("itest_admin", "/amebots reprendre Pioche")
+					check(amebots.collab.ouverte(c), "la commande reste à faire")
+					core.after(3, function()
+					local fin, dit_p, vu
+					outils_de(PIOCHE).livrer.executer(PIOCHE, { id = c.id }, function(o, r_) fin, dit_p = o, r_ end)
+					wait_for(a_bord, 90, function(la2)
+					check(la2, "il recommence")
+					check(amebots.esprit.etat_texte(PIOCHE):find("assis sur un siège", 1, true) ~= nil, "et il le sait")
+					core.after(3, function() vu = ts.etat(l).ouvert and a_bord() end) -- on ne l'arrête pas en l'air
+					faire(TREUIL, "piloter_telesiege", { telesiege = l.id, operation = "arret" }, 120, function(ok4, dit4)
+						check(vu == true, "Treuil veut arrêter : la ligne attend que Pioche soit descendu")
+						redescendu("le tour fini", true) -- (invité encore, le temps de sortir de la zone)
+						check(l.chutes == 0, "aucun siège tombé, sur plusieurs minutes de marche")
+						check(l.essayee_par == PIOCHE and not amebots.collab.ouverte(c), "un tour complet, commande faite")
+						check(amebots.sante.pv(PIOCHE) == pv, "sans une égratignure")
+						wait_for(function() return fin ~= nil end, 60, function()
+							check(fin == true, "Pioche en a fini (" .. plain(tostring(dit_p)) .. ")")
+							redescendu("rentré à la base")
+							tape("itest_admin", "/amebots pause Pioche")
+						end)
+						check(ok4 and ts.etat(l).vitesse == 0, "arrêtée, le passager descendu (" .. dit4 .. ")")
+						-- un joueur en a accroché un quatrième : celui-là reste
+						local la_haut = ts.plan(l).anneau[9]
+						core.registered_items[L.SIEGE].on_place(ItemStack(L.SIEGE), nil, { type = "node", under = la_haut,
+							above = la_haut })
+						faire(TREUIL, "retirer_sieges", { telesiege = l.id }, 90, function(ok5, dit5)
+							check(ok5 and inv.porte(TREUIL, L.SIEGE) == 3, "ses trois sièges repris (" .. dit5 .. ")")
+							check(#ts.sieges(l) == 1, "pas plus qu'il n'en a posé : celui d'un joueur reste")
+							for _, x in ipairs(ts.sieges(l)) do x.o:remove() end
+							sans_souci("exploitation")
+							next_step()
+						end)
+					end)
+					end) end) end) end) end)
+				end) end)
+			end)
+		end) end)
+	end)
+
+	step("télésiège : câble rompu, puis tout annulé (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		local l = ts.lignes(TREUIL)[1]
+		if not l or not l.motorisee then check(false, "pas de ligne"); return next_step() end
+		local plan = ts.plan(l)
+		-- arrêté pendant que la ligne prend son élan : elle ne reste pas lancée sans personne
+		outils_de(TREUIL).piloter_telesiege.executer(TREUIL, { telesiege = l.id, operation = "marche" }, function() end)
+		wait_for(function() return ts.etat(l).ouvert end, 30, function(partie_)
+		check(partie_ and l.marche, "au premier coup de poing, la veille a la ligne en charge")
+		tape("itest_admin", "/amebots pause Treuil")
+		check(not ts.etat(l).ouvert and not l.marche, "mis en pause pendant l'élan : le moteur est recoupé")
+		tape("itest_admin", "/amebots reprendre Treuil")
+		core.after(8, function()
+		faire(TREUIL, "piloter_telesiege", { telesiege = l.id, operation = "marche" }, 80, function(ok)
+			check(ok, "relancée")
+			local coupe = plan.anneau[math.floor(#plan.anneau / 3)]
+			local n = core.get_node(coupe)
+			core.remove_node(coupe)
+			wait_for(function() return not l.marche end, 10, function(arretee)
+				check(arretee and not ts.etat(l).ouvert, "câble rompu : la veille coupe le moteur")
+				core.set_node(coupe, n)
+				tape("itest_admin", "/amebots annuler_chantier Inge " .. l.zones[#l.zones])
+				for _, z in ipairs(l.zones) do tape("itest_admin", ("/amebots annuler_chantier Treuil %d"):format(z)) end
+				local reste = #core.find_nodes_in_area({ x = -44, y = 5, z = -43 }, { x = 20, y = 30, z = -28 },
+					{ "group:lift_steel_rope", L.POTEAU, L.BRAS, L.BOUT, L.ROUE, "group:shaft" })
+				check(reste == 0, "tout annulé : il reste " .. reste .. " bloc(s) de télésiège")
+				check(not l.batie and not l.motorisee, "le carnet le sait")
+				local r = outils_de(TREUIL).fermer_zone.executer(TREUIL, { zone = l.zones[1] })
+				check(r.ok and #ts.lignes(TREUIL) == 0 and amebots.zones.reperes()["telesiege:" .. l.id] == nil,
+					"tracé abandonné : zones et repères fermés (" .. plain(tostring(r.resume)) .. ")")
+				next_step()
+			end)
+		end)
+		end) end)
+	end)
+
+	-- Deux lieux qui ne sont pas dans le même axe : la ligne tourne une fois, sur un poteau du dehors.
+	step("télésiège en équerre (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		tape("itest_admin", "/amebots reprendre Treuil")
+		defricher(-32, -47, -2, -18)
+		local defs = outils_de(TREUIL)
+		sac(TREUIL, {})
+		local r = defs.tracer_telesiege.executer(TREUIL, { depart = { x = -26, y = 9, z = -40 }, arrivee = { x = -9, y = 9,
+			z = -25 }, nom = "L'Équerre" })
+		check(r.ok and r.resume:find("ligne en équerre", 1, true) ~= nil, "tracé (" .. plain(tostring(r.resume)) .. ")")
+		if not r.ok then return next_step() end
+		local lignes = ts.lignes(TREUIL)
+		local l = lignes[#lignes]
+		local plan = ts.plan(l)
+		garnir(TREUIL, plan.besoins)
+		poser_corps(TREUIL, { x = plan.montee.x, y = plan.montee.y + 0.5, z = plan.montee.z })
+		core.after(1, function()
+			faire(TREUIL, "construire_telesiege", { telesiege = l.id }, 200, function(ok, dit)
+				check(ok and chair_lift.measure_rope(plan.roue) ~= nil, "bâtie à pied, boucle fermée (" .. dit .. ")")
+				sans_souci("équerre")
+				exporter("telesiege_equerre_j9b", { x = -30, y = 7, z = -45 }, { x = -4, y = 20, z = -20 })
+				for _, z in ipairs(l.zones) do tape("itest_admin", ("/amebots annuler_chantier Treuil %d"):format(z)) end
+				check(defs.fermer_zone.executer(TREUIL, { zone = l.zones[1] }).ok, "annulée, puis abandonnée")
+				next_step()
+			end)
+		end)
+	end)
+
+	-- Une place dallée en contrebas, onze blocs de large : pas de pylône sur un dallage, et le câble y passe trop haut
+	-- pour qui reste au sol. Treuil s'arrête et le dit ; ce qu'il trouve ensuite dans son sac, c'est lui que cela
+	-- regarde (Q24).
+	step("télésiège : trop haut, puis l'objet porté (J9b)", function(next_step)
+		if sans_telesiege(next_step) then return end
+		local X = -28
+		for x = X + 6, X + 16 do for z = -42, -30 do
+			for y = 5, 8 do core.remove_node({ x = x, y = y, z = z }) end
+			core.set_node({ x = x, y = 4, z = z }, { name = "default:stonebrick" })
+		end end
+		tape("itest_admin", "/amebots reprendre Treuil")
+		local defs = outils_de(TREUIL)
+		sac(TREUIL, {})
+		local r = defs.tracer_telesiege.executer(TREUIL, { depart = { x = X, y = 9, z = Z }, arrivee = { x = X + 25, y = 9,
+			z = Z }, nom = "Le Creux" })
+		check(r.ok, "tracé (" .. plain(tostring(r.resume)) .. ")")
+		if not r.ok then return next_step() end
+		local l = ts.lignes(TREUIL)[1]
+		local plan = ts.plan(l)
+		garnir(TREUIL, plan.besoins)
+		poser_corps(TREUIL, { x = plan.montee.x, y = plan.montee.y + 0.5, z = plan.montee.z })
+		core.after(1, function()
+		faire(TREUIL, "construire_telesiege", { telesiege = l.id }, 200, function(ok, dit)
+			check(not ok and dit:find("trop haut, tu ne voles pas", 1, true) ~= nil, "bloqué, et il le dit (" .. dit .. ")")
+			local ANNEAU, CLE = "goops_rings:celestial_ring1", "goops_rings:activation_ring"
+			if not core.registered_items[ANNEAU] then
+				log("OK", "goops_rings absent : fin sautée")
+				return next_step()
+			end
+			garnir(TREUIL, { [CLE] = 1, ["goops_rings:infernal_ring1"] = 1 })
+			local r1 = defs.utiliser.executer(TREUIL, { objet = CLE })
+			check(not r1.ok, "seul, il ne fait rien (" .. plain(tostring(r1.resume)) .. ")")
+			check(defs.equiper.executer(TREUIL, { objet = "goops_rings:infernal_ring1" }).ok, "un autre se porte")
+			check(not defs.utiliser.executer(TREUIL, { objet = CLE }).ok, "et ne donne rien")
+			garnir(TREUIL, { [ANNEAU] = 1 })
+			check(defs.equiper.executer(TREUIL, { objet = ANNEAU }).ok and inv.porte(TREUIL, "goops_rings:infernal_ring1") == 1,
+				"le nouveau prend la place, l'ancien revient au sac")
+			local r2 = defs.utiliser.executer(TREUIL, { objet = CLE })
+			check(r2.ok and amebots.objets.vole(TREUIL) ~= nil, "il tient en l'air (" .. plain(tostring(r2.resume)) .. ")")
+			check(not core.get_player_privs(TREUIL).fly, "sans aucun privilège de plus")
+			check(core.global_exists("rings") and _G.rings.users[TREUIL] == nil, "le mod n'a jamais entendu parler de lui")
+			faire(TREUIL, "construire_telesiege", { telesiege = l.id }, 240, function(ok2, dit2)
+				check(ok2 and ts.boucle(l).ferme, "alors il finit sa ligne (" .. dit2 .. ")")
+				wait_for(function() return amebots.objets.vole(TREUIL) == nil end, 20, function()
+				core.after(4, function()
+					local p = amebots.presence.entite.noeud(pos_de(TREUIL))
+					check(core.registered_nodes[noeud({ x = p.x, y = p.y - 1, z = p.z })].walkable, "l'effet fini, il est au sol")
+					check(not core.get_player_privs(TREUIL).fly and amebots.sante.pv(TREUIL) > 0, "toujours sans privilège")
+					sans_souci("hauteur")
+					-- serveur arrêté pendant qu'un collègue était invité : au redémarrage, il ne l'est plus
+					ts.inviter(l, PIOCHE)
+					local z = amebots.zones.zones()[tostring(l.zones[1])]
+					check(z.invites[PIOCHE] == true, "un collègue invité pour un tour")
+					ts.init(amebots.stockage) -- ce que fait le démarrage
+					core.after(1, function()
+						check(z.invites[PIOCHE] == nil, "au redémarrage, l'invitation est retirée")
+						next_step()
+					end)
+				end) end)
+			end)
+		end) end)
+	end)
+end
 
 partie(nil)
 -- 8. Renvoi et persistance

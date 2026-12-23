@@ -98,7 +98,7 @@ une cible de déplacement (pas de filature).
 | `abattre` | `lieu` (défaut : ici), `arbres` 1–4, `avec` (objet du sac, facultatif) | abattre des arbres sauvages à 20 blocs du lieu au plus, à la hache en grimpant, ou à la tronçonneuse de technic s'il sait s'en servir ; replanter (SPEC §7.9) | tâche |
 | `demander_validation` | `sujet` ≤ 80 car., `details` ≤ 300 car., `lieu` (facultatif) | demande à l'administratrice (SPEC §9.6) | instant |
 | `noter_consigne` | `texte` ≤ 200 car. | **seulement** quand le déclencheur est un message `[ADMIN]` ; sinon refus | instant |
-| `equiper` | `objet`, `retirer` (oui/non) | porte un objet de son inventaire (ou l'enlève) | effets limités à ceux que le Corps sait reproduire sans risque (SPEC §3.8) ; sinon l'objet est porté sans effet | instant |
+| `equiper` | `objet`, `retirer` (oui/non) | porte un objet de son inventaire (ou l'enlève) ; un seul par place (tête, doigt…), l'ancien revient au sac | seulement ce qui se porte (armures, bijoux) ; effets limités à ceux que le Corps sait reproduire sans risque (SPEC §3.8) | instant |
 | `utiliser` | `objet` | utilise un objet de son inventaire (manger, activer…) | effets vérifiés et sûrs seulement (SPEC §3.8), sinon « cet objet ne te fait rien » ; jamais de changement de privilège | instant |
 | `projet` | `operation` (voir, ajouter, avancer, abandonner), `nom`, `but` ≤ 160 car., `etapes` (≤ 6 lignes de 80 car.) | gère ses projets personnels (SPEC §4.4, §7.4) ; ils naissent aussi de la rêverie ; `avancer` : l'étape en cours est faite, refusé si le bot n'a rien réussi depuis la précédente ; ≤ 3 projets en cours ; plus de 32 blocs de côté (rêverie) → validation ; sans nouvelle trois jours : laissé de côté | instant |
 | `ville` | `operation` (voir, prendre, terminer, rendre), `parcelle` (id, sauf pour voir) | voir : plan, avancement, parcelles libres de ton métier ; prendre : la parcelle devient ta zone de travail ; terminer : vérifiée (chantier ou installation fini) ; rendre : la libère (SPEC §7.5) | ≤ `amebots_ville_parcelles_bot` (2) tenues ; fonction de la parcelle = ton métier |
@@ -381,24 +381,29 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `etudier_trace` | `depart`, `arrivee` (lieux ; distance ≤ `amebots_telesiege_longueur_max`) | profil du terrain, dénivelé, pylônes nécessaires (portées plates ou à 45°), 5 blocs libres sous le câble, zones d'humains et marge ; verdict | aucun bloc touché |
-| `tracer_telesiege` | `depart`, `arrivee`, `nom` | compile le tracé : stations depuis `modeles/telesiege/`, pylônes, boucle complète du câble, place de la motorisation ; ouvre le couloir (zone `telesiege`) ; renvoie l'id | territoire ; couloir et stations passent tous les contrôles ; ≤ `amebots_max_telesieges` ; sans validation dans le territoire (Q24) |
-| `construire_telesiege` | `telesiege` | pylônes (fût, bras, extrémités), roue motrice, puis le câble segment par segment par le vrai `on_place` du mod (face cliquée et position prédites) | chaque segment prédit et contrôlé avant, vérifié après ; ligne arrêtée et sans siège |
-| `motoriser` | `telesiege`, `source` (electrique, combustion) | moteur, arbres et boîte de vitesses jusqu'à l'arrière de la roue ; pour l'électrique, raccordement commandé à Inge | dans la station ; machines plafonnées |
-| `piloter_telesiege` | `telesiege`, `operation` (marche, arret) | coup de poing sur le moteur et la roue (nœuds) | marche : boucle fermée, chargée en entier, essai à vide réussi ; arrêt : attend que les passagers descendent |
-| `poser_sieges` | `telesiege`, `nombre` 1–8 | sièges espacés sur le câble ; le premier est un siège d'essai qui doit faire le tour complet | jamais sur la ligne d'un autre ; aucun passager avant la fin de l'essai |
-| `retirer_sieges` | `telesiege` | reprend les sièges **vides** de sa ligne (coup de poing sur l'entité, seule exception) | ligne arrêtée ; roue du siège dans sa zone |
-| `entretenir` | `telesiege` | graisse roue, boîtes et moteurs ; remet du carburant | ses machines seulement |
-| `inspecter_telesiege` | `telesiege` | boucle fermée ou segment manquant, longueur, vitesse des sièges, puissance, graissage, sièges (nombre, passagers, chutes), zones non chargées | aucun effet |
+| `etudier_trace` | `depart`, `arrivee` (lieux ; ≤ `amebots_telesiege_longueur_max`) | calcule la ligne : droite, ou tournant une fois à angle droit ; pylônes, dénivelé, hauteur du câble, arbres à couper, matériel et ce qui manque ; une station qui tomberait à la base ou chez un collègue se met au bord de la zone | aucun bloc touché |
+| `tracer_telesiege` | `depart`, `arrivee`, `nom` | la même étude, puis ouvre les zones de la ligne et garde le plan ; repères `telesiege:<n>` (on y monte) et `telesiege:<n>:arrivee` | chaque zone passe tous les contrôles ; ≤ `amebots_max_telesieges` ; sans validation dans le territoire (Q24) |
+| `construire_telesiege` | `telesiege` | coupe ce qui gêne, dresse les pylônes, raccorde roue et bouts de bras, tend le câble segment par segment par le vrai `on_place` du mod ; reprend où il s'était arrêté | tout le matériel d'abord ; chaque segment prédit et contrôlé avant, vérifié après ; ligne arrêtée et sans siège ; hors de portée : la tâche s'arrête et le dit |
+| `motoriser` | `telesiege` | moteur électrique au sol derrière la roue (400 EU, ou 800 pour une longue ligne), renvois d'angle et arbre vertical ; **commande** le courant au bot qui sait relier (Inge) ; repère `telesiege:<n>:moteur` | machines plafonnées ; il ne se raccorde jamais lui-même |
+| `piloter_telesiege` | `telesiege`, `operation` (marche, arret) | coup de poing sur le moteur ; attend que le câble file, ou qu'il s'arrête | marche : boucle fermée, courant suffisant, sinon le moteur est recoupé ; arrêt : attend que les passagers descendent |
+| `poser_sieges` | `telesiege`, `nombre` 1–8 | le premier est un siège d'essai qui fait un tour complet, suivi case par case ; les autres suivent, répartis sur le tour ; puis il demande à un collègue d'y faire un tour : `commander(a, aide, travaux, lieu telesiege:<n>)`, que l'autre accepte et `livre` en s'asseyant | ligne en marche ; personne ne peut monter pendant l'essai ; essai interrompu : moteur coupé ; huit sièges au plus |
+| `retirer_sieges` | `telesiege` | reprend ses sièges **vides** (coup de poing sur l'entité, seule exception) | ligne arrêtée ; seulement ceux qu'il a posés, reconnus un par un : celui d'un joueur reste |
+| `entretenir` | `telesiege` | graisse roue, renvois et moteur, avec la graisse de son sac | ses machines seulement |
+| `inspecter_telesiege` | `telesiege` | boucle fermée ou segment manquant, vitesse, courant reçu et demandé, graisse, sièges, passagers, chutes | aucun effet |
 
-- **Faits du code** : boucle de la roue à elle-même, moins de 1 000 segments (`chair_lift/functions.lua`,
-  `find_limit`) ; le câble traverse roue et extrémités de bras par les côtés ; un câble droit ne se prolonge que tout
-  droit, pentes à 45°, diagonales et virages partent d'une roue ou d'une extrémité de bras (`steel_rope.lua`,
-  `_steel_rope_place`) ; un siège pend 2,3 blocs sous le câble (`chair_pos_offset`) ; vitesse = élan de l'arbre ÷
-  inertie du câble ÷ 120, plafonnée à 10 (`powered_wheel.lua`) ; énergie par l'arbre à l'**arrière** de la roue.
-- **Motifs** (demi-tour en bout de ligne, raccord à la roue) : établis par essais dans le moteur au jalon J9b et
-  gardés comme modèles relus (`modeles/telesiege/`), comme les Digtron ; le modèle de langue ne dessine jamais le
-  câble bloc par bloc.
+- **Faits du code**, vérifiés dans le moteur le 2026-12-23 : boucle de la roue à elle-même, moins de 1 000 segments
+  (`chair_lift/functions.lua`, `find_limit`) ; le câble traverse roue et bouts de bras par les côtés ; une pente monte
+  d'un bloc tous les **deux** blocs (pas 45°) et part toujours d'un bout de bras ; un virage est une pièce de coin posée
+  depuis le bout de bras voisin ; un siège pend 2,3 blocs sous le câble (`chair_pos_offset`) ; vitesse = tours de la roue
+  ÷ 120, plafonnée à 10 blocs/s ; énergie par l'arbre à l'**arrière** de la roue.
+- **Moteurs**, mesurés : 200 EU cale sous le câble ; 400 EU tient une ligne de 64 blocs (3,8 blocs/s à sec, 8,5 graissée) ;
+  800 EU, 4 blocs/s à sec. Le compilateur choisit d'après le frottement du câble. Le moteur **à combustion** n'est pas
+  proposé : dans ce code, sa manivelle ne le lance pas, et lancé à 2 000 tours, graissé, il s'éteint en vingt secondes.
+- Le modèle de langue ne dessine jamais le câble : `telesieges.lua` calcule chaque case d'après les tables de pose du mod
+  (`_steel_rope_place`), et vérifie que la boucle se ferme avant la première pose.
+- **Veille** : tant qu'une ligne tourne, un câble rompu ou un siège tombé coupe le moteur, sans passer par le modèle.
+- Démonter une ligne bâtie : par l'administratrice (`/amebots annuler_chantier Treuil <zone>`), sièges rendus à Treuil. Un
+  simple tracé s'abandonne avec `fermer_zone`.
 
 ## 11. Matrice des outils
 
@@ -432,5 +437,5 @@ commander(a, type, objet, quantite | travaux, lieu, raison) — demander à un a
 ville(operation, parcelle) — voir la ville, prendre ou finir une parcelle de ton métier
 donner(joueur, objet, quantite) — offrir, selon ton caractère, un petit cadeau gagné par toi à un joueur proche
 ```
-Généré depuis ce document (une seule source) ; taille vérifiée par les tests (2 800 octets au plus pour
-un petit modèle, 3 000 pour un grand, depuis le J8).
+Généré depuis ce document (une seule source) ; taille vérifiée par les tests (2 950 octets au plus pour
+un petit modèle, 3 150 pour un grand, depuis le J9b).

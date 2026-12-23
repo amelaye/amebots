@@ -125,7 +125,8 @@ d'aller dans une zone jamais générée : `core.emerge_area` (asynchrone).
   **ne l'appelle jamais** avec le faux joueur : il reproduit l'effet pour le bot (vol permis pendant la même
   durée, même temps de recharge, réglages du mod relus), **sans toucher au compte**. Le vol prend fin à l'heure
   dite : en l'air, le bot tombe (et se blesse, §7.6) ; l'état lui montre le temps restant. Les autres anneaux :
-  « cet objet ne te fait rien » (phase 1).
+  « cet objet ne te fait rien » (phase 1). Fait au J9b (`corps/objets.lua`) ; une fois qu'il a compris, un bot au
+  travail qui bute sur une case trop haute recommence de lui-même, après le temps de repos de l'objet.
 - **Découvertes laissées aux bots** : ni la fiche, ni les compétences, ni les exemples ne disent comment voler sans
   privilège. Comme un joueur (Q25), il peut tomber sur un objet dans son inventaire, le voir sous son nom en jeu,
   regarder sa recette et ses usages (`chercher_recette`, comme le guide d'artisanat), le fabriquer, l'essayer
@@ -187,7 +188,7 @@ Ordre fixe, du plus stable au plus variable (Ollama réutilise le cache du préf
 |---|---|---|
 | 1. Commun | règles AIM, autorité, dialogue (langue), collaboration, sécurité, secret des AmeBots (`bots/competences/commun/`), format de réponse | ≤ 3 500 car. (3 401 mesurés le 2026-12-15 ; retirer avant d’ajouter), identique pour tous |
 | 2. Persona | voix, caractère, exemples (fiche du bot) | ≤ 1 400 car. |
-| 3. Outils du bot | catalogue compact (nom, paramètres, une ligne) | ≤ 2 800 car. (grand gabarit : 3 000) |
+| 3. Outils du bot | catalogue compact (nom, paramètres, une ligne) | ≤ 2 950 car. (grand gabarit : 3 150) |
 | 4. Compétences métier | 1 ou 2 fiches choisies par mots-clés de l'événement (après les outils : elles changent d'un appel à l'autre, le préfixe 1–3 reste en cache) | ≤ 2 × 1 600 car. |
 | 5. État | position (repère le plus proche), zone, tâche, inventaire résumé, dernier résultat, joueurs connectés à proximité (noms seulement) | ≤ 800 car. |
 | 6. Consignes de l'admin | permanentes, toujours présentes | ≤ 10 consignes |
@@ -772,7 +773,7 @@ Machines d'Inge (J9), aux mêmes contrôles :
 ### 10.2 Ce que les bots ne font jamais (refus codés en dur)
 Donner un objet à un humain hors des règles de dons (§10.6) ; ouvrir l'inventaire d'un humain ou de son coffre (un
 don ne fait qu'**ajouter** un objet à son sac, rien d'autre) ; frapper un joueur ou
-un animal, ni en tuer un ; acheter ou vendre quoi que ce soit (monnaie, boutique, distributeur, animalerie) ; monter dans un véhicule d'autrui ; déplacer ou détruire un train qui ne leur appartient pas ; exécuter une
+un animal, ni en tuer un ; acheter ou vendre quoi que ce soit (monnaie, boutique, distributeur, animalerie) ; monter dans un véhicule d'autrui (sauf un siège du télésiège d'un collègue qui le demande, §10.6) ; déplacer ou détruire un train qui ne leur appartient pas ; exécuter une
 commande de chat ; écrire du code libre (LuaATC, luacontroller) ; utiliser Digtron hors du cadre de §10.6 (contrôleur
 automatique, section > 10×10, autre usage qu'un tunnel).
 
@@ -849,23 +850,41 @@ stationnaire au-dessus de la zone d'un humain.
   **code** de chair_lift et de power_generators, pas du tutoriel du wiki, qui est faux (§11). Faits vérifiés :
   boucle fermée de la roue motrice à elle-même, moins de 1 000 segments (`chair_lift/functions.lua`) ; roue
   entraînée par un arbre à l'arrière, pas par des EU (`powered_wheel.lua`) ; un siège tombe, passager compris, devant
-  un segment manquant ou une zone non chargée (`chair_lift_entity.lua`, `cause_fall`).
+  un segment manquant ou une zone non chargée (`chair_lift_entity.lua`, `cause_fall`) ; pentes d'un bloc pour deux.
   - Le câble se pose par le vrai `on_place` du mod, qui **ne vérifie pas la protection** et écrit par `set_node`
-    (`steel_rope.lua:129-205`) : `garde.lua` prédit la case de chaque segment (face cliquée, position du faux
-    joueur) et la contrôle avant l'appel ; la sentinelle vérifie après (`set_node` ne déclenche pas
-    `on_placenode`).
-  - Stations motrice et de retour (demi-tours, raccord à la roue, place du moteur) depuis des **modèles relus**
-    (`modeles/telesiege/`), validés dans le moteur ; entre elles, des portées plates ou à 45° compilées.
-  - Boucle essayée à vide (un siège d'essai fait le tour complet) avant tout passager ; aucun travail sur une
-    ligne en marche ou occupée ; en marche seulement si toute la boucle est chargée ; arrêt sans passager assis.
-  - Un siège n'est repris (coup de poing sur l'entité : **seule exception** au refus de frapper une entité) que
-    vide et sur une ligne dont la roue est dans sa zone. Jamais un élément chair_lift ou power_generators hors de
-    ses zones.
-  - `minerland_fix_powerg`, correctif local sans source sur le serveur : comportement à confirmer sur le serveur
-    de test.
-  - **Pas de `fly`** (Q24 : décision de l'administratrice) : câbles et têtes de pylône sont souvent hors de portée.
-    `construire_telesiege` s'arrête alors (« bloqué : segment hors de portée, trop haut, tu ne voles pas ») ; c'est
-    à lui de trouver une solution (§3.8, découvertes laissées aux bots).
+    (`steel_rope.lua:129-205`) : `telesieges.lua` prédit la case, la pièce et son sens (face cliquée, position du faux
+    joueur), `garde.lua` contrôle la case avant l'appel, la sentinelle vérifie après (`set_node` ne déclenche pas
+    `on_placenode`). Il ne part que d'un câble posé par ce bot. Raccorder une roue ou un bout de bras change le bloc sur
+    place : opération `raccorder` de `garde.lua`, sur ses blocs seulement.
+  - Ligne **compilée** (`telesieges.lua`, logique pure), pas de modèle figé : stations de départ, d'arrivée et d'angle,
+    pylônes placés au moindre coût selon le relief, boucle suivie et fermée sur le papier avant la première pose.
+  - Boucle essayée à vide (un siège d'essai fait le tour complet, personne ne peut y monter) avant tout passager ;
+    essai interrompu : moteur coupé. Aucun travail sur une ligne en marche ou occupée, revérifié à chaque pièce (sauf
+    graisser, qui se fait du sol et ne démonte rien) ; arrêt sans passager assis.
+  - **Un collègue à bord** (demande de l'administratrice, 2026-12-23) : après l'essai à vide, Treuil demande à un autre
+    bot de s'asseoir et de faire le tour (commande d'aide au lieu `telesiege:<n>`). L'autre accepte ou refuse ; il est
+    invité dans les zones de la ligne le temps du tour, attaché au siège comme un joueur, et descend quoi qu'il arrive
+    (arrêt, pause, chute). C'est la seule chose dans laquelle un bot monte, et seulement chez le collègue qui l'en prie
+    (§10.2) ; assis, il ne commence aucune autre tâche.
+  - **Veille** d'une ligne en marche (soupape, sans le modèle) : tant que quelqu'un est à moins de 100 blocs, ce que
+    la ligne traverse reste chargé en mémoire, vérifié à chaque pas (lecture, sans forceload : un siège qui lit une
+    case non chargée tombe) ; toutes les 5 s, la boucle est relue ; un câble rompu ou un siège tombé coupe le moteur et
+    note un incident. Elle écrit une seule métadonnée, sans passer par `garde.lua` : l'arrêt de son propre moteur.
+  - Un siège n'est repris (coup de poing sur l'entité : **seule exception** au refus de frapper une entité) que vide,
+    sur une ligne dont la roue est à lui (`garde.verifier_siege`), et seulement s'il l'a posé lui-même : le mod ne note
+    pas à qui est un siège, le carnet retient donc l'identifiant de chacun (`get_guid`). Celui d'un joueur reste. Un
+    joueur déconnecté pendant qu'il était assis libère son siège. Jamais un élément chair_lift ou power_generators hors
+    de ses zones.
+  - Le câble part toujours du nœud que prévoit le plan ; autrement le mod écrirait ailleurs. Après chaque pose, la
+    sentinelle compare les cases voisines : une autre case changée vaut quarantaine.
+  - **Courant** : Treuil commande le raccordement à Inge, qui l'accepte et se trouve invité dans la zone du moteur ; il ne
+    peut relier la machine d'un collègue que là où celui-ci l'a invité.
+  - Moteur à combustion écarté : il ne tient pas dans le code lu (mesuré le 2026-12-23). `minerland_fix_powerg`, le
+    correctif local du serveur, n'y change rien : il n'ajoute que cinq recettes (câble électrique, ossature et sa base,
+    compte-tours, manivelle), d'après sa source donnée par l'administratrice le 2026-12-23.
+  - **Pas de `fly`** (Q24 : décision de l'administratrice) : à cinq blocs du sol, le câble est à portée d'un bot à pied ;
+    au-dessus d'un creux ou de l'eau, non. `construire_telesiege` s'arrête alors (« bloqué en x,y,z : trop haut, tu ne
+    voles pas ») ; c'est à lui de trouver une solution (§3.8, découvertes laissées aux bots).
 - **Dons aux joueurs** (Q10 : « ça dépend de leur caractère ; Archi doit refuser sinon c'est trop simple ») : outil
   `donner`, selon le champ `generosite:` de la fiche.
 
@@ -991,7 +1010,7 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 | `atelier` | Inge | ≤ 32 × 32 au sol, hauteur ≤ 16 | machines plafonnées par zone |
 | `mine` | Pioche, Galène | ≤ 48 × 48 au sol, **toute la profondeur** sous la surface | entrée en surface comprise |
 | `ferme` | Sillon | ≤ 48 × 48 au sol, hauteur ≤ 16 | champs, rigoles, enclos ; grange par commande à Archi |
-| `telesiege` | Treuil | couloir de largeur ≤ 9 le long du tracé, du sol à 5 blocs au-dessus du câble ; deux stations ≤ 16 × 16 | créé par `tracer_telesiege` si tout passe les contrôles ; sans validation dans le territoire (Q24) |
+| `telesiege` | Treuil | un couloir de 9 blocs de large par jambe de la ligne, du sol à 5 blocs au-dessus du câble, et la place du moteur derrière la roue (11 × 15) | créées par `tracer_telesiege` si tout passe les contrôles ; hors du plafond de zones du bot ; sans validation dans le territoire (Q24) |
 | `cueillette` | Sillon | ≤ 32 × 32 au sol, surface seulement | plantes seulement ; fermée à la fin de la cueillette |
 | `couloir` | le Chef | largeur 7, hauteur 8, le long d'un tracé | créé par `tracer_ligne` si tout le couloir passe les contrôles (Q14 : sans validation dans le territoire) |
 | `bois` | tous, par l'outil `abattre` | ≤ 32 × 32 au sol, hauteur ≤ 40 | une par bot, hors du plafond ; troncs, feuilles, pousses, et de quoi grimper (§7.9) |

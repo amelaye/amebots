@@ -80,6 +80,15 @@ function M.nourrir(donneur, blesse, nom)
 	return true
 end
 
+-- Il mange une portion de `nom`, de son sac (outil `utiliser`). Renvoie ses points de vie.
+function M.manger(bot, nom)
+	local inv = amebots.actions.inventaire
+	inv.get(bot):remove_item("main", nom)
+	inv.sauver(bot)
+	b(bot).pv = math.min(PV_MAX, M.pv(bot) + M.soin_de(nom))
+	return b(bot).pv
+end
+
 local PRES_DU_GARDE_MANGER = 6 -- blocs
 
 -- Rien à manger dans le sac, mais il passe près du garde-manger (l'entrepôt des AmeBots) : il y prend une portion.

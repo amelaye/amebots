@@ -33,9 +33,12 @@ core.register_globalstep(function(dtime)
 	amebots.deplacement.pas(dtime) -- seulement les bots en route
 	amebots.taches.pas(dtime) -- seulement les bots en tâche (construction…)
 	tenir()
+	amebots.telesiege.pas() -- la carte d'une ligne en marche, avant que ses sièges n'avancent
 	acc_sante = acc_sante + dtime
 	if acc_sante >= 0.5 then
 		sante(acc_sante)
+		amebots.objets.pas()
+		amebots.telesiege.veiller()
 		acc_sante = 0
 	end
 	acc = acc + dtime

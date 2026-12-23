@@ -95,6 +95,28 @@ function M.apres_groupe(bot, entrees, est)
 	return false
 end
 
+-- Câble de télésiège (J9b) : son mod choisit lui-même la case, d'après le bloc cliqué, et l'écrit sans callback. Il
+-- n'écrit jamais à plus d'une case de ce bloc : tout ce cube est comparé, seule la case prévue a le droit de changer.
+function M.avant_cable(sur)
+	local t = {}
+	for dx = -1, 1 do for dy = -1, 1 do for dz = -1, 1 do
+		local p = { x = sur.x + dx, y = sur.y + dy, z = sur.z + dz }
+		t[#t + 1] = { pos = p, ancien = core.get_node(p) }
+	end end end
+	return t
+end
+
+function M.apres_cable(bot, photo, prevue)
+	for _, x in ipairs(photo) do
+		local n = core.get_node(x.pos)
+		if not vector.equals(x.pos, prevue) and (n.name ~= x.ancien.name or n.param2 ~= x.ancien.param2) then
+			infraction(bot, "poser un câble (résultat imprévu : " .. n.name .. ")", x.pos, x.ancien)
+			return false
+		end
+	end
+	return true
+end
+
 -- Cycle de tunnelier (docs/SPEC.md §10.7) : Digtron écrit le monde lui-même, et prévient les autres mods avec SON
 -- faux joueur, sans nom : les callbacks ci-dessus ne le voient pas. La sentinelle photographie donc la machine et ses
 -- alentours avant, et compare après : seules les positions prédites ont le droit d'avoir changé, et comme prévu.

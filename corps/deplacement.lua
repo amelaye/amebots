@@ -62,7 +62,7 @@ end
 function M.mode(bot, voulu)
 	local privs = core.get_player_privs(bot)
 	if voulu == "noclip" and privs.noclip then return "noclip" end
-	if (voulu == "vol" or voulu == "noclip") and privs.fly then return "vol" end
+	if (voulu == "vol" or voulu == "noclip") and (privs.fly or amebots.objets.vole(bot)) then return "vol" end
 	return "marche"
 end
 
@@ -95,8 +95,15 @@ local function colonne_libre(x, z, y1, y2)
 	return true
 end
 
+local function degage(chemin)
+	for _, p in ipairs(chemin) do if not libre(p) then return false end end
+	return true
+end
+
 -- Vol : au-dessus des obstacles entre le départ et la cible (32 blocs plus haut au plus). On monte et on descend par
--- des colonnes dégagées : sous un arbre, on avance d'abord à hauteur d'homme jusqu'à la première colonne libre.
+-- des colonnes dégagées : sous un arbre, on avance d'abord à hauteur d'homme jusqu'à la première colonne libre. Si une
+-- cime barre le ciel, sans monter plus haut que la cible, quand tout ce chemin-là est libre (constaté le 2026-12-23,
+-- Treuil sous les branches de sa ligne).
 local function vol(depart, cible)
 	depart, cible = amebots.presence.entite.noeud(depart), vector.round(cible)
 	local sol = ligne({ x = depart.x, y = 0, z = depart.z }, { x = cible.x, y = 0, z = cible.z })
@@ -108,25 +115,31 @@ local function vol(depart, cible)
 		end
 	end
 	h = math.min(h, math.max(depart.y, cible.y) + 32)
-	local i_monte, i_descend
-	for i = 1, #sol do
-		if not i_monte and colonne_libre(sol[i].x, sol[i].z, depart.y, h) then i_monte = i end
-	end
-	for i = #sol, 1, -1 do
-		if not i_descend and colonne_libre(sol[i].x, sol[i].z, cible.y, h) then i_descend = i end
-	end
-	if not i_monte or not i_descend or i_descend < i_monte then return nil end
-	local m, d = sol[i_monte], sol[i_descend]
-	local m0, m1 = { x = m.x, y = depart.y, z = m.z }, { x = m.x, y = h, z = m.z }
-	local d1, d0 = { x = d.x, y = h, z = d.z }, { x = d.x, y = cible.y, z = d.z }
-	local etapes = { { depart, m0 }, { m0, m1 }, { m1, d1 }, { d1, d0 }, { d0, cible } }
-	local t = {}
-	for _, e in ipairs(etapes) do
-		if e[1].x ~= e[2].x or e[1].y ~= e[2].y or e[1].z ~= e[2].z then
-			for _, p in ipairs(ligne(e[1], e[2])) do t[#t + 1] = p end
+	local function a_la_hauteur(y)
+		local i_monte, i_descend
+		for i = 1, #sol do
+			if not i_monte and colonne_libre(sol[i].x, sol[i].z, depart.y, y) then i_monte = i end
 		end
+		for i = #sol, 1, -1 do
+			if not i_descend and colonne_libre(sol[i].x, sol[i].z, cible.y, y) then i_descend = i end
+		end
+		if not i_monte or not i_descend or i_descend < i_monte then return nil end
+		local m, d = sol[i_monte], sol[i_descend]
+		local m0, m1 = { x = m.x, y = depart.y, z = m.z }, { x = m.x, y = y, z = m.z }
+		local d1, d0 = { x = d.x, y = y, z = d.z }, { x = d.x, y = cible.y, z = d.z }
+		local etapes = { { depart, m0 }, { m0, m1 }, { m1, d1 }, { d1, d0 }, { d0, cible } }
+		local t = {}
+		for _, e in ipairs(etapes) do
+			if e[1].x ~= e[2].x or e[1].y ~= e[2].y or e[1].z ~= e[2].z then
+				for _, p in ipairs(ligne(e[1], e[2])) do t[#t + 1] = p end
+			end
+		end
+		return #t > 0 and t or { cible }
 	end
-	return #t > 0 and t or { cible }
+	local dessus = a_la_hauteur(h)
+	if dessus then return dessus end
+	local dessous = a_la_hauteur(math.max(depart.y, cible.y))
+	return dessous and degage(dessous) and dessous or nil
 end
 
 -- Les blocs de carte entre le départ et la cible, chargés (lecture seule, pas d'activation) avant de calculer un
@@ -142,14 +155,13 @@ local function charger(depart, cible, mode)
 	core.load_area({ x = x0 - 2, y = y0, z = z0 - 2 }, { x = x1 + 2, y = y1, z = z1 + 2 })
 end
 
+-- Les pieds dans une fine couche de neige : pour le moteur, la case est pleine, et aucun chemin n'en part (constaté le
+-- 2026-12-23, Treuil immobile sous son câble). Il part alors de la case au-dessus.
 local function a_pied(depart, cible)
-	local chemin = core.find_path(amebots.presence.entite.noeud(depart), cible, 48, 1, 4, "A*_noprefetch")
+	local de = amebots.presence.entite.noeud(depart)
+	if solide(de) and libre({ x = de.x, y = de.y + 1, z = de.z }) then de.y = de.y + 1 end
+	local chemin = core.find_path(de, cible, 48, 1, 4, "A*_noprefetch")
 	return chemin and sans_coins(chemin)
-end
-
-local function degage(chemin)
-	for _, p in ipairs(chemin) do if not libre(p) then return false end end
-	return true
 end
 
 -- Chemin vers la cible, ou nil, raison. bloque : le précédent n'a pas mené au but.
@@ -230,6 +242,14 @@ function M.annuler(bot) if M.en_cours[bot] then arreter(bot, false, S("interromp
 
 function M.annuler_tout()
 	for bot in pairs(M.en_cours) do arreter(bot, false, S("interrompu")) end
+end
+
+-- Il ne tient plus en l'air (corps/objets.lua) : le vol en cours s'arrête, la pesanteur reprend.
+function M.retomber(bot)
+	local d = M.en_cours[bot]
+	if d and d.mode ~= "marche" then arreter(bot, false, S("tu ne tiens plus en l'air")) end
+	local obj = amebots.presence.entite.objet(bot)
+	if obj then obj:set_acceleration({ x = 0, y = -9.81, z = 0 }) end
 end
 
 -- Blocs à garder chargés pour un bot en route : le sien, celui du point visé, et un point à une quinzaine de blocs

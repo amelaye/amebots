@@ -177,6 +177,7 @@ function M.ligne(c, bot, noms)
 	if c.pour == bot then
 		local suite = c.statut == "ouverte" and "à toi d'accepter ou de refuser (repondre_commande)"
 			or c.type == "travaux" and "acceptée : fais-les, puis livrer"
+			or c.telesiege and "acceptée : livrer, et tu vas t'y asseoir pour un tour"
 			or c.type == "aide" and "acceptée : aide-le, puis livrer"
 			or ("acceptée : %d à livrer (livrer)"):format(c.quantite - c.livre)
 		return ("n° %d, de %s : %s%s — %s"):format(c.id, noms.surnom(c.de), M.quoi(c, noms), raison, suite)
@@ -300,7 +301,8 @@ function M.livree(id, n, depose)
 		amebots.humeur.evenement(c.de, "livre", NOMS.surnom(c.pour))
 		amebots.relations.evenement(c.de, "livraison", c.pour)
 	end
-	local quoi = c.type == "travaux" and ("a fini les " .. M.quoi(c, NOMS))
+	local quoi = c.telesiege and "a fait le tour de ton télésiège, assis, et en est descendu entier"
+		or c.type == "travaux" and ("a fini les " .. M.quoi(c, NOMS))
 		or c.type == "aide" and (c.objet and ("t'a montré comment marche : %s. Tu sais t'en servir"):format(
 			NOMS.objet(c.objet)) or ("t'a aidé (%s)"):format(c.travaux))
 		or (("t'a livré %d × %s"):format(n, NOMS.objet(c.objet)) .. (depose

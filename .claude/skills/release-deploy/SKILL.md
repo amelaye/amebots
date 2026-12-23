@@ -25,7 +25,7 @@ description: Préparer une livraison d'amebots (vérifications, archive, notes d
 Chaque version passe d'abord sur le **serveur de test de l'administratrice**, avec la même procédure qu'en
 production (ci-dessous) : c'est là qu'on regarde la première ville naître sans instruction (`/amebots ville voir`,
 rendu vu de dessus), la ferme de Sillon (des vaches, moutons, poules ou lapins **sauvages** apparaissent-ils dans
-le territoire ? `mobs_spawn`, réglages `mobs_animal.*` — Q23), le premier télésiège de Treuil (le correctif local `minerland_fix_powerg` change-t-il la motorisation ?), la charge
+le territoire ? `mobs_spawn`, réglages `mobs_animal.*` — Q23), le premier télésiège de Treuil (de vrais joueurs sur ses sièges), la charge
 d'Ollama et les incidents, plusieurs jours si possible. L'agent rédige la liste de
 ce qu'il faut observer ; l'administratrice installe et juge.
 
