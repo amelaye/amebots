@@ -1,12 +1,17 @@
 -- Causeries entre bots (docs/SPEC.md §6.7) : de temps en temps (amebots_causerie), un bot a envie de parler à un autre
 -- et lui pose une question ; ils se relancent, puis le fil se clôt (amebots_max_echanges_entre_bots, dialogue.lua).
--- Le Lua choisit QUI et SUR QUOI, d'après des faits (humeur, travail, souvenir) ; le modèle invente la conversation.
+-- Tous ont droit à la parole : la prend celui qui en a le plus envie, selon ce qu'il ressent et ce dont il a besoin ;
+-- le temps passé sans parler compte aussi, donc un bot calme finit toujours par avoir son tour.
+-- Le Lua choisit QUI et SUR QUOI, d'après des faits (humeur, besoin, travail, souvenir) ; le modèle invente les mots.
 -- Pendant une causerie, seule la parole compte (esprit.lua) : jamais d'action, donc jamais de travail interrompu.
 -- Logique pure : l'heure et les candidats sont passés en arguments.
 local M = {}
 
 local JAMAIS = -1e9
 local PEINE = 3600 -- qui ne va pas bien passe devant : comme si on ne lui avait pas parlé depuis une heure de plus
+M.VIVE = 60        -- envie de parler (0 à 100 et plus) qui n'attend pas l'heure de la prochaine causerie
+M.SUR_LE_COEUR = 30 -- envie de confier une nouvelle à un ami (relations.lua)
+local SE_CONFIER = 45 -- à partir de là, il parle de ce qu'il ressent plutôt que d'autre chose
 
 -- Sujets de fond, à tour de rôle (@ : surnom de l'autre). Tout public ; rien sur le monde réel.
 M.SUJETS = {
@@ -20,13 +25,24 @@ M.SUJETS = {
 	"ce que @ a appris depuis son arrivée ici",
 }
 
-function M.nouvelle() return { paires = {}, initie = {}, n = 0 } end
+function M.nouvelle() return { paires = {}, initie = {}, vus = {}, n = 0 } end
 
 local function cle(a, b) return a < b and (a .. "|" .. b) or (b .. "|" .. a) end
 
--- Sujets possibles entre moi et l'autre : ce qui se voit de lui d'abord, sinon à tour de rôle ses faits et les nôtres.
-function M.sujet(n, moi, autre)
+-- Sujets possibles entre moi et l'autre : mon besoin ou ce que je ressens (le plus fort des deux), sinon ce qui se voit
+-- de lui, sinon à tour de rôle ses faits et les nôtres.
+-- force : émotion la plus forte (0 à 100) ; besoin : { texte, force } ; lien : ce qu'il y a entre eux.
+function M.sujet(n, moi, autre, lien)
+	local force, besoin = moi.humeur and moi.force or 0, moi.besoin
+	if besoin and besoin.force >= force then
+		return ("ce dont tu as besoin (%s) : dis-le, et demande à @ un coup de main ou un conseil"):format(
+			(besoin.texte:gsub("@", "")))
+	end
+	if force >= SE_CONFIER and force >= (autre.force or 0) then
+		return ("ce que tu ressens (tu es %s) : raconte à @ ce qui t'arrive, et demande-lui son avis"):format(moi.humeur)
+	end
 	if autre.humeur then return ("@ a l'air %s : demande-lui pourquoi"):format(autre.humeur) end
+	if lien and n % 2 == 0 then return lien.texte end -- une fois sur deux, ce qu'il y a entre eux (relations.lua)
 	local t = {}
 	if autre.travail then t[#t + 1] = ("le travail de @ en ce moment (%s)"):format((autre.travail:gsub("_", " "))) end
 	if moi.humeur then t[#t + 1] = ("ton humeur : tu es %s ; raconte, et demande-lui son avis"):format(moi.humeur) end
@@ -35,27 +51,50 @@ function M.sujet(n, moi, autre)
 	return t[(n - 1) % #t + 1]
 end
 
+-- Envie de parler : ce qu'il ressent, ce dont il a besoin, ce qu'il a sur le cœur.
+function M.envie(x)
+	return (x.humeur and x.force or 0) + (x.besoin and x.besoin.force or 0) + (x.sur_le_coeur and M.SUR_LE_COEUR or 0)
+end
+
 -- Qui parle à qui. candidats (ordre fixe) : { nom, surnom, libre = peut prendre la parole, peine = ne va pas bien,
--- humeur, travail, souvenir }. Commence : celui qui a lancé une causerie il y a le plus longtemps ; il va vers celui
--- à qui il a parlé il y a le plus longtemps (le suivant de la liste à égalité). Renvoie { de, a, evenement } ou nil.
-function M.lancer(c, candidats, t)
-	local rang
+-- humeur, force, besoin = { texte, force, vers = nom de qui peut l'aider }, travail, souvenir, lien = fonction(nom de
+-- l'autre) -> { force, texte, taquin } ou nil, confidence = fonction(nom) -> { texte, sur } ou nil, sur_le_coeur }.
+-- Commence : celui qui en a le plus envie, un point de plus par minute sans avoir engagé de causerie. Il va vers celui
+-- qui peut l'aider, puis vers l'ami à qui se confier, sinon vers celui à qui il a parlé il y a le plus longtemps (le
+-- suivant de la liste à égalité) ; un lien fort, ami ou rival, vaut jusqu'à 50 minutes d'avance.
+-- seuil (facultatif) : seulement si son envie l'atteint. Renvoie { de, a, evenement, taquin, sur } ou nil
+-- (sur : de qui parle la confidence).
+function M.lancer(c, candidats, t, seuil)
+	local rang, fort
 	for i, x in ipairs(candidats) do
-		if x.libre and (not rang or (c.initie[x.nom] or JAMAIS) < (c.initie[candidats[rang].nom] or JAMAIS)) then
-			rang = i
-		end
+		c.vus[x.nom] = c.vus[x.nom] or t - 60 -- jamais parlé : une minute d'avance sur qui vient de le faire
+		local envie = M.envie(x)
+		local score = envie + (t - (c.initie[x.nom] or c.vus[x.nom])) / 60
+		if x.libre and envie >= (seuil or 0) and (not rang or score > fort) then rang, fort = i, score end
 	end
 	if not rang or #candidats < 2 then return nil end
 	local moi, autre, mieux = candidats[rang], nil, nil
+	local function confidence(x) return moi.confidence and moi.confidence(x.nom) or nil end
+	local function lien_avec(x) return moi.lien and moi.lien(x.nom) or nil end
 	for k = 1, #candidats - 1 do
 		local x = candidats[(rang + k - 1) % #candidats + 1]
 		local quand = (c.paires[cle(moi.nom, x.nom)] or JAMAIS) - (x.peine and PEINE or 0)
+			- (moi.besoin and moi.besoin.vers == x.nom and 2 * math.abs(JAMAIS) or 0)
+			- (lien_avec(x) or { force = 0 }).force * 30
+			- (confidence(x) and PEINE * 4 or 0)
 		if not mieux or quand < mieux then autre, mieux = x, quand end
 	end
 	c.n = c.n + 1
 	c.initie[moi.nom], c.paires[cle(moi.nom, autre.nom)] = t, t
-	local sujet = M.sujet(c.n, moi, autre):gsub("@", (autre.surnom:gsub("%%", "%%%%")))
-	return { de = moi.nom, a = autre.nom, evenement = ("CAUSERIE : tu as envie de parler un moment avec %s. Sujet : %s. "
+	local lien = lien_avec(autre)
+	local secret = not moi.besoin and confidence(autre) or nil -- un ami, une nouvelle : il la lui confie
+	local brut = secret and secret.texte or M.sujet(c.n, moi, autre, lien)
+	local s = autre.surnom:gsub("%%", "%%%%")
+	local sujet = brut:gsub("@", s)
+	if s:find("^le ") then sujet = sujet:gsub("à " .. s, "au " .. s:sub(4)):gsub("de " .. s, "du " .. s:sub(4)) end
+	local taquin = lien ~= nil and brut == lien.texte and lien.taquin == true
+	return { de = moi.nom, a = autre.nom, taquin = taquin, sur = secret and secret.sur,
+		evenement = ("CAUSERIE : tu as envie de parler un moment avec %s. Sujet : %s. "
 		.. "Pose-lui une vraie question, courte, avec ta voix ; reste dans ce que tu sais. Seul « dire » compte "
 		.. "(action : attendre)."):format(autre.surnom, sujet) }
 end

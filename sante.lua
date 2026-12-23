@@ -34,11 +34,7 @@ local function malaise(bot)
 	amebots.presence.retour_base(bot)
 	amebots.disjoncteur.incident(bot, "malaise (0 point de vie) : réveil à la base")
 	amebots.humeur.evenement(bot, "malaise")
-	for _, f in ipairs(amebots.fiches.liste) do -- les autres, présents, s'inquiètent pour lui
-		if f.nom ~= bot and amebots.presence.entite.objet(f.nom) then
-			amebots.humeur.evenement(f.nom, "malaise_ami", amebots.fiches.par_nom[bot].surnom)
-		end
-	end
+	amebots.relations.malheur(bot) -- les autres, présents, s'inquiètent pour lui, ses amis surtout
 	core.log("action", "[amebots] malaise : " .. bot)
 	if #recents >= amebots.cfg.malaises_max then
 		amebots.etat.pauser(amebots.e, bot, "CONFIANCE", "malaises")
@@ -79,6 +75,8 @@ function M.nourrir(donneur, blesse, nom)
 	local par_nom = amebots.fiches.par_nom
 	amebots.humeur.evenement(blesse, "soigne", par_nom[donneur].surnom)
 	amebots.humeur.evenement(donneur, "a_soigne", par_nom[blesse].surnom)
+	amebots.relations.evenement(blesse, "soin_recu", donneur)
+	amebots.relations.evenement(donneur, "soin_donne", blesse)
 	return true
 end
 

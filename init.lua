@@ -71,6 +71,7 @@ amebots.taches = dofile(mp .. "/corps/taches.lua")
 amebots.betes = dofile(mp .. "/corps/betes.lua")
 amebots.sante = dofile(mp .. "/sante.lua")
 amebots.humeur = dofile(mp .. "/humeur.lua")
+amebots.relations = dofile(mp .. "/relations.lua")
 
 -- Esprit (jalon J4) : journal de décisions, client Ollama, file, prompt, décisions. L'API HTTP se demande au
 -- chargement, dans ce fichier (secure.http_mods = amebots ; jamais trusted_mods).

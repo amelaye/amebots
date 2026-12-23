@@ -179,8 +179,8 @@ M.defs = {
 			end
 			local r = rectangle_autour(p, rayon)
 			local vues = 0
-			local recensement = amebots.betes.recenser(bot, { r = r, y = p.y, pres_du_bot = true, suite = function(betes)
-				local etapes, autrui = {}, 0
+			local recensement = amebots.betes.recenser(bot, { r = r, y = p.y, pres_du_bot = true, suite = function(betes, t)
+				local etapes, choisies, autrui = {}, {}, 0
 				local voulues = math.min(APPRIVOISER_MAX, places, math.floor(portions / repas))
 				for _, b in ipairs(betes) do
 					if b.espece == args.espece and b.maitre == "autrui" then autrui = autrui + 1 end
@@ -189,9 +189,11 @@ M.defs = {
 						if #etapes < voulues and amebots.zones.dans_ses_zones_xz(bot, b.pos)
 								and not amebots.zones.humain_proche(b.pos) then
 							etapes[#etapes + 1] = amebots.betes.etape("nourrir", { ent = b.ent })
+							choisies[#choisies + 1] = b.ent
 						end
 					end
 				end
+				amebots.betes.attirer(t, choisies)
 				if #etapes > 0 then return etapes end
 				if vues > 0 then
 					return nil, ("%s en vue, sauvage(s), mais hors de tes zones : ouvre une zone de ferme là où elles sont")

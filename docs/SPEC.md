@@ -186,7 +186,7 @@ Ordre fixe, du plus stable au plus variable (Ollama réutilise le cache du préf
 |---|---|---|
 | 1. Commun | règles AIM, autorité, dialogue (langue), collaboration, sécurité, secret des AmeBots (`bots/competences/commun/`), format de réponse | ≤ 3 500 car. (3 401 mesurés le 2026-12-15 ; retirer avant d’ajouter), identique pour tous |
 | 2. Persona | voix, caractère, exemples (fiche du bot) | ≤ 1 400 car. |
-| 3. Outils du bot | catalogue compact (nom, paramètres, une ligne) | ≤ 1 800 car. |
+| 3. Outils du bot | catalogue compact (nom, paramètres, une ligne) | ≤ 2 200 car. (grand gabarit : 2 400) |
 | 4. Compétences métier | 1 ou 2 fiches choisies par mots-clés de l'événement (après les outils : elles changent d'un appel à l'autre, le préfixe 1–3 reste en cache) | ≤ 2 × 1 600 car. |
 | 5. État | position (repère le plus proche), zone, tâche, inventaire résumé, dernier résultat, joueurs connectés à proximité (noms seulement) | ≤ 800 car. |
 | 6. Consignes de l'admin | permanentes, toujours présentes | ≤ 10 consignes |
@@ -350,10 +350,10 @@ bot répond (le plus concerné par les mots du message selon les mots-clés mét
 | Message non adressé (admin, confiance) | pas de réponse ; il entre dans la conversation entendue |
 | Message non adressé (joueur ordinaire) | ignoré |
 | Message non adressé (bot) | jamais de réponse |
-| Initiative | seulement sur événement (fin de chantier, découverte, livraison), délai ≥ 5 min par bot |
+| Initiative | seulement sur événement (fin de chantier, découverte, livraison), délai ≥ 5 min par bot (100 s pour une émotion vive, §7.7) |
 
 Budgets de parole : ≤ `amebots_max_messages_bots_minute` (défaut 6) phrases de bots par minute pour tout le serveur,
-≤ 1 phrase par bot toutes les 15 s. Les réponses à l'admin et aux joueurs de confiance passent avant les échanges
+≤ 1 phrase par bot toutes les 15 s, sans compter ses réponses aux humains. Les réponses à l'admin et aux joueurs de confiance passent avant les échanges
 entre bots. Les phrases « occupé » ne comptent pas dans ce budget (elles ont leur propre limite par joueur).
 
 ### 6.4 Parler
@@ -398,11 +398,17 @@ entre bots. Les phrases « occupé » ne comptent pas dans ce budget (elles ont 
 
 ### 6.7 Causeries entre bots (demande de l'administratrice, 2026-12-22)
 Les bots se parlent aussi **pour parler** : ils se posent des questions, se répondent, se relancent.
-- **Quand** : une causerie toutes les `amebots_causerie` secondes (900 ; 0 : jamais) pour tout le serveur. Elle
-  passe après tout le reste (priorité 4), jamais sous un serveur qui peine.
-- **Qui et sur quoi** : choisis par `causerie.lua` (déterministe). Chacun engage à son tour et change d'interlocuteur ;
-  celui qui ne va pas bien (§7.7) passe devant, et on lui demande pourquoi. Sinon, à tour de rôle : le travail de
-  l'autre, sa propre humeur, un souvenir, puis des sujets de fond (métier, projet à deux, jour de repos, la Reine à
+- **Tous ont droit à la parole**, selon ce qu'ils ressentent et ce dont ils ont besoin (demande de l'administratrice,
+  2026-12-23). La prend celui qui en a le plus **envie** : la force de son émotion la plus vive (§7.7, joie et fierté
+  comme peine), plus celle de son besoin (blessé ; ou ce qui lui manque pour travailler, « il te faut une houe »),
+  plus un point par minute sans avoir engagé de causerie : un bot calme a donc toujours son tour. L'ennui compte
+  moitié moins, et parler soulage (un quart de chaque émotion, la moitié de l'ennui) : personne ne monopolise la parole.
+- **Quand** : une causerie toutes les `amebots_causerie` secondes (900 ; 0 : jamais) pour tout le serveur ; une envie
+  vive (60 ou plus) n'attend que le tiers de ce délai. Elle passe après tout le reste (priorité 4), jamais sous un
+  serveur qui peine.
+- **À qui et sur quoi** : choisis par `causerie.lua` (déterministe). Il parle de son besoin (blessé : à Sillon) ou de ce
+  qu'il ressent, le plus fort des deux. Sinon il va vers celui qui ne va pas bien et lui demande pourquoi, ou change
+  d'interlocuteur, avec une préférence pour ses amis et ses rivaux (§7.8) ; et à tour de rôle : ce qu'il y a entre eux, le travail de l'autre, sa propre humeur, un souvenir, puis des sujets de fond (métier, projet à deux, jour de repos, la Reine à
   demi-mot…). Les mots viennent du modèle.
 - **Déroulement** : une question, puis au plus `amebots_max_echanges_entre_bots` répliques ; la dernière conclut sans
   question, et le fil se clôt (§6.3). Les budgets de parole s'appliquent ; une causerie coûte jusqu'à 5 appels.
@@ -492,13 +498,17 @@ des **points de vie**, et la nourriture de Sillon les soigne.
   bot mange ce qu'il porte, sinon au **garde-manger** (coffre de l'entrepôt, repère `garde-manger`) quand il passe à
   la base. Valeur d'un aliment : groupe `eatable` posé par farming (`../Awards/.audit_src/farming/init.lua:717`),
   sinon table de `sante.lua` vérifiée contre le registre. Jamais une fourniture d'Archi (sinon c'est trop simple).
+  Fait au J7b : à 6 blocs du garde-manger, un blessé qui n'a rien à manger y prend une portion, la plus nourrissante
+  d'abord. Un seul coffre sert d'entrepôt et de garde-manger (`corps/coffre.lua`, outil commun `coffre`).
 - **Blessé** : une ligne d'état (« santé : 7/20 ; garde-manger : 12 pains ») ; le bot évite les tâches risquées
   (lave, chute, bêtes dangereuses) jusqu'aux soins, et peut rentrer ou commander à manger à Sillon.
 - **Malaise** à 0 point de vie : le bot ne meurt pas. Il s'effondre et se réveille à sa base avec la moitié de ses
   points de vie ; sa tâche est annulée (le chantier reprendra) ; son inventaire reste avec lui (rien ne tombe : pas
   de pillage en l'attirant dans la lave). Incident journalisé ; trop de malaises → pause et alerte (§10.7, point 9).
 - **Sillon** : cueillette, champs, cuisine, élevage (§10.6, `docs/OUTILS.md` §9) ; garnit le garde-manger, porte à
-  manger aux blessés (à la mine surtout) ; `inspecter_ferme` lui montre la santé des autres.
+  manger aux blessés ; `inspecter_ferme` lui montre la santé des autres. Il ne va que là où il a le droit d'aller
+  (la base, ses zones) : un mineur blessé au fond de sa mine n'est pas soigné sur place, il mange au garde-manger en
+  rentrant.
 - Santé et sécurité sont indépendantes : un bot blessé obéit à `/stop` comme les autres, et aucune soupape ni aucun
   garde-fou ne dépend des points de vie.
 
@@ -518,6 +528,33 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
   ne change pas l'humeur : une colère ne s'entretient pas seule. Le visage reste blanc (`docs/PEAUX.md`).
 - **Sans effet** sur l'obéissance, les garde-fous, les soupapes et l'autorité : aucun de ces modules ne lit l'humeur
   (test statique). `/amebots status` la montre ; `amebots_emotions = false` éteint tout.
+
+### 7.8 Relations entre bots (demande de l'administratrice, 2026-12-23)
+« Amitié, amour, chamailleries, jalousie, rivalité, empathie, comme un humain. » Chaque bot ressent quelque chose pour
+**chaque autre**, de 0 à 100 et dans un seul sens (`relations.lua`) : amitié, amour, chamaillerie, jalousie, rivalité.
+- **Nées de faits**, comme l'humeur : un repas apporté ou un compliment rapproche ; un reproche ou une pique brouille ;
+  un éloge de la Reine à un autre rend un peu jaloux, les fiers surtout ; la réussite d'un collègue du même métier
+  pique la rivalité ; voir l'être aimé bavarder avec un autre rend jaloux.
+- **Fond de caractère** : champ facultatif `liens:` de la fiche (« Galène amitie 70, Sillon amitie 30 »), vers lequel
+  tout revient lentement : 6 h pour la moitié d'une chamaillerie, 20 jours pour une amitié. Plus un sentiment est
+  fort, moins un geste l'augmente : rien ne reste collé au maximum.
+- **Tournants** (carte blanche de l'administratrice : « s'ils peuvent changer ce sera génial ») : un cap franchi
+  change le lien **pour de bon**. Devenir amis, se brouiller, faire la paix, se respecter entre rivaux, avoir un coup de
+  cœur, découvrir que c'est réciproque, rompre, être jaloux. Le bot en garde un souvenir, une bulle le montre (un
+  cœur pour l'amour), et le fond de caractère se déplace (40 au plus). Le même tournant avec le même bot : une fois par
+  semaine au plus.
+- **Confidences** : pendant deux jours, il a envie de le raconter à un vrai ami (amitié 50) qui n'est pas l'intéressé ;
+  l'avoir dit soulage. Comme tout se dit en public, un coup de cœur se confie **sans nom**.
+- **Empathie** : le malaise ou la peine d'un autre touche tout le monde, et jusqu'à 2,5 fois plus un ami ; la bonne
+  humeur se partage ; quand il arrive malheur à l'un, on oublie la brouille.
+- **Amour** : un penchant pudique et tout public (joueurs souvent mineurs) : rien de physique. Il demande
+  `amour: oui` dans les **deux** fiches (personnages adultes), une vraie amitié d'abord (50), et un seul élu à la
+  fois. Aucune fiche ne peut le décréter : il naît en jeu. Galène, « la jeune mineuse », a `amour: non`.
+- **Entre bots seulement** : jamais de lien envers un joueur.
+- **Effets** : le ton (bloc « Les autres et toi » du prompt, trois lignes au plus, l'interlocuteur d'abord), à qui l'on
+  parle et de quoi (§6.7). **Aucun effet** sur l'aide, l'obéissance, les garde-fous ni les soupapes (test statique).
+- `/amebots liens [bot]` : qui ressent quoi pour qui, et le dernier tournant ; l'administratrice seule (`status`, ouvert
+  à tous, n'en dit rien). `amebots_emotions = false` éteint tout.
 
 ## 8. Mémoire
 
@@ -565,6 +602,7 @@ de… » écrit par un autre joueur ne vaut rien). Comparaison exacte des noms (
 | `incidents [bot]` | refus graves, quarantaines, alertes de la sentinelle, signalements | admin, confiance |
 | `signaler <bot> [raison]` | prévient l'admin et les joueurs de confiance ; **alerte seulement**, aucun effet sur le bot (Q13) | **tous** |
 | `journal <bot> [n]` | n dernières décisions (résumé) | admin |
+| `liens [bot]` | ce que les bots ressentent les uns pour les autres, dernier tournant (§7.8) | admin |
 | `carnet <bot> [effacer <id>]` | projets, leçons apprises, conceptions et styles (Archi) ; effacer une leçon ou une conception | admin (lecture : confiance aussi) |
 | `ville [voir\|suspendre\|reprendre\|abandonner]` | plan de ville, avancement par parcelle et par bot ; suspendre gèle les prises de parcelles ; abandonner fige la ville sans rien démolir (§7.5) | admin (voir : confiance aussi) |
 | `oublie <bot>` | efface les souvenirs | admin |
@@ -634,6 +672,15 @@ Dans cet ordre, le premier refus gagne, la raison est renvoyée au bot et journa
    machines »), volume miné par heure.
 10. Écriture dans le **journal d'annulation** (ancien nœud, param2, résumé de meta) avant la modification.
 
+Opérations de la ferme (J7b), aux mêmes contrôles :
+- `labourer` et `puiser` : seulement dans une zone `ferme` ; de la terre non labourée, une source d'eau ;
+- dans une zone `cueillette`, seulement creuser, et seulement une plante ;
+- `inventaire` : outre le four et le tunnelier du bot, l'entrepôt des AmeBots, qui est commun à tous ;
+- `garde.verifier_bete(bot, op, bete)` pour nourrir, traire, tondre et mener : bot actif, espèce de ferme, dans le
+  territoire, loin des humains, budget. Une bête sauvage peut seulement être nourrie ; celle d'un autre, ou une bête
+  apprivoisée sans maître connu, est un refus **grave**. Aucune opération ne blesse. Ni journal ni jeton : aucun nœud
+  ne change.
+
 ### 10.2 Ce que les bots ne font jamais (refus codés en dur)
 Donner un objet à un humain hors des règles de dons (§10.6) ; ouvrir l'inventaire d'un humain ou de son coffre (un
 don ne fait qu'**ajouter** un objet à son sac, rien d'autre) ; frapper un joueur ou
@@ -701,7 +748,9 @@ stationnaire au-dessus de la zone d'un humain.
   préférence un pré clôturé autour de bêtes sauvages, apprivoisées ensuite dedans (`docs/OUTILS.md` §9) ; un enclos
   n'enferme jamais la bête d'un humain. Troupeau plafonné (`amebots_troupeau_espece_max` 8,
   `amebots_troupeau_max` 24, en plus du `mob_active_limit` du serveur) : au plafond, `nourrir_betes` ne fait plus
-  de petits. Jamais de coup ni d'abattage (§10.2). Il n'achète rien : monnaie, boutiques, distributeurs et
+  de petits. Fait du mod, constaté au J7b : mobs_redo ne fait naître un petit que si un **vrai joueur** est dans les
+  parages, sauf pour les moutons ; sans joueur, `nourrir_betes` le dit et ne gaspille pas la nourriture. Jamais de
+  coup ni d'abattage (§10.2). Il n'achète rien : monnaie, boutiques, distributeurs et
   animalerie sont hors de ses outils et refusés à tous les bots (§10.2).
 - **Sillon, champs** : zones `ferme` et `cueillette` (§12.2) ; `cueillir` n'enlève que des plantes (hautes herbes,
   fleurs, plantes sauvages ; jamais le sol, un arbre ni la culture d'un autre) ; eau posée seulement dans sa zone

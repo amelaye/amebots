@@ -11,6 +11,8 @@ M.CHAMPS = { "nom", "surnom", "genre", "metier", "privileges", "deplacement", "o
 function M.modele_valide(s)
 	return #s <= 100 and s:match("^[%w][%w%._/%-]*:[%w][%w%._%-]*$") ~= nil
 end
+-- Sentiments qu'une fiche peut déclarer (l'amour, lui, ne se décrète pas : il naît en jeu).
+M.SENTIMENTS = { amitie = true, chamaille = true, jalousie = true, rivalite = true }
 local LISTES = { appels = true, privileges = true, deplacement = true, outils = true, competences = true }
 
 local ACCENTS = {
@@ -62,6 +64,19 @@ function M.analyser(texte)
 		temperament[emotion] = n
 	end
 	f.temperament = temperament
+	-- liens (facultatif) : « Inge amitie 60, le Chef rivalite 40 », fond de caractère de relations.lua, de 0 à 100 ;
+	-- amour (facultatif) : « oui » si ce personnage, adulte, peut avoir un penchant pour un autre.
+	local liens = {}
+	for item in (f.liens or ""):gmatch("[^,]+") do
+		local qui, sentiment, n = item:match("^%s*(.-)%s+(%a+)%s+(%d+)%s*$")
+		n = tonumber(n)
+		if not n or n > 100 or not M.SENTIMENTS[sentiment] then
+			return nil, "lien invalide (« Inge amitie 60 », de 0 à 100) : " .. item
+		end
+		liens[#liens + 1] = { qui = qui, sentiment = sentiment, n = n }
+	end
+	f.liens_declares, f.liens = liens, {}
+	if f.amour ~= nil and f.amour ~= "oui" and f.amour ~= "non" then return nil, "amour : oui ou non" end
 	local titre
 	for ligne in (corps .. "\n"):gmatch("(.-)\n") do
 		local t = ligne:match("^## (.+)$")
@@ -96,6 +111,17 @@ function M.charger(dossier, lister, lire)
 		else
 			fiches.liste[#fiches.liste + 1] = f
 			fiches.par_nom[f.nom] = f
+		end
+	end
+	for _, f in ipairs(fiches.liste) do -- les liens nomment les autres par leur surnom : résolus une fois tous lus
+		for _, l in ipairs(f.liens_declares) do
+			local autre = M.trouver(fiches, l.qui)
+			if autre and autre ~= f then
+				f.liens[autre.nom] = f.liens[autre.nom] or {}
+				f.liens[autre.nom][l.sentiment] = l.n
+			else
+				erreurs[#erreurs + 1] = f.nom .. " : lien avec un bot inconnu : " .. l.qui
+			end
 		end
 	end
 	return fiches, erreurs

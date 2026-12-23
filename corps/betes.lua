@@ -262,6 +262,7 @@ end
 function M.lacher(t)
 	for _, ent in ipairs(t and t.retenues or {}) do
 		if ent.object and ent.object:get_pos() and ent.order == "stand" then ent.order = "" end
+		ent.amebots_retenue = nil
 	end
 	if t then t.retenues = nil end
 	local e = t and t.menee
@@ -270,16 +271,26 @@ function M.lacher(t)
 	if e.ent.object and e.ent.object:get_pos() then e.ent.order = e.ordre or "" end
 end
 
+local function immobiliser(t, ent)
+	if ent.order == "stand" then return end
+	ent.order, ent.amebots_retenue = "stand", true -- la marque est sauvée avec la bête (mobs_redo)
+	ent:set_velocity(0)
+	t.retenues = t.retenues or {}
+	t.retenues[#t.retenues + 1] = ent
+end
+
+-- Les bêtes qu'il va nourrir l'attendent : avec un vrai joueur, mobs_redo les fait venir vers la nourriture tenue en
+-- main ; sans cela la deuxième s'en allait hors de ses zones pendant qu'il nourrissait la première (scénario `ferme`).
+-- Seulement le temps de la tâche, et seulement celles choisies pour être apprivoisées.
+function M.attirer(t, ents)
+	for _, ent in ipairs(ents) do immobiliser(t, ent) end
+end
+
 -- Ses propres bêtes restent où elles sont le temps des travaux (docs/OUTILS.md §9, façon 3) : le scénario `ferme` a
 -- montré qu'elles sortaient du pré avant que la clôture soit fermée. Jamais une bête sauvage : elle n'est pas à lui.
 function M.retenir(t, betes)
-	t.retenues = t.retenues or {}
 	for _, b in ipairs(betes) do
-		if b.maitre == "a_lui" and b.ent.order ~= "stand" then
-			b.ent.order = "stand"
-			b.ent:set_velocity(0)
-			t.retenues[#t.retenues + 1] = b.ent
-		end
+		if b.maitre == "a_lui" then immobiliser(t, b.ent) end
 	end
 end
 
@@ -346,8 +357,10 @@ function M.recenser(bot, champs)
 		local centre = { x = (e.r.x0 + e.r.x1) / 2, y = e.y, z = (e.r.z0 + e.r.z1) / 2 }
 		local obj = amebots.presence.entite.objet(b)
 		local betes = M.dans(b, p1, p2, e.pres_du_bot and obj and obj:get_pos() or centre)
-		for _, x in ipairs(betes) do -- une bête restée immobile (serveur arrêté pendant qu'il la menait)
-			if x.maitre == "a_lui" and x.ent.order == "stand" then x.ent.order = "" end
+		for _, x in ipairs(betes) do -- une bête restée immobile (serveur arrêté pendant qu'il la menait ou l'attirait)
+			if x.ent.order == "stand" and (x.maitre == "a_lui" or (x.maitre == "sauvage" and x.ent.amebots_retenue)) then
+				x.ent.order, x.ent.amebots_retenue = "", nil
+			end
 		end
 		if e.lieu then M.noter_compte(b, e.lieu, betes) end
 		local suite, raison = {}, nil

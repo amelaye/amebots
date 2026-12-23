@@ -13,6 +13,7 @@ local OCCUPE_DELAI = 120       -- une phrase « occupé » par joueur et par bot
 local CONFIANCE_MAX, CONFIANCE_SILENCE = 3, 60 -- interpellations par minute d'un joueur de confiance, puis silence
 local ESPACE_BOT = 15          -- secondes entre deux phrases d'un même bot (hors réponses à l'admin et à la confiance)
 local INITIATIVE_DELAI = 300   -- parole spontanée : une toutes les 5 minutes par bot au plus
+local INITIATIVE_VIVE = 100    -- le même délai pour qui ressent une émotion vive (humeur.lua, 60 ou plus)
 local FIL_FERME = 300          -- un fil trop long entre deux bots est clos 5 minutes
 
 -- Réponse imposée par le filtre « jamais humain » (décision de l'administratrice, SPEC §6.6).
@@ -269,9 +270,13 @@ end
 
 -- Un compliment ou un reproche touche le bot à qui il s'adresse (SPEC §7.7) : administratrice, confiance, autres bots
 -- seulement ; un joueur ordinaire n'arrive jamais ici.
-local function toucher(bot, texte)
+-- `de` : le bot qui parle (leur lien en est changé), ou nil pour un humain (un éloge fait des envieux, §7.8).
+local function toucher(bot, texte, de)
 	local ton = amebots.humeur.ton_de(norm(texte), M.mot)
-	if ton then amebots.humeur.evenement(bot, ton) end
+	if not ton then return end
+	amebots.humeur.evenement(bot, ton)
+	if de then amebots.relations.evenement(bot, ton, de)
+	elseif ton == "compliment" then amebots.relations.eloge(bot) end
 end
 
 local function evenement(nom, statut, texte, lng, commande)
@@ -381,10 +386,10 @@ local function bus(fiche, texte, cible, causerie)
 					fil.n, fil.ferme = 0, t + FIL_FERME
 					core.log("action", ("[amebots] fil %s ↔ %s clos 5 minutes (anti-boucle)"):format(fiche.surnom, c.surnom))
 				else
-					toucher(c.nom, texte)
+					toucher(c.nom, texte, fiche.nom)
 					local ev = ("[BOT] %s te dit : « %s »"):format(fiche.surnom, texte)
 					if causerie then
-						amebots.humeur.evenement(c.nom, "bavardage", fiche.surnom)
+						amebots.relations.causerie(fiche.nom, c.nom, causerie == "taquinerie")
 						ev = ev .. amebots.causerie.suite(fil.n >= amebots.cfg.max_echanges_entre_bots)
 					end
 					amebots.esprit.declencher(c.nom, 2, ev,
@@ -396,9 +401,23 @@ local function bus(fiche, texte, cible, causerie)
 	end
 end
 
--- Ce bot peut-il engager une conversation maintenant ? (délai des paroles spontanées)
+-- Budget de parole d'un bot à l'instant t, hors réponse à un humain : la raison du refus, ou nil.
+local function budget_de_parole(nom, origine, t)
+	if t - (derniere[nom] or -math.huge) < ESPACE_BOT then return "budget : une phrase par bot toutes les 15 s" end
+	local recentes = {}
+	for _, x in ipairs(paroles) do if t - x < 60 then recentes[#recentes + 1] = x end end
+	paroles = recentes
+	if #paroles >= amebots.cfg.max_messages_bots_minute then return "budget : phrases des bots par minute" end
+	local delai = amebots.humeur.force(nom) >= 60 and INITIATIVE_VIVE or INITIATIVE_DELAI
+	if origine == "initiative" and t - (initiatives[nom] or -math.huge) < delai then
+		return "initiative : une toutes les 5 minutes"
+	end
+end
+
+-- Ce bot peut-il engager une conversation maintenant ? Mêmes budgets que sa phrase : sinon le modèle est appelé pour
+-- une parole aussitôt retenue, et la causerie s'arrête là (constaté par l'itest).
 function M.peut_initier(nom)
-	return maintenant() - (initiatives[nom] or -math.huge) >= INITIATIVE_DELAI
+	return budget_de_parole(nom, "initiative", maintenant()) == nil
 end
 
 -- Parole publique d'un bot (champ « dire »).
@@ -416,21 +435,18 @@ function M.parler(nom, texte, a, ctx)
 	end
 	local t = maintenant()
 	if ctx.origine ~= "humain" then
-		if t - (derniere[nom] or -math.huge) < ESPACE_BOT then return false, "budget : une phrase par bot toutes les 15 s" end
-		local recentes = {}
-		for _, x in ipairs(paroles) do if t - x < 60 then recentes[#recentes + 1] = x end end
-		paroles = recentes
-		if #paroles >= amebots.cfg.max_messages_bots_minute then return false, "budget : phrases des bots par minute" end
-		if ctx.origine == "initiative" and t - (initiatives[nom] or -math.huge) < INITIATIVE_DELAI then
-			return false, "initiative : une toutes les 5 minutes"
-		end
+		local raison = budget_de_parole(nom, ctx.origine, t)
+		if raison then return false, raison end
 	end
 	local dest = destinataire(nom, a, ctx)
 	if dest and not M.mot(norm(s), norm(dest.affiche)) then
 		s = couper(dest.affiche .. ", " .. s, amebots.cfg.longueur_max_message)
 	end
 	core.chat_send_all(format(fiche, s))
-	paroles[#paroles + 1], derniere[nom] = t, t
+	paroles[#paroles + 1] = t
+	-- répondre à un humain ne lui prend pas la parole : sinon Sillon, qui venait de répondre à la Reine, ne pouvait
+	-- rien dire au blessé qu'il allait soigner (scénario `soins`)
+	if ctx.origine ~= "humain" then derniere[nom] = t end
 	if ctx.origine == "initiative" then initiatives[nom] = t end
 	if dest and dest.joueur then
 		adresses[nom] = adresses[nom] or {}

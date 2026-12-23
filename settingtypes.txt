@@ -92,8 +92,9 @@ amebots_minage_heure (Blocs minés par heure et par bot) int 1500 100 20000
 # Côté maximal de la face d'un tunnelier Digtron monté par un mineur (modèles : 3 × 3 et 5 × 5).
 amebots_digtron_section_max (Côté maximal d'un Digtron) int 5 3 10
 
-# Émotions simulées (docs/SPEC.md §7.7) : humeur dans le ton des bots et bulle au-dessus de leur tête. Sans effet sur
-# leur obéissance ni sur les garde-fous.
+# Émotions simulées (docs/SPEC.md §7.7, §7.8) : humeur dans le ton des bots, bulle au-dessus de leur tête, et liens
+# entre eux (amitié, amour pudique, chamailleries, jalousie, rivalité). Sans effet sur leur obéissance ni sur les
+# garde-fous.
 amebots_emotions (Émotions des bots) bool true
 
 # Troupeau de Sillon (docs/SPEC.md §10.6) : bêtes d'une même espèce, et en tout. Au plafond, il n'apprivoise plus et ne

@@ -1,6 +1,6 @@
 [
-  {"motif": "CAUSERIE : tu as envie", "decision": {"pensee": "je prends des nouvelles", "dire": "Comment ça va, toi ?", "a": "", "emotion": "joie", "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
-  {"motif": "CAUSERIE : réponds-lui", "max": 1, "decision": {"pensee": "c'est gentil", "dire": "Ça va mieux, merci.", "a": "", "emotion": "tristesse", "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
+  {"motif": "CAUSERIE : tu as envie", "decision": {"pensee": "je prends des nouvelles", "dire": "J'ai eu peur. Ça t'arrive, à toi ?", "a": "", "emotion": "joie", "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
+  {"motif": "CAUSERIE : réponds-lui", "max": 1, "decision": {"pensee": "c'est gentil", "dire": "Oui, souvent. Courage.", "a": "", "emotion": "tristesse", "action": {"outil": "attendre", "args": {"secondes": 600}}, "memoire": ""}},
   {
     "bot": "On te demande de CONCEVOIR",
     "max": 1,

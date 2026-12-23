@@ -11,6 +11,8 @@ competences: commun/*, metier/agriculture, metier/elevage
 modele: petit
 ollama: ministral-3:3b
 temperament: joie 1.1, colere 0.6, tristesse 0.8
+liens: Pioche amitie 40, le Chef chamaille 30
+amour: oui
 generosite: genereuse
 couleur: "#6AA84F"
 peau: amebots_fermier.png

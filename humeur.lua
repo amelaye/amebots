@@ -3,8 +3,8 @@
 -- s'estompent avec le temps. Le modèle lit son humeur et ses causes (ton de sa phrase) et choisit l'émotion qu'il
 -- MONTRE (bulle au-dessus de la tête) ; ce choix ne change pas l'humeur, sinon une colère s'entretiendrait seule.
 -- L'humeur ne touche ni aux garde-fous, ni aux soupapes, ni à l'autorité : aucun de ces modules ne la lit (test
--- statique). Aucun texte de joueur ici : les causes sont des phrases fixes. Logique pure, sauf les quatre
--- dernières fonctions (M.montrer, M.evenement, M.phrase, M.peine).
+-- statique). Aucun texte de joueur ici : les causes sont des phrases fixes. Logique pure, sauf les sept
+-- dernières fonctions (M.montrer, M.evenement, M.phrase, M.force, M.dominante, M.soulager, M.peine).
 local M = {}
 
 -- demi_vie : secondes pour perdre la moitié ; ordre fixe (départage deux émotions égales).
@@ -40,6 +40,11 @@ M.EVENEMENTS = {
 	compliment = { joie = 35, fierte = 25, cause = "on t'a fait un compliment" },
 	reproche = { tristesse = 35, colere = 10, cause = "on t'a fait un reproche" },
 	bavardage = { joie = 15, cause = "@ t'a parlé" },
+	-- une fois par causerie : sinon la joie de parler donnerait sans fin envie de reparler
+	empathie = { tristesse = 20, repos = 600, cause = "@ ne va pas bien" },
+	joie_partagee = { joie = 10, repos = 600, cause = "@ t'a mis de bonne humeur" },
+	pique = { joie = 10, colere = 10, cause = "@ t'a lancé une pique" },
+	envie = { colere = 15, tristesse = 10, cause = "@ a eu droit aux éloges, pas toi" },
 	inactif = { ennui = 20, cause = "tu n'as rien à faire depuis un moment" },
 }
 
@@ -152,6 +157,30 @@ function M.phrase(bot, avec_causes)
 	local h = humeur(bot)
 	M.estomper(h, os.time())
 	return M.decrire(h, amebots.normaliser(amebots.fiches.par_nom[bot].genre), avec_causes)
+end
+
+-- Son envie d'en parler (causerie.lua), 0 à 100 : son émotion la plus forte, quelle qu'elle soit ; l'ennui, moitié
+-- moins (un bot sans travail est vite « très las » : il relancerait des causeries sans arrêt, constaté par l'itest).
+function M.force(bot)
+	if not amebots.cfg.emotions then return 0 end
+	local h, force = humeur(bot), 0
+	M.estomper(h, os.time())
+	for _, d in ipairs(M.dominantes(h)) do force = math.max(force, d.e.cle == "ennui" and d.v / 2 or d.v) end
+	return force
+end
+
+-- La clé de son émotion la plus forte, ou nil (calme).
+function M.dominante(bot)
+	if not amebots.cfg.emotions then return nil end
+	local d = M.dominantes(humeur(bot))[1]
+	return d and d.e.cle
+end
+
+-- En parler soulage : tout s'apaise d'un quart, l'ennui de moitié.
+function M.soulager(bot)
+	if not amebots.cfg.emotions then return end
+	local v = humeur(bot).v
+	for cle, n in pairs(v) do v[cle] = n * (cle == "ennui" and 0.5 or 0.75) end
 end
 
 -- Ne va-t-il pas bien ? (son émotion la plus forte est pénible) : les autres viennent lui parler (causerie.lua).

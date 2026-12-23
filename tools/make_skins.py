@@ -1097,7 +1097,10 @@ SYMBOLES = {  # clé de humeur.lua : (couleur, dessin)
                               "...XXXX...", "....XX....")),  # goutte
     "ennui": ("#6B6B6B", ("..........", "..........", "..........", "XX..XX..XX", "XX..XX..XX", "..........",
                           "..........", "..........")),  # points de suspension
+    "coeur": ("#D6336C", ("..........", ".XXX..XXX.", "XXXXXXXXXX", "XXXXXXXXXX", ".XXXXXXXX.", "..XXXXXX..",
+                          "...XXXX...", "....XX....")),  # cœur : un penchant (relations.lua)
 }
+HORS_HUMEUR = {"coeur"}  # bulles des tournants de relations.lua, sans émotion du même nom
 
 
 def bulle(cle):
@@ -1116,7 +1119,7 @@ def bulles(seulement_controle, apercus):
     """Écrit (ou contrôle) textures/amebots_humeur_<clé>.png ; renvoie le nombre d'erreurs."""
     lua = (ROOT / "humeur.lua").read_text(encoding="utf-8")
     cles = re.findall(r'^\t\{ cle = "(\w+)"', lua, re.M)
-    erreurs = 0 if set(cles) == set(SYMBOLES) else 1
+    erreurs = 0 if set(cles) == set(SYMBOLES) - HORS_HUMEUR else 1
     planche_bulles = Image(18 * len(SYMBOLES), 16)
     for i, cle in enumerate(SYMBOLES):
         img, chemin = bulle(cle), ROOT / f"textures/amebots_humeur_{cle}.png"
@@ -1129,7 +1132,7 @@ def bulles(seulement_controle, apercus):
             planche_bulles.px[y][18 * i:18 * i + 16] = img.px[y]
     if not seulement_controle:
         planche_bulles.png(apercus / "bulles.png", 8)
-    print(("OK     " if not erreurs else "ÉCHEC  ") + f"bulles d'émotion : {', '.join(cles)}")
+    print(("OK     " if not erreurs else "ÉCHEC  ") + f"bulles d'émotion : {', '.join(SYMBOLES)}")
     return erreurs
 
 

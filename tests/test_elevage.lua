@@ -87,6 +87,7 @@ local function banc(sac)
 				self.gotten = true
 			end
 		end
+		function e.set_velocity() end
 		b.betes[#b.betes + 1] = e
 		return e
 	end
@@ -134,6 +135,28 @@ T.describe("élevage : gestes dans le mock", function()
 		T.eq(alice.owner, "alice")
 		T.eq(b.coups, 0)
 		T.eq(amebots.betes.troupeau(SILLON).vache, 1, "comptée")
+	end)
+
+	T.it("apprivoiser deux bêtes : la deuxième attend son tour, puis elles sont libres ; jamais celle d'alice", function()
+		local b = banc({ "farming:wheat 20" })
+		local alice = b.bete({ pos = { x = 1, y = 9, z = 0 }, owner = "alice", tamed = true })
+		local v1, v2 = b.bete({ pos = { x = 4, y = 9, z = 0 } }), b.bete({ pos = { x = 6, y = 9, z = 0 } })
+		local attendait
+		local clic = v1.on_rightclick
+		v1.on_rightclick = function(...) attendait = v2.order; return clic(...) end
+		b.faire("apprivoiser", { espece = "vache", rayon = 12 })
+		T.eq(attendait, "stand", "elle attend pendant que l'autre mange")
+		T.eq(v1.owner, SILLON)
+		T.eq(v2.owner, SILLON)
+		T.eq(v1.order .. v2.order, "", "relâchées à la fin")
+		T.eq(alice.order, "", "jamais celle d'un autre")
+		T.eq(v2.amebots_retenue, nil, "plus de marque")
+		-- une bête sauvage immobile pour une autre raison n'est pas à lui : il n'y change rien
+		local autre = b.bete({ pos = { x = 8, y = 9, z = 0 } })
+		autre.order = "stand"
+		b.enclos({ x0 = 20, z0 = -4, x1 = 28, z1 = 4 })
+		b.faire("conduire", { espece = "vache", enclos = 1 })
+		T.eq(autre.order, "stand")
 	end)
 
 	T.it("seulement des bêtes d'un humain autour : rien, et il sait pourquoi", function()
@@ -235,7 +258,6 @@ T.describe("élevage : gestes dans le mock", function()
 		local b = banc({})
 		local a = b.bete({ pos = { x = 2, y = 9, z = 2 }, owner = SILLON, tamed = true })
 		local libre = b.bete({ pos = { x = 3, y = 9, z = 2 } })
-		a.set_velocity, libre.set_velocity = function() end, function() end
 		local t = {}
 		amebots.betes.retenir(t, { { ent = a, maitre = "a_lui" }, { ent = libre, maitre = "sauvage" } })
 		T.eq(a.order, "stand")

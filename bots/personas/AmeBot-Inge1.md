@@ -11,6 +11,8 @@ competences: commun/*, metier/technic, metier/techage, metier/mesecons-digilines
 modele: grand
 ollama: granite3.3:8b
 temperament: joie 1.2, colere 0.7, ennui 1.3
+liens: Archi amitie 55, Galène amitie 30
+amour: oui
 generosite: moderee
 couleur: "#3DA5E8"
 peau: amebots_inge.png

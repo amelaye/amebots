@@ -742,9 +742,14 @@ step("terrain et inspection (J6)", function(next_step)
 		check(r2.ok and r2.duree == "tache", "puis d'un cran vers le haut : commencé (" .. plain(tostring(r2.resume)) .. ")")
 		wait_for(function() return fin ~= nil end, 120, function()
 			local t2 = sols()
+			-- de la terre, ou de la terre où l'herbe a déjà repoussé (minetest_game, « Grass spread » : une chance sur
+			-- 50 par bloc éclairé toutes les 6 s ; échec au hasard constaté le 2026-12-23)
 			local terre = true
 			for x = -14, -10 do
-				for z = -7, -5 do terre = terre and noeud({ x = x, y = avant_sol, z = z }) == "default:dirt" end
+				for z = -7, -5 do
+					local sol = noeud({ x = x, y = avant_sol, z = z })
+					terre = terre and (sol == "default:dirt" or core.get_item_group(sol, "spreading_dirt_type") > 0)
+				end
 			end
 			check(fin == true and tous(t2, avant_sol) and terre, ("bande remblayée avec la terre creusée (%s ; sols %s)")
 				:format(plain(tostring(pourquoi)), table.concat(t2, ",")))
@@ -1247,7 +1252,8 @@ step("savoir et objets (J6b)", function(next_step)
 	for _, n in ipairs(liste) do vus[n] = true end
 	check(not vus["default:lava_source"] and not vus["unified_inventory:bag_small"],
 		"ni lave (liste noire) ni sac d'unified_inventory (mod caché)")
-	check(s.resoudre("unified_inventory:bag_small") == nil and s.parcourir("tous", "bag").total == 0,
+	-- (« bag » seul trouve aussi le chou de farming redo : farming:cabbage)
+	check(s.resoudre("unified_inventory:bag_small") == nil and s.parcourir("tous", "bag_small").total == 0,
 		"le mod caché n'est ni résolu ni trouvé")
 	local NOMS = dofile(amebots.modpath .. "/savoir.lua").CATEGORIES
 	local pareil, detail = true, {}
@@ -1870,7 +1876,7 @@ step("messages fixes traduits", function(next_step)
 end)
 
 -- Émotions et causerie (SPEC §7.7, §6.7) dans le vrai moteur : Galène, après un malaise, montre une bulle accrochée à
--- son corps ; un autre bot vient lui demander pourquoi, elle répond avec son humeur dans le prompt ; la bulle s'en va.
+-- son corps ; elle a envie d'en parler et prend la parole, un autre bot lui répond ; la bulle s'en va.
 local function bulle(bot)
 	local o = amebots.presence.entite.objet(bot)
 	for _, e in ipairs(o and o:get_children() or {}) do
@@ -1879,8 +1885,11 @@ local function bulle(bot)
 	end
 end
 
+-- (les phrases des étapes d'avant comptent dans le budget de parole de Galène)
+local function galene_peut_parler() return calme() and amebots.dialogue.peut_initier(GALENE) end
+
 step("émotions et causerie", function(next_step)
-	wait_for(calme, 10, function()
+	wait_for(galene_peut_parler, 65, function()
 		local i0, n0 = #captured, {}
 		for _, f in ipairs(amebots.fiches.liste) do n0[f.nom] = n_journal(f.nom) end
 		amebots.humeur.evenement(GALENE, "malaise")
@@ -1889,20 +1898,27 @@ step("émotions et causerie", function(next_step)
 		check(image == "amebots_humeur_peur.png", "malaise : bulle au-dessus de Galène (" .. tostring(image) .. ")")
 		check(tape("itest_admin", "/amebots status Galène"):find("inquiète", 1, true) ~= nil,
 			"/amebots status montre son humeur")
-		check(amebots.esprit.causer(), "une causerie part")
-		wait_for(function() local e = depuis(GALENE, n0[GALENE])[1]; return e and e.resultat end, 20, function()
-			local e, qui = depuis(GALENE, n0[GALENE])[1] or {}, nil
+		-- à elle la parole : dans la passe complète, un autre peut en avoir plus envie (choix : tests/test_causerie.lua)
+		local peut_initier = amebots.dialogue.peut_initier
+		amebots.dialogue.peut_initier = function(nom) return nom == GALENE and peut_initier(nom) end
+		check(amebots.esprit.causer(amebots.causerie.VIVE), "une causerie part, sans attendre l'heure")
+		amebots.dialogue.peut_initier = peut_initier
+		local function reponse() -- l'entrée du bot à qui Galène a parlé
 			for _, f in ipairs(amebots.fiches.liste) do
 				local c = depuis(f.nom, n0[f.nom])[1]
-				if f.nom ~= GALENE and c and c.causerie then qui = c; qui.surnom = f.surnom end
+				if f.nom ~= GALENE and c and c.causerie and c.resultat then return c, f.surnom end
 			end
+		end
+		wait_for(reponse, 20, function()
+			local e = depuis(GALENE, n0[GALENE])[1] or {}
+			local c, qui = reponse()
 			local p = publics_depuis(i0)
-			check(qui ~= nil and qui.evenements[1]:find("Galène a l'air très inquiète : demande-lui pourquoi", 1, true)
-				and contient_une(p, { "Galène, Comment ça va, toi ?" }),
-				"un autre bot lui demande ce qui ne va pas (" .. table.concat(p, " | ") .. ")")
-			check((e.utilisateur or ""):find("# Ton humeur\nTu es très inquiète (tu viens de faire un malaise)", 1, true)
-				and qui and contient_une(p, { qui.surnom .. ", Ça va mieux, merci." }),
-				"Galène répond, son humeur et sa cause dans le prompt")
+			check(e.causerie and e.evenements[1]:find("ce que tu ressens (tu es très inquiète", 1, true)
+				and (e.utilisateur or ""):find("# Ton humeur\nTu es très inquiète (tu viens de faire un malaise)", 1, true)
+				and qui and contient_une(p, { qui .. ", J'ai eu peur. Ça t'arrive, à toi ?" }),
+				"Galène prend la parole pour dire ce qu'elle ressent (" .. table.concat(p, " | ") .. ")")
+			check(c ~= nil and c.evenements[1]:find("Galène te dit", 1, true)
+				and contient_une(p, { "Galène, Oui, souvent. Courage." }), "l'autre bot lui répond")
 			check(e.resultat == "causerie (parole seule)" and next(amebots.taches.en_cours) == nil,
 				"parole seule : aucune tâche lancée")
 			wait_for(function() return bulle(GALENE) == nil end, 12, function(partie_)
@@ -1911,6 +1927,35 @@ step("émotions et causerie", function(next_step)
 			end)
 		end)
 	end)
+end)
+
+-- Relations (SPEC §7.8) dans le vrai moteur : un tournant se voit, se retient, se sauve ;
+-- seule l'administratrice le lit.
+step("relations et tournants", function(next_step)
+	local CHEF, rel = "AmeBot-Cheminot1", amebots.relations
+	rel.valeur(SILLON, CHEF, "amitie")
+	amebots.etat.bot(amebots.e, SILLON).liens[CHEF].v.chamaille = 50
+	rel.evenement(SILLON, "reproche", CHEF)
+	local o = bulle(SILLON)
+	check(o ~= nil and o:get_properties().textures[1] == "amebots_humeur_colere.png",
+		"brouille : bulle au-dessus de Sillon")
+	local m = amebots.esprit.memoire.liste(SILLON)
+	check(#m > 0 and m[#m].texte == "le Chef et moi, on est en froid.", "brouille : il s'en souvient")
+	local lu = tape("itest_admin", "/amebots liens Sillon")
+	check(lu:find("le Chef : chamaillerie", 1, true) ~= nil and lu:find("brouille", 1, true) ~= nil,
+		"/amebots liens, pour l'administratrice")
+	check(tape("itest_joueur", "/amebots liens Sillon"):find("chamaillerie", 1, true) == nil
+		and tape("itest_joueur", "/amebots status Sillon"):find("froid", 1, true) == nil,
+		"un joueur ne lit pas dans les cœurs")
+	amebots.sauver()
+	local relu = amebots.etat.restaurer(amebots.stockage:get_string("etat"), core.parse_json)
+	local l = relu.bots[SILLON].liens[CHEF]
+	check(l.v.chamaille > 60 and l.histoire[1].quoi == "brouille",
+		"liens et histoire sauvés, relus par le moteur")
+	amebots.presence.entite.bulle(SILLON, "coeur")
+	o = bulle(SILLON)
+	check(o ~= nil and o:get_properties().textures[1] == "amebots_humeur_coeur.png", "la bulle « cœur » existe")
+	next_step()
 end)
 
 partie(nil)

@@ -92,13 +92,16 @@ until curl -s -m 1 "http://127.0.0.1:$OLLAMA_PORT/health" >/dev/null 2>&1; do
 done
 
 echo "== moteur : $($SRV --version 2>/dev/null | head -1)"
-# garde-fou : le mod de test arrête le serveur lui-même ; au-delà de 900 s, on l'arrête
+# garde-fou : le mod de test arrête le serveur lui-même ; au-delà de 15 min pour une partie, de 45 min pour tout sur un
+# seul monde (plus de 15 min depuis la ferme, J7b), on l'arrête
+LIMITE=2700
+[ -n "$PARTIE" ] && LIMITE=900
 # shellcheck disable=SC2086
 MINETEST_USER_PATH="$WORK/user" LUANTI_USER_PATH="$WORK/user" $SRV --world "$W" --config "$WORK/luanti.conf" \
 	--logfile "$WORK/server.log" >"$WORK/server.out" 2>&1 &
 SRV_PID=$!
 # (sortie détournée : sinon le `sleep` orphelin garde ouvert un éventuel pipe, ex. `make itest | tail`)
-( sleep 900; kill -TERM $SRV_PID 2>/dev/null ) >/dev/null 2>&1 &
+( sleep "$LIMITE"; kill -TERM $SRV_PID 2>/dev/null ) >/dev/null 2>&1 &
 GUARD=$!
 wait $SRV_PID
 pkill -P $GUARD 2>/dev/null

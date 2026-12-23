@@ -11,6 +11,8 @@ competences: commun/*, metier/advtrains
 modele: petit
 ollama: phi4-mini:3.8b
 temperament: fierte 1.5, tristesse 1.2, colere 1.1
+liens: Archi amitie 35, Treuil rivalite 35, Sillon chamaille 30
+amour: oui
 generosite: rare
 couleur: "#C0392B"
 peau: amebots_cheminot.png

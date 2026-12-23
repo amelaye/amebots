@@ -26,11 +26,12 @@ pas) ; un bot n'en sort jamais (demi-tour à la frontière) (`docs/SPEC.md` §12
 remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
 test avant la production.
 
-État au 2026-12-22 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
+État au 2026-12-23 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
 actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions, prompt, journal), J5 (dialogue,
 autorité, langue, secret), J6 (Archi : plans, construction, conception générative), J6b (savoir et objets :
-unified_inventory, recettes, fabriquer, savoir des blocs, jeter) et J7 (mineurs : mine, fonte, Digtron) faits** ; le
-reste arrive jalon par jalon
+unified_inventory, recettes, fabriquer, savoir des blocs, jeter), J7 (mineurs : mine, fonte, Digtron) et J7b (Sillon :
+champs, bêtes, garde-manger, soins) faits**, ainsi que les émotions, les causeries et les relations entre bots
+(SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
@@ -129,7 +130,11 @@ amebots/                   -- le dépôt EST le mod
     entite.lua             --   entité amebots:corps : modèle, peau, nametag, animations, points de vie (jamais blessé par un joueur)
     deplacement.lua        --   marche (find_path), vol, noclip, repères
     inventaire.lua         --   inventaire persistant ; faux joueur fakelib pour les callbacks des mods
-    actions.lua            --   placer / creuser / utiliser : UNIQUEMENT via garde.lua
+    actions.lua            --   placer / creuser / labourer / puiser : UNIQUEMENT via garde.lua
+    four.lua               --   fonte et cuisson dans un vrai four, à la base du bot
+    coffre.lua             --   l'entrepôt commun, qui est aussi le garde-manger (un coffre à la base)
+    digtron.lua            --   tunnelier : un cycle prédit, contrôlé, puis comparé
+    betes.lua              --   bêtes de Sillon : recenser, nourrir, traire, tondre, mener (garde.verifier_bete)
     carte.lua              --   forceload borné, emerge
     taches.lua             --   machine à états, tâches = programmes d'étapes, budgets par pas
   garde.lua                -- garde-fous (territoire, zones, protection, marges, listes, budgets), jeton, journal
@@ -146,17 +151,19 @@ amebots/                   -- le dépôt EST le mod
     memoire.lua            --   conversation entendue, souvenirs, consignes
     generatif.lua          --   appels longs : conception (bâtiment, installation), rêverie, bilan ; carnets
   dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique
-  causerie.lua             -- causeries entre bots : qui parle à qui, de quoi (SPEC §6.7) ; parole seule
+  causerie.lua             -- causeries entre bots : qui en a envie, à qui, de quoi (SPEC §6.7) ; parole seule
   langue.lua               -- détection locale de la langue (français, anglais), jamais par le modèle
   consignes.lua            -- consignes permanentes de l'administratrice (toujours dans le prompt)
   validations.lua          -- demandes de validation des bots, décidées par l'administratrice
   collab.lua               -- tableau des commandes (objets et travaux), livraisons, projets
   ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
   humeur.lua               -- émotions simulées : naissent de faits, s'estompent, colorent le ton et la bulle (SPEC §7.7)
+  relations.lua            -- ce que chaque bot ressent pour chaque autre : amitié, amour, chamaillerie… (SPEC §7.8)
   sante.lua                -- points de vie des bots, dégâts, soins par la nourriture, malaise (SPEC §7.6)
   outils/                  -- implémentation des outils de docs/OUTILS.md (communs, savoir, construction, conception,
                            --   machines, rail, mine, ferme, télésièges)
-  plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes
+  plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes,
+                           --   mine, tunnelier, ferme (champs, clôtures, plafonds du troupeau)
   telesieges.lua           -- compilateur des télésièges : tracé, stations modèles, boucle du câble, motorisation
   installations.lua        -- compilateur des installations conçues par Inge (catalogue, liaisons, bilan d'énergie)
   palettes.lua             -- styles -> nœuds réels, vérifiés contre le registre au premier pas

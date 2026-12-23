@@ -166,6 +166,40 @@ local ENCHAINES_MAX = 3 -- décisions de suite sans tâche ni attente (consultat
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
 
+-- Ce qui manque à un bot pour travailler, tel que ses outils le lui disent (« il te faut une houe ») : phrases du Lua,
+-- jamais un texte de joueur ni du modèle. Oublié quand le même outil réussit, ou après une demi-heure.
+local BESOIN_OUBLI = 1800
+local MANQUES = { "^il te faut ", "^il te manque ", "^tu n'as plus ", "^tu n'as pas de ", "^tu n'as rien " }
+
+local function noter_manque(nom, outil, ok, raison)
+	local e = b(nom)
+	if ok then
+		if e.manque and e.manque.outil == outil then e.manque = nil end
+		return
+	end
+	for _, m in ipairs(MANQUES) do
+		if raison:find(m) then
+			e.manque = { outil = outil, texte = prompt.couper(raison, 120), t = maintenant() }
+			return
+		end
+	end
+end
+
+-- Son besoin le plus pressant, pour ses causeries : { texte, force, vers (bot qui peut l'aider) }, ou nil.
+local function besoin(nom)
+	local pv, e = amebots.sante.pv(nom), b(nom)
+	local manque = e.manque and maintenant() - e.manque.t < BESOIN_OUBLI and e.manque
+	if pv <= 15 and not (manque and pv > 10) then
+		local vers
+		for _, fi in ipairs(amebots.fiches.liste) do
+			if fi.nom ~= nom and prompt.pour_metier(fi, "fermier") then vers = fi.nom end
+		end
+		return { texte = ("tu as mal, %d/20 de santé : il te faudrait à manger"):format(pv), force = (20 - pv) * 5,
+			vers = vers }
+	end
+	return manque and { texte = manque.texte, force = 45 } or nil
+end
+
 -- Contexte de parole d'une décision : réponse à un humain, à un bot, ou parole spontanée.
 local function contexte(meta)
 	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then
@@ -225,10 +259,12 @@ function M.executer(nom, d, entree, meta)
 		local fin = (ok and "tâche terminée : " or "tâche échouée : ") .. outil
 			.. (raison and (" (" .. texte(raison) .. ")") or "")
 		noter_recent(nom, fin)
+		noter_manque(nom, outil, ok, texte(tostring(raison or "")))
 		if not ok then
 			amebots.humeur.evenement(nom, "travail_rate", outil)
 		elseif maintenant() - debut >= TACHE_COURTE and not SANS_GLOIRE[outil] then
 			amebots.humeur.evenement(nom, "travail_reussi", outil)
+			amebots.relations.reussite(nom)
 		end
 		-- Des tâches qui finissent aussitôt relancent chacune une décision : sans ce compte, un bot qui « rentre » à la
 		-- base où il est déjà boucle sans fin (constaté avec le vrai Ollama au J5 : 18 décisions de suite). Après 3, la
@@ -253,6 +289,7 @@ function M.executer(nom, d, entree, meta)
 	entree.resultat = (r.ok and "" or "refus : ") .. texte(r.resume)
 	amebots.journal.completer(nom, entree)
 	noter_recent(nom, outil .. " → " .. entree.resultat)
+	if not r.ok or r.duree ~= "tache" then noter_manque(nom, outil, r.ok, texte(r.resume)) end
 	local suite
 	if not r.ok then
 		amebots.humeur.evenement(nom, "refus", outil)
@@ -311,7 +348,8 @@ local function envoyer(a)
 	if meta.parole_seule then
 		evenements = { evenements[1] .. " (Tu es en pause : seul « dire » compte ; action : attendre.)" }
 	end
-	local humeur = amebots.cfg.emotions and { phrase = amebots.humeur.phrase(nom, true), choix = amebots.humeur.CHOIX }
+	local humeur = amebots.cfg.emotions and { phrase = amebots.humeur.phrase(nom, true), choix = amebots.humeur.CHOIX,
+		liens = amebots.relations.lignes(nom, meta.interlocuteur) }
 		or nil
 	local usr = prompt.utilisateur(etat, amebots.consignes.pour(nom),
 		memoire.selectionner(memoire.liste(nom), a.evenements[1], os.time(), 6),
@@ -385,10 +423,10 @@ local function envoyer(a)
 end
 
 -- Causerie (SPEC §6.7) : un bot va parler à un autre. Personne n'est dérangé pour cela s'il a déjà une décision en
--- attente. Renvoie vrai si une conversation part.
-local causeries, prochaine_causerie
+-- attente. seuil (facultatif) : seulement si quelqu'un en a au moins cette envie. Renvoie vrai si une causerie part.
+local causeries, prochaine_causerie, prochain_regard
 
-function M.causer()
+function M.causer(seuil)
 	causeries = causeries or amebots.causerie.nouvelle()
 	local candidats = {}
 	for _, fi in ipairs(amebots.fiches.liste) do
@@ -398,11 +436,20 @@ function M.causer()
 			local souvenirs = memoire.liste(nom)
 			candidats[#candidats + 1] = { nom = nom, surnom = fi.surnom, libre = amebots.dialogue.peut_initier(nom),
 				peine = amebots.humeur.peine(nom), humeur = amebots.humeur.phrase(nom), travail = b(nom).travail,
+				force = amebots.humeur.force(nom), besoin = besoin(nom),
+				lien = function(autre) return amebots.relations.sujet_avec(nom, autre) end,
+				confidence = function(autre) return amebots.relations.a_confier(nom, autre) end,
 				souvenir = #souvenirs > 0 and souvenirs[#souvenirs].texte or nil }
 		end
 	end
-	local c = amebots.causerie.lancer(causeries, candidats, maintenant())
-	return c ~= nil and M.declencher(c.de, 4, c.evenement, { interlocuteur = c.a, causerie = true })
+	for _, x in ipairs(candidats) do -- un ami présent à qui se confier ?
+		for _, y in ipairs(candidats) do x.sur_le_coeur = x.sur_le_coeur or x.confidence(y.nom) ~= nil end
+	end
+	local c = amebots.causerie.lancer(causeries, candidats, maintenant(), seuil)
+	local parti = c ~= nil and M.declencher(c.de, 4, c.evenement, { interlocuteur = c.a,
+		causerie = c.taquin and "taquinerie" or true })
+	if parti and c.sur then amebots.relations.confie(c.de, c.sur) end
+	return parti
 end
 
 -- Chaque seconde (boucle.lua) : réflexions d'inactivité, puis envoi de ce que la file permet. Ollama absent, ou un
@@ -442,6 +489,10 @@ function M.pas()
 		prochaine_causerie = prochaine_causerie or t + cfg.causerie
 		if t >= prochaine_causerie and not lag then
 			prochaine_causerie = t + (M.causer() and cfg.causerie or 60) -- personne de libre : on réessaie bientôt
+		elseif t >= prochaine_causerie - cfg.causerie * 2 / 3 and t >= (prochain_regard or 0) and not lag then
+			-- une émotion ou un besoin pressant n'attend pas l'heure : dès le tiers de l'intervalle
+			prochain_regard = t + 10
+			if M.causer(amebots.causerie.VIVE) then prochaine_causerie = t + cfg.causerie end
 		end
 	end
 	local limites = { paralleles = cfg.ollama_paralleles, max_appels_minute = cfg.max_appels_minute }

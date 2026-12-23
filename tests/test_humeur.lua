@@ -195,6 +195,18 @@ T.describe("humeur : dans la vie des bots", function()
 		T.contains(recus[1].messages[2].content, "on t'a fait un compliment")
 	end)
 
+	T.it("envie d'en parler : l'ennui pèse moitié moins ; en parler soulage", function()
+		banc(attendre())
+		amebots.etat.bot(amebots.e, PIOCHE).humeur = { t = os.time(), v = { ennui = 100, joie = 30 }, causes = {} }
+		T.eq(amebots.humeur.force(PIOCHE), 50)
+		T.eq(amebots.humeur.dominante(PIOCHE), "ennui")
+		amebots.humeur.soulager(PIOCHE)
+		T.eq(humeur(PIOCHE).v.ennui, 50)
+		T.eq(amebots.humeur.force(PIOCHE), 25)
+		amebots.etat.bot(amebots.e, PIOCHE).humeur = { t = os.time(), v = { peur = 80 }, causes = {} }
+		T.eq(amebots.humeur.force(PIOCHE), 80)
+	end)
+
 	T.it("ton : mots entiers ; le reproche l'emporte ; une phrase ordinaire ne touche pas", function()
 		T.env({ settings = REGLAGES })
 		local function ton(s) return H.ton_de(amebots.normaliser(s), amebots.dialogue.mot) end
@@ -230,7 +242,7 @@ end)
 T.describe("humeur : la sécurité n'en dépend pas", function()
 	T.it("seuls l'Esprit, la santé, le dialogue et /amebots status la connaissent", function()
 		local permis = { ["init.lua"] = true, ["humeur.lua"] = true, ["sante.lua"] = true, ["dialogue.lua"] = true,
-			["admin.lua"] = true, ["esprit/esprit.lua"] = true }
+			["admin.lua"] = true, ["esprit/esprit.lua"] = true, ["relations.lua"] = true }
 		local p = io.popen('cd "' .. ROOT .. '" && grep -l "humeur" *.lua corps/*.lua esprit/*.lua outils/*.lua plans/*.lua')
 		local vus = 0
 		for f in p:lines() do

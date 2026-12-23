@@ -108,5 +108,6 @@ et hauteur des rebords.
 ## 7. Bulles d'émotion
 Le visage blanc ne change jamais. Une émotion se voit dans une bulle 16 × 16 au-dessus du nametag, avec un symbole et
 jamais un visage : note (joie), étoile (fierté), éclats (colère), « !! » (peur), goutte (tristesse), points de
-suspension (ennui). Dessinées et contrôlées par `tools/make_skins.py` (`textures/amebots_humeur_<clé>.png`, aperçu
+suspension (ennui) ; un cœur (rose) pour un tournant amoureux (`relations.lua`, SPEC §7.8). Dessinées
+et contrôlées par `tools/make_skins.py` (`textures/amebots_humeur_<clé>.png`, aperçu
 `tests/_tmp/peaux/bulles.png`) ; comportement : `docs/SPEC.md` §7.7.

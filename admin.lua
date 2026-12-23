@@ -315,6 +315,17 @@ function sous.consignes(_, _, args)
 	return true, #t > 0 and table.concat(t, "\n") or S("Aucune consigne.")
 end
 
+function sous.liens(_, _, args)
+	local liste = args ~= "" and cibles(args) or fiches().liste
+	if not liste then return false, S("Bot inconnu : @1", nettoyer(args, 40)) end
+	local t = {}
+	for _, f in ipairs(liste) do
+		local l = amebots.relations.cahier(f.nom)
+		if #l > 0 then t[#t + 1] = f.surnom .. " → " .. table.concat(l, "\n    ") end
+	end
+	return true, #t > 0 and table.concat(t, "\n") or S("Aucun lien pour l'instant.")
+end
+
 function sous.oublie(nom, _, args)
 	local f = amebots.trouver(args)
 	if not f then return false, S("Usage : /amebots oublie <bot>") end
@@ -349,8 +360,8 @@ local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous
 	.. "zone ouvrir <bot> <type> <x,y,z> <x,y,z> [invités] | zone liste [bot] | zone fermer <id> | "
 	.. "repere <nom> <x,y,z> | repere retirer <nom> | repere liste | annuler <bot> <minutes> | "
 	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
-	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | oublie <bot> | validations | "
-	.. "valider <id> | refuser <id> [raison]")
+	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | liens [bot] | oublie <bot> | "
+	.. "validations | valider <id> | refuser <id> [raison]")
 
 -- Pause d'un bot (aussi par les mots-clés d'arrêt du chat, dialogue.lua).
 M.pauser = pause_un
