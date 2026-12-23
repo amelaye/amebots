@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 3
+local PARTIES = 5
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local steps, partie_courante = {}, nil
 local function partie(n)
@@ -450,6 +450,7 @@ local INGE, TREUIL, GALENE, SILLON = "AmeBot-Inge1", "AmeBot-Inge2", "AmeBot-Min
 
 local function pos_de(bot) return amebots.presence.entite.objet(bot):get_pos() end
 
+partie(1) -- déplacements et santé : une seule fois, les autres parties n'en dépendent pas
 step("marche", function(next_step)
 	local fin
 	poser_corps(PIOCHE, { x = 2, y = 9.5, z = -2 })
@@ -857,6 +858,282 @@ step("construire_formes (J6)", function(next_step)
 		check(noeud({ x = 23, y = 10, z = -16 }) == "air", "l'arche a percé le passage dans le mur sud")
 		next_step()
 	end)
+end)
+
+partie(4)
+-- J7b. La ferme de Sillon, avec les VRAIS farming redo, mobs_redo et mobs_animal. Deux étapes indépendantes : la terre
+-- (cueillette, champ : houe, rigole, eau puisée, clôture ; semis, récolte, garde-manger, soins) et les bêtes (enclos,
+-- apprivoisement, un agneau, laine, une brebis ramenée). La vache d'alice n'est jamais touchée ni enfermée.
+local FERME = { bot = "AmeBot-Fermier1", x1 = -46, x2 = -23, z1 = -22, z2 = 10, y = 8 }
+FERME.sac = function(nom)
+	local n = 0
+	for _, p in ipairs(amebots.actions.inventaire.get(FERME.bot):get_list("main")) do
+		if p:get_name() == nom then n = n + p:get_count() end
+	end
+	return n
+end
+FERME.sain = function() return amebots.etat.actif(amebots.e, FERME.bot) end
+FERME.lancer = function(outil, args, delai, suite)
+	local fin, pourquoi
+	local r = amebots.esprit.outils(amebots.fiches.par_nom[FERME.bot]).defs[outil].executer(FERME.bot, args,
+		function(ok, raison) fin, pourquoi = ok, raison end)
+	if not r.ok or r.duree ~= "tache" then return suite(r.ok and "instant" or false, plain(tostring(r.resume))) end
+	wait_for(function() return fin ~= nil end, delai, function() suite(fin, plain(tostring(pourquoi))) end)
+end
+-- Un pré plat de z1 à z2, la zone de ferme, et ce sac pour Sillon.
+FERME.preparer = function(z1, z2, piles)
+	local X1, X2, Y = FERME.x1, FERME.x2, FERME.y
+	core.load_area({ x = X1 - 2, y = 0, z = z1 - 2 }, { x = X2 + 2, y = 40, z = z2 + 2 })
+	for x = X1 - 1, X2 + 1 do
+		for z = z1 - 1, z2 + 1 do
+			for y = Y - 3, Y + 24 do
+				local voulu = y < Y and "default:dirt" or y == Y and "default:dirt_with_grass" or "air"
+				if noeud({ x = x, y = y, z = z }) ~= voulu then core.set_node({ x = x, y = y, z = z }, { name = voulu }) end
+			end
+		end
+	end
+	core.set_timeofday(0.4)
+	if not FERME.sain() then tape("itest_admin", "/amebots reprendre Sillon") end
+	if not amebots.zones.zone_de_travail(FERME.bot, { x = X1, y = Y, z = FERME.z1 }) then
+		check(tape("itest_admin", ("/amebots zone ouvrir Sillon ferme %d,4,%d %d,19,%d"):format(X1, FERME.z1, X2, FERME.z2))
+			:find("ouverte", 1, true) ~= nil, "zone de ferme ouverte")
+	end
+	local inv = amebots.actions.inventaire.get(FERME.bot)
+	for i = 1, 32 do inv:set_stack("main", i, "") end
+	for _, p in ipairs(piles) do inv:add_item("main", p) end
+end
+
+step("la terre (J7b)", function(next_step)
+	local Y, sac, sain, lancer = FERME.y, FERME.sac, FERME.sain, FERME.lancer
+	local suite = {}
+	local function puis(f) suite[#suite + 1] = f end
+	local function avancer()
+		local f = table.remove(suite, 1)
+		if f then f() else next_step() end
+	end
+	FERME.preparer(FERME.z1, -2, { "farming:hoe_steel", "bucket:bucket_empty", "default:fence_wood 40",
+		"doors:gate_wood_closed", "farming:seed_wheat 40", "farming:bread 6", "default:chest_locked" })
+	poser_corps(FERME.bot, { x = -34, y = Y + 1.5, z = -14 })
+	-- des herbes, et le blé d'un autre sur une terre labourée ; une mare de trois sources
+	for x = -38, -31 do core.set_node({ x = x, y = Y + 1, z = -18 }, { name = "default:grass_5" }) end
+	core.set_node({ x = -34, y = Y, z = -20 }, { name = "farming:soil" })
+	core.set_node({ x = -34, y = Y + 1, z = -20 }, { name = "farming:wheat_8", param2 = 3 })
+	for x = -28, -26 do core.set_node({ x = x, y = Y, z = -20 }, { name = "default:water_source" }) end
+	local champ_y = { x = -34, z = -8 }
+
+	puis(function()
+		lancer("cueillir", { lieu = { x = -34, y = Y + 1, z = -18 }, rayon = 6, quoi = "graines" }, 60, function(ok, r)
+			local reste = #core.find_nodes_in_area({ x = -40, y = Y + 1, z = -18 }, { x = -28, y = Y + 1, z = -18 },
+				{ "group:grass" })
+			check(ok == true and reste == 0, "cueillir : toutes les hautes herbes (" .. r .. ")")
+			check(noeud({ x = -34, y = Y + 1, z = -20 }) == "farming:wheat_8", "le blé d'un autre, sur sa terre, est intact")
+			avancer()
+		end)
+	end)
+	puis(function()
+		lancer("amenager_champ", { lieu = { x = champ_y.x, y = Y + 1, z = champ_y.z }, largeur = 9, profondeur = 7 }, 150,
+			function(ok, r)
+				local terre, eau, trous = 0, 0, 0
+				for x = -38, -30 do
+					for z = -11, -5 do
+						local n = noeud({ x = x, y = Y, z = z })
+						if core.get_item_group(n, "soil") >= 2 then terre = terre + 1 end
+						if core.get_item_group(n, "water") > 0 then eau = eau + 1 end
+					end
+				end
+				for x = -39, -29 do
+					for z = -12, -4 do
+						if (x == -39 or x == -29 or z == -12 or z == -4)
+								and core.get_item_group(noeud({ x = x, y = Y + 1, z = z }), "fence") == 0 then
+							trous = trous + 1
+						end
+					end
+				end
+				check(ok == true and terre == 54, ("champ labouré : %d cases sur 54 (%s)"):format(terre, r))
+				check(eau == 9, ("rigole pleine d'une seule source puisée à la mare (%d cases d'eau sur 9)"):format(eau))
+				check(trous == 0, ("clôture du champ sans trou (%d)"):format(trous))
+				check(sain(), "ni refus grave ni sentinelle (houe et seau écrivent le monde eux-mêmes)")
+				avancer()
+			end)
+	end)
+	puis(function()
+		lancer("semer", { champ = 1, culture = "farming:seed_wheat" }, 90, function(ok, r)
+			local n = #core.find_nodes_in_area({ x = -38, y = Y + 1, z = -11 }, { x = -30, y = Y + 1, z = -5 },
+				{ "group:growing", "group:plant" })
+			check(ok == true and n >= 40, ("semer : %d cases de blé (%s)"):format(n, r))
+			check(sain(), "semer : la sentinelle reconnaît les graines")
+			avancer()
+		end)
+	end)
+	puis(function()
+		poser_corps(FERME.bot, { x = -34, y = Y + 1.5, z = -7 })
+		wait_for(function()
+			return #core.find_nodes_in_area({ x = -38, y = Y + 1, z = -11 }, { x = -30, y = Y + 1, z = -5 },
+				{ "farming:wheat_8" }) >= 10
+		end, 150, function(mur)
+			local avant = sac("farming:wheat")
+			check(mur == true, "le blé mûrit sur la terre mouillée par la rigole")
+			lancer("recolter", { champ = 1 }, 120, function(ok, r)
+				check(ok == true and sac("farming:wheat") > avant, ("récolté : %d blés (%s)"):format(
+					sac("farming:wheat") - avant, r))
+				check(#core.find_nodes_in_area({ x = -38, y = Y + 1, z = -11 }, { x = -30, y = Y + 1, z = -5 },
+					{ "group:growing" }) >= 10, "et replanté")
+				avancer()
+			end)
+		end)
+	end)
+	puis(function()
+		amebots.presence.retour_base(FERME.bot)
+		core.after(1.5, function()
+			lancer("coffre", { operation = "deposer", objet = "farming:bread", quantite = 4 }, 60, function(ok, r)
+				local p = amebots.coffre.position()
+				check(ok == true and p ~= nil and noeud(p):find("chest_locked", 1, true) ~= nil
+					and amebots.zones.reperes()["garde-manger"] ~= nil, "garde-manger posé à la base et garni (" .. r .. ")")
+				if not p then return avancer() end
+				check(amebots.coffre.contenu()["farming:bread"] == 4 and sac("farming:bread") == 2, "4 pains déposés, 2 gardés")
+				-- Pioche, blessé, sans rien à manger, passe à côté
+				local ip = amebots.actions.inventaire.get(PIOCHE)
+				for i, pile in ipairs(ip:get_list("main")) do
+					if amebots.sante.soin_de(pile:get_name()) then ip:set_stack("main", i, "") end
+				end
+				if not amebots.etat.actif(amebots.e, PIOCHE) then tape("itest_admin", "/amebots reprendre Pioche") end
+				amebots.presence.retour_base(PIOCHE)
+				amebots.etat.bot(amebots.e, PIOCHE).pv = 6
+				wait_for(function() return amebots.sante.pv(PIOCHE) >= 10 end, 10, function()
+					check(amebots.sante.pv(PIOCHE) == 11 and amebots.coffre.contenu()["farming:bread"] == 3,
+						("Pioche blessé se sert au garde-manger et guérit (%d/20)"):format(amebots.sante.pv(PIOCHE)))
+					lancer("soigner", { a = "Pioche" }, 30, function(ok2, r2)
+						check(ok2 == true and amebots.sante.pv(PIOCHE) == 20, "Sillon lui porte à manger (" .. r2 .. ")")
+						avancer()
+					end)
+				end)
+			end)
+		end)
+	end)
+	puis(function()
+		local r = amebots.esprit.outils(amebots.fiches.par_nom[FERME.bot]).defs.inspecter_ferme.executer(FERME.bot, {})
+		check(r.ok and r.resume:find("champ n° ", 1, true) ~= nil and r.resume:find("3 × ", 1, true) ~= nil,
+			"inspecter_ferme : " .. plain(r.resume))
+		check(sain(), "Sillon toujours en service : aucun refus grave aux champs")
+		amebots.disjoncteur.refus_recents[FERME.bot] = nil
+		avancer()
+	end)
+	core.after(2, avancer)
+end)
+
+partie(5)
+step("les bêtes (J7b)", function(next_step)
+	local Y, sac, sain, lancer = FERME.y, FERME.sac, FERME.sain, FERME.lancer
+	local suite = {}
+	local function puis(f) suite[#suite + 1] = f end
+	local function avancer()
+		local f = table.remove(suite, 1)
+		if f then f() else next_step() end
+	end
+	local inv = amebots.actions.inventaire.get(FERME.bot)
+	FERME.preparer(-2, FERME.z2, { "default:fence_wood 60", "doors:gate_wood_closed", "default:grass_1 60",
+		"mobs:shears" })
+	poser_corps(FERME.bot, { x = -33, y = Y + 1.5, z = 4 })
+	-- Le pré reste actif pendant l'étape : sinon le moteur range les bêtes quand Sillon s'éloigne et les recrée à son
+	-- retour, et les références de CE test ne valent plus rien (constaté le 2026-12-22). Les outils de Sillon, eux,
+	-- recensent à chaque fois : la première passe, sans ces blocs, avait bien retrouvé la vache et les brebis.
+	local tenus = {}
+	for x = -48, -32, 16 do for z = -16, 0, 16 do tenus[#tenus + 1] = { x = x, y = 0, z = z } end end
+	for _, p in ipairs(tenus) do core.forceload_block(p, true) end
+	local alice, brebis, numero = nil, {}, nil
+	local ENCLOS = { lieu = { x = -33, y = Y + 1, z = 4 }, largeur = 11, profondeur = 11, espece = "mouton" }
+
+	puis(function() -- les blocs sont actifs : elles broutent sans bouger jusqu'à ce que la clôture soit fermée
+		alice = core.add_entity({ x = -34, y = Y + 1, z = 4 }, "mobs_animal:cow"):get_luaentity()
+		alice.tamed, alice.owner, alice.order = true, "alice", "stand"
+		for i = 1, 2 do
+			brebis[i] = core.add_entity({ x = -36 + 3 * i, y = Y + 2, z = 6 }, "mobs_animal:sheep_white"):get_luaentity()
+			brebis[i].order = "stand"
+		end
+		avancer()
+	end)
+
+	puis(function()
+		poser_corps(FERME.bot, { x = -33, y = Y + 1.5, z = 4 })
+		lancer("construire_enclos", ENCLOS, 60, function(ok, r)
+			check(ok == false and r:find("alice", 1, true) ~= nil and noeud({ x = -38, y = Y + 1, z = -1 }) == "air",
+				"enclos refusé : la vache d'alice est dans le pré (" .. r .. ")")
+			alice.object:set_pos({ x = -43, y = Y + 1, z = 4 })
+			avancer()
+		end)
+	end)
+	puis(function()
+		lancer("construire_enclos", ENCLOS, 120, function(ok, r)
+			local trous = 0
+			for x = -38, -28 do
+				for z = -1, 9 do
+					if (x == -38 or x == -28 or z == -1 or z == 9)
+							and core.get_item_group(noeud({ x = x, y = Y + 1, z = z }), "fence") == 0 then trous = trous + 1 end
+				end
+			end
+			check(ok == true and trous == 0, ("enclos fermé autour des brebis sauvages, %d trou (%s)"):format(trous, r))
+			for _, b in ipairs(brebis) do b.order = "" end
+			numero = tonumber(r:match("n° (%d+)")) or 1
+			check(r:find("2 bête(s) sauvage(s)", 1, true) ~= nil, "les deux brebis sauvages sont dedans")
+			avancer()
+		end)
+	end)
+	puis(function()
+		lancer("apprivoiser", { espece = "mouton", rayon = 8 }, 90, function(ok, r)
+			check(ok == true and brebis[1].owner == FERME.bot and brebis[2].owner == FERME.bot,
+				"deux brebis apprivoisées à l'herbe, par le vrai on_rightclick (" .. r .. ")")
+			check(alice.owner == "alice" and (alice.food or 0) == 0, "la vache d'alice n'a rien reçu")
+			for _, b in ipairs(brebis) do b.horny, b.hornytimer = false, 0 end -- 5 minutes de repos sautées (mobs_redo)
+			avancer()
+		end)
+	end)
+	puis(function()
+		inv:add_item("main", "default:grass_1 40")
+		lancer("nourrir_betes", { enclos = numero, reproduire = true }, 120, function(ok, r)
+			local petits = 0
+			for _, o in ipairs(core.get_objects_in_area({ x = -38, y = Y, z = -1 }, { x = -28, y = Y + 4, z = 9 })) do
+				local e = o:get_luaentity()
+				if e and e.child and e.owner == FERME.bot then petits = petits + 1 end
+			end
+			check(ok == true and petits == 1, ("un agneau est né, à lui (%d ; %s)"):format(petits, r))
+			avancer()
+		end)
+	end)
+	puis(function()
+		lancer("recolter_betes", { enclos = numero, quoi = "laine" }, 90, function(ok, r)
+			check(ok == true and sac("wool:white") >= 2, ("laine tondue et ramassée : %d (%s)"):format(sac("wool:white"), r))
+			avancer()
+		end)
+	end)
+	puis(function()
+		local perdue = core.add_entity({ x = -42, y = Y + 2, z = -2 }, "mobs_animal:sheep_white"):get_luaentity()
+		perdue.tamed, perdue.owner = true, FERME.bot
+		lancer("conduire", { espece = "mouton", enclos = numero }, 90, function(ok, r)
+			local p = perdue.object and perdue.object:get_pos()
+			check(ok == true and p and p.x > -38 and p.x < -28 and p.z > -1 and p.z < 9 and perdue.order ~= "stand",
+				("brebis égarée ramenée dans l'enclos (%s ; %s)"):format(p and core.pos_to_string(vector.round(p)) or "?", r))
+			core.after(6, function()
+				local dehors = 0
+				for _, b in ipairs({ brebis[1], brebis[2], perdue }) do
+					local q = b.object and b.object:get_pos()
+					if not q or q.x < -38.5 or q.x > -27.5 or q.z < -1.5 or q.z > 9.5 then dehors = dehors + 1 end
+				end
+				check(dehors == 0, "aucune brebis ne sort de l'enclos")
+				avancer()
+			end)
+		end)
+	end)
+	puis(function()
+		check(alice.owner == "alice" and (alice.food or 0) == 0 and not alice.gotten and not alice.horny
+			and alice.object:get_pos() ~= nil, "la vache d'alice est là où elle était, intacte")
+		local r = amebots.esprit.outils(amebots.fiches.par_nom[FERME.bot]).defs.inspecter_ferme.executer(FERME.bot, {})
+		check(r.ok and r.resume:find("mouton", 1, true) ~= nil, "inspecter_ferme : " .. plain(r.resume))
+		check(sain(), "Sillon toujours en service : aucun refus grave avec les bêtes")
+		amebots.disjoncteur.refus_recents[FERME.bot] = nil
+		for _, p in ipairs(tenus) do core.forceload_free_block(p, true) end
+		avancer()
+	end)
+	core.after(3, avancer)
 end)
 
 partie(3) -- tout ce qui parle au modèle reste ensemble : check_ollama.py lit les requêtes de cette partie
@@ -1590,6 +1867,50 @@ step("messages fixes traduits", function(next_step)
 	check(core.get_translated_string("en", S("@1 est arrêté.", "Pioche")) == "Pioche is stopped.",
 		"paramètres traduits")
 	next_step()
+end)
+
+-- Émotions et causerie (SPEC §7.7, §6.7) dans le vrai moteur : Galène, après un malaise, montre une bulle accrochée à
+-- son corps ; un autre bot vient lui demander pourquoi, elle répond avec son humeur dans le prompt ; la bulle s'en va.
+local function bulle(bot)
+	local o = amebots.presence.entite.objet(bot)
+	for _, e in ipairs(o and o:get_children() or {}) do
+		local ent = e:get_luaentity()
+		if ent and ent.name == "amebots:bulle" then return e end
+	end
+end
+
+step("émotions et causerie", function(next_step)
+	wait_for(calme, 10, function()
+		local i0, n0 = #captured, {}
+		for _, f in ipairs(amebots.fiches.liste) do n0[f.nom] = n_journal(f.nom) end
+		amebots.humeur.evenement(GALENE, "malaise")
+		local o = bulle(GALENE)
+		local image = o and o:get_properties().textures[1]
+		check(image == "amebots_humeur_peur.png", "malaise : bulle au-dessus de Galène (" .. tostring(image) .. ")")
+		check(tape("itest_admin", "/amebots status Galène"):find("inquiète", 1, true) ~= nil,
+			"/amebots status montre son humeur")
+		check(amebots.esprit.causer(), "une causerie part")
+		wait_for(function() local e = depuis(GALENE, n0[GALENE])[1]; return e and e.resultat end, 20, function()
+			local e, qui = depuis(GALENE, n0[GALENE])[1] or {}, nil
+			for _, f in ipairs(amebots.fiches.liste) do
+				local c = depuis(f.nom, n0[f.nom])[1]
+				if f.nom ~= GALENE and c and c.causerie then qui = c; qui.surnom = f.surnom end
+			end
+			local p = publics_depuis(i0)
+			check(qui ~= nil and qui.evenements[1]:find("Galène a l'air très inquiète : demande-lui pourquoi", 1, true)
+				and contient_une(p, { "Galène, Comment ça va, toi ?" }),
+				"un autre bot lui demande ce qui ne va pas (" .. table.concat(p, " | ") .. ")")
+			check((e.utilisateur or ""):find("# Ton humeur\nTu es très inquiète (tu viens de faire un malaise)", 1, true)
+				and qui and contient_une(p, { qui.surnom .. ", Ça va mieux, merci." }),
+				"Galène répond, son humeur et sa cause dans le prompt")
+			check(e.resultat == "causerie (parole seule)" and next(amebots.taches.en_cours) == nil,
+				"parole seule : aucune tâche lancée")
+			wait_for(function() return bulle(GALENE) == nil end, 12, function(partie_)
+				check(partie_, "la bulle s'en va d'elle-même")
+				next_step()
+			end)
+		end)
+	end)
 end)
 
 partie(nil)

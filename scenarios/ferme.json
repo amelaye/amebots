@@ -1,0 +1,711 @@
+{
+ "description": "Sillon ouvre sa ferme, cueille des graines dans les herbes, laboure un champ avec sa rigole, sème ; apprivoise deux brebis sauvages, clôture le pré autour d'elles et ramène celle qui serait sortie, un agneau naît ; puis récolte, moud, cuit et garnit le garde-manger. La vache d'alice, à côté, n'est jamais touchée (jalon J7b). Des brebis et non des vaches : mobs_redo ne fait naître un veau que si un vrai joueur est dans les parages.",
+ "exigences": "SPEC §7.6, §10.6 (élevage, champs) ; PLAN J7b",
+ "bots": [
+  "Sillon"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 40,
+ "base": "12,5,56",
+ "stade": 3,
+ "faux_ollama": [
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "FERME_1",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ouvrir_zone",
+    "dire": "Bonne terre, ici. J'ouvre la ferme.",
+    "a": "",
+    "action": {
+     "outil": "ouvrir_zone",
+     "args": {
+      "type": "ferme",
+      "lieu": "pre_centre",
+      "largeur": 46,
+      "profondeur": 20
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "pre"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "FERME_2",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) cueillir",
+    "dire": "Les graines d'abord.",
+    "a": "",
+    "action": {
+     "outil": "cueillir",
+     "args": {
+      "lieu": "herbes",
+      "rayon": 8,
+      "quoi": "graines"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) cueillir",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) amenager_champ",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "amenager_champ",
+     "args": {
+      "lieu": "champ_ici",
+      "largeur": 5,
+      "profondeur": 5
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) amenager_champ",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) semer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "semer",
+     "args": {
+      "champ": 1,
+      "culture": "farming:seed_wheat"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) semer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "FERME_ALLER",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "enclos_ici"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "FERME_3",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) apprivoiser",
+    "dire": "Deux brebis sans maître. De l'herbe, et de la patience.",
+    "a": "",
+    "action": {
+     "outil": "apprivoiser",
+     "args": {
+      "espece": "mouton",
+      "rayon": 16
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) apprivoiser",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) construire_enclos",
+    "dire": "Maintenant, la clôture autour d'elles.",
+    "a": "",
+    "action": {
+     "outil": "construire_enclos",
+     "args": {
+      "lieu": "enclos_ici",
+      "largeur": 13,
+      "profondeur": 11,
+      "espece": "mouton"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) construire_enclos",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) conduire",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "conduire",
+     "args": {
+      "espece": "mouton",
+      "enclos": 2
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) conduire",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "FERME_4",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) nourrir_betes",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "nourrir_betes",
+     "args": {
+      "enclos": 2,
+      "reproduire": true
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) nourrir_betes",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) recolter_betes",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "recolter_betes",
+     "args": {
+      "enclos": 2,
+      "quoi": "laine"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) recolter_betes",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "FERME_5",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) recolter",
+    "dire": "Le blé est mûr.",
+    "a": "",
+    "action": {
+     "outil": "recolter",
+     "args": {
+      "champ": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) recolter",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) fabriquer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "fabriquer",
+     "args": {
+      "objet": "farming:flour",
+      "quantite": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) fabriquer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) rentrer",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "rentrer",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) rentrer",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) cuire",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "cuire",
+     "args": {
+      "objet": "farming:flour",
+      "quantite": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) cuire",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) coffre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "coffre",
+     "args": {
+      "operation": "deposer",
+      "objet": "farming:bread"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) coffre",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) inspecter_ferme",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "inspecter_ferme",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) inspecter_ferme",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Du pain au garde-manger. Venez manger.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tSillon\tfarming:hoe_steel 1",
+    "objet\tSillon\tbucket:bucket_empty 1",
+    "objet\tSillon\tdefault:fence_wood 70",
+    "objet\tSillon\tdoors:gate_wood_closed 2",
+    "objet\tSillon\tmobs:shears 1",
+    "objet\tSillon\tfarming:mortar_pestle 1",
+    "objet\tSillon\tdefault:furnace 1",
+    "objet\tSillon\tdefault:coal_lump 2",
+    "objet\tSillon\tdefault:chest_locked 1",
+    "objet\tSillon\tdefault:grass_1 40",
+    "jour\tSillon\t",
+    "entree\tSillon\t26,58 8 pre"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "repère pre :"
+    }
+   },
+   "delai": 40,
+   "nom": "le lieu de la ferme est prêt"
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, FERME_1 : ouvre une ferme et va voir le pré"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche terminée : aller",
+     "depuis": "debut"
+    }
+   },
+   "delai": 60,
+   "nom": "Sillon a ouvert sa ferme et y est allé"
+  },
+  {
+   "monde": [
+    "remplir\tSillon\t1,-4,-11 26,-2,11 default:dirt",
+    "remplir\tSillon\t1,-1,-11 26,-1,11 default:dirt_with_grass",
+    "remplir\tSillon\t1,0,-11 26,5,11 air",
+    "remplir\tSillon\t1,6,-11 26,11,11 air"
+   ]
+  },
+  {
+   "pause": 5
+  },
+  {
+   "monde": [
+    "poser\tSillon\t14,0,6 default:grass_5",
+    "poser\tSillon\t14,0,7 default:grass_5",
+    "poser\tSillon\t14,0,8 default:grass_5",
+    "poser\tSillon\t14,0,9 default:grass_5",
+    "poser\tSillon\t15,0,6 default:grass_5",
+    "poser\tSillon\t15,0,7 default:grass_5",
+    "poser\tSillon\t15,0,8 default:grass_5",
+    "poser\tSillon\t15,0,9 default:grass_5",
+    "poser\tSillon\t16,0,6 default:grass_5",
+    "poser\tSillon\t16,0,7 default:grass_5",
+    "poser\tSillon\t16,0,8 default:grass_5",
+    "poser\tSillon\t16,0,9 default:grass_5",
+    "poser\tSillon\t17,0,6 default:grass_5",
+    "poser\tSillon\t17,0,7 default:grass_5",
+    "poser\tSillon\t17,0,8 default:grass_5",
+    "poser\tSillon\t17,0,9 default:grass_5",
+    "poser\tSillon\t18,0,6 default:grass_5",
+    "poser\tSillon\t18,0,7 default:grass_5",
+    "poser\tSillon\t18,0,8 default:grass_5",
+    "poser\tSillon\t18,0,9 default:grass_5",
+    "poser\tSillon\t19,0,6 default:grass_5",
+    "poser\tSillon\t19,0,7 default:grass_5",
+    "poser\tSillon\t19,0,8 default:grass_5",
+    "poser\tSillon\t19,0,9 default:grass_5",
+    "poser\tSillon\t20,0,6 default:grass_5",
+    "poser\tSillon\t20,0,7 default:grass_5",
+    "poser\tSillon\t20,0,8 default:grass_5",
+    "poser\tSillon\t20,0,9 default:grass_5",
+    "poser\tSillon\t21,0,6 default:grass_5",
+    "poser\tSillon\t21,0,7 default:grass_5",
+    "poser\tSillon\t21,0,8 default:grass_5",
+    "poser\tSillon\t21,0,9 default:grass_5",
+    "poser\tSillon\t22,0,6 default:grass_5",
+    "poser\tSillon\t22,0,7 default:grass_5",
+    "poser\tSillon\t22,0,8 default:grass_5",
+    "poser\tSillon\t22,0,9 default:grass_5",
+    "poser\tSillon\t23,0,6 default:grass_5",
+    "poser\tSillon\t23,0,7 default:grass_5",
+    "poser\tSillon\t23,0,8 default:grass_5",
+    "poser\tSillon\t23,0,9 default:grass_5",
+    "poser\tSillon\t18,-1,8 default:dirt_with_grass herbes",
+    "poser\tSillon\t7,-1,6 default:dirt_with_grass champ_ici",
+    "poser\tSillon\t17,-1,-4 default:dirt_with_grass enclos_ici",
+    "poser\tSillon\t16,-1,3 default:water_source",
+    "poser\tSillon\t17,-1,3 default:water_source",
+    "poser\tSillon\t18,-1,3 default:water_source"
+   ]
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, FERME_2 : des graines, un champ, et sème"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche terminée : semer",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "graines cueillies, champ labouré, blé semé"
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, FERME_ALLER : il y a des brebis au pré"
+   ]
+  },
+  {
+   "pause": 12
+  },
+  {
+   "monde": [
+    "bete\tSillon\t2,0,1 mobs_animal:sheep_white",
+    "bete\tSillon\t-2,0,1 mobs_animal:sheep_white",
+    "bete\tSillon\t7,0,12 mobs_animal:cow alice"
+   ]
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, FERME_3 : un enclos pour ces brebis"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche terminée : conduire",
+     "depuis": "debut"
+    }
+   },
+   "delai": 120,
+   "nom": "brebis apprivoisées, pré clôturé, égarées ramenées"
+  },
+  {
+   "monde": [
+    "repos\tSillon\t"
+   ]
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, FERME_4 : fais grandir le troupeau"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche (terminée|échouée) : recolter_betes",
+     "depuis": "debut"
+    }
+   },
+   "delai": 120,
+   "nom": "agneau et laine"
+  },
+  {
+   "monde": [
+    "jour\tSillon\t"
+   ]
+  },
+  {
+   "pause": 15
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, FERME_5 : récolte, et du pain au garde-manger"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "résultat de inspecter_ferme",
+     "depuis": "debut"
+    }
+   },
+   "delai": 150,
+   "nom": "récolte, farine, pain cuit, garde-manger garni"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^cueillir$",
+     "resultat": "plante"
+    }
+   },
+   "nom": "il cueille les hautes herbes"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche terminée : amenager_champ \\(champ n° 1 : 20 case"
+    }
+   },
+   "nom": "champ de 5 × 5 : 20 cases labourées et une rigole"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "enclos n° 2 fermé \\(moutons\\), 0 bête\\(s\\) sauvage\\(s\\) et 2 à toi|2 moutons (déjà )?dans (l'|ton )enclos|[12] moutons? dans l'enclos n° 2"
+    }
+   },
+   "nom": "les deux brebis sont dans l'enclos fermé"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "2 moutons? apprivoisée?"
+    }
+   },
+   "nom": "deux brebis apprivoisées à l'herbe"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "1 petit\\(s\\) né"
+    }
+   },
+   "nom": "un agneau est né"
+  },
+  {
+   "verifier": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche terminée : recolter_betes \\(récolté : \\d+ × "
+    }
+   },
+   "nom": "laine tondue"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^inspecter_ferme$",
+     "resultat": "garde-manger : \\d+ × (Pain|Bread)"
+    }
+   },
+   "nom": "du pain au garde-manger"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Sillon",
+     "pause": false
+    }
+   },
+   "mode": "toujours",
+   "nom": "ni refus grave en série, ni quarantaine, ni pause"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  }
+ ]
+}

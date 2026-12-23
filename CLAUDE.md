@@ -146,11 +146,13 @@ amebots/                   -- le dépôt EST le mod
     memoire.lua            --   conversation entendue, souvenirs, consignes
     generatif.lua          --   appels longs : conception (bâtiment, installation), rêverie, bilan ; carnets
   dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique
+  causerie.lua             -- causeries entre bots : qui parle à qui, de quoi (SPEC §6.7) ; parole seule
   langue.lua               -- détection locale de la langue (français, anglais), jamais par le modèle
   consignes.lua            -- consignes permanentes de l'administratrice (toujours dans le prompt)
   validations.lua          -- demandes de validation des bots, décidées par l'administratrice
   collab.lua               -- tableau des commandes (objets et travaux), livraisons, projets
   ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
+  humeur.lua               -- émotions simulées : naissent de faits, s'estompent, colorent le ton et la bulle (SPEC §7.7)
   sante.lua                -- points de vie des bots, dégâts, soins par la nourriture, malaise (SPEC §7.6)
   outils/                  -- implémentation des outils de docs/OUTILS.md (communs, savoir, construction, conception,
                            --   machines, rail, mine, ferme, télésièges)

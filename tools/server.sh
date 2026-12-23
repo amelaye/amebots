@@ -61,10 +61,13 @@ prepare() {
 	for m in "$ROOT"/.deps/mods/*; do
 		[ -d "$m" ] && ln -s "$m" "$WORLD/worldmods/$(basename "$m")"
 	done
-	# Digtron (J7) : lu dans ../Awards/.audit_src s'il n'est pas dans .deps (comme tests/integration/run.sh)
-	if [ ! -d "$ROOT/.deps/mods/digtron" ] && [ -d "$ROOT/../Awards/.audit_src/digtron" ]; then
-		ln -s "$ROOT/../Awards/.audit_src/digtron" "$WORLD/worldmods/digtron"
-	fi
+	# Digtron (J7), farming redo et bêtes (J7b) : lus dans ../Awards/.audit_src s'ils ne sont pas dans .deps (comme
+	# tests/integration/run.sh)
+	for m in digtron farming mobs mobs_animal; do
+		if [ ! -d "$ROOT/.deps/mods/$m" ] && [ -d "$ROOT/../Awards/.audit_src/$m" ]; then
+			ln -s "$ROOT/../Awards/.audit_src/$m" "$WORLD/worldmods/$m"
+		fi
+	done
 	[ -f "$WORLD/world.mt" ] || cat > "$WORLD/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -101,7 +104,11 @@ amebots_ollama_modele_grand = $grand
 amebots_ollama_modele_petit = $petit
 $par_bot
 amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
+amebots_causerie = ${AMEBOTS_CAUSERIE:-900}
 amebots_max_appels_minute = ${AMEBOTS_APPELS_MINUTE:-3}
+# secondes par stade de culture (farming redo : 200) ; 32 blocs gardés chargés, comme conseillé en production
+farming_stage_length = ${AMEBOTS_STADE:-200}
+max_forceloaded_blocks = 32
 amebots_lag_max = ${AMEBOTS_LAG_MAX:-0.5}
 amebots_territoire = -96,-96,96,96
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)

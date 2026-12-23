@@ -16,6 +16,15 @@ function M.naturel(d)
 		or (g.grass or 0) > 0 or (g.snowy or 0) > 0
 end
 
+-- Plante (herbe, fleur, culture, jeune pousse) : ce qu'une cueillette peut prendre. Jamais le sol, un tronc ni des
+-- feuilles.
+function M.plante(d)
+	local g = groupes(d)
+	if (g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.soil or 0) > 0 then return false end
+	return (g.flora or 0) > 0 or (g.grass or 0) > 0 or (g.dry_grass or 0) > 0 or (g.junglegrass or 0) > 0
+		or (g.flower or 0) > 0 or (g.plant or 0) > 0 or (g.growing or 0) > 0 or (g.mushroom or 0) > 0
+end
+
 function M.liquide(d)
 	local g = groupes(d)
 	return (g.water or 0) > 0 or (g.lava or 0) > 0 or (d and d.liquidtype ~= nil and d.liquidtype ~= "none")

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
-# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1|2|3 : une partie seulement, avec
+# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1|2|3|4|5 : une partie seulement, avec
 # son dossier et ses ports (lancées ensemble par parties.sh).  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
 # Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
 # Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PARTIE=${AMEBOTS_ITEST_PARTIE:-}
 case "$PARTIE" in
 	"") WORK="$ROOT/tests/_tmp/itest"; PORT=30997; OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498} ;;
-	1|2|3) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30990 + PARTIE)); OLLAMA_PORT=$((11490 + PARTIE)) ;;
-	*) echo "AMEBOTS_ITEST_PARTIE : 1, 2 ou 3"; exit 1 ;;
+	1|2|3|4|5) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30990 + PARTIE)); OLLAMA_PORT=$((11490 + PARTIE)) ;;
+	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 5"; exit 1 ;;
 esac
 SRV=$("$ROOT/tools/luanti_bin.sh") || exit 1
 [ -d "$ROOT/.deps/games/minetest" ] || { echo "dépendances absentes : make deps"; exit 1; }
@@ -25,10 +25,13 @@ ln -s "$ROOT/tests/integration/amebots_itest" "$W/worldmods/amebots_itest"
 for m in "$ROOT"/.deps/mods/*; do
 	[ -d "$m" ] && ln -s "$m" "$W/worldmods/$(basename "$m")"
 done
-# Digtron (J7) : le vrai mod, lu dans ../Awards/.audit_src s'il n'est pas dans .deps (AMEBOTS_EXTRA_MODS=digtron make deps)
-if [ ! -d "$ROOT/.deps/mods/digtron" ] && [ -d "$ROOT/../Awards/.audit_src/digtron" ]; then
-	ln -s "$ROOT/../Awards/.audit_src/digtron" "$W/worldmods/digtron"
-fi
+# Vrais mods lus dans ../Awards/.audit_src s'ils ne sont pas dans .deps (AMEBOTS_EXTRA_MODS="…" make deps) : Digtron
+# (J7) ; farming redo (il remplace celui de minetest_game), mobs_redo et mobs_animal (J7b)
+for m in digtron farming mobs mobs_animal; do
+	if [ ! -d "$ROOT/.deps/mods/$m" ] && [ -d "$ROOT/../Awards/.audit_src/$m" ]; then
+		ln -s "$ROOT/../Awards/.audit_src/$m" "$W/worldmods/$m"
+	fi
+done
 cat > "$W/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -59,10 +62,17 @@ amebots_ollama_modele_treuil = amebots-treuil:fake
 # délai court (faux Ollama muet 6 s) ; pas de réflexion d'inactivité pendant le test ; pas de plafond gênant
 amebots_ollama_timeout = 3
 amebots_reflexion_inactif = 3600
+# causeries : seulement celle que le test lance
+amebots_causerie = 0
 amebots_max_appels_minute = 60
 # un mod présent caché, hors liste noire (J6b) : ses objets (les sacs d'unified_inventory) ne doivent jamais
 # apparaître dans ce que les bots feuillettent
 amebots_mods_caches = friandises,paleocave,unified_inventory
+# ferme (J7b) : cultures rapides (un stade toutes les 3 s environ) ; aucune bête que celles du test
+farming_stage_length = 3
+mobs_spawn = false
+# conseillé en production : 32 (SPEC §3.6) ; le test de la ferme en garde 6 de plus
+max_forceloaded_blocks = 40
 EOF
 
 # Par parties, trois serveurs démarrent ensemble : le lag de leur démarrage met des minutes à s'effacer de la mesure du

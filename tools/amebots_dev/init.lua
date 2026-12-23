@@ -9,6 +9,10 @@
 --                                 pieds du bot : ce n'est jamais une action du bot
 --   remplir<TAB>bot<TAB>x,y,z x,y,z nœud   la nature encore : une boîte (4 000 blocs au plus) remplie d'un seul nœud,
 --                                 pour une roche connue là où la carte a des grottes, de l'eau ou de la lave
+--   bete<TAB>bot<TAB>x,y,z entité [maître]   une bête, sauvage ou à quelqu'un, à cette distance des pieds du bot
+--   repos<TAB>bot                les bêtes autour du bot ont eu leurs 5 minutes de repos (entre deux petits)
+--   sante<TAB>bot<TAB>n          points de vie du bot (blessé par la nature du test)
+--   jour<TAB>bot                 il fait grand jour (les cultures poussent à la lumière)
 -- Tout passe par les VRAIS callbacks de chat, y compris celui du moteur qui exécute les commandes et vérifie les
 -- privilèges : un test ne contourne jamais un contrôle d'autorité.
 -- Boîte de sortie <monde>/amebots_outbox.txt : chaque message de chat émis, « horodatage<TAB>destinataire<TAB>texte »
@@ -356,6 +360,33 @@ local function remplir_nature(nom, reste)
 	end)
 end
 
+local function amener_bete(nom, reste)
+	local dx, dy, dz, entite, maitre = reste:match("^(-?%d+),(-?%d+),(-?%d+) (%S+) ?(%S*)$")
+	local p = pieds_de(nom)
+	if not p or not entite or not core.registered_entities[entite] then
+		return core.log("warning", "[amebots_dev] bete : ordre invalide : " .. nom .. " " .. reste)
+	end
+	local o = core.add_entity({ x = p.x + tonumber(dx), y = p.y + tonumber(dy) + 1, z = p.z + tonumber(dz) }, entite)
+	local e = o and o:get_luaentity()
+	if e and maitre ~= "" then e.tamed, e.owner = true, maitre end
+	core.log("action", ("[amebots_dev] bête : %s %s"):format(entite, maitre ~= "" and ("à " .. maitre) or "sauvage"))
+end
+
+local function reposer(nom)
+	local p = pieds_de(nom)
+	for _, o in ipairs(p and core.get_objects_inside_radius(p, 24) or {}) do
+		local e = o:get_luaentity()
+		if e and e.hornytimer and not e.child then e.horny, e.hornytimer = false, 0 end
+	end
+	core.log("action", "[amebots_dev] bêtes reposées")
+end
+
+local function regler_sante(nom, n)
+	local _, f = pieds_de(nom)
+	if f and tonumber(n) then amebots.etat.bot(amebots.e, f.nom).pv = math.max(1, math.min(20, tonumber(n))) end
+	core.log("action", ("[amebots_dev] santé de %s : %s"):format(nom, n))
+end
+
 local function run_line(line)
 	local kind, a, b = line:match("^(%w+)\t([^\t]*)\t?(.*)$")
 	if kind == "say" and a ~= "" and b ~= "" then
@@ -374,6 +405,14 @@ local function run_line(line)
 		poser_nature(a, b)
 	elseif kind == "remplir" and a ~= "" then
 		remplir_nature(a, b)
+	elseif kind == "bete" and a ~= "" then
+		amener_bete(a, b)
+	elseif kind == "repos" and a ~= "" then
+		reposer(a)
+	elseif kind == "sante" and a ~= "" then
+		regler_sante(a, b)
+	elseif kind == "jour" then
+		core.set_timeofday(0.4)
 	else
 		core.log("warning", "[amebots_dev] ligne ignorée : " .. line)
 	end

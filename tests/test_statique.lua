@@ -43,11 +43,13 @@ T.describe("code du mod (statique)", function()
 		T.eq(#fautes, 0, table.concat(fautes, " ; "))
 	end)
 
-	T.it("inventaire d'un nœud : écrit seulement dans corps/four.lua et corps/digtron.lua (à lui), lu par garde.lua",
+	T.it("inventaire d'un nœud : écrit seulement par le four, le Digtron et l'entrepôt ; lu par garde et annulation",
 		function()
 			local fautes = trouve({ "get_meta%b():get_inventory", "get_inventory%s*%(%s*{%s*type%s*=%s*\"node\"" },
-				{ ["corps/four.lua"] = true, ["corps/digtron.lua"] = true, ["garde.lua"] = true })
+				{ ["corps/four.lua"] = true, ["corps/digtron.lua"] = true, ["garde.lua"] = true,
+					["corps/coffre.lua"] = true, ["annulation.lua"] = true })
 			T.eq(#fautes, 0, table.concat(fautes, " ; "))
+			T.not_contains(lire("annulation.lua"):match("local function coffre_plein.-\nend") or "", "set_")
 			T.not_contains(lire("garde.lua"):match("local function inventaire_plein.-\nend") or "", "set_")
 		end)
 

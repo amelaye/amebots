@@ -31,8 +31,11 @@ end
 -- Pose `objet` (pris dans l'inventaire du bot) en pos. param2 (facultatif) : orientation exacte d'un nœud orientable
 -- (escaliers, dalles, vitres d'un plan) — posé alors par core.item_place_node, qui appelle les mêmes callbacks que la
 -- pose d'un joueur ; une porte garde sa propre pose (deux nœuds, orientée d'après le regard du bot).
+-- attendu (facultatif, J7b) : le nœud que posera l'objet s'il n'a pas le même nom (seau d'eau, légume à planter) ; ces
+-- objets-là écrivent le monde eux-mêmes, sans prévenir les autres mods : la sentinelle compare donc au nœud attendu.
+-- sur (facultatif) : l'objet se pose en visant le bloc d'en dessous (une graine sur la terre labourée).
 -- Renvoie true | false, raison.
-function M.placer(bot, pos, objet, param2)
+function M.placer(bot, pos, objet, param2, attendu, sur)
 	pos = vector.round(pos)
 	local loin = hors_de_portee(bot, pos)
 	if loin then
@@ -41,14 +44,14 @@ function M.placer(bot, pos, objet, param2)
 	end
 	local case = inventaire.case_de(bot, objet)
 	if not case then return false, S("tu n'as pas de @1", objet) end
-	local ok, entree_ou_raison = amebots.garde.verifier(bot, "placer", pos, objet)
+	local ok, entree_ou_raison = amebots.garde.verifier(bot, "placer", pos, objet, attendu)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison
 	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case)
 	local inv = inventaire.get(bot)
 	local pile = inv:get_stack("main", case)
 	local def = core.registered_items[objet]
-	local pointe = { type = "node", under = pos, above = pos }
+	local pointe = { type = "node", under = sur and { x = pos.x, y = pos.y - 1, z = pos.z } or pos, above = pos }
 	local oriente = param2 and (def.paramtype2 == "facedir" or def.paramtype2 == "4dir"
 		or def.paramtype2 == "wallmounted") and core.get_item_group(objet, "door") == 0
 	local reste
@@ -59,9 +62,59 @@ function M.placer(bot, pos, objet, param2)
 	end
 	if reste then inv:set_stack("main", case, reste) end
 	amebots.annulation.completer(bot, entree)
-	local change = amebots.sentinelle.apres_action(bot, "placer", pos, entree.ancien, objet)
+	local change = amebots.sentinelle.apres_action(bot, "placer", pos, entree.ancien, attendu or objet)
 	inventaire.sauver(bot)
 	if core.get_node(pos).name == entree.ancien.name and not change then return false, S("rien n'a été posé") end
+	return true
+end
+
+-- Case du sac où est une houe, ou nil.
+function M.houe(bot)
+	for i, pile in ipairs(inventaire.get(bot):get_list("main")) do
+		if core.get_item_group(pile:get_name(), "hoe") > 0 then return i end
+	end
+end
+
+-- Remplit le seau vide de la case `case` à la source pos (J7b) : le vrai on_use du seau. Renvoie true | false, raison.
+function M.puiser(bot, pos, case)
+	local ok, entree = amebots.garde.verifier(bot, "puiser", pos)
+	if not ok then return false, entree end
+	local inv = inventaire.get(bot)
+	local pile = inv:get_stack("main", case)
+	local rendu = core.registered_items[pile:get_name()].on_use(pile,
+		inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case),
+		{ type = "node", under = pos, above = pos })
+	if rendu then inv:set_stack("main", case, rendu) end
+	amebots.annulation.completer(bot, entree)
+	amebots.sentinelle.apres_action(bot, "puiser", pos, entree.ancien, "air")
+	inventaire.sauver(bot)
+	if not inventaire.case_de(bot, "bucket:bucket_water") then return false, S("le seau est resté vide") end
+	return true
+end
+
+-- Laboure le bloc de terre pos avec la houe du sac (J7b) : le vrai on_use de l'objet, qui l'use. Renvoie true | false,
+-- raison.
+function M.labourer(bot, pos)
+	pos = vector.round(pos)
+	local loin = hors_de_portee(bot, pos)
+	if loin then
+		amebots.disjoncteur.refus(bot, "leger", loin)
+		return false, loin
+	end
+	local inv, case = inventaire.get(bot), M.houe(bot)
+	if not case then return false, S("il te faut une houe") end
+	local ok, entree = amebots.garde.verifier(bot, "labourer", pos)
+	if not ok then return false, entree end
+	local pile = inv:get_stack("main", case)
+	local def = core.registered_items[pile:get_name()]
+	local terre = core.registered_nodes[entree.ancien.name].soil.dry
+	local reste = def.on_use(pile, inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case),
+		{ type = "node", under = pos, above = { x = pos.x, y = pos.y + 1, z = pos.z } })
+	if reste then inv:set_stack("main", case, reste) end
+	amebots.annulation.completer(bot, entree)
+	local change = amebots.sentinelle.apres_action(bot, "labourer", pos, entree.ancien, terre)
+	inventaire.sauver(bot)
+	if not change then return false, S("rien n'a été labouré") end
 	return true
 end
 

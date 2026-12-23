@@ -19,7 +19,15 @@ function M.ajouter(f, bot, priorite, evenement, t, meta)
 		f.attente[bot] = { bot = bot, priorite = priorite, evenements = { evenement }, t = t, meta = meta }
 		return
 	end
+	-- Une causerie n'agit pas (parole seule) : mêlée à autre chose, elle redevient une décision ordinaire, sinon la fin
+	-- d'une tâche ou un ordre se perdrait dans le bavardage.
+	local causerie = a.meta and a.meta.causerie and meta and meta.causerie
 	if meta and (not a.meta or priorite <= a.priorite) then a.meta = meta end
+	if a.meta and a.meta.causerie and not causerie then
+		local m = {}
+		for k, v in pairs(a.meta) do if k ~= "causerie" then m[k] = v end end
+		a.meta = m
+	end
 	a.priorite = math.min(a.priorite, priorite)
 	if a.evenements[1] ~= evenement then table.insert(a.evenements, 1, evenement) end -- pas de doublon
 	while #a.evenements > MAX_EVENEMENTS do table.remove(a.evenements) end

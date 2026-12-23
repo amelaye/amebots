@@ -14,7 +14,7 @@ local function b(bot) return amebots.etat.bot(amebots.e, bot) end
 
 function M.pv(bot) return b(bot).pv or PV_MAX end
 
-local function soin_de(nom)
+function M.soin_de(nom)
 	local g = core.get_item_group(nom, "eatable")
 	if g > 0 then return g end
 	return ALIMENTS[nom]
@@ -33,6 +33,12 @@ local function malaise(bot)
 	amebots.deplacement.annuler(bot)
 	amebots.presence.retour_base(bot)
 	amebots.disjoncteur.incident(bot, "malaise (0 point de vie) : réveil à la base")
+	amebots.humeur.evenement(bot, "malaise")
+	for _, f in ipairs(amebots.fiches.liste) do -- les autres, présents, s'inquiètent pour lui
+		if f.nom ~= bot and amebots.presence.entite.objet(f.nom) then
+			amebots.humeur.evenement(f.nom, "malaise_ami", amebots.fiches.par_nom[bot].surnom)
+		end
+	end
 	core.log("action", "[amebots] malaise : " .. bot)
 	if #recents >= amebots.cfg.malaises_max then
 		amebots.etat.pauser(amebots.e, bot, "CONFIANCE", "malaises")
@@ -48,14 +54,49 @@ function M.blesser(bot, degats, cause)
 	local e = b(bot)
 	e.pv = math.max(0, M.pv(bot) - degats)
 	core.log("action", ("[amebots] %s blessé (%s) : -%d, %d/%d"):format(bot, cause, degats, e.pv, PV_MAX))
-	if e.pv <= 0 then malaise(bot) end
+	if e.pv <= 0 then return malaise(bot) end
+	amebots.humeur.evenement(bot, "blessure", nil, math.min(2, 0.5 + degats / 5)) -- plus c'est grave, plus il a peur
+end
+
+-- Le premier aliment du sac d'un bot, ou nil (ce qu'il porte à un blessé : outil soigner de Sillon, J7b).
+function M.repas(bot)
+	for _, pile in ipairs(amebots.actions.inventaire.get(bot):get_list("main")) do
+		if M.soin_de(pile:get_name()) then return pile:get_name() end
+	end
+end
+
+-- `donneur` donne à manger une portion de `nom`, prise dans son sac, à `blesse`.
+function M.nourrir(donneur, blesse, nom)
+	local inv, i = amebots.actions.inventaire.get(donneur), amebots.actions.inventaire.case_de(donneur, nom)
+	local soin = M.soin_de(nom)
+	if not i or not soin then return false end
+	local pile = inv:get_stack("main", i)
+	pile:take_item(1)
+	inv:set_stack("main", i, pile)
+	amebots.actions.inventaire.sauver(donneur)
+	b(blesse).pv = math.min(PV_MAX, M.pv(blesse) + soin)
+	core.log("action", ("[amebots] %s soigne %s (%s) : %d/%d"):format(donneur, blesse, nom, b(blesse).pv, PV_MAX))
+	local par_nom = amebots.fiches.par_nom
+	amebots.humeur.evenement(blesse, "soigne", par_nom[donneur].surnom)
+	amebots.humeur.evenement(donneur, "a_soigne", par_nom[blesse].surnom)
+	return true
+end
+
+local PRES_DU_GARDE_MANGER = 6 -- blocs
+
+-- Rien à manger dans le sac, mais il passe près du garde-manger (l'entrepôt des AmeBots) : il y prend une portion.
+local function se_servir(bot)
+	local obj, p = amebots.presence.entite.objet(bot), amebots.coffre.position()
+	if not obj or not p or vector.distance(obj:get_pos(), p) > PRES_DU_GARDE_MANGER then return false end
+	local v = amebots.coffre.vivres()[1]
+	return v ~= nil and (amebots.coffre.deplacer(bot, p, "prendre", v.nom, 1) or 0) > 0
 end
 
 -- Mange ce qu'il porte sous le seuil (amebots_sante_soin). Renvoie true s'il a mangé.
 local function manger(bot)
 	local inv = amebots.actions.inventaire.get(bot)
 	for i, pile in ipairs(inv:get_list("main")) do
-		local soin = soin_de(pile:get_name())
+		local soin = M.soin_de(pile:get_name())
 		if soin then
 			pile:take_item(1)
 			inv:set_stack("main", i, pile)
@@ -108,7 +149,9 @@ function M.pas(bot, obj, dt)
 	else
 		s.souffle = SOUFFLE_MAX
 	end
-	if M.pv(bot) < amebots.cfg.sante_soin then manger(bot) end
+	if M.pv(bot) < amebots.cfg.sante_soin and not manger(bot) then
+		if amebots.etat.actif(amebots.e, bot) and se_servir(bot) then manger(bot) end
+	end
 end
 
 return M

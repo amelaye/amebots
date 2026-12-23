@@ -267,6 +267,13 @@ local function trop_bavard(joueur, t)
 	return true
 end
 
+-- Un compliment ou un reproche touche le bot à qui il s'adresse (SPEC §7.7) : administratrice, confiance, autres bots
+-- seulement ; un joueur ordinaire n'arrive jamais ici.
+local function toucher(bot, texte)
+	local ton = amebots.humeur.ton_de(norm(texte), M.mot)
+	if ton then amebots.humeur.evenement(bot, ton) end
+end
+
 local function evenement(nom, statut, texte, lng, commande)
 	local tete = statut == "ADMIN" and ("[ADMIN] %s (la Reine) %s"):format(nom, commande and "t'ordonne" or "te parle")
 		or ("[CONFIANCE] %s %s"):format(nom, commande and "t'ordonne" or "te parle")
@@ -321,6 +328,7 @@ function M.entendre(nom, message)
 	if #cibles == 0 then cibles = { choisir(texte) } end
 	for _, f in ipairs(cibles) do
 		if present(f) then
+			toucher(f.nom, texte)
 			amebots.esprit.declencher(f.nom, statut == "ADMIN" and 0 or 1, evenement(nom, statut, texte, lng), meta)
 		end
 	end
@@ -358,7 +366,7 @@ local function destinataire(nom, a, ctx)
 end
 
 -- Un bot a parlé : les autres l'entendent (bus) ; celui qu'il interpelle répond, tant que leur fil n'est pas trop long.
-local function bus(fiche, texte, cible)
+local function bus(fiche, texte, cible, causerie)
 	local id = ajouter_ligne(fiche.surnom, "BOT", texte)
 	local cibles = cible and { cible } or M.interpelles(texte, fiche.nom)
 	local t = maintenant()
@@ -373,8 +381,14 @@ local function bus(fiche, texte, cible)
 					fil.n, fil.ferme = 0, t + FIL_FERME
 					core.log("action", ("[amebots] fil %s ↔ %s clos 5 minutes (anti-boucle)"):format(fiche.surnom, c.surnom))
 				else
-					amebots.esprit.declencher(c.nom, 2, ("[BOT] %s te dit : « %s »"):format(fiche.surnom, texte),
-						{ interlocuteur = fiche.nom, statut = "BOT", ligne = id })
+					toucher(c.nom, texte)
+					local ev = ("[BOT] %s te dit : « %s »"):format(fiche.surnom, texte)
+					if causerie then
+						amebots.humeur.evenement(c.nom, "bavardage", fiche.surnom)
+						ev = ev .. amebots.causerie.suite(fil.n >= amebots.cfg.max_echanges_entre_bots)
+					end
+					amebots.esprit.declencher(c.nom, 2, ev,
+						{ interlocuteur = fiche.nom, statut = "BOT", ligne = id, causerie = causerie })
 				end
 			end
 			fils[k] = fil
@@ -382,8 +396,13 @@ local function bus(fiche, texte, cible)
 	end
 end
 
+-- Ce bot peut-il engager une conversation maintenant ? (délai des paroles spontanées)
+function M.peut_initier(nom)
+	return maintenant() - (initiatives[nom] or -math.huge) >= INITIATIVE_DELAI
+end
+
 -- Parole publique d'un bot (champ « dire »).
--- ctx : { origine = "humain" | "bot" | "initiative", interlocuteur, langue }.
+-- ctx : { origine = "humain" | "bot" | "initiative", interlocuteur, langue, causerie }.
 -- Renvoie true, texte publié, filtré ; ou false, raison (rien à dire, budget).
 function M.parler(nom, texte, a, ctx)
 	ctx = ctx or {}
@@ -417,7 +436,7 @@ function M.parler(nom, texte, a, ctx)
 		adresses[nom] = adresses[nom] or {}
 		adresses[nom][dest.joueur] = t
 	end
-	bus(fiche, s, dest and dest.bot)
+	bus(fiche, s, dest and dest.bot, ctx.causerie)
 	return true, s, filtre
 end
 

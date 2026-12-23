@@ -62,12 +62,15 @@ amebots.sentinelle.init()
 amebots.garde = dofile(mp .. "/garde.lua")
 amebots.four = dofile(mp .. "/corps/four.lua")
 amebots.four.init(amebots.stockage)
+amebots.coffre = dofile(mp .. "/corps/coffre.lua")
 amebots.digtron = dofile(mp .. "/corps/digtron.lua")
 amebots.digtron.init(amebots.stockage)
 amebots.actions = dofile(mp .. "/corps/actions.lua")
 amebots.deplacement = dofile(mp .. "/corps/deplacement.lua")
 amebots.taches = dofile(mp .. "/corps/taches.lua")
+amebots.betes = dofile(mp .. "/corps/betes.lua")
 amebots.sante = dofile(mp .. "/sante.lua")
+amebots.humeur = dofile(mp .. "/humeur.lua")
 
 -- Esprit (jalon J4) : journal de décisions, client Ollama, file, prompt, décisions. L'API HTTP se demande au
 -- chargement, dans ce fichier (secure.http_mods = amebots ; jamais trusted_mods).
@@ -79,6 +82,7 @@ amebots.esprit.init(core.request_http_api and core.request_http_api())
 amebots.consignes = dofile(mp .. "/consignes.lua")
 amebots.validations = dofile(mp .. "/validations.lua")
 amebots.validations.init()
+amebots.causerie = dofile(mp .. "/causerie.lua")
 amebots.dialogue = dofile(mp .. "/dialogue.lua")
 amebots.dialogue.init()
 

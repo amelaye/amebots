@@ -61,6 +61,29 @@ core.register_entity(COIFFE, {
 	end,
 })
 
+-- Bulle d'émotion (docs/SPEC.md §7.7) : le visage reste blanc et sans traits (docs/PEAUX.md) ; un symbole flotte
+-- quelques secondes au-dessus du nametag, accroché au corps. Une seule par bot.
+local BULLE, BULLE_DUREE = "amebots:bulle", 6
+local bulles = {} -- [bot] = ObjectRef
+
+core.register_entity(BULLE, {
+	initial_properties = {
+		visual = "sprite",
+		textures = { "amebots_humeur_joie.png" },
+		visual_size = { x = 0.6, y = 0.6 },
+		physical = false,
+		collide_with_objects = false,
+		pointable = false,
+		static_save = false,
+		glow = 8,
+	},
+	on_punch = function() return true end,
+	on_step = function(self, dtime)
+		self._t = (self._t or 0) + dtime
+		if self._t >= BULLE_DUREE or not self.object:get_attach() then self.object:remove() end
+	end,
+})
+
 -- Nom de base des fichiers de la coiffe 3D d'un bot (d'après sa peau), ou nil si le fichier manque.
 local coiffes = {}
 local function coiffe(fiche)
@@ -120,6 +143,18 @@ function M.apparaitre(fiche, pos)
 	return obj
 end
 
+-- emotion : une clé de humeur.lua (déjà vérifiée), qui a sa texture amebots_humeur_<clé>.png (tools/make_skins.py).
+function M.bulle(bot, emotion)
+	local corps = M.objet(bot)
+	if not corps then return end
+	if bulles[bot] and bulles[bot]:get_pos() then bulles[bot]:remove() end
+	local o = core.add_entity(corps:get_pos(), BULLE)
+	bulles[bot] = o
+	if not o then return end
+	o:set_properties({ textures = { "amebots_humeur_" .. emotion .. ".png" } })
+	o:set_attach(corps, "", { x = 0, y = 26, z = 0 }, { x = 0, y = 0, z = 0 })
+end
+
 function M.animer(bot, nom)
 	local o = M.objet(bot)
 	local anim, vitesse = animation(nom)
@@ -129,7 +164,7 @@ end
 function M.retirer(bot)
 	local o = M.objet(bot)
 	if o then
-		for _, enfant in ipairs(o:get_children()) do enfant:remove() end -- la coiffe
+		for _, enfant in ipairs(o:get_children()) do enfant:remove() end -- la coiffe, la bulle
 		o:remove()
 	end
 	M.objets[bot] = nil

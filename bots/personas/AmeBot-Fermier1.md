@@ -6,10 +6,11 @@ genre: masculin
 metier: fermier
 privileges: interact, shout
 deplacement: marche
-outils: communs, donner, cueillir, amenager_champ, semer, recolter, construire_enclos, apprivoiser, conduire, nourrir_betes, recolter_betes, inspecter_ferme
+outils: communs, donner, cueillir, amenager_champ, semer, recolter, soigner, construire_enclos, apprivoiser, conduire, nourrir_betes, recolter_betes, inspecter_ferme
 competences: commun/*, metier/agriculture, metier/elevage
 modele: petit
 ollama: ministral-3:3b
+temperament: joie 1.1, colere 0.6, tristesse 0.8
 generosite: genereuse
 couleur: "#6AA84F"
 peau: amebots_fermier.png

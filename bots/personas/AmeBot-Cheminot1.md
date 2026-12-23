@@ -10,6 +10,7 @@ outils: communs, donner, tracer_ligne, poser_voie, poser_element, retirer_elemen
 competences: commun/*, metier/advtrains
 modele: petit
 ollama: phi4-mini:3.8b
+temperament: fierte 1.5, tristesse 1.2, colere 1.1
 generosite: rare
 couleur: "#C0392B"
 peau: amebots_cheminot.png

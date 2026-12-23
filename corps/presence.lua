@@ -108,7 +108,8 @@ function M.tenir(nom, obj)
 	local function dans(s)
 		return { x = p.x + v.x * s, y = p.y + math.max(-32, math.min(32, v.y * s)), z = p.z + v.z * s }
 	end
-	carte.tenir(nom, { p, dans(1.5), amebots.taches.a_tenir(nom) or dans(3) }, amebots.cfg.max_blocs_forces)
+	carte.tenir(nom, { p, dans(1.5), amebots.taches.a_tenir(nom) or dans(3) }, amebots.cfg.max_blocs_forces,
+		amebots.taches.tenir(nom))
 end
 
 -- Frontières (demandes de l'administratrice) : un bot reste dans SES ZONES de travail (la sienne, une où il est

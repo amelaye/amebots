@@ -3,7 +3,7 @@
 -- bornés et typés, textes nettoyés. Jamais exécutée comme code ni comme commande de chat.
 local M = {}
 
-M.LIMITES = { pensee = 120, dire = 240, a = 40, memoire = 200 }
+M.LIMITES = { pensee = 120, dire = 240, a = 40, memoire = 200, emotion = 20 }
 
 -- Coupe une chaîne UTF-8 à max octets sans casser un caractère.
 local function couper(s, max)
@@ -29,6 +29,7 @@ end
 -- (sans cela, un petit modèle laisse souvent « dire » vide).
 -- defs, lieux (facultatifs) : arguments de chaque outil, et lieux connus du bot ; chaque outil a alors ses arguments
 -- typés, et un lieu est un nom de la liste ou {x, y, z} (un petit modèle inventait « nord-est », « basement »).
+-- emotions (facultatif) : valeurs permises du champ « emotion », alors exigé (ce que le bot montre, SPEC §7.7).
 -- Jamais de liste vide : le moteur écrit une table vide en null, schéma refusé.
 local schema_arg
 
@@ -95,14 +96,17 @@ local function schema_action(outils, defs, lieux)
 	return { anyOf = variantes }
 end
 
-function M.schema(outils, repondre, defs, lieux)
+function M.schema(outils, repondre, defs, lieux, emotions)
+	local requis = repondre and { "pensee", "dire", "action" } or { "pensee", "action" }
+	if emotions then requis[#requis + 1] = "emotion" end
 	return {
 		type = "object",
-		required = repondre and { "pensee", "dire", "action" } or { "pensee", "action" },
+		required = requis,
 		properties = {
 			pensee = { type = "string" }, dire = repondre and { type = "string", minLength = 2 } or { type = "string" },
 			a = { type = "string" },
 			memoire = { type = "string" },
+			emotion = emotions and { type = "string", enum = emotions } or nil,
 			action = schema_action(outils, defs, lieux),
 		},
 	}
@@ -199,6 +203,8 @@ function M.valider(brut, outils, decoder)
 		if d[champ] ~= nil and type(d[champ]) ~= "string" then return nil, "champ « " .. champ .. " » : texte attendu" end
 		propre[champ] = M.nettoyer(d[champ] or "", M.LIMITES[champ])
 	end
+	-- émotion montrée : un détail, jamais une raison de refuser ; humeur.montrer ignore une valeur inconnue
+	if type(d.emotion) == "string" then propre.emotion = M.nettoyer(d.emotion, M.LIMITES.emotion) end
 	return propre
 end
 

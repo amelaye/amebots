@@ -4,6 +4,9 @@
 -- corps/actions.lua, donc par les garde-fous, le journal d'annulation et la sentinelle. Le bot se rapproche du bloc
 -- (portée des actions), se fournit s'il en a le droit (fournir, donné par l'outil), creuse ce qui gêne s'il s'agit du
 -- terrain naturel. Une pause, un arrêt ou une quarantaine coupent la tâche (taches.annuler, appelé par presence).
+-- Une étape peut aussi porter sa propre action, « faire(bot, tâche, étape) » (coffre, bêtes : J7b), qui renvoie les
+-- mêmes réponses ; tâche.tenir : positions à garder chargées toute la tâche ; tâche.nettoyer() : appelé à la fin,
+-- quelle qu'elle soit.
 local M = { en_cours = {} } -- [bot] = { nom, etapes, i, rappel, fournir, budget, en_route, faites, sautees, refus,
                             --           approches }
 local S = core.get_translator("amebots")
@@ -27,16 +30,18 @@ local mines = {}         -- [bot] = { t0, n } : blocs minés dans l'heure (amebo
 -- Terrain naturel qu'un chantier peut creuser : sol, pierre, sable, arbres, feuilles, plantes (plans/terrain.lua).
 function M.naturel(nom) return terrain.naturel(core.registered_nodes[nom]) end
 
--- Lance une tâche ; rappel(ok, raison) à la fin. Remplace une tâche en cours du même bot.
+-- Lance une tâche ; rappel(ok, raison) à la fin. Remplace une tâche en cours du même bot. Renvoie la tâche.
 function M.lancer(bot, nom, etapes, rappel, fournir)
 	if M.en_cours[bot] then M.annuler(bot, S("autre tâche")) end
 	M.en_cours[bot] = { nom = nom, etapes = etapes, i = 1, rappel = rappel, fournir = fournir, budget = 1,
 		faites = 0, sautees = 0, refus = 0, approches = 0 }
+	return M.en_cours[bot]
 end
 
 local function finir(bot, ok, raison)
 	local t = M.en_cours[bot]
 	M.en_cours[bot] = nil
+	if t and t.nettoyer then t.nettoyer() end
 	if t and t.rappel then t.rappel(ok, raison, t) end
 end
 
@@ -171,16 +176,23 @@ function M.a_tenir(bot)
 	return e and (e.op == "four" or e.op == "cycle") and e.pos or nil
 end
 
+-- Positions que la tâche garde chargées tout du long (un enclos : ses bêtes n'existent que dans un bloc actif).
+function M.tenir(bot)
+	local t = M.en_cours[bot]
+	return t and t.tenir or {}
+end
+
 -- Une étape : "suivante", "attendre" (en route, budget), "patienter" (minage en cours), "approcher", "arret" (la
 -- tâche s'arrête : outil, lave), ou "echec", raison.
 local function etape(bot, t, e)
+	if e.faire then return e.faire(bot, t, e) end
 	local n = core.get_node_or_nil(e.pos)
 	if not n then -- bloc de carte déchargé (personne autour) : on le relit, sans rien générer (constaté au J6)
 		core.load_area(e.pos)
 		n = core.get_node_or_nil(e.pos)
 	end
 	if not n then return "approcher" end
-	if e.op == "placer" and n.name == e.nom then return "suivante" end
+	if e.op == "placer" and n.name == (e.attendu or e.nom) then return "suivante" end
 	if e.op == "creuser" and n.name == "air" then return "suivante" end
 	local p = pieds(bot)
 	if not p then return "echec", S("tu n'es pas là") end
@@ -197,6 +209,11 @@ local function etape(bot, t, e)
 		return ok and "suivante" or "echec", raison
 	end
 	if e.op == "miner" then return miner(bot, t, e, n) end
+	if e.op == "labourer" then
+		if not actions.houe(bot) then return "arret", S("ta houe est usée : il t'en faut une autre") end
+		local ok, raison = actions.labourer(bot, e.pos)
+		return ok and "suivante" or "echec", raison
+	end
 	if e.op == "four" then return amebots.four.etape(bot, t, e) end
 	if e.op == "cycle" or e.op == "vider_digtron" then return amebots.digtron.etape(bot, t, e) end
 	if e.facultatif and not actions.inventaire.case_de(bot, e.nom) and not t.fournir then
@@ -221,7 +238,7 @@ local function etape(bot, t, e)
 		-- reçu sous un autre nom (alias) : on ne redemande pas sans fin, le sac se remplirait (constaté au J6)
 		if not actions.inventaire.case_de(bot, e.nom) then return "echec", S("tu n'as pas de @1", e.nom) end
 	end
-	local ok, raison = actions.placer(bot, e.pos, e.nom, e.param2)
+	local ok, raison = actions.placer(bot, e.pos, e.nom, e.param2, e.attendu, e.sur)
 	return ok and "suivante" or "echec", raison
 end
 

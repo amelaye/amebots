@@ -54,7 +54,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
 | `make fake-check` | J1 : `tests/fake_ollama_check.py`, autotest du faux Ollama (contrat, mots magiques, script) |
 | `make test` | J1 : `luajit tests/run.lua` (un fichier : `luajit tests/run.lua load`) |
 | `make itest` | J1 : `tests/integration/run.sh` : vrai serveur headless + faux Ollama, monde jetable ; J6 : rendu de la maison bâtie par Archi dans le moteur, `tests/_tmp/itest/maison_j6.png` (non bloquant) |
-| `make itest-parties` | J7 : `tests/integration/parties.sh` : les mêmes étapes réparties sur 3 serveurs lancés en même temps (`tests/_tmp/itest_p1` à `_p3`, ports 30991–30993 et 11491–11493) ; pour le développement. `make itest` les rejoue à la suite sur un seul monde : avant une livraison (enchaînement des chantiers, sac d'Archi) |
+| `make itest-parties` | J7 : `tests/integration/parties.sh` : les mêmes étapes réparties sur 5 serveurs lancés en même temps (`tests/_tmp/itest_p1` à `_p5`, ports 30991–30995 et 11491–11495 ; J7b : la terre de Sillon en 4, ses bêtes en 5 ; une seule partie : `AMEBOTS_ITEST_PARTIE=5 tests/integration/run.sh`) ; pour le développement. `make itest` les rejoue à la suite sur un seul monde : avant une livraison (enchaînement des chantiers, sac d'Archi) |
 | `make deps` | J1 : `tools/fetch_deps.sh` : prépare `.deps/` |
 | `make server-start` / `server-stop` / `server-restart` / `server-status` / `server-logs` | J1 : serveur de dev |
 | `make say P=<joueur> M="…"` | J1 : un joueur (fictif) parle dans le chat, sans client ; chat affiché 5 s (`AMEBOTS_ATTENTE`) |

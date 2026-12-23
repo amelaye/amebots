@@ -7,6 +7,7 @@ Pour chaque fiche de bots/personas/ (nom du fichier de peau et couleur personnel
   tests/_tmp/peaux/<peau>_planche.png    face / dos / profil reconstitués, × 8
   tests/_tmp/peaux/<peau>_3d.png         rendu en trois quarts (face, côté, dessus ombrés), proche du jeu
   tests/_tmp/peaux/planches.png, equipe.png   toutes les planches, tous les rendus (à relire avec Read)
+et les bulles d'émotion : textures/amebots_humeur_<clé>.png (aperçu : tests/_tmp/peaux/bulles.png).
 Contrôles automatiques : 64 × 32 ; face de la tête blanche unie (#F4F4F4) sous la coiffe (2 rangées au plus) ;
 côtés et dos de la tête blancs sous la coiffe ; aucune zone de « peau » colorée (avant-bras nus blancs, mains
 blanches ou gantées) ; couleur personnelle visible sur la coiffe ou les manches ; vêtement de métier (gilet,
@@ -1077,6 +1078,61 @@ def planche(img):
     return p
 
 
+# --- bulles d'émotion (docs/SPEC.md §7.7, docs/PEAUX.md §7) ----------------------------------------------------
+# Une bulle 16 × 16 et un symbole de 10 × 8, jamais un visage : le leur reste blanc et sans traits.
+BULLE = ("..############..", ".#oooooooooooo#.", "#oooooooooooooo#", "#oooooooooooooo#", "#oooooooooooooo#",
+         "#oooooooooooooo#", "#oooooooooooooo#", "#oooooooooooooo#", "#oooooooooooooo#", "#oooooooooooooo#",
+         "#oooooooooooooo#", ".#oooooooooooo#.", "..#####oo#####..", "......#oo#......", ".......##.......",
+         "................")
+SYMBOLES = {  # clé de humeur.lua : (couleur, dessin)
+    "joie": ("#E0A100", ("...XXXXXX.", "...XXXXXX.", "...X....X.", "...X....X.", "...X....X.", ".XXX..XXX.",
+                         "XXXX.XXXX.", ".XX...XX..")),  # notes de musique
+    "fierte": ("#7B3FA6", ("....XX....", "....XX....", "XXXXXXXXXX", ".XXXXXXXX.", "..XXXXXX..", "..XXXXXX..",
+                           ".XXX..XXX.", ".XX....XX.")),  # étoile
+    "colere": ("#C0392B", ("..XX..XX..", "..XX..XX..", "XXX....XXX", "..........", "..........", "XXX....XXX",
+                           "..XX..XX..", "..XX..XX..")),  # veine qui palpite
+    "peur": ("#D35400", ("..XX..XX..", "..XX..XX..", "..XX..XX..", "..XX..XX..", "..XX..XX..", "..........",
+                         "..XX..XX..", "..XX..XX..")),  # deux points d'exclamation
+    "tristesse": ("#2E6DA4", ("....XX....", "....XX....", "...XXXX...", "..XXXXXX..", "..XXXXXX..", "..XXXXXX..",
+                              "...XXXX...", "....XX....")),  # goutte
+    "ennui": ("#6B6B6B", ("..........", "..........", "..........", "XX..XX..XX", "XX..XX..XX", "..........",
+                          "..........", "..........")),  # points de suspension
+}
+
+
+def bulle(cle):
+    couleur, dessin = SYMBOLES[cle]
+    img = Image(16, 16)
+    for y, ligne in enumerate(BULLE):
+        for x, c in enumerate(ligne):
+            img.pose(x, y, {"#": "#3A3A3A", "o": "#FFFFFF"}.get(c))
+    for y, ligne in enumerate(dessin):
+        for x, c in enumerate(ligne):
+            img.pose(3 + x, 2 + y, couleur if c == "X" else None)
+    return img
+
+
+def bulles(seulement_controle, apercus):
+    """Écrit (ou contrôle) textures/amebots_humeur_<clé>.png ; renvoie le nombre d'erreurs."""
+    lua = (ROOT / "humeur.lua").read_text(encoding="utf-8")
+    cles = re.findall(r'^\t\{ cle = "(\w+)"', lua, re.M)
+    erreurs = 0 if set(cles) == set(SYMBOLES) else 1
+    planche_bulles = Image(18 * len(SYMBOLES), 16)
+    for i, cle in enumerate(SYMBOLES):
+        img, chemin = bulle(cle), ROOT / f"textures/amebots_humeur_{cle}.png"
+        if not seulement_controle:
+            img.png(chemin)
+        elif not (chemin.exists() and lire_png(chemin).px == img.px):
+            print(f"ÉCHEC  {chemin.name} : absente ou différente de celle générée (make skins)")
+            erreurs += 1
+        for y in range(16):
+            planche_bulles.px[y][18 * i:18 * i + 16] = img.px[y]
+    if not seulement_controle:
+        planche_bulles.png(apercus / "bulles.png", 8)
+    print(("OK     " if not erreurs else "ÉCHEC  ") + f"bulles d'émotion : {', '.join(cles)}")
+    return erreurs
+
+
 def fiches():
     for f in sorted((ROOT / "bots/personas").glob("AmeBot-*.md")):
         t = f.read_text(encoding="utf-8")
@@ -1143,6 +1199,7 @@ def main():
             x0 += r.w
         equipe.png(apercus / "equipe.png")
         print(f"aperçus : {apercus}/planches.png, {apercus}/equipe.png")
+    erreurs_total += bulles(seulement_controle, apercus)
     return 1 if erreurs_total else 0
 
 

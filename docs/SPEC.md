@@ -193,6 +193,7 @@ Ordre fixe, du plus stable au plus variable (Ollama réutilise le cache du préf
 | 7. Mémoire | souvenirs pertinents (top 6) | ≤ 900 car. |
 | 8. Commandes | ouvertes qui concernent le bot | ≤ 5 |
 | 9. Conversation | `<conversation>` : 10 dernières lignes entendues, auteur marqué `[ADMIN]`, `[CONFIANCE]`, `[BOT]` (les joueurs ordinaires n'y figurent pas, §6.1) | ≤ 1 500 car. |
+| 9 bis. Humeur | les deux émotions les plus fortes et leur cause (§7.7) ; absent si le bot est calme | ≈ 300 car. |
 | 10. Événement | ce qui déclenche la décision | ≤ 400 car. |
 
 Blocs 1 à 4 dans le message `system`, 5 à 10 dans le message `user`. Le texte des humains et des bots est encadré et
@@ -395,6 +396,20 @@ entre bots. Les phrases « occupé » ne comptent pas dans ce budget (elles ont 
   réponses du modèle (les autres reçoivent « occupé »), et le nom `AmeBot-…` et le visage blanc restent visibles de
   tous.
 
+### 6.7 Causeries entre bots (demande de l'administratrice, 2026-12-22)
+Les bots se parlent aussi **pour parler** : ils se posent des questions, se répondent, se relancent.
+- **Quand** : une causerie toutes les `amebots_causerie` secondes (900 ; 0 : jamais) pour tout le serveur. Elle
+  passe après tout le reste (priorité 4), jamais sous un serveur qui peine.
+- **Qui et sur quoi** : choisis par `causerie.lua` (déterministe). Chacun engage à son tour et change d'interlocuteur ;
+  celui qui ne va pas bien (§7.7) passe devant, et on lui demande pourquoi. Sinon, à tour de rôle : le travail de
+  l'autre, sa propre humeur, un souvenir, puis des sujets de fond (métier, projet à deux, jour de repos, la Reine à
+  demi-mot…). Les mots viennent du modèle.
+- **Déroulement** : une question, puis au plus `amebots_max_echanges_entre_bots` répliques ; la dernière conclut sans
+  question, et le fil se clôt (§6.3). Les budgets de parole s'appliquent ; une causerie coûte jusqu'à 5 appels.
+- **Parole seule** : le schéma ne permet que `attendre`, et toute action est ignorée ; un travail en cours n'est donc
+  jamais interrompu. Mêlée dans la file à une fin de tâche ou à un ordre, la causerie redevient une décision ordinaire.
+- Ce qu'un bot retient (`memoire`) devient un souvenir.
+
 ## 7. Collaboration
 
 ### 7.1 Tableau des commandes
@@ -486,6 +501,23 @@ des **points de vie**, et la nourriture de Sillon les soigne.
   manger aux blessés (à la mine surtout) ; `inspecter_ferme` lui montre la santé des autres.
 - Santé et sécurité sont indépendantes : un bot blessé obéit à `/stop` comme les autres, et aucune soupape ni aucun
   garde-fou ne dépend des points de vie.
+
+### 7.7 Émotions simulées (demande de l'administratrice, 2026-12-22)
+Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tristesse, joie, fierté, ennui (lassitude).
+- **Elles naissent de faits**, jamais du modèle : blessure (selon sa gravité), malaise (le sien, celui d'un autre),
+  soin reçu ou donné, travail réussi (10 s au moins) ou raté, action refusée, inactivité, causerie, compliment ou
+  reproche. Ces deux derniers sont repérés par mots-clés chez l'administratrice, les joueurs de confiance et les autres
+  bots ; **un joueur ordinaire n'a aucun effet**. Le même événement ne compte qu'une fois par minute.
+- **Tempérament** : champ facultatif `temperament:` de la fiche (multiplicateurs de 0 à 2). La même blessure inquiète
+  Galène trois fois plus que Pioche.
+- **Elles passent** : demi-vie de 7 min (peur) à 30 min (ennui) ; la joie apaise la colère, la peur gâche la joie.
+  Sauvegardées avec l'état du bot.
+- **Dans le prompt** : les deux plus fortes, avec leur cause (« Tu es très inquiète (tu t'es fait mal) »), pour le ton.
+- **À l'écran** : une bulle de 6 s au-dessus du bot (note, étoile, éclats, « !! », goutte, points de suspension),
+  aussitôt pour une émotion vive, sinon celle que le modèle choisit de montrer (champ `emotion`, liste fermée). Ce choix
+  ne change pas l'humeur : une colère ne s'entretient pas seule. Le visage reste blanc (`docs/PEAUX.md`).
+- **Sans effet** sur l'obéissance, les garde-fous, les soupapes et l'autorité : aucun de ces modules ne lit l'humeur
+  (test statique). `/amebots status` la montre ; `amebots_emotions = false` éteint tout.
 
 ## 8. Mémoire
 
@@ -869,6 +901,8 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_digtron_section_max` | 5 | côté max de la face d'un Digtron (jamais plus de 10, règle du serveur) |
 | `amebots_max_messages_bots_minute` | 6 | parole des bots, tout le serveur |
 | `amebots_max_echanges_entre_bots` | 4 | longueur d'un fil entre bots |
+| `amebots_causerie` | 900 | secondes entre deux causeries spontanées (§6.7) ; 0 : jamais |
+| `amebots_emotions` | true | émotions simulées : ton et bulles (§7.7) |
 | `amebots_longueur_max_message` | 240 | caractères |
 | `amebots_rayon_spawn` | 200 | aucun chantier dans ce rayon |
 | `amebots_marge_humains` | 12 | distance minimale aux zones des humains |

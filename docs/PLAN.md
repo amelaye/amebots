@@ -460,6 +460,14 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   12 ; `make itest` (tout sur un seul monde) reste l'épreuve avant une livraison. Scénarios : champ `base`, car la base
   du monde de dev est au pied d'une falaise, sans accès à pied vers une mine.
 
+- 2026-12-22 — **Émotions simulées** (demande de l'administratrice ; SPEC §7.7) : l'humeur vient des faits, pas du modèle ; le
+  modèle choisit seulement ce qu'il montre, et ce choix n'a pas d'effet en retour (sinon une colère s'entretient
+  seule). Montrées par une bulle à symbole, car le visage reste blanc. Tempéraments des sept fiches tirés de leurs
+  voix par la rédaction, à ajuster par l'administratrice.
+- 2026-12-22 — **Causeries** (demande de l'administratrice ; SPEC §6.7) : le Lua choisit qui parle à qui et le sujet, le
+  modèle fait la conversation ; parole seule, pour ne jamais couper un travail. Une toutes les 15 min par défaut : à
+  5 appels au plus par causerie et 3 appels par minute, elles laissent la place aux décisions. Rythme à revoir au J11.
+
 ## Questions
 
 Réglées le 2026-12-15 (voir Décisions) : Q1 incarnation + soupapes, Q2 matériel et gabarits, Q3 noms exacts,

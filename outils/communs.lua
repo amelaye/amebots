@@ -37,7 +37,7 @@ function M.lieu(bot, cible)
 	return nil, S("lieu inconnu : @1", cible)
 end
 
-M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "observer", "ouvrir_zone", "fermer_zone",
+M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "ouvrir_zone", "fermer_zone",
 	"noter_consigne", "demander_validation" }
 
 -- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
@@ -71,6 +71,96 @@ local function dans_le_sac(liste, texte_objet)
 	local l = {}
 	for i = 1, math.min(5, #choix) do l[i] = ("%s (%s)"):format(nom(choix[i]), choix[i]) end
 	return nil, "lequel ? " .. table.concat(l, ", ")
+end
+
+local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
+local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
+
+local function liste_en_clair(compte, max)
+	local l = {}
+	for n, k in pairs(compte) do l[#l + 1] = { n = n, k = k } end
+	table.sort(l, function(a, b)
+		if a.k ~= b.k then return a.k > b.k end
+		return a.n < b.n
+	end)
+	local t = {}
+	for i = 1, math.min(max, #l) do t[i] = ("%d × %s"):format(l[i].k, nom_de(l[i].n)) end
+	return table.concat(t, ", ") .. (#l > max and (", et %d autres"):format(#l - max) or "")
+end
+
+-- Ce nœud laisse-t-il la place d'un corps, ou porte-t-il un corps ?
+local function porte(q)
+	local d = core.registered_nodes[core.get_node(q).name]
+	return d ~= nil and d.walkable == true
+end
+
+-- Où poser l'entrepôt : un coffre du sac, à la base, près de la place du bot, sur aucune place d'un autre.
+local function place_du_coffre(bot)
+	local objet
+	for _, o in ipairs(amebots.coffre.OBJETS) do objet = objet or (amebots.actions.inventaire.case_de(bot, o) and o) end
+	if not objet then return nil, "il n'y a pas encore d'entrepôt : il te faut un coffre à poser à la base" end
+	local place = amebots.presence.place_base(bot)
+	if not place then return nil, "ta base n'est pas prête" end
+	local autres = {}
+	for _, f in ipairs(amebots.fiches.liste) do
+		if f.nom ~= bot then autres[#autres + 1] = amebots.presence.place_base(f.nom) end
+	end
+	local pos = amebots.four.emplacement(place, function(q) return core.get_node(q).name end,
+		function(n) return (core.registered_nodes[n] or {}).buildable_to == true end,
+		function(n) return (core.registered_nodes[n] or {}).walkable == true end, autres)
+	if not pos then return nil, "pas de place pour un coffre à ta base" end
+	return pos, objet
+end
+
+function M.coffre(bot, args, fini)
+	local coffre, pos = amebots.coffre, amebots.coffre.position()
+	local contenu = coffre.contenu()
+	if args.operation == "voir" then
+		if not pos then return { ok = true, resume = "il n'y a pas encore d'entrepôt", duree = "instant" } end
+		return { ok = true, duree = "instant", resume = "à l'entrepôt : " .. (next(contenu)
+			and liste_en_clair(contenu, 12) or "rien") }
+	end
+	if not args.objet then return refus("quel objet ?") end
+	local deposer = args.operation == "deposer"
+	local etapes = {}
+	local id, err
+	if deposer then
+		id, err = dans_le_sac(amebots.actions.inventaire.get(bot):get_list("main"), args.objet)
+		if not id then return refus(err) end
+		local lu = amebots.stockage:get_string("fournitures")
+		local f = lu ~= "" and core.parse_json(lu) or {}
+		if (f[bot] or {})[id] then
+			return refus("ce sont tes fournitures : elles servent à bâtir, pas à garnir l'entrepôt")
+		end
+		if not pos then
+			local objet
+			pos, objet = place_du_coffre(bot)
+			if not pos then return refus(objet) end
+			if objet == id then return refus("c'est le coffre à poser : dépose autre chose") end
+			etapes[1] = { op = "placer", pos = pos, nom = objet, param2 = 0 }
+		end
+	else
+		if not pos then return refus("il n'y a pas encore d'entrepôt") end
+		id = amebots.savoir().resoudre(args.objet)
+		if not id or not contenu[id] then
+			return refus(("pas de « %s » à l'entrepôt ; il y a : %s"):format(args.objet, next(contenu)
+				and liste_en_clair(contenu, 8) or "rien"))
+		end
+	end
+	local depuis = coffre.devant(pos, amebots.deplacement.libre, porte)
+	if not depuis then return refus("on ne peut pas s'approcher de l'entrepôt") end
+	local n = math.floor(args.quantite or 999)
+	etapes[#etapes + 1] = { op = "coffre", pos = pos, depuis = depuis, faire = coffre.etape, sens = args.operation,
+		nom = id, n = n }
+	amebots.taches.lancer(bot, "coffre", etapes, function(ok, raison, t)
+		local fait = t and t.deplaces or 0
+		if fait > 0 then
+			return fini(true, ("%d × %s %s"):format(fait, nom_de(id), deposer and "déposé(s) à l'entrepôt"
+				or "pris à l'entrepôt"))
+		end
+		fini(false, texte(tostring(raison or (t and t.derniere) or "rien n'a bougé")) or ok)
+	end)
+	return { ok = true, resume = "tu vas à l'entrepôt", duree = "tache" }
 end
 
 M.defs = {
@@ -147,6 +237,14 @@ M.defs = {
 			return { ok = true, resume = ("tu as jeté %d × %s"):format(jete, nom), duree = "instant" }
 		end,
 	},
+	-- Entrepôt et garde-manger des AmeBots (corps/coffre.lua) : un seul coffre, à la base. Le premier qui y dépose
+	-- quelque chose pose le sien. Les fournitures d'Archi n'y entrent jamais (SPEC §10.6).
+	coffre = {
+		args = { operation = { type = "enum", valeurs = { "voir", "deposer", "prendre" }, requis = true },
+			objet = { type = "string", max = 80 }, quantite = { type = "number", min = 1, max = 999 } },
+		ligne = "coffre(operation voir|deposer|prendre, objet, quantite) — l'entrepôt et garde-manger commun",
+		executer = function(bot, args, fini) return M.coffre(bot, args, fini) end,
+	},
 	observer = {
 		args = { rayon = { type = "number", min = 4, max = 16 } },
 		ligne = "observer(rayon 4–16) — regarder autour : bots, joueurs, zone, repères",
@@ -191,8 +289,8 @@ M.defs = {
 			local p1 = { x = x0, y = lieu.y - 4, z = z0 }
 			local p2 = { x = x0 + l - 1, y = def.hauteur and (lieu.y + def.hauteur - 5) or (lieu.y + 8), z = z0 + pr - 1 }
 			local fiche = amebots.fiches.par_nom[bot]
-			local refus = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
-			if refus then return { ok = false, resume = texte(refus), duree = "instant" } end
+			local non = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
+			if non then return { ok = false, resume = texte(non), duree = "instant" } end
 			local z = amebots.zones.ouvrir(fiche, args.type, p1, p2, {}, bot)
 			amebots.zones.repere(("%s:%d"):format(args.type, z.id), lieu)
 			return { ok = true, duree = "instant", resume = ("zone n° %d ouverte : %s de %d × %d, repère « %s:%d »"):format(

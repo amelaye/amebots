@@ -1,0 +1,165 @@
+{
+ "description": "Pioche et Galène, laissés seuls : au bout d'une minute, l'un des deux engage une causerie et pose une question ; ils se répondent (le faux Ollama met 16 s, comme un modèle lent), puis concluent et se taisent. Aucune action pendant la causerie.",
+ "exigences": "R3 ; docs/SPEC.md §6.7, §7.7",
+ "bots": [
+  "Pioche",
+  "Galène"
+ ],
+ "causerie": 60,
+ "appels_minute": 20,
+ "faux_ollama": [
+  {
+   "bot": "Tu es Galène ",
+   "motif": "conclus d'un mot",
+   "attente": 16,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Allez, j'y retourne. Bonne galerie !",
+    "a": "",
+    "emotion": "joie",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "conclus d'un mot",
+   "attente": 16,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Hm. Au travail.",
+    "a": "",
+    "emotion": "neutre",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "CAUSERIE : tu as envie",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Galène. T'aimes quoi, dans ce métier ?",
+    "a": "",
+    "emotion": "joie",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "CAUSERIE : tu as envie",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Pioche, il te fait peur, toi, le fond de la mine ?",
+    "a": "",
+    "emotion": "peur",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Galène ",
+   "motif": "CAUSERIE : réponds-lui",
+   "attente": 16,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Les cristaux ! Et toi, ta plus belle trouvaille ?",
+    "a": "",
+    "emotion": "joie",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "CAUSERIE : réponds-lui",
+   "attente": 16,
+   "decision": {
+    "pensee": "(scénario)",
+    "dire": "Hm. Un filon droit. Et toi, la lave, toujours peur ?",
+    "a": "",
+    "emotion": "fierte",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "attendre": {
+    "chat": {
+     "de": "Pioche",
+     "depuis": "debut"
+    }
+   },
+   "delai": 100,
+   "delai_reel": 900,
+   "nom": "Pioche parle dans une causerie"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Galène",
+     "depuis": "debut"
+    }
+   },
+   "delai": 60,
+   "delai_reel": 900,
+   "nom": "Galène parle dans une causerie"
+  },
+  {
+   "admin": "status"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Galène",
+     "resultat": "causerie \\(parole seule\\)"
+    }
+   },
+   "nom": "parole seule, aucune action"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "mode": "toujours",
+   "nom": "aucun message de bot de plus de 240 caractères"
+  }
+ ]
+}

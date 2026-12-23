@@ -1,7 +1,8 @@
 -- Carte chargée (docs/SPEC.md §3.6) : chaque bot actif garde chargés, par forceload TRANSITOIRE (jamais sauvegardé),
 -- le bloc où il se trouve et ceux où il arrive dans les 3 secondes (d'après sa vitesse) — sinon une entité qui passe
 -- dans un bloc inactif est gelée ou effacée, et le moteur met jusqu'à 2 s à activer un bloc demandé (constaté au J3 :
--- vol, chute). Trois blocs au plus par bot, dans un budget global (amebots_max_blocs_forces). Libérés à la pause.
+-- vol, chute). Trois blocs au plus par bot, et ceux qu'une tâche demande en plus (un enclos de Sillon : quatre au
+-- plus), dans un budget global (amebots_max_blocs_forces). Libérés à la pause.
 local M = { tenus = {} } -- [bot] = { [clé] = coin du bloc }
 
 local function bloc(pos)
@@ -23,11 +24,16 @@ function M.liberer(bot)
 	M.tenus[bot] = nil
 end
 
--- Garde chargés les blocs de ces positions (trois au plus) pour ce bot ; false si le budget est atteint.
-function M.tenir(bot, positions, max)
+-- Garde chargés les blocs de ces positions (trois au plus) pour ce bot, et ceux de `aussi` (quatre au plus,
+-- abandonnés les premiers si le budget manque) ; false si le budget est atteint.
+function M.tenir(bot, positions, max, aussi)
 	local voulus = {}
 	for i = 1, math.min(3, #positions) do
 		local b = bloc(positions[i])
+		voulus[cle(b)] = b
+	end
+	for i = 1, math.min(4, #(aussi or {})) do
+		local b = bloc(aussi[i])
 		voulus[cle(b)] = b
 	end
 	local actuels = M.tenus[bot] or {}
@@ -38,7 +44,10 @@ function M.tenir(bot, positions, max)
 	M.liberer(bot)
 	local n = 0
 	for _ in pairs(voulus) do n = n + 1 end
-	if M.compte() + n > max then return false end
+	if M.compte() + n > max then
+		if aussi and #aussi > 0 then return M.tenir(bot, positions, max) end -- son propre bloc avant celui de l'enclos
+		return false
+	end
 	M.tenus[bot] = {}
 	for k, b in pairs(voulus) do
 		if core.forceload_block(b, true) then M.tenus[bot][k] = b end

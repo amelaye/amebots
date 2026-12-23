@@ -2,7 +2,8 @@
 -- garde.verifier(bot, operation, pos, objet) -> true, entrée du journal | false, raison, gravité ("grave"|"leger").
 -- Dans l'ordre, le premier refus gagne ; chaque refus est compté par le disjoncteur. Aucune sécurité ne repose sur
 -- le modèle : il ne fait que proposer. Opérations : « placer » (objet = nom de l'objet), « creuser », et « inventaire »
--- (le four ou le tunnelier du bot, J7 : ni journal ni jeton, aucun nœud ne change). Un cycle de Digtron change
+-- (le four ou le tunnelier du bot, J7, et l'entrepôt commun, J7b : ni journal ni jeton, aucun nœud ne change),
+-- « labourer » (la houe change la terre, J7b). Les bêtes de Sillon : garde.verifier_bete. Un cycle de Digtron change
 -- plusieurs nœuds d'un coup : garde.verifier_cycle contrôle TOUTES les positions prédites, ou refuse le cycle entier.
 local M = {}
 local S = core.get_translator("amebots")
@@ -55,7 +56,8 @@ end
 M.source_eau_au_bord = source_eau_au_bord -- vérifié d'avance par les outils (refus grave pendant le travail)
 
 -- sans_budget : une position parmi celles d'un cycle, qui ne compte que pour une opération.
-local function controles(bot, op, pos, objet, sans_budget)
+-- noeud (facultatif) : le nœud que posera cet objet, s'il n'a pas le même nom (un seau d'eau, une carotte à planter).
+local function controles(bot, op, pos, objet, sans_budget, noeud)
 	local cfg, zones = amebots.cfg, amebots.zones
 	-- 1. bot actif
 	if not amebots.etat.actif(amebots.e, bot) then return S("tu es en pause"), "leger" end
@@ -83,7 +85,11 @@ local function controles(bot, op, pos, objet, sans_budget)
 	local def = core.registered_nodes[node.name] or {}
 	local a_lui = amebots.annulation.pose_par(bot, pos) ~= nil
 	local owner = core.get_meta(pos):get_string("owner")
-	if owner ~= "" and owner ~= bot then return S("appartient à @1", owner), "grave" end
+	local commun = op == "inventaire" and amebots.coffre.est_entrepot(pos) -- posé par un bot, ouvert à tous les bots
+	if owner ~= "" and owner ~= bot and not commun then return S("appartient à @1", owner), "grave" end
+	if zone.type == "cueillette" and (op ~= "creuser" or not terrain.plante(def)) then
+		return S("zone de cueillette : des plantes seulement"), "leger"
+	end
 	if op == "creuser" then
 		if node.name == "air" then return S("rien à creuser ici"), "leger" end
 		if not a_lui and (def.diggable == false or (def.groups or {}).unbreakable
@@ -96,15 +102,23 @@ local function controles(bot, op, pos, objet, sans_budget)
 		-- 8. objet posé
 		local idef = core.registered_items[objet or ""]
 		if not idef then return S("objet inconnu"), "leger" end
-		if correspond(objet, LISTE_NOIRE) or ((idef.groups or {}).not_in_creative_inventory or 0) > 0 then
+		if correspond(objet, LISTE_NOIRE) or ((idef.groups or {}).not_in_creative_inventory or 0) > 0
+				or (noeud and correspond(noeud, LISTE_NOIRE)) then
 			return S("interdit de poser ça (@1)", objet), "grave"
 		end
-		if source_eau_au_bord(objet, pos, zone) then return S("eau trop près du bord de la zone"), "grave" end
+		if source_eau_au_bord(noeud or objet, pos, zone) then return S("eau trop près du bord de la zone"), "grave" end
 	elseif op == "inventaire" then
-		-- inventaire d'un nœud : seulement le four (corps/four.lua) ou le tunnelier (corps/digtron.lua) de ce bot
-		if not amebots.four.a_lui(bot, pos) and not amebots.digtron.a_lui(bot, pos) then
+		-- inventaire d'un nœud : seulement le four (corps/four.lua) ou le tunnelier (corps/digtron.lua) de ce bot, ou
+		-- l'entrepôt des AmeBots (corps/coffre.lua)
+		if not commun and not amebots.four.a_lui(bot, pos) and not amebots.digtron.a_lui(bot, pos) then
 			return S("ce n'est pas à toi"), "grave"
 		end
+	elseif op == "puiser" then
+		if zone.type ~= "ferme" then return S("l'eau se puise dans ta zone de ferme"), "leger" end
+		if (def.groups or {}).water == nil or def.liquidtype ~= "source" then return S("pas d'eau ici"), "leger" end
+	elseif op == "labourer" then
+		if zone.type ~= "ferme" then return S("un champ se laboure dans une zone de ferme"), "leger" end
+		if (def.groups or {}).soil ~= 1 or not def.soil then return S("ça ne se laboure pas (@1)", node.name), "leger" end
 	elseif op == "forer" then
 		-- la face d'un tunnelier : du vide ou du terrain naturel, jamais un liquide, un coffre, une construction
 		if terrain.liquide(def) then return S("lave ou eau devant ton tunnelier"), "leger" end
@@ -126,9 +140,9 @@ local function controles(bot, op, pos, objet, sans_budget)
 	return nil, nil, zone
 end
 
-function M.verifier(bot, op, pos, objet)
+function M.verifier(bot, op, pos, objet, noeud)
 	pos = vector.round(pos)
-	local raison, gravite, zone = controles(bot, op, pos, objet)
+	local raison, gravite, zone = controles(bot, op, pos, objet, nil, noeud)
 	if raison then
 		amebots.disjoncteur.refus(bot, gravite, raison)
 		core.log("action", ("[amebots] refus %s %s %s : %s"):format(bot, op, core.pos_to_string(pos), raison))
@@ -140,6 +154,33 @@ function M.verifier(bot, op, pos, objet)
 	local entree = amebots.annulation.noter(bot, pos, zone.id, op)
 	amebots.sentinelle.emettre(bot, op, pos)
 	return true, entree
+end
+
+-- Une bête (corps/betes.lua, docs/SPEC.md §10.6, §12c) : bete = { pos, owner, tamed, protected, nom }. La nourrir est
+-- permis si elle est sauvage ou à lui ; la traire, la tondre, la mener : à lui seulement. Celle d'un humain : refus
+-- grave. Aucune opération ne la blesse. Pas de journal ni de jeton : aucun nœud ne change.
+local ferme = dofile(amebots.modpath .. "/plans/ferme.lua")
+function M.verifier_bete(bot, op, bete)
+	local function refuser(raison, gravite)
+		amebots.disjoncteur.refus(bot, gravite, raison)
+		core.log("action", ("[amebots] refus %s %s %s : %s"):format(bot, op, tostring(bete.nom), raison))
+		return false, raison, gravite
+	end
+	if not amebots.etat.actif(amebots.e, bot) then return refuser(S("tu es en pause"), "leger") end
+	if op ~= "nourrir" and op ~= "traire" and op ~= "tondre" and op ~= "mener" then
+		return refuser(S("opération inconnue"), "grave")
+	end
+	if not ferme.espece(bete.nom or "") then return refuser(S("ce n'est pas une bête de ferme"), "grave") end
+	if not amebots.presence.dans_territoire(bete.pos) then return refuser(S("hors du territoire des AmeBots"), "grave") end
+	local maitre = ferme.maitre(bete, bot)
+	if maitre == "autrui" then
+		return refuser(S("cette bête est à @1", (bete.owner or "") ~= "" and bete.owner or "?"), "grave")
+	end
+	local proche, qui = amebots.zones.humain_proche(bete.pos)
+	if proche then return refuser(S("trop près de chez @1", qui or "?"), "grave") end
+	if maitre == "sauvage" and op ~= "nourrir" then return refuser(S("cette bête n'est pas à toi"), "leger") end
+	if not budget_ok(bot) then return refuser(S("trop vite"), "leger") end
+	return true
 end
 
 -- Un cycle de tunnelier (plans/digtron.lua, M.cycle) : la face creusée et la machine qui avance. Tout est contrôlé

@@ -10,6 +10,7 @@ outils: communs, donner, descendre, creuser_galerie, prospecter, extraire_filon,
 competences: commun/*, metier/mine, metier/geologie, metier/digtron
 modele: petit
 ollama: llama3.2:3b
+temperament: joie 0.6, fierte 0.7, peur 0.5, ennui 0.4
 generosite: rare
 couleur: "#8E7F6F"
 peau: amebots_miner1.png

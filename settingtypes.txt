@@ -92,6 +92,15 @@ amebots_minage_heure (Blocs minés par heure et par bot) int 1500 100 20000
 # Côté maximal de la face d'un tunnelier Digtron monté par un mineur (modèles : 3 × 3 et 5 × 5).
 amebots_digtron_section_max (Côté maximal d'un Digtron) int 5 3 10
 
+# Émotions simulées (docs/SPEC.md §7.7) : humeur dans le ton des bots et bulle au-dessus de leur tête. Sans effet sur
+# leur obéissance ni sur les garde-fous.
+amebots_emotions (Émotions des bots) bool true
+
+# Troupeau de Sillon (docs/SPEC.md §10.6) : bêtes d'une même espèce, et en tout. Au plafond, il n'apprivoise plus et ne
+# fait plus de petits (0 : aucun élevage). Le mob_active_limit du serveur s'ajoute.
+amebots_troupeau_espece_max (Bêtes par espèce) int 8 0 30
+amebots_troupeau_max (Bêtes en tout) int 24 0 100
+
 # Appels génératifs (conception d'un bâtiment par Archi) : délai maximal (secondes ; plusieurs minutes sur le
 # grand modèle sans GPU) et longueur maximale de la réponse (tokens). Ils passent après tout appel plus urgent.
 amebots_ollama_timeout_generatif (Délai d'un appel génératif) int 900 60 3600
@@ -122,6 +131,10 @@ amebots_journal_entrees (Journal de décisions) int 100 10 1000
 # Dialogue (docs/SPEC.md §6.3, §6.4). Phrases des bots par minute pour tout le serveur (hors réponses à
 # l'administratrice et aux joueurs de confiance, hors phrases « occupé »).
 amebots_max_messages_bots_minute (Phrases des bots par minute) int 6 1 60
+
+# Causeries (docs/SPEC.md §6.7) : secondes entre deux conversations que les bots engagent d'eux-mêmes, pour tout le
+# serveur (0 : jamais). Une causerie coûte jusqu'à 5 appels au modèle ; elle passe après tout le reste.
+amebots_causerie (Secondes entre deux causeries) int 900 0 86400
 
 # Longueur d'un fil de conversation entre deux bots avant qu'il soit clos 5 minutes (anti-boucle).
 amebots_max_echanges_entre_bots (Échanges entre bots) int 4 0 20

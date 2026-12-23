@@ -69,8 +69,9 @@ function sous.status(_, _, args)
 	for _, f in ipairs(liste) do
 		local b = amebots.e.bots[f.nom]
 		local ou = b and b.present and b.pos and core.pos_to_string(b.pos) or ""
-		lignes[#lignes + 1] = ("%s (%s) : %s %s — %s"):format(f.surnom, f.nom, etat_texte(f.nom), ou,
-			amebots.esprit.modele_texte(f.nom))
+		local humeur = b and b.present and amebots.humeur.phrase(f.nom)
+		lignes[#lignes + 1] = ("%s (%s) : %s %s — %s%s"):format(f.surnom, f.nom, etat_texte(f.nom), ou,
+			amebots.esprit.modele_texte(f.nom), humeur and (" — " .. humeur) or "")
 	end
 	lignes[#lignes + 1] = amebots.esprit.etat()
 	return true, table.concat(lignes, "\n")

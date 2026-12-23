@@ -19,6 +19,7 @@ outils: communs, etudier_terrain, …  # « communs » = tous les outils de docs
 competences: commun/*, metier/construction, metier/chantier
 modele: grand                        # gabarit Ollama : grand (7–8 B) ou petit (3–4 B), SPEC §5.4
 ollama: ministral-3:8b               # modèle propre au bot, avec étiquette, de la taille du gabarit ; jamais celui d'un autre bot
+temperament: joie 1.3, colere 1.2    # facultatif : émotions amplifiées ou non, de 0 à 2 (peur, colere, tristesse, joie, fierte, ennui ; SPEC §7.7)
 generosite: aucune                   # dons : aucune | rare | moderee | genereuse (SPEC §10.6) ; aucune => pas de « donner »
 couleur: "#E8A33D"                   # nametag
 peau: amebots_builder.png

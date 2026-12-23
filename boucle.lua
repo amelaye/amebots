@@ -13,7 +13,7 @@ local function tenir()
 			amebots.presence.suspendre_si_vide(f.nom, obj)
 			if amebots.deplacement.en_cours[f.nom] then
 				amebots.presence.carte.tenir(f.nom, amebots.deplacement.a_tenir(f.nom, obj:get_pos()),
-					amebots.cfg.max_blocs_forces)
+					amebots.cfg.max_blocs_forces, amebots.taches.tenir(f.nom))
 			elseif amebots.etat.actif(amebots.e, f.nom) then
 				amebots.presence.tenir(f.nom, obj)
 			end

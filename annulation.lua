@@ -91,10 +91,27 @@ end
 
 -- Un four allumé puis éteint change de nœud tout seul (swap_node) : c'est toujours celui que le bot a posé (constaté
 -- par l'itest du J7 : allumé, il n'était plus à lui et l'annulation le laissait en place).
-local ETEINT = { ["default:furnace_active"] = "default:furnace" }
+-- De même une terre labourée se mouille, une culture pousse, un coffre s'ouvre (J7b).
+local ETEINT = { ["default:furnace_active"] = "default:furnace", ["default:chest_open"] = "default:chest",
+	["default:chest_locked_open"] = "default:chest_locked" }
+local function pousse(nom)
+	local g = (core.registered_nodes[nom] or {}).groups or {}
+	if (g.plant or 0) == 0 and (g.seed or 0) == 0 and (g.growing or 0) == 0 then return nil end
+	return (nom:gsub(":seed_", ":"):gsub("_%d+$", ""))
+end
 local function encore(pos, nouveau)
 	local nom = core.get_node(pos).name
-	return nom == nouveau or ETEINT[nom] == nouveau
+	if nom == nouveau or ETEINT[nom] == nouveau then return true end
+	local terre = (core.registered_nodes[nouveau] or {}).soil
+	if terre and terre.wet and nouveau == terre.dry and nom == terre.wet then return true end
+	local p = pousse(nom)
+	return p ~= nil and p == pousse(nouveau)
+end
+
+-- Un coffre plein (l'entrepôt des AmeBots) n'est jamais défait : ce qu'il contient serait perdu.
+local function coffre_plein(pos)
+	if not amebots.coffre.COFFRES[core.get_node(pos).name] then return false end
+	return not core.get_meta(pos):get_inventory():is_empty("main")
 end
 
 -- Dernière entrée complétée du bot à cette position, si le nœud y est encore le sien.
@@ -122,7 +139,7 @@ function M.annuler(bot, t_min, zone_id)
 	for i = j.fin, j.debut, -1 do
 		local e = j[i]
 		if e and e.t >= (t_min or 0) and (zone_id == nil or e.zone == zone_id) and e.nouveau and not e.annulee then
-			if encore(e.pos, e.nouveau) then
+			if encore(e.pos, e.nouveau) and not coffre_plein(e.pos) then
 				restaurer_entree(e)
 				faits = faits + 1
 			else

@@ -243,7 +243,7 @@ T.describe("esprit : prompt", function()
 	T.it("outils proposés : seulement ceux qui existent et que la fiche donne", function()
 		T.env({ settings = REGLAGES })
 		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
-		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,observer,ouvrir_zone,fermer_zone,"
+		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,coffre,observer,ouvrir_zone,fermer_zone,"
 			.. "noter_consigne,demander_validation,parcourir_objets,chercher_recette,chercher_savoir,fabriquer,cuire,"
 			.. "descendre,creuser_galerie,prospecter,extraire_filon,eclairer,securiser,remonter")
 		local lignes = {}
@@ -278,7 +278,7 @@ T.describe("esprit : prompt", function()
 			core.registered_nodes[n], core.registered_items[n] = d, d
 		end
 		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
-		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,observer,ouvrir_zone,fermer_zone,"
+		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,coffre,observer,ouvrir_zone,fermer_zone,"
 			.. "noter_consigne,demander_validation,"
 			.. "parcourir_objets,chercher_recette,chercher_savoir,fabriquer,cuire,etudier_terrain,se_fournir,terrasser,"
 			.. "construire_plan,construire_formes,inspecter_chantier,"
@@ -444,6 +444,25 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		T.eq(amebots.deplacement.en_cours[PIOCHE], nil, "aucune tâche de déplacement")
 		env:step(40)
 		T.eq(#recus, 3, "répit")
+	end)
+
+	T.it("travaux courts mais différents et réussis : la chaîne continue (récolter, cuire, déposer…)", function()
+		local env, recus = pret({ decision("eclairer"), decision("securiser"), decision("eclairer"),
+			decision("securiser"), decision("attendre", { secondes = 60 }) }, { amebots_max_appels_minute = "60" })
+		local vraies = amebots.esprit.outils
+		amebots.esprit.outils = function(f)
+			local o = vraies(f)
+			for _, nom in ipairs({ "eclairer", "securiser" }) do
+				o.defs[nom] = { args = {}, ligne = nom, executer = function(_, _, fini)
+					core.after(0.5, function() fini(true) end)
+					return { ok = true, resume = "commencé", duree = "tache" }
+				end }
+			end
+			return o
+		end
+		amebots.esprit.declencher(PIOCHE, 3, "x")
+		env:step(20)
+		T.eq(#recus, 5, "quatre travaux courts, puis la décision d'attendre")
 	end)
 
 	T.it("tâches finies aussitôt : 3 de suite, puis plus de relance avant la prochaine réflexion", function()

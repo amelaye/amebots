@@ -10,6 +10,7 @@ outils: communs, etudier_terrain, se_fournir, terrasser, construire_plan, constr
 competences: commun/*, metier/construction, metier/chantier, metier/urbanisme
 modele: grand
 ollama: ministral-3:8b
+temperament: joie 1.3, fierte 1.5, colere 1.2, tristesse 1.2
 generosite: aucune
 couleur: "#E8A33D"
 peau: amebots_builder.png

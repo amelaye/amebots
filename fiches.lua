@@ -53,6 +53,15 @@ function M.analyser(texte)
 	if not f.nom:match("^AmeBot%-[%w]+$") then return nil, "nom invalide : " .. f.nom end
 	if not M.modele_valide(f.ollama) then return nil, "modèle Ollama invalide (nom:étiquette attendu) : " .. f.ollama end
 	f.appels = f.appels or {}
+	-- tempérament (facultatif) : « peur 1.5, colere 0.6 », multiplicateurs de humeur.lua, de 0 à 2 (1 : normal)
+	local temperament = {}
+	for item in (f.temperament or ""):gmatch("[^,]+") do
+		local emotion, n = item:match("^%s*(%a+)%s+([%d%.]+)%s*$")
+		n = tonumber(n)
+		if not n or n > 2 then return nil, "tempérament invalide (« peur 1.5 », de 0 à 2) : " .. item end
+		temperament[emotion] = n
+	end
+	f.temperament = temperament
 	local titre
 	for ligne in (corps .. "\n"):gmatch("(.-)\n") do
 		local t = ligne:match("^## (.+)$")

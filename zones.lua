@@ -80,12 +80,16 @@ local function est_bot(nom) return amebots.fiches.par_nom[nom] ~= nil end
 function M.zones() return M.donnees.zones end
 
 -- Zones (ouvertes) où ce bot peut travailler à cette position : la sienne, une où il est invité, la base.
+-- Une zone de cueillette passe après les autres : on n'y prend que des plantes (garde.lua).
 function M.zone_de_travail(bot, pos)
+	local cueillette
 	for _, z in pairs(M.donnees.zones) do
 		if M.dedans(pos, z.p1, z.p2) and (z.bot == bot or z.type == "base" or (z.invites or {})[bot]) then
-			return z
+			if z.type ~= "cueillette" then return z end
+			cueillette = z
 		end
 	end
+	return cueillette
 end
 
 -- Dans une de ses zones, à l'horizontale seulement (frontière des déplacements : sauter ou tomber dans sa zone

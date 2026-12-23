@@ -16,7 +16,8 @@ Chaque appel au modèle renvoie **une** décision, contrainte par le champ `form
   "dire": "Pioche, je t'apporte vingt torches avant la nuit !",
   "a": "AmeBot-Miner1",
   "action": { "outil": "fabriquer", "args": { "objet": "torche", "quantite": 20 } },
-  "memoire": ""
+  "memoire": "",
+  "emotion": "joie"
 }
 ```
 
@@ -27,6 +28,7 @@ Chaque appel au modèle renvoie **une** décision, contrainte par le champ `form
 | `a` | nom ou surnom | facultatif ; destinataire de `dire` (préfixe « Surnom, » ajouté si absent) |
 | `action.outil` | énumération | **seulement les outils du bot** (l'enum du schéma est propre à chaque bot) |
 | `action.args` | objet | validé par l'outil (types, bornes, valeurs permises) |
+| `emotion` | énumération | ce que le bot montre (bulle, SPEC §7.7) : `neutre`, `peur`, `colere`, `tristesse`, `joie`, `fierte`, `ennui` ; valeur inconnue ignorée, jamais un motif de refus |
 | `memoire` | texte ≤ 200 car. | facultatif ; devient un souvenir (importance 1, ou 2 si le texte contient un lieu ou un nom) |
 
 Schéma (à générer par bot ; `args` libre dans le schéma, validé en Lua — décision du 2026-12-15 : un `anyOf` par
@@ -86,7 +88,7 @@ une cible de déplacement (pas de filature).
 | `parcourir_objets` | `categorie` (énumération : `tous`, puis celles d'unified_inventory en français — `plantes`, `construction`, `outils`, `mineraux`, `environnement`, `eclairage` —, celles des mods sous leur nom (`automation`…), `divers` pour les objets sans catégorie ; défaut `tous`), `recherche` ≤ 40 car. (facultatif), `page` 1–999 | comme l'inventaire d'unified_inventory d'un joueur : **sa liste** (objets avec description, hors `not_in_creative_inventory`, triés) et **ses catégories** ; recherche dans l'identifiant, la description et sa traduction, sans accents ni majuscules ; 20 objets par page (nom en jeu, identifiant), total et pages, page bornée ; **mods cachés et liste noire jamais montrés** ; sans unified_inventory, la même règle sur le registre, catégorie `tous` seulement | instant |
 | `fabriquer` | `objet` (nom en jeu ou identifiant), `quantite` 1–99 (défaut 1) | fabrication **à l'établi** (recettes normales et sans forme) avec ce que le bot porte : chaque case servie (pour un groupe, l'objet du groupe qu'il a le plus), résultat donné par le moteur (`core.get_craft_result`), restes rendus (seau vide…) ; sans les rappels des mods (`on_craft`) ; refus avec la liste de ce qui manque, ou « ne se fabrique pas à l'établi (cuisson au four…) » ; un souvenir « J'ai fabriqué … » | instant |
 | `cuire` | `objet` (nom en jeu ou identifiant), `quantite` 1–99 (défaut 1), `combustible` (facultatif : sinon celui du sac qui suffit en gaspillant le moins) | le vrai four du bot à sa base, en vrai temps : s'il n'en a pas, il pose celui de son sac à côté de sa place ; il charge, attend la cuisson, reprend tout. Ce qu'une cuisson coupée (`/stop`) a laissé dans le four est repris au `cuire` suivant. Seulement le four qu'il a posé (`corps/four.lua`, garde-fou « inventaire ») | tâche |
-| `coffre` | `operation` deposer\|prendre, `objet`, `quantite` | coffres du bot ou entrepôt des AmeBots uniquement | tâche |
+| `coffre` | `operation` voir\|deposer\|prendre, `objet` (identifiant ou nom en jeu), `quantite` 1–999 (défaut : tout) | l'**entrepôt des AmeBots**, qui est aussi le garde-manger : un seul coffre, à la base (repères `entrepot` et `garde-manger`). Le premier bot qui dépose pose le coffre de son sac (`corps/coffre.lua`, coffre fermé d'abord : un joueur ne s'y sert pas), ou l'administratrice en désigne un (`/amebots repere entrepot x,y,z`). Jamais le coffre d'un humain ; jamais les fournitures d'Archi (ses déblais, si) ; un coffre plein n'est jamais défait par une annulation | voir : instant ; sinon tâche |
 | `commander` | `a` (bot), `type` objets\|travaux, `objet`+`quantite` **ou** `travaux` (≤ 160 car.) + `lieu`, `raison` | crée une commande (SPEC §7.1) | instant |
 | `repondre_commande` | `id`, `accepte` bool, `raison` | accepter ou refuser une commande reçue | instant |
 | `livrer` | `id`, `quantite` | porter des objets d'une commande acceptée au destinataire ou à l'entrepôt | tâche |
@@ -300,16 +302,17 @@ acier existe pour les matériaux tendres).
 
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `cueillir` | `lieu`, `rayon` 4–16, `quoi` (graines, legumes, fleurs) | arrache hautes herbes et plantes sauvages ; garde graines et plants | zone `ferme` ou `cueillette` ; plantes seulement (jamais le sol, un arbre, la culture d'un autre) |
-| `amenager_champ` | `lieu`, `largeur`, `profondeur` ≤ 16 | laboure à la binette, creuse une rigole d'eau (eau à 3 blocs de chaque case), pose clôture et épouvantail ; renvoie l'id du champ | zone `ferme` ; eau prise dans sa zone, source à plus de 2 blocs du bord ; binette en inventaire |
-| `semer` | `champ`, `culture` | sème ou plante ce qu'il porte, case par case (vraie pose de graine) | graines ou plants en inventaire ; terre labourée humide |
-| `recolter` | `champ` | récolte ce qui est mûr et replante | son champ |
-| `construire_enclos` | `lieu`, `largeur`, `profondeur` ≤ 16, `espece` | clôture, portillon, abreuvoir, herbe ; peut englober un pré où paissent déjà des bêtes (sauvages ou à lui), qui ne s'en échappent plus ; renvoie l'id de l'enclos | zone `ferme` ; refus si une bête d'humain se trouve dedans ; bois en inventaire |
-| `apprivoiser` | `espece` (vache, mouton, poule, lapin, phacochere), `rayon` 8–32 | cherche une bête **sauvage** et la nourrit de sa nourriture préférée jusqu'à l'apprivoiser ; renvoie l'id de la bête | territoire, hors zone d'humain et marge ; `owner` vide ; plafonds du troupeau ; nourriture en inventaire |
-| `conduire` | `betes` (ids ou espèce), `vers` (enclos) | ramène ses bêtes à l'enclos, pas à pas derrière lui | ses bêtes seulement (`owner` = lui) ; chemin dans le territoire, hors zones d'humains |
-| `nourrir_betes` | `enclos`, `reproduire` (oui/non) | nourrit ses bêtes ; avec `reproduire`, deux adultes rassasiés de la même espèce font un petit | plafonds du troupeau (SPEC §10.6) ; `mob_active_limit` du serveur |
-| `recolter_betes` | `enclos`, `quoi` (lait, laine, oeufs) | trait au seau, tond aux ciseaux, ramasse les œufs | ses bêtes ; seaux, ciseaux en inventaire |
-| `inspecter_ferme` | — | champs (mûrs, en croissance), bêtes (nombre, petits), garde-manger, santé des autres bots | aucun effet |
+| `cueillir` | `lieu`, `rayon` 4–16 (défaut 8), `quoi` (graines, legumes, fleurs) | arrache les plantes les plus proches, 48 au plus : hautes herbes qui donnent des graines, légumes sauvages et champignons, ou fleurs ; dit ce que le sac a gagné | zone `ferme` ou `cueillette` (là, `garde.lua` n'accepte que des plantes) ; jamais le sol, un arbre, ni une plante sur une terre labourée (la culture de quelqu'un) |
+| `amenager_champ` | `lieu`, `largeur`, `profondeur` 3–16 | aplanit (2 blocs d'écart au plus), creuse les rigoles (une rangée d'eau pour 3 rangées de chaque côté), y verse un seau d'eau par rigole, laboure à la houe, pose l'épouvantail et la clôture **si le sac les a** ; renvoie le numéro du champ (repère `champ:<n>`) | zone `ferme`, clôture comprise ; houe et seau exigés ; eau d'un seau plein, sinon puisée à la source à l'air libre la plus proche **de sa zone** ; source à plus de 2 blocs du bord ; refus : arbre au-dessus, eau qui s'échapperait, sol qui ne se laboure pas (la terre enneigée, par exemple) |
+| `semer` | `champ`, `culture` (graine ou légume, nom en jeu ou identifiant) | sème case par case (vraie pose), arrache les mauvaises herbes, relaboure une terre redevenue sèche | graines dans le sac ; pas les plantes à tuteur (haricot, raisin, cacao) |
+| `recolter` | `champ` | récolte ce qui est mûr, replante aussitôt | son champ |
+| `soigner` | `a` (bot) | porte à manger à un collègue blessé, avec ce que le sac contient, jusqu'à 20/20 | seulement là où Sillon a le droit d'aller (la base, ses zones) : un mineur blessé au fond de sa mine se soigne au garde-manger en rentrant |
+| `construire_enclos` | `lieu`, `largeur`, `profondeur` 5–16, `espece` | clôture et portillon (fermé : Sillon enjambe, les bêtes non), qui suivent le terrain (3 blocs d'écart au plus ; chaque poteau dépasse le sol de ses voisins) ; dit combien de bêtes sauvages sont dedans ; renvoie le numéro de l'enclos (repère `enclos:<n>`) | zone `ferme` ; refus si une bête d'autrui est dans le pré, si le tracé rencontre un arbre, de l'eau ou une construction ; clôtures (d'une seule sorte) et portillon dans le sac |
+| `apprivoiser` | `espece` (vache, mouton, poule, lapin, phacochere), `rayon` 8–32 (défaut 16) | nourrit la bête **sauvage** adulte la plus proche jusqu'à l'apprivoiser (8 repas, 4 pour un lapin), deux par appel au plus | dans ses zones, loin des humains ; jamais une bête qui a un maître, ni une bête apprivoisée sans maître connu ; plafonds du troupeau ; assez de nourriture dans le sac |
+| `conduire` | `espece`, `enclos` | va chercher ses bêtes restées dehors (à 16 blocs, quatre au plus) ; chacune suit ses pas jusque dans l'enclos | ses bêtes seulement (`owner` = lui) ; elles sont relâchées si la tâche est coupée |
+| `nourrir_betes` | `enclos`, `reproduire` (oui/non) | sans `reproduire` : un repas chacune, jamais celui qui leur ferait chercher un partenaire ; avec : deux couples au plus, nourris puis menés côte à côte, et les petits comptés | plafonds (SPEC §10.6) ; 5 minutes de repos entre deux petits ; **mobs_redo ne fait naître un petit que si un vrai joueur est dans les parages**, sauf les moutons : l'outil le dit et ne gaspille pas la nourriture |
+| `recolter_betes` | `enclos`, `quoi` (lait, laine, oeufs) | trait au seau, tond aux ciseaux, ramasse œufs, plumes et laine tombés dans l'enclos | ses bêtes adultes ; seau vide, ciseaux de tonte dans le sac |
+| `inspecter_ferme` | — | champs (mûrs, en croissance, libres), enclos (dernier compte des bêtes et des petits), garde-manger, blessés | aucun effet |
 
 - **Vrais mécanismes, vérifiés dans les sources** : apprivoiser, traire et tondre appellent le vrai `on_rightclick`
   du mob avec le faux joueur tenant la nourriture, le seau ou les ciseaux ; `mobs:feed_tame` n'utilise que
@@ -320,11 +323,11 @@ acier existe pour les matériaux tendres).
   1. **Clôturer le pré** où paissent des bêtes sauvages, portillon fermé, puis les apprivoiser **dedans**. Ne dépend
      de rien d'incertain : un mob ne saute pas un nœud dont le nom contient « fence » ou « wall »
      (`mobs/api.lua:3136-3139`, `1007`).
-  2. **`conduire`** une bête apprivoisée ailleurs : le Corps la déplace lui-même, pas à pas, car mobs_redo refuse la
-     capture par un faux joueur (`is_player` exige un userdata, `api.lua:269` ; fakelib crée des tables) et les bêtes
-     ne suivent que les vrais joueurs. À valider dans le moteur au jalon J7b.
-  3. **Clôturer autour** d'une bête apprivoisée, là où elle est, dans sa zone `ferme` : elle est immobilisée le temps
-     des travaux (`order = "stand"`, `api.lua:369`), sur ses propres bêtes seulement. À valider au J7b.
+  2. **`conduire`** une bête apprivoisée ailleurs : le Corps la déplace lui-même sur la trace de Sillon, car
+     mobs_redo refuse la capture par un faux joueur (`is_player` exige un userdata, `api.lua:269`) et les bêtes ne
+     suivent que les vrais joueurs. Vérifié dans le moteur au J7b (`make itest`, « les bêtes »).
+  3. **Clôturer autour** d'une bête apprivoisée, là où elle est, dans sa zone `ferme` : `construire_enclos` accepte
+     ses bêtes comme les sauvages.
 - **Jamais** de `punch` sur une bête ; ni monnaie, ni boutique, ni animalerie : Sillon n'achète rien.
 - Cuisine et fours : outils communs `fabriquer` et `cuire` (vraies recettes de farming : farine, pain…).
 
@@ -367,7 +370,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | `tracer_ligne`, `poser_voie`, `poser_element`, `retirer_element`, `mettre_en_service`, `programmer_atc`, `programmer_luaatc`, `inspecter_ligne` | | | ✓ | | | | |
 | `descendre`, `creuser_galerie`, `prospecter`, `extraire_filon`, `eclairer`, `securiser`, `remonter` | | | | ✓ | ✓ | | |
 | `assembler_digtron`, `forer_digtron`, `ranger_digtron` | | | | ✓ | ✓ | | |
-| `cueillir`, `amenager_champ`, `semer`, `recolter`, `construire_enclos`, `apprivoiser`, `conduire`, `nourrir_betes`, `recolter_betes`, `inspecter_ferme` | | | | | | ✓ | |
+| `cueillir`, `amenager_champ`, `semer`, `recolter`, `soigner`, `construire_enclos`, `apprivoiser`, `conduire`, `nourrir_betes`, `recolter_betes`, `inspecter_ferme` | | | | | | ✓ | |
 | `etudier_trace`, `tracer_telesiege`, `construire_telesiege`, `motoriser`, `piloter_telesiege`, `poser_sieges`, `retirer_sieges`, `entretenir`, `inspecter_telesiege` | | | | | | | ✓ |
 
 `ouvrir_zone` est commun, mais le **type** dépend du métier : chantier (Archi), atelier (Inge), mine (Pioche,
@@ -387,4 +390,5 @@ commander(a, type, objet, quantite | travaux, lieu, raison) — demander à un a
 ville(operation, parcelle) — voir la ville, prendre ou finir une parcelle de ton métier
 donner(joueur, objet, quantite) — offrir, selon ton caractère, un petit cadeau gagné par toi à un joueur proche
 ```
-Généré depuis ce document (une seule source) ; taille vérifiée par les tests (bloc 4 ≤ 1 800 caractères).
+Généré depuis ce document (une seule source) ; taille vérifiée par les tests (2 200 octets au plus pour
+un petit modèle, 2 400 pour un grand).

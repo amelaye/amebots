@@ -1,0 +1,182 @@
+{
+ "description": "Pioche rentre blessé de la mine, sans rien à manger. Sillon pose le garde-manger à la base et le garnit : Pioche s'y sert tout seul ; puis Sillon, qui voit les blessés, lui porte à manger jusqu'à ce qu'il soit guéri (jalon J7b).",
+ "exigences": "SPEC §7.6 (soins des bots par la nourriture) ; PLAN J7b",
+ "bots": [
+  "Sillon",
+  "Pioche"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 0,
+ "base": "12,5,56",
+ "faux_ollama": [
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "SOINS_1",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) coffre",
+    "dire": "Je garnis le garde-manger.",
+    "a": "",
+    "action": {
+     "outil": "coffre",
+     "args": {
+      "operation": "deposer",
+      "objet": "farming:bread",
+      "quantite": 3
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) coffre",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "SOINS_2",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) inspecter_ferme",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "inspecter_ferme",
+     "args": {}
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) inspecter_ferme",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) soigner",
+    "dire": "Encore des bosses ! Assieds-toi et mange.",
+    "a": "Pioche",
+    "action": {
+     "outil": "soigner",
+     "args": {
+      "a": "Pioche"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) soigner",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "j'attends la suite"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tSillon\tfarming:bread 8",
+    "objet\tSillon\tdefault:chest_locked 1",
+    "sante\tPioche\t6"
+   ]
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, SOINS_1 : garnis le garde-manger"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche terminée : coffre",
+     "depuis": "debut"
+    }
+   },
+   "delai": 60,
+   "nom": "garde-manger posé et garni"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "entrepôt : AmeBot-Miner1 prend 1 × farming:bread"
+    }
+   },
+   "delai": 20,
+   "nom": "Pioche, blessé, se sert au garde-manger"
+  },
+  {
+   "dit": [
+    "dev",
+    "Sillon, SOINS_2 : quelqu'un est blessé ?"
+   ]
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "tâche terminée : soigner \\(Pioche a mangé \\d+ portion\\(s\\) : 20/20",
+     "depuis": "debut"
+    }
+   },
+   "delai": 60,
+   "nom": "Sillon l'a soigné : 20/20"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "Sillon",
+     "outil": "^inspecter_ferme$",
+     "resultat": "blessés : Pioche 11/20"
+    }
+   },
+   "nom": "Sillon voit qui est blessé"
+  },
+  {
+   "verifier": {
+    "chat": {
+     "de": "Sillon",
+     "motif": "Encore des bosses"
+    }
+   },
+   "nom": "il le lui dit"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "mode": "toujours",
+   "nom": "Pioche en service"
+  }
+ ]
+}

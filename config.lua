@@ -74,6 +74,12 @@ end
 
 local function borne(v, min, max) return math.max(min, math.min(max, v)) end
 
+-- Secondes entre deux causeries : 0 = jamais, sinon au moins une minute.
+local function causerie(s)
+	local n = math.floor(tonumber(s) or 900)
+	return n <= 0 and 0 or borne(n, 60, 86400)
+end
+
 local function booleen(s, defaut)
 	if s == nil or s == "" then return defaut end
 	return s == "true" or s == "1"
@@ -117,6 +123,7 @@ function M.lire(get)
 		disjoncteur_graves = borne(tonumber(get("amebots_disjoncteur_graves")) or 3, 1, 20),
 		disjoncteur_legers = borne(tonumber(get("amebots_disjoncteur_legers")) or 10, 2, 100),
 		sante_soin = borne(tonumber(get("amebots_sante_soin")) or 10, 1, 19),
+		emotions = booleen(get("amebots_emotions"), true),
 		malaises_max = borne(tonumber(get("amebots_malaises_max")) or 3, 1, 20),
 		annulation_jours = borne(tonumber(get("amebots_annulation_jours")) or 30, 1, 365),
 		territoire_areas = booleen(get("amebots_territoire_areas"), true),
@@ -131,6 +138,8 @@ function M.lire(get)
 			return t
 		end)(),
 		minage_heure = math.floor(borne(tonumber(get("amebots_minage_heure")) or 1500, 100, 20000)),
+		troupeau_espece_max = math.floor(borne(tonumber(get("amebots_troupeau_espece_max")) or 8, 0, 30)),
+		troupeau_max = math.floor(borne(tonumber(get("amebots_troupeau_max")) or 24, 0, 100)),
 		digtron_section_max = math.floor(borne(tonumber(get("amebots_digtron_section_max")) or 5, 3, 10)),
 		ollama_timeout_generatif = borne(tonumber(get("amebots_ollama_timeout_generatif")) or 900, 60, 3600),
 		ollama_num_predict_generatif = math.floor(borne(tonumber(get("amebots_ollama_num_predict_generatif")) or 1500,
@@ -145,6 +154,7 @@ function M.lire(get)
 		reflexion_inactif = borne(tonumber(get("amebots_reflexion_inactif")) or 300, 30, 3600),
 		actif_sans_joueur = booleen(get("amebots_actif_sans_joueur"), true),
 		max_messages_bots_minute = borne(tonumber(get("amebots_max_messages_bots_minute")) or 6, 1, 60),
+		causerie = causerie(get("amebots_causerie")),
 		max_echanges_entre_bots = borne(tonumber(get("amebots_max_echanges_entre_bots")) or 4, 0, 20),
 		longueur_max_message = math.floor(borne(tonumber(get("amebots_longueur_max_message")) or 240, 40, 400)),
 		journal_entrees = math.floor(borne(tonumber(get("amebots_journal_entrees")) or 100, 10, 1000)),

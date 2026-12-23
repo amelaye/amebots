@@ -18,6 +18,8 @@ local conception = dofile(mp .. "/outils/conception.lua")
 local savoir = dofile(mp .. "/outils/savoir.lua")
 local mine = dofile(mp .. "/outils/mine.lua")
 local digtron = dofile(mp .. "/outils/digtron.lua").init(mine)
+local ferme = dofile(mp .. "/outils/ferme.lua")
+local elevage = dofile(mp .. "/outils/elevage.lua").init(ferme)
 conception.init(construction)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
@@ -72,7 +74,7 @@ function M.outils(fiche)
 			end
 		end
 	end
-	for _, famille in ipairs({ construction, conception, mine, digtron }) do -- outils de métier (J6, J7)
+	for _, famille in ipairs({ construction, conception, mine, digtron, ferme, elevage }) do -- outils de métier
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (not famille.disponible or famille.disponible()) then
 				if famille == conception then conception.preparer_defs() end
@@ -95,7 +97,8 @@ function M.modele_texte(nom)
 end
 
 -- meta (facultatif) : { interlocuteur, statut, langue, ligne, parole_seule } — parole_seule : bot en pause qui ne
--- fait que répondre (obéissance à un arrêt demandé dans le chat), aucune action.
+-- fait que répondre (obéissance à un arrêt demandé dans le chat), aucune action ; causerie : il bavarde avec un autre
+-- bot (interlocuteur), aucune action non plus : une tâche en cours continue.
 function M.declencher(nom, priorite, evenement, meta)
 	if not pense(nom) or not amebots.presence.entite.objet(nom) then return false end
 	if not (meta and meta.parole_seule) and not amebots.etat.actif(amebots.e, nom) then return false end
@@ -148,6 +151,12 @@ local function etat_texte(nom)
 		if not p:is_empty() then pleines = pleines + 1 end
 	end
 	t[#t + 1] = ("Sac : %d/%d cases%s."):format(pleines, cases, pleines >= cases - 2 and " (presque plein)" or "")
+	-- la nourriture commune, pour un blessé et pour celui qui le soigne (SPEC §7.6)
+	if amebots.sante.pv(nom) < 20 or prompt.pour_metier(amebots.fiches.par_nom[nom], "fermier") then
+		local n = 0
+		for _, v in ipairs(amebots.coffre.vivres()) do n = n + v.n end
+		t[#t + 1] = amebots.coffre.position() and ("Garde-manger : %d portion(s)."):format(n) or "Pas encore de garde-manger."
+	end
 	for _, r in ipairs(b(nom).recents) do t[#t + 1] = "Récemment : " .. r end
 	return table.concat(t, "\n")
 end
@@ -155,14 +164,17 @@ M.etat_texte = etat_texte -- l'état tel que le modèle le lit (tests, /amebots 
 
 local ENCHAINES_MAX = 3 -- décisions de suite sans tâche ni attente (consultations, refus)
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
+local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
 
 -- Contexte de parole d'une décision : réponse à un humain, à un bot, ou parole spontanée.
 local function contexte(meta)
 	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then
 		return { origine = "humain", interlocuteur = meta.interlocuteur, langue = meta.langue }
 	end
-	if meta.statut == "BOT" then return { origine = "bot", interlocuteur = meta.interlocuteur } end
-	return { origine = "initiative" }
+	if meta.statut == "BOT" then
+		return { origine = "bot", interlocuteur = meta.interlocuteur, causerie = meta.causerie }
+	end
+	return { origine = "initiative", causerie = meta.causerie }
 end
 
 -- Une réponse à un humain qui n'est que son nom (« Luffy0805 ») ne dit rien : la phrase de repli la remplace.
@@ -200,19 +212,36 @@ function M.executer(nom, d, entree, meta)
 	local e = b(nom)
 	memoire.ajouter(nom, d.memoire)
 	dire(nom, d.dire, d.a, meta, entree)
+	amebots.humeur.montrer(nom, d.emotion)
 	local outil = d.action.outil
 	local def = M.outils(amebots.fiches.par_nom[nom]).defs[outil]
 	local gen, debut = e.generation, maintenant()
+	-- un ordre reçu n'est pas une boucle : le compte des tâches courtes repart (constaté au J7b, scénario `ferme` : après
+	-- deux ordres vite exécutés, la fin du troisième ne lui était plus rapportée)
+	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then e.courtes = 0 end
 	local r = def.executer(nom, d.action.args, function(ok, raison)
 		if b(nom).generation ~= gen then return end
 		e.occupe = nil
 		local fin = (ok and "tâche terminée : " or "tâche échouée : ") .. outil
 			.. (raison and (" (" .. texte(raison) .. ")") or "")
 		noter_recent(nom, fin)
+		if not ok then
+			amebots.humeur.evenement(nom, "travail_rate", outil)
+		elseif maintenant() - debut >= TACHE_COURTE and not SANS_GLOIRE[outil] then
+			amebots.humeur.evenement(nom, "travail_reussi", outil)
+		end
 		-- Des tâches qui finissent aussitôt relancent chacune une décision : sans ce compte, un bot qui « rentre » à la
 		-- base où il est déjà boucle sans fin (constaté avec le vrai Ollama au J5 : 18 décisions de suite). Après 3, la
 		-- fin d'une tâche courte ne déclenche plus rien : le bot attend sa prochaine réflexion d'inactivité.
-		e.courtes = maintenant() - debut < TACHE_COURTE and (e.courtes or 0) + 1 or 0
+		-- Des travaux DIFFÉRENTS, courts et réussis (récolter, moudre, cuire, déposer) ne sont pas une boucle : seuls
+		-- comptent un échec, un déplacement, ou le même outil que la fois d'avant (constaté au J7b, scénario `ferme`).
+		e.courtes = e.courtes or 0
+		if maintenant() - debut >= TACHE_COURTE then
+			e.courtes = 0
+		elseif not ok or SANS_GLOIRE[outil] or e.courte == outil then
+			e.courtes = e.courtes + 1
+		end
+		e.courte = outil
 		if e.courtes >= COURTES_MAX then
 			e.courtes, e.prochaine = COURTES_MAX - 1, maintenant() + amebots.cfg.reflexion_inactif
 			core.log("action", ("[amebots] %s : %d tâches trop courtes de suite, plus de relance avant sa prochaine "
@@ -226,13 +255,14 @@ function M.executer(nom, d, entree, meta)
 	noter_recent(nom, outil .. " → " .. entree.resultat)
 	local suite
 	if not r.ok then
+		amebots.humeur.evenement(nom, "refus", outil)
 		local meme = e.dernier_refus == entree.resultat
 		e.dernier_refus = entree.resultat
 		if not meme then suite = "ton action a été refusée : " .. outil .. " : " .. texte(r.resume) end
 	else
 		e.dernier_refus = nil
 		if r.duree == "tache" then
-			e.occupe, e.enchaines = true, 0
+			e.occupe, e.enchaines, e.travail = true, 0, not SANS_GLOIRE[outil] and outil or e.travail
 			return
 		elseif r.duree == "attente" then
 			e.enchaines, e.prochaine = 0, maintenant() + (r.secondes or amebots.cfg.reflexion_inactif)
@@ -281,16 +311,21 @@ local function envoyer(a)
 	if meta.parole_seule then
 		evenements = { evenements[1] .. " (Tu es en pause : seul « dire » compte ; action : attendre.)" }
 	end
+	local humeur = amebots.cfg.emotions and { phrase = amebots.humeur.phrase(nom, true), choix = amebots.humeur.CHOIX }
+		or nil
 	local usr = prompt.utilisateur(etat, amebots.consignes.pour(nom),
 		memoire.selectionner(memoire.liste(nom), a.evenements[1], os.time(), 6),
-		amebots.dialogue.conversation_texte(meta.ligne), evenements)
-	local schema = decision.schema(outils.liste, meta.statut == "ADMIN" or meta.statut == "CONFIANCE", outils.defs,
-		lieux_connus(nom))
+		amebots.dialogue.conversation_texte(meta.ligne), evenements, humeur)
+	-- causerie : une phrase est attendue, et la seule action permise est d'attendre
+	local schema = decision.schema(meta.causerie and { "attendre" } or outils.liste,
+		meta.statut == "ADMIN" or meta.statut == "CONFIANCE" or meta.causerie, outils.defs,
+		lieux_connus(nom), humeur and humeur.choix)
 	local modele = amebots.cfg.modeles[nom]
 	local gen = b(nom).generation
 	local entree = amebots.journal.noter(nom, { t = os.time(), priorite = a.priorite, evenements = a.evenements,
 		modele = modele, taille_systeme = #sys, taille_utilisateur = #usr, systeme = sys, utilisateur = usr,
-		interlocuteur = meta.interlocuteur, statut = meta.statut, parole_seule = meta.parole_seule })
+		interlocuteur = meta.interlocuteur, statut = meta.statut, parole_seule = meta.parole_seule,
+		causerie = meta.causerie })
 
 	local function reponse(ok, contenu, info, repare) -- info : durées et compteurs d'Ollama
 		file_mod.terminee(f)
@@ -302,7 +337,7 @@ local function envoyer(a)
 		if not ok then
 			entree.erreur = contenu
 			local e = b(nom) -- l'événement est perdu : une réflexion d'inactivité le remplace dans une minute
-			e.prochaine = math.min(e.prochaine, maintenant() + 60)
+			if not meta.causerie then e.prochaine = math.min(e.prochaine, maintenant() + 60) end
 			repli(nom, meta, entree)
 			return amebots.journal.completer(nom, entree)
 		end
@@ -327,14 +362,47 @@ local function envoyer(a)
 		end
 		entree.decision = d
 		if meta.parole_seule then -- bot en pause : il répond, il n'agit pas
-			if d ~= ATTENDRE then dire(nom, d.dire, d.a, meta, entree) end
+			if d ~= ATTENDRE then
+				dire(nom, d.dire, d.a, meta, entree)
+				amebots.humeur.montrer(nom, d.emotion)
+			end
 			entree.resultat = "parole seule (en pause)"
+			return amebots.journal.completer(nom, entree)
+		end
+		if meta.causerie then -- il bavarde : sa phrase va à l'autre bot, son travail en cours n'est pas touché
+			if d ~= ATTENDRE then
+				memoire.ajouter(nom, d.memoire)
+				dire(nom, d.dire, meta.interlocuteur, meta, entree)
+				amebots.humeur.montrer(nom, d.emotion)
+			end
+			entree.resultat = "causerie (parole seule)"
 			return amebots.journal.completer(nom, entree)
 		end
 		M.executer(nom, d, entree, meta)
 	end
 
 	ollama.appeler(modele, sys, usr, schema, function(ok, c, m) reponse(ok, c, m, false) end)
+end
+
+-- Causerie (SPEC §6.7) : un bot va parler à un autre. Personne n'est dérangé pour cela s'il a déjà une décision en
+-- attente. Renvoie vrai si une conversation part.
+local causeries, prochaine_causerie
+
+function M.causer()
+	causeries = causeries or amebots.causerie.nouvelle()
+	local candidats = {}
+	for _, fi in ipairs(amebots.fiches.liste) do
+		local nom = fi.nom
+		if pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
+				and not f.attente[nom] then
+			local souvenirs = memoire.liste(nom)
+			candidats[#candidats + 1] = { nom = nom, surnom = fi.surnom, libre = amebots.dialogue.peut_initier(nom),
+				peine = amebots.humeur.peine(nom), humeur = amebots.humeur.phrase(nom), travail = b(nom).travail,
+				souvenir = #souvenirs > 0 and souvenirs[#souvenirs].texte or nil }
+		end
+	end
+	local c = amebots.causerie.lancer(causeries, candidats, maintenant())
+	return c ~= nil and M.declencher(c.de, 4, c.evenement, { interlocuteur = c.a, causerie = true })
 end
 
 -- Chaque seconde (boucle.lua) : réflexions d'inactivité, puis envoi de ce que la file permet. Ollama absent, ou un
@@ -362,12 +430,20 @@ function M.pas()
 				file_mod.ajouter(f, nom, 3, M.PRISE_DE_POSTE, t)
 			elseif t >= e.prochaine and not e.occupe and not f.attente[nom] and not amebots.deplacement.en_cours[nom] then
 				e.prochaine = t + cfg.reflexion_inactif
+				amebots.humeur.evenement(nom, "inactif")
 				file_mod.ajouter(f, nom, 4, M.INACTIF, t)
 			end
 		end
 	end
 	if ollama.suspendu() then return end
 	local lag = core.get_server_max_lag() > cfg.lag_max
+	if cfg.causerie > 0 and cfg.max_echanges_entre_bots > 0
+			and (cfg.actif_sans_joueur or #core.get_connected_players() > 0) then
+		prochaine_causerie = prochaine_causerie or t + cfg.causerie
+		if t >= prochaine_causerie and not lag then
+			prochaine_causerie = t + (M.causer() and cfg.causerie or 60) -- personne de libre : on réessaie bientôt
+		end
+	end
 	local limites = { paralleles = cfg.ollama_paralleles, max_appels_minute = cfg.max_appels_minute }
 	while true do
 		local a = file_mod.prochaine(f, t, limites, lag)

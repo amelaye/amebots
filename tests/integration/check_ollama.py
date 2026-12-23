@@ -62,22 +62,32 @@ def main():
     # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in decisions}
-    communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "observer", "ouvrir_zone", "fermer_zone",
+    communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "ouvrir_zone", "fermer_zone",
                "noter_consigne", "demander_validation",
                "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire")  # J6b : savoir et objets ; J7 : fonte
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
              "concevoir_batiment", "construire_conception", "creer_style")
     mine = ("descendre", "creuser_galerie", "prospecter", "extraire_filon", "eclairer", "securiser", "remonter",
             "assembler_digtron", "forer_digtron", "ranger_digtron")  # J7
+    ferme = ("cueillir", "amenager_champ", "semer", "recolter", "soigner", "inspecter_ferme", "construire_enclos",
+             "apprivoiser", "conduire", "nourrir_betes", "recolter_betes")  # J7b
     n = len(communs)
-    check(all(t[:n] == communs and set(t[n:]) <= set(archi + mine) for t in enums) and communs + archi in enums,
-          f"outils proposés : les communs, ceux de construction (Archi, J6) et de mine (J7) : {sorted(enums)}")
+    enums.discard(("attendre",))  # causerie (SPEC §6.7) : parole seule, une seule action permise
+    check(all(t[:n] == communs and set(t[n:]) <= set(archi + mine + ferme) for t in enums) and communs + archi in enums,
+          f"outils proposés : les communs, ceux de construction (Archi, J6) de mine (J7) et de ferme (J7b) : {sorted(enums)}")
+    causeries = [r for r in decisions if "CAUSERIE : " in "".join(m["content"] for m in r["messages"])]
+    check(causeries and all([v["properties"]["outil"]["enum"] for v in r["format"]["properties"]["action"]["anyOf"]]
+                            == [["attendre"]] for r in causeries),
+          f"causerie : {len(causeries)} requête(s), aucune autre action qu'attendre")
+    check(all("emotion" in r["format"]["required"] and r["format"]["properties"]["emotion"]["enum"][0] == "neutre"
+              for r in decisions) and any("# Ton humeur\nTu es " in u for u in usrd),
+          "émotion montrée : liste fermée dans chaque schéma ; humeur dans le prompt")
     def lieux(r):
         for v in r["format"]["properties"]["action"]["anyOf"]:
             if v["properties"]["outil"]["enum"] == ["aller"]:
                 return v["properties"]["args"]["properties"]["cible"]["anyOf"][0]["enum"]
         return []
-    check(all(lieux(r)[:2] == ["base", "ici"] for r in decisions),
+    check(all(lieux(r)[:2] == ["base", "ici"] for r in decisions if r not in causeries),
           "lieux imposés au modèle : liste fermée (base, ici, …)")
     postes = sorted({m.group(1) for r in chat if "PRISE DE POSTE" in "".join(
         x["content"] for x in r["messages"] if x["role"] == "user") for m in [re.search(r"Tu es (.+?) \(", systeme(r))] if m})
