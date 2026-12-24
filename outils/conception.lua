@@ -29,6 +29,7 @@ local noter_regard
 function M.init(c)
 	construction = c
 	c.palette_carnet = function(bot, nom) return M.palette_style(bot, nom) end
+	c.palette_ambiance = function(bot, nom) return M.palette_de(bot, nom) end
 	c.plan_conception = function(fiche) return M.plan_et_palette(fiche) end
 	c.imposer = function(p, materiaux) return M.imposer(p, materiaux) end
 end

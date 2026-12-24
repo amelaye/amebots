@@ -130,6 +130,9 @@ function M.fournir(bot, objet, quantite, chantier)
 		S("assez de fournitures pour cette heure") end
 	local inv = amebots.actions.inventaire.get(bot)
 	local reste = inv:add_item("main", ItemStack(objet .. " " .. quantite))
+	if reste:get_count() == quantite and amebots.actions.inventaire.alleger(bot) then
+		reste = inv:add_item("main", ItemStack(objet .. " " .. quantite))
+	end
 	local donne = quantite - reste:get_count()
 	if donne == 0 then return false, S("ton sac est plein") end
 	r.n = r.n + donne
@@ -731,7 +734,9 @@ M.defs = {
 				return { ok = false, resume = ("pas de chantier n° %d"):format(arrondi(args.chantier)), duree = "instant" }
 			end
 			if c.style_carnet and M.palette_carnet then palette = M.palette_carnet(c.bot, c.style_carnet) end
-			palette = palette or palettes.resoudre(c.style, reel, M.scie)
+			-- l'édifice d'une place : bâti dans l'ambiance du quartier
+			palette = palette or c.ambiance and M.palette_ambiance and M.palette_ambiance(c.bot, c.ambiance)
+				or palettes.resoudre(c.style, reel, M.scie)
 			if not palette then return { ok = false, resume = "style inconnu : " .. tostring(c.style), duree = "instant" } end
 			if c.charte and M.imposer then palette = M.imposer(palette, c.charte) end
 			if c.rogne then plan = commun.rogner(plan, unpack(c.rogne)) or plan end

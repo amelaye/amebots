@@ -246,7 +246,17 @@ M.defs = {
 			local f = amebots.fiches.par_nom[bot]
 			local mode = (table.concat(f.deplacement, ","):find("vol", 1, true) or amebots.objets.vole(bot)) and "vol"
 				or "marche"
-			local ok, r = amebots.deplacement.aller(bot, pos, mode, fini)
+			local depl = amebots.deplacement
+			if ici and depl.loin(ici, pos) then -- la carte d'abord ; un arrêt entre-temps annule le départ
+				local lance = amebots.esprit.generation(bot)
+				depl.eveiller(ici, pos, mode, function()
+					if amebots.esprit.generation(bot) ~= lance then return fini(false, S("interrompu")) end
+					local ok, r = depl.aller(bot, pos, mode, fini)
+					if not ok then fini(false, r) end
+				end)
+				return { ok = true, resume = "en route", duree = "tache" }
+			end
+			local ok, r = depl.aller(bot, pos, mode, fini)
 			if not ok then return { ok = false, resume = texte(r), duree = "instant" } end
 			return { ok = true, resume = "en route", duree = "tache" }
 		end,

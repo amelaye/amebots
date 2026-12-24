@@ -264,7 +264,9 @@ local function carrefours(rues, i)
 		if j ~= i and a.axe ~= r.axe then
 			local s, sa = a.c - r.u0, r.c - a.u0
 			local w, wa = M.RUES[r.type].demi, M.RUES[a.type].demi
-			if s >= 1 - wa and s <= r.n + wa and sa >= -w and sa <= a.n + w + 1 then
+			-- une rue en T commence au trottoir de l'autre, un pas après sa chaussée : elle la croise quand même (sans quoi
+			-- elle partait un bloc plus haut ou plus bas : J10b)
+			if s >= -wa and s <= r.n + wa + 1 and sa >= -w and sa <= a.n + w + 1 then
 				local avant, apres = sa > w + 1, sa < a.n - w
 				local cote
 				if avant ~= apres then
@@ -280,10 +282,29 @@ local function carrefours(rues, i)
 end
 M.carrefours = carrefours
 
--- Niveaux d'une rue : le relief en douceur, à la hauteur des rues déjà faites et de la place. Trop de relief : elle est
--- raccourcie du bout le plus loin de son attache. Renvoie vrai, ou nil.
+-- Niveaux d'une rue : le relief en douceur, à la hauteur des rues déjà faites et de la place ; et à plat là où une
+-- autre la croisera plus tard, trottoirs compris (constaté au J10b : en montant dès le bord du carrefour, elle y était
+-- creusée d'un bloc par la suivante). Trop de relief : elle est raccourcie du bout le plus loin de son attache. rues :
+-- toutes, dans l'ordre où elles se nivellent. Renvoie vrai, ou nil.
 local function niveler(R, rues, i, place)
 	local r = rues[i]
+	local function a_plat(sol, fixes, croix)
+		local L = routes.niveaux(sol, fixes)
+		local plus_tard = {}
+		for _, c in ipairs(croix) do if c.avec > i then plus_tard[#plus_tard + 1] = c end end
+		if not L or not plus_tard[1] then return L end
+		for _, marge in ipairs({ routes.LIBRE, 0 }) do
+			local f = {}
+			for s, y in pairs(fixes) do f[s] = y end
+			for _, c in ipairs(plus_tard) do
+				local b = M.bord(rues[c.avec].type) + marge
+				local y = f[c.s] or L[max(1, min(r.n, c.s))]
+				for s = max(1, c.s - b), min(r.n, c.s + b) do f[s] = f[s] or y end
+			end
+			local plat = routes.niveaux(sol, f)
+			if plat then return plat end
+		end
+	end
 	while r.n >= 12 do
 		local sol, fixes, croix = {}, {}, carrefours(rues, i)
 		for s = 1, r.n do
@@ -315,7 +336,7 @@ local function niveler(R, rues, i, place)
 				end
 			end
 		end
-		r.niveaux = routes.niveaux(sol, fixes)
+		r.niveaux = a_plat(sol, fixes, croix)
 		if r.niveaux then return true end
 		attache = attache or floor(r.n / 2)
 		if attache > r.n / 2 then r.u0 = r.u0 + 6 end
@@ -687,12 +708,10 @@ function M.compiler(prog, t)
 	local bas, haut = R.relief(place.x0, place.z0, place.x1, place.z1)
 	if haut - bas > 10 then return nil, "trop de relief pour une place : un terrain plus doux" end
 	place.bas, place.haut = bas, haut
-	local bonnes = {}
-	for _, r in ipairs(rues) do
-		bonnes[#bonnes + 1] = r
-		if not niveler(R, bonnes, #bonnes, place) then table.remove(bonnes) end
+	local suivante = 1
+	while rues[suivante] do
+		if niveler(R, rues, suivante, place) then suivante = suivante + 1 else table.remove(rues, suivante) end
 	end
-	rues = bonnes
 	if not rues[1] then return nil, "trop de relief pour y tracer des rues" end
 	local centre = { x = floor((place.x0 + place.x1) / 2), z = floor((place.z0 + place.z1) / 2) }
 	local ancres = ancrages(R, centre, #prog.quartiers)

@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 14
+local PARTIES = 15
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -321,7 +321,7 @@ step("territoire au nom des bots", function(next_step)
 	check(not core.is_protected(libre, PIOCHE) and not core.is_protected(libre, ARCHI), "les bots, si")
 	check(not areas:canInteractInArea({ x = -45, y = 0, z = 35 }, { x = -35, y = 20, z = 45 }, "itest_joueur"),
 		"un humain ne peut pas y créer de zone (chevauchement)")
-	local hors = { x = 240, y = 9, z = 0 } -- (la partie 13 va jusqu'à 170)
+	local hors = { x = amebots.cfg.territoire.x2 + 10, y = 9, z = 0 }
 	check(not core.is_protected(hors, "itest_joueur"), "hors du territoire, rien ne change pour les humains")
 	next_step()
 end)
@@ -334,7 +334,9 @@ step("zones de travail", function(next_step)
 		"refus : à moins de 12 blocs de la zone d'alice")
 	check(ouvrir("Pioche mine -40,0,15 -25,10,25"):find("bob", 1, true) ~= nil,
 		"refus : près du bloc de protection de bob")
-	check(ouvrir("Archi chantier 40,5,40 60,20,70"):find("territoire", 1, true) ~= nil, "refus : hors du territoire")
+	local bord = amebots.cfg.territoire.x2
+	check(ouvrir(("Archi chantier %d,5,40 %d,20,70"):format(bord - 8, bord + 12))
+		:find("territoire", 1, true) ~= nil, "refus : hors du territoire")
 	check(ouvrir("Archi chantier -45,5,-45 -5,10,-5"):find("trop grande", 1, true) ~= nil, "refus : trop grande")
 	check(ouvrir("Pioche mine -40,0,-40 -25,15,-25"):find("ouverte", 1, true) ~= nil, "mine de Pioche ouverte (forêt)")
 	check(ouvrir("Inge atelier 30,0,-45 45,15,-30"):find("ouverte", 1, true) ~= nil, "atelier d'Inge ouvert (forêt)")
@@ -4380,12 +4382,13 @@ if PARTIE == 12 then -- « make itest » (un seul monde) la saute : ses mods cha
 		SILLON = SILLON })
 end
 
-for n = 13, 14 do partie(n)
+for n = 13, 15 do partie(n)
 if PARTIE == n then -- « make itest » la saute aussi : son territoire est plus grand
 	assert(loadfile(core.get_modpath("amebots_itest") .. "/ville.lua"))({ check = check, step = step, wait_for = wait_for,
 		tape = tape, plain = plain, faire = faire, outils_de = outils_de, pos_de = pos_de, poser_corps = poser_corps,
 		exporter = exporter, ARCHI = ARCHI, INGE = INGE, PIOCHE = PIOCHE, SILLON = SILLON,
-		metiers = n == 14, lieu = n == 14 and { x = 110, y = 9, z = -45 } or nil })
+		metiers = n >= 14, entiere = n == 15, cote = n == 15 and 128 or nil,
+		lieu = n == 14 and { x = 110, y = 9, z = -45 } or n == 15 and { x = 126, y = 9, z = -61 } or nil })
 end end
 
 partie(nil)

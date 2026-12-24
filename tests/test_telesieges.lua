@@ -180,4 +180,37 @@ T.describe("télésièges : compilateur (J9b)", function()
 		n[cle(coupe)] = { name = garde.name, param2 = (garde.param2 + 1) % 4 }
 		T.eq(L.suivre(plan.roue, function(q) return n[cle(q)] end, regles).ferme, false)
 	end)
+
+	T.it("le bout d'où part un câble est relu, même dans un bloc de carte endormi (J10b)", function()
+		local m = monde()
+		local plan = L.compiler(p(0, 0), p(30, 0), m)
+		T.env({ settings = { amebots_territoire = "-200,-200,200,200" } })
+		local t = amebots.telesiege
+		local plan_, objet, tendre = t.plan, amebots.presence.entite.objet, amebots.actions.tendre
+		t.plan = function() return plan end
+		local e
+		for _, x in ipairs(t.etapes_construire({ id = 1 })) do
+			if x.op == "tendre" and x.c.sur then e = x break end
+		end
+		T.ok(e, "un câble qui part d'un autre")
+		local poses, eveil = { [cle(e.c.sur)] = { name = e.c.depart.nom, param2 = e.c.depart.param2 } }, {}
+		core.load_area = function(a, b)
+			b = b or a
+			for x = a.x, b.x do for y = a.y, b.y do for z = a.z, b.z do eveil[x .. "," .. y .. "," .. z] = true end end end
+		end
+		core.get_node = function(q)
+			local k = q.x .. "," .. q.y .. "," .. q.z
+			return not eveil[k] and { name = "ignore", param2 = 0 } or poses[cle(q)] or { name = "air", param2 = 0 }
+		end
+		core.get_meta = function() return { get_float = function() return 0 end, get_int = function() return 0 end } end
+		amebots.presence.entite.objet = function()
+			return { get_pos = function() return { x = e.pos.x, y = e.pos.y - 2, z = e.pos.z + 1 } end }
+		end
+		local vu
+		amebots.actions.tendre = function(_, c) vu = core.get_node(c.sur) return true end
+		T.eq(e.faire("AmeBot-Inge2", {}, e), "suivante")
+		T.eq(vu.name, e.c.depart.nom)
+		T.eq(vu.param2, e.c.depart.param2)
+		t.plan, amebots.presence.entite.objet, amebots.actions.tendre = plan_, objet, tendre
+	end)
 end)

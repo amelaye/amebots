@@ -118,6 +118,10 @@ function M.tendre(bot, c, objet)
 		if not amebots.annulation.pose_par(bot, c.sur) then return false, S("ce n'est pas à toi") end
 		if not c.depart or not amebots.machines.catalogue.meme(la.name, c.depart.nom)
 				or la.param2 ~= c.depart.param2 then
+			local prevu = c.depart or {}
+			core.log("action", ("[amebots] %s : câble en %s, départ %s : %s %d au lieu de %s %s"):format(bot,
+				core.pos_to_string(c.pos), core.pos_to_string(c.sur), la.name, la.param2, tostring(prevu.nom),
+				tostring(prevu.param2)))
 			return false, S("le bout d'où part ce câble n'est pas celui du plan")
 		end
 	elseif (core.registered_nodes[la.name] or {})._steel_rope_node ~= c.nom then
@@ -274,7 +278,9 @@ function M.creuser(bot, pos, index)
 		return false, loin
 	end
 	local node = core.get_node(pos)
-	if not place_pour(bot, node) then return false, S("ton sac est plein") end
+	if not place_pour(bot, node) and not (inventaire.alleger(bot) and place_pour(bot, node)) then
+		return false, S("ton sac est plein")
+	end
 	local ok, entree_ou_raison = amebots.garde.verifier(bot, "creuser", pos)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison

@@ -1,0 +1,42 @@
+[
+ {
+  "bot": "CONCEVOIR votre ville",
+  "contenu": "{\"nom\": \"Grandville-ITEST\", \"caractere\": \"une ville de mineurs et de mecaniciens\", \"trace\": \"place_centrale\", \"materiaux_place\": {\"pavage\": \"default:cobble\", \"bordure\": \"default:sandstone_block\"}, \"quartiers\": [{\"nom\": \"Le Coeur\", \"ambiance\": \"facades serrees\", \"style\": \"medieval\", \"parcelles\": [{\"fonction\": \"marche\", \"taille\": \"moyenne\"}, {\"fonction\": \"halle\", \"taille\": \"grande\"}, {\"fonction\": \"maison\", \"nombre\": 4, \"taille\": \"moyenne\"}]}, {\"nom\": \"Les Forges\", \"ambiance\": \"ateliers\", \"parcelles\": [{\"fonction\": \"atelier\", \"taille\": \"moyenne\"}, {\"fonction\": \"entrepot\", \"taille\": \"moyenne\"}, {\"fonction\": \"maison\", \"nombre\": 3}]}, {\"nom\": \"Les Champs\", \"ambiance\": \"jardins et fermes\", \"parcelles\": [{\"fonction\": \"ferme\", \"taille\": \"moyenne\"}, {\"fonction\": \"jardin\", \"nombre\": 2}, {\"fonction\": \"tour\"}, {\"fonction\": \"maison\", \"nombre\": 3}]}], \"place\": {\"taille\": \"moyenne\", \"centre\": \"fontaine\"}, \"gare\": true, \"entree_mine\": true}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d+, une halle,",
+  "contenu": "{\"nom\": \"La Grande Halle\", \"ambiance\": \"medieval\", \"interieur\": \"une halle ouverte\", \"volumes\": [{\"largeur\": 19, \"profondeur\": 13, \"etages\": 1, \"toit\": {\"type\": \"deux_pans\", \"sens\": \"x\", \"debord\": 1}, \"hauteur_etage\": 7, \"ouvert\": true}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}, {\"type\": \"lanternes\", \"cote\": \"sud\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d+, un marché,",
+  "contenu": "{\"nom\": \"Le Marche couvert\", \"ambiance\": \"medieval\", \"interieur\": \"un marche\", \"volumes\": [{\"largeur\": 13, \"profondeur\": 9, \"etages\": 1, \"toit\": {\"type\": \"deux_pans\", \"sens\": \"x\", \"debord\": 1}, \"hauteur_etage\": 5, \"ouvert\": true}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d+, un entrepôt,",
+  "contenu": "{\"nom\": \"L'Entrepot\", \"ambiance\": \"medieval\", \"interieur\": \"un entrepot\", \"volumes\": [{\"largeur\": 13, \"profondeur\": 11, \"etages\": 1, \"toit\": {\"type\": \"deux_pans\", \"sens\": \"x\", \"debord\": 1}, \"hauteur_etage\": 6, \"ouvertures\": [{\"facade\": \"sud\", \"type\": \"portail\"}]}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d+, un jardin,",
+  "contenu": "{\"nom\": \"Le Jardin du puits\", \"ambiance\": \"medieval\", \"interieur\": \"un pavillon\", \"volumes\": [{\"largeur\": 5, \"profondeur\": 5, \"etages\": 1, \"toit\": {\"type\": \"croupe\"}, \"ouvert\": true}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}, {\"type\": \"jardin\", \"cote\": \"nord\"}, {\"type\": \"banc\", \"cote\": \"est\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d+, une tour,",
+  "contenu": "{\"nom\": \"La Tour de guet\", \"ambiance\": \"medieval\", \"interieur\": \"une tour\", \"volumes\": [{\"largeur\": 7, \"profondeur\": 7, \"etages\": 4, \"toit\": {\"type\": \"croupe\", \"debord\": 1}, \"ouvertures\": [{\"facade\": \"sud\", \"type\": \"porte\"}, {\"facade\": \"nord\", \"type\": \"fenetres\", \"etage\": \"tous\"}]}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}], \"pieces\": [{\"usage\": \"bureau\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d*[02468], une maison, façade de 1[345] ",
+  "contenu": "{\"nom\": \"Maison de rue\", \"ambiance\": \"medieval\", \"interieur\": \"une maison\", \"volumes\": [{\"largeur\": 9, \"profondeur\": 7, \"etages\": 2, \"toit\": {\"type\": \"deux_pans\", \"sens\": \"x\", \"debord\": 1}, \"facade\": \"colombages\", \"ouvertures\": [{\"facade\": \"sud\", \"type\": \"porte\"}, {\"facade\": \"nord\", \"type\": \"fenetres\", \"etage\": \"tous\"}]}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}], \"pieces\": [{\"usage\": \"salon\"}, {\"usage\": \"chambre\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d+, une maison, façade de 1[345] ",
+  "contenu": "{\"nom\": \"Maison basse\", \"ambiance\": \"rustique\", \"interieur\": \"une maison\", \"volumes\": [{\"largeur\": 7, \"profondeur\": 9, \"etages\": 2, \"toit\": {\"type\": \"deux_pans\", \"sens\": \"z\", \"debord\": 1}, \"ouvertures\": [{\"facade\": \"sud\", \"type\": \"porte\"}, {\"facade\": \"nord\", \"type\": \"fenetres\", \"etage\": \"tous\"}]}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}], \"pieces\": [{\"usage\": \"salon\"}, {\"usage\": \"chambre\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d*[02468], une maison",
+  "contenu": "{\"nom\": \"Maison du Carreau\", \"ambiance\": \"medieval\", \"interieur\": \"une maison\", \"volumes\": [{\"largeur\": 11, \"profondeur\": 7, \"etages\": 2, \"toit\": {\"type\": \"deux_pans\", \"sens\": \"x\", \"debord\": 1}, \"facade\": \"colombages\", \"ouvertures\": [{\"facade\": \"sud\", \"type\": \"porte\"}, {\"facade\": \"nord\", \"type\": \"fenetres\", \"etage\": \"tous\"}]}], \"ornements\": [{\"type\": \"cheminee\", \"facade\": \"est\"}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}, {\"type\": \"lanternes\", \"cote\": \"sud\"}], \"pieces\": [{\"usage\": \"salon\"}, {\"usage\": \"chambre\"}]}"
+ },
+ {
+  "motif": "Ce que tu bâtis : parcelle \\d+, une maison",
+  "contenu": "{\"nom\": \"Maison de maitre\", \"ambiance\": \"rustique\", \"interieur\": \"une maison\", \"volumes\": [{\"largeur\": 11, \"profondeur\": 9, \"etages\": 2, \"toit\": {\"type\": \"croupe\", \"debord\": 1}, \"ouvertures\": [{\"facade\": \"sud\", \"type\": \"porte\"}, {\"facade\": \"nord\", \"type\": \"fenetres\", \"etage\": \"tous\"}]}], \"abords\": [{\"type\": \"chemin\", \"cote\": \"sud\"}, {\"type\": \"lanternes\", \"cote\": \"sud\"}], \"pieces\": [{\"usage\": \"salon\"}, {\"usage\": \"chambre\"}]}"
+ }
+]

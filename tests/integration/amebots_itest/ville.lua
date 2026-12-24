@@ -6,6 +6,8 @@ local h = ...
 local check, step, wait_for, tape, faire = h.check, h.step, h.wait_for, h.tape, h.faire
 local ARCHI, INGE, PIOCHE, SILLON = h.ARCHI, h.INGE, h.PIOCHE, h.SILLON
 local LIEU = h.lieu or { x = 110, y = 9, z = 0 }
+local COTE = h.cote or 96 -- partie 15 : 128
+local X0 = LIEU.x - COTE / 2 -- bord ouest de la ville
 local plans = amebots.ville.plans
 local v -- la ville, après la première étape
 
@@ -53,10 +55,12 @@ end)
 step("ville : fonder", function(next_step)
 	for _, z in pairs(table.copy(amebots.zones.zones())) do if z.type ~= "base" then amebots.zones.fermer(z.id) end end
 	tape("itest_admin", "/amebots reprendre tous")
-	core.emerge_area({ x = 56, y = -40, z = LIEU.z - 54 }, { x = 164, y = 52, z = LIEU.z + 60 }, function(_, _, reste)
+	core.emerge_area({ x = X0 - 6, y = -40, z = LIEU.z - COTE / 2 - 6 }, { x = X0 + COTE + 6, y = 52,
+		z = LIEU.z + COTE / 2 + 12 }, function(_, _, reste)
 		if reste > 0 then return end
 		-- un coteau au nord : la carte du test est plate, une ville ne l'est jamais ; derrière, il redescend en marches
-		local p1, p2 = { x = 62, y = 9, z = LIEU.z + 12 }, { x = 157, y = 13, z = LIEU.z + 57 }
+		local p1, p2 = { x = X0, y = 9, z = LIEU.z + 12 },
+			{ x = X0 + COTE - 1, y = 13, z = LIEU.z + 57 }
 		local vm = VoxelManip()
 		local e1, e2 = vm:read_from_map(p1, p2)
 		local za, data = VoxelArea:new({ MinEdge = e1, MaxEdge = e2 }), vm:get_data()
@@ -68,8 +72,10 @@ step("ville : fonder", function(next_step)
 		vm:set_data(data)
 		vm:write_to_map(true)
 		-- la forêt reste à l'ouest (x < 84) : ailleurs, couper ses feuillages prendrait des minutes à chaque étape
-		for x = 84, 148, 16 do
-			local a, b = { x = x, y = 9, z = LIEU.z - 42 }, { x = x + 15, y = 40, z = LIEU.z + 42 }
+		-- (partie 15 : la ville entière est dégagée, elle se bâtit jusqu'au bout)
+		local ouest, demi = h.entiere and X0 or X0 + 22, h.entiere and COTE / 2 + 2 or 42
+		for x = ouest, X0 + COTE - 10, 16 do
+			local a, b = { x = x, y = 9, z = LIEU.z - demi }, { x = x + 15, y = 40, z = LIEU.z + demi }
 			for _, q in ipairs(core.find_nodes_in_area(a, b,
 				{ "group:tree", "group:leaves", "default:snow", "default:apple" })) do core.set_node(q, { name = "air" }) end
 		end
@@ -92,8 +98,9 @@ step("ville : fonder", function(next_step)
 				end
 				local remettre = { chrono(plans, "compiler"), chrono(amebots.zones, "refus_ouverture"),
 					chrono(amebots.zones, "ouvrir"), chrono(amebots.ville, "fonder"),
+					chrono(amebots.deplacement, "chemin"),
 					chrono(amebots.esprit.conception, "du_jour"), chrono(amebots.esprit.conception, "en_clair") }
-				faire(ARCHI, "concevoir_ville", { brief = "un bourg de mineurs, pierre et bois sombre", lieu = LIEU, cote = 96 },
+				faire(ARCHI, "concevoir_ville", { brief = "un bourg de mineurs, pierre et bois sombre", lieu = LIEU, cote = COTE },
 					60, function(ok, dit)
 						local ms, dits = pire, {}
 						for _, f in ipairs(remettre) do f() end
@@ -107,12 +114,12 @@ step("ville : fonder", function(next_step)
 						local z = amebots.zones.zones()[tostring(v.zone)]
 						local n = 0
 						for _ in pairs(z.areas) do n = n + 1 end
-						check(n == 7 and core.is_protected({ x = 100, y = 9, z = LIEU.z }, "itest_joueur"),
+						check(n == 7 and core.is_protected({ x = LIEU.x - 10, y = 9, z = LIEU.z }, "itest_joueur"),
 							("la ville est protégée des joueurs, au nom des sept (%d)"):format(n))
 						check(v.haut - v.bas >= 5, ("sur un relief de %d blocs"):format(v.haut - v.bas))
 						check(journal(ARCHI) == 1 or select(1, changes(ARCHI, journal(ARCHI), { x0 = 0, x1 = 0, z0 = 0, z1 = 0 })) == 0,
 							"fonder ne pose aucun bloc")
-						check(amebots.esprit.etat_texte(SILLON):find("Ville de Bourg-ITEST : 0/", 1, true) ~= nil,
+						check(amebots.esprit.etat_texte(SILLON):find("Ville de " .. v.nom .. " : 0/", 1, true) ~= nil,
 							"Sillon le lit dans son état : " .. (amebots.ville.etat(SILLON) or "?"))
 						check(h.outils_de(SILLON).ville ~= nil and h.outils_de(ARCHI).paver ~= nil, "les outils de la ville sont là")
 						local f = io.open(core.get_worldpath() .. "/ville.json", "w")
@@ -124,9 +131,11 @@ step("ville : fonder", function(next_step)
 	end)
 end)
 
--- Partie 14 : la gare, la station de télésiège et l'atelier, avec leurs vrais mods.
+-- Partie 14 : la gare, la station de télésiège et l'atelier, avec leurs vrais mods. Partie 15 : les mêmes, puis tout
+-- le reste de la ville.
 if h.metiers then
-	assert(loadfile(core.get_modpath("amebots_itest") .. "/ville_metiers.lua"))(h, { trouver = trouver, sain = sain,
+	local fichier = h.entiere and "/ville_entiere.lua" or "/ville_metiers.lua"
+	assert(loadfile(core.get_modpath("amebots_itest") .. fichier))(h, { trouver = trouver, sain = sain,
 		journal = journal, ville = function() return v end })
 	return
 end

@@ -343,8 +343,14 @@ function Mock:load()
 	_G.core, _G.minetest = self.core, self.core
 	_G.vector = {
 		new = function(x, y, z) return { x = x, y = y, z = z } end,
-		add = function(a, b) return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z } end,
-		subtract = function(a, b) return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z } end,
+		add = function(a, b) -- un vecteur ou un nombre, comme le moteur
+			if type(b) == "number" then b = { x = b, y = b, z = b } end
+			return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z }
+		end,
+		subtract = function(a, b)
+			if type(b) == "number" then b = { x = b, y = b, z = b } end
+			return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }
+		end,
 		multiply = function(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end,
 		distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end,
 	}

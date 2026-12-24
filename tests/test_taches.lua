@@ -156,7 +156,7 @@ T.describe("déplacement : carte chargée avant le chemin", function()
 		T.ok(#charges == 1 and charges[1][2].y >= 9 + 32, "en vol : jusqu'à la hauteur de croisière")
 		charges = {}
 		amebots.deplacement.chemin(ARCHI, { x = -150, y = 9, z = 0 }, { x = 150, y = 9, z = 0 }, "marche")
-		T.eq(#charges, 0, "trop loin : rien de chargé (find_path refuserait de toute façon)")
+		T.eq(#charges, 0, "trop loin : rien de chargé d'un coup (M.eveiller le fait)")
 	end)
 
 	-- constaté le 2026-12-23 (scénario eclairage_auto) : une minute suspendu au-dessus d'une lampe à poser sous un arbre
@@ -188,5 +188,62 @@ T.describe("déplacement : carte chargée avant le chemin", function()
 		core.find_path = function(a, b) depart = a; return { a, b } end
 		amebots.deplacement.chemin(ARCHI, { x = 0, y = -2.5, z = 0 }, { x = 2, y = 9, z = 0 }, "marche")
 		T.eq(depart.y, -2)
+	end)
+end)
+
+-- Constaté en bâtissant une ville entière (J10b, partie 15).
+T.describe("long trajet, sac plein", function()
+	T.it("à plus de 96 blocs, la carte est lue en tâche de fond avant de chercher le chemin ; un arrêt annule", function()
+		T.env({ settings = { amebots_territoire = "-300,-300,300,300" } })
+		local d, demandes, parti, fin = amebots.deplacement, {}, 0, nil
+		core.emerge_area = function(a, b, suite) demandes[#demandes + 1] = { a, b, suite } end
+		core.after = function(_, f, ...) f(...) end
+		T.ok(not d.loin({ x = 0, y = 9, z = 0 }, { x = 96, y = 9, z = 0 }) and
+			not d.loin({ x = 0, y = 9, z = 0 }, { x = 300, y = 9, z = 0 }))
+		local pres
+		d.eveiller({ x = 0, y = 9, z = 0 }, { x = 20, y = 9, z = 0 }, "marche", function() pres = true end)
+		T.ok(pres and #demandes == 0, "tout près : tout de suite")
+		amebots.presence.entite.objet = function() return { get_pos = function() return { x = 0, y = 9, z = 0 } end } end
+		d.aller = function() parti = parti + 1 return true end
+		local aller = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Miner1"]).defs.aller.executer
+		local function demander()
+			return aller("AmeBot-Miner1", { cible = { x = 126, y = 9, z = -40 } }, function(ok) fin = ok end)
+		end
+		T.eq(demander().duree, "tache")
+		T.eq(#demandes, 1)
+		T.ok(demandes[1][1].z <= -40 and demandes[1][2].x >= 126, "tout le trajet")
+		T.eq(parti, 0, "pas avant d'avoir lu la carte")
+		demandes[1][3](nil, nil, 0)
+		T.eq(parti, 1)
+		demander()
+		local generation = amebots.esprit.generation
+		amebots.esprit.generation = function(bot) return generation(bot) + 1 end
+		demandes[2][3](nil, nil, 0)
+		T.eq(parti, 1, "arrêté entre-temps : il ne part pas")
+		T.eq(fin, false)
+	end)
+
+	T.it("sac plein : Archi garde une pile de chaque terrain, puis rend ses fournitures ; jamais une livraison", function()
+		T.env({ settings = {} })
+		local inv = amebots.actions.inventaire
+		core.registered_nodes["default:dirt"] = { walkable = true, groups = { crumbly = 3, soil = 1 } }
+		core.registered_nodes["default:brick"] = { walkable = true, is_ground_content = false, groups = { cracky = 3 } }
+		core.check_player_privs = function(bot) return bot == ARCHI end
+		for _, bot in ipairs({ ARCHI, "AmeBot-Miner1" }) do
+			for i = 1, 5 do inv.get(bot):set_stack("main", i, ItemStack("default:dirt 99")) end
+			inv.get(bot):set_stack("main", 6, ItemStack("default:brick 30"))
+		end
+		T.eq(inv.alleger("AmeBot-Miner1"), false)
+		T.eq(inv.porte("AmeBot-Miner1", "default:dirt"), 495, "ce qu'un mineur a creusé est à lui")
+		T.ok(inv.alleger(ARCHI))
+		T.eq(inv.porte(ARCHI, "default:dirt"), 99)
+		T.eq(inv.porte(ARCHI, "default:brick"), 30)
+		T.eq(inv.alleger(ARCHI), false, "rien d'autre qui soit à elle")
+		inv.noter_fourniture(ARCHI, "default:brick", 30)
+		inv.noter_commun(ARCHI, "default:brick", 5)
+		T.eq(inv.alleger(ARCHI), false, "des briques livrées sont dans le tas")
+		inv.noter_commun(ARCHI, "default:brick", -5)
+		T.ok(inv.alleger(ARCHI))
+		T.eq(inv.porte(ARCHI, "default:brick"), 0)
 	end)
 end)

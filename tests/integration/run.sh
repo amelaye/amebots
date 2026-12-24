@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
-# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 14 : une partie seulement, avec
+# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 15 : une partie seulement, avec
 # son dossier et ses ports (lancées ensemble par parties.sh).  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
 # Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
 # Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PARTIE=${AMEBOTS_ITEST_PARTIE:-}
 case "$PARTIE" in
 	"") WORK="$ROOT/tests/_tmp/itest"; PORT=30997; OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498} ;;
-	1|2|3|4|5|6|7|8|9|10|11|12|13|14) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
-	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 14"; exit 1 ;;
+	1|2|3|4|5|6|7|8|9|10|11|12|13|14|15) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
+	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 15"; exit 1 ;;
 esac
 # Mise au point : plusieurs essais de la même partie en même temps (étapes différentes, AMEBOTS_ITEST_SEUL), chacun avec
 # son dossier et ses ports : AMEBOTS_ITEST_COPIE=1 à 4.
@@ -59,9 +59,9 @@ case "$PARTIE" in 10|11) "$ROOT/tools/mods_rail.sh" "$W/worldmods" ;; esac
 [ "$PARTIE" = 12 ] && "$ROOT/tools/mods_deco.sh" "$W/worldmods" && "$ROOT/tools/mods_inge.sh" "$W/worldmods"
 # Partie 13 seulement : les rues de la ville, avec le vrai mod streets
 [ "$PARTIE" = 13 ] && "$ROOT/tools/mods_rues.sh" "$W/worldmods"
-# Partie 14 seulement : la même ville, avec les mods du Chef, de Treuil et d'Inge
-[ "$PARTIE" = 14 ] && "$ROOT/tools/mods_rues.sh" "$W/worldmods" && "$ROOT/tools/mods_rail.sh" "$W/worldmods" \
-	&& "$ROOT/tools/mods_treuil.sh" "$W/worldmods"
+# Parties 14 et 15 seulement : la même ville, avec les mods du Chef, de Treuil et d'Inge
+case "$PARTIE" in 14|15) "$ROOT/tools/mods_rues.sh" "$W/worldmods" && "$ROOT/tools/mods_rail.sh" "$W/worldmods" \
+	&& "$ROOT/tools/mods_treuil.sh" "$W/worldmods" ;; esac
 cat > "$W/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -129,6 +129,18 @@ case "$PARTIE" in 10|11) printf 'amebots_blocs_par_seconde = 40\n' >> "$WORK/lua
 [ "$PARTIE" = 14 ] && printf 'amebots_blocs_par_seconde = 50\namebots_territoire = -48,-150,235,60\namebots_base = 0,9,0\namebots_vue = false\n' \
 	>> "$WORK/luanti.conf"
 
+# Partie 15 : une ville de 128 blocs de côté, bâtie jusqu'à la dernière parcelle ; le temps du serveur est serré, et le
+# test presse les bots (ville_entiere.lua) : au rythme réel, il y faudrait des heures
+SCRIPT="$ROOT/tests/integration/fake_script.json"
+if [ "$PARTIE" = 15 ]; then
+	printf 'amebots_blocs_par_seconde = 50\namebots_territoire = -48,-230,330,110\namebots_base = 0,9,0\namebots_vue = false\ndedicated_server_step = 0.02\nactive_block_mgmt_interval = 0.1\n' \
+		>> "$WORK/luanti.conf"
+	SCRIPT="$WORK/script.json" # les bâtiments de la ville d'abord, puis les réponses de toutes les parties
+	python3 -I -c 'import json, sys
+json.dump(json.load(open(sys.argv[1])) + json.load(open(sys.argv[2])), open(sys.argv[3], "w"))' \
+		"$ROOT/tests/integration/fake_ville.json" "$ROOT/tests/integration/fake_script.json" "$SCRIPT"
+fi
+
 # Mise au point : AMEBOTS_ITEST_SEUL="approcher,causerie" ne joue que les étapes de la partie dont le nom contient un de
 # ces mots (et la mise en place). Jamais une preuve de livraison : `make itest` joue tout.
 SEUL=${AMEBOTS_ITEST_SEUL:-}
@@ -136,7 +148,7 @@ SEUL=${AMEBOTS_ITEST_SEUL:-}
 
 python3 -I "$ROOT/tools/fake_ollama.py" --port "$OLLAMA_PORT" --log "$WORK/fake_ollama.jsonl" --timeout-delay 6 \
 	--modeles amebots-grand:fake,amebots-petit:fake,amebots-treuil:fake \
-	--slow-delay 2 --script "$ROOT/tests/integration/fake_script.json" \
+	--slow-delay 2 --script "$SCRIPT" \
 	> "$WORK/fake_ollama.out" 2>&1 &
 OLLAMA_PID=$!
 trap 'kill $OLLAMA_PID 2>/dev/null' EXIT INT TERM
@@ -151,7 +163,7 @@ echo "== moteur : $($SRV --version 2>/dev/null | head -1)"
 # seul monde (plus de 15 min depuis la ferme, J7b), on l'arrête
 LIMITE=2700
 [ -n "$PARTIE" ] && LIMITE=900
-[ "$PARTIE" = 12 ] && LIMITE=1800 # de grands bâtiments, posés bloc à bloc
+case "$PARTIE" in 12|15) LIMITE=1800 ;; esac # de grands bâtiments, posés bloc à bloc ; une ville entière
 # shellcheck disable=SC2086
 MINETEST_USER_PATH="$WORK/user" LUANTI_USER_PATH="$WORK/user" $SRV --world "$W" --config "$WORK/luanti.conf" \
 	--logfile "$WORK/server.log" >"$WORK/server.out" 2>&1 &
@@ -189,7 +201,8 @@ fi
 # Rendus de ce qui a été bâti dans le moteur (maison d'Archi, J6 ; installations d'Inge, J9), à relire : non bloquant.
 for b in maison_j6 eclairage_j9 ascenseur_j9 vapeur_j9c centrale_j9c solaire_j9c \
 	fourneau_j9c maison_archi usine_archi routes_archi telesiege_j9b telesiege_equerre_j9b ligne_j10 croisement_j10 \
-	ville_rue ville_place ville_maison ville_gare ville_station ville_atelier; do
+	ville_rue ville_place ville_maison ville_gare ville_station ville_atelier \
+	ville_quartier ville_entiere; do
 	[ -f "$W/$b.json" ] && python3 -I "$ROOT/tools/render_build.py" "$W/$b.json" "$WORK/$b.png" >/dev/null 2>&1 \
 		&& echo "  rendu : $WORK/$b.png"
 done

@@ -690,6 +690,17 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   plus épaisses, pour adoucir la montée aux véhicules. Aucune marche ne dépasse un quart de bloc ; le niveau change au plus
   d'un bloc tous les quatre (trois avant), sept dalles quand il y a la place. Vaut pour `tracer_route` comme pour la ville.
   Le modèle ne choisit plus que le pavage de la place.
+- 2026-12-24 — **J10b, une ville de 128 bâtie jusqu'au bout** (partie 15 de l'intégration) : ce que les essais parcelle
+  par parcelle ne montraient pas. (1) Le **sac d'Archi** se remplissait de déblais (24 piles de terre après la
+  Grand-Rue) et plus rien ne se posait : plein, il s'allège tout seul (`inventaire.alleger`) — une pile gardée de chaque
+  terrain, le reste détruit comme avec `jeter` ; si ça ne suffit pas, ses fournitures retournent d'où elles viennent ;
+  jamais ce qu'on lui a livré, jamais le sac d'un bot qui ne se fournit pas. Clôt le point ouvert du 2026-12-21.
+  (2) **À plus de 96 blocs**, « pas de chemin à pied » : la ville était fondée, puis personne n'y allait ; la carte du
+  trajet se lit en tâche de fond avant le départ (`deplacement.eveiller`, 256 blocs au plus). (3) **Carrefours** : une rue
+  reste à plat là où une autre la croisera plus tard, et une rue en T part à la hauteur de celle qu'elle rejoint (un bloc
+  d'écart jusque-là). (4) « Aller à la ville », ou à une parcelle finie, mène **devant** : au bord de la place, au pas de
+  la porte ; plus sur la fontaine ni sur un toit. (5) L'édifice de la place s'inspecte. (6) Télésiège : le bout d'où part
+  un câble est relu quand il est dans un bloc de carte endormi.
 
 ## Questions
 

@@ -148,15 +148,32 @@ end
 
 -- Les blocs de carte entre le départ et la cible, chargés (lecture seule, pas d'activation) avant de calculer un
 -- chemin : un bloc déchargé se lit comme du vide (constaté le 2026-12-21 : « pas de chemin à pied » vers une mine
--- déchargée ; vol d'Inge à travers une forêt qu'il ne voyait pas, coincé à un bloc de sa cible). Borné : au-delà de
--- CHARGE_MAX de côté, le chemin serait de toute façon refusé (find_path cherche à 48 au plus).
-local CHARGE_MAX = 96
+-- déchargée ; vol d'Inge à travers une forêt qu'il ne voyait pas, coincé à un bloc de sa cible). Borné à CHARGE_MAX de
+-- côté : plus loin, lire tout d'un coup figerait le serveur ; c'est M.eveiller qui le fait, à l'avance.
+local CHARGE_MAX, LOIN_MAX = 96, 256
+local function boite(depart, cible, mode)
+	return { x = math.floor(math.min(depart.x, cible.x)) - 2, y = math.floor(math.min(depart.y, cible.y)) - 6,
+		z = math.floor(math.min(depart.z, cible.z)) - 2 }, { x = math.ceil(math.max(depart.x, cible.x)) + 2,
+		y = math.ceil(math.max(depart.y, cible.y)) + (mode == "vol" and 36 or 6),
+		z = math.ceil(math.max(depart.z, cible.z)) + 2 }
+end
+local function ecart(depart, cible)
+	return math.max(math.abs(depart.x - cible.x), math.abs(depart.z - cible.z))
+end
 local function charger(depart, cible, mode)
-	local x0, x1 = math.min(depart.x, cible.x), math.max(depart.x, cible.x)
-	local z0, z1 = math.min(depart.z, cible.z), math.max(depart.z, cible.z)
-	if x1 - x0 > CHARGE_MAX or z1 - z0 > CHARGE_MAX then return end
-	local y0, y1 = math.min(depart.y, cible.y) - 6, math.max(depart.y, cible.y) + (mode == "vol" and 36 or 6)
-	core.load_area({ x = x0 - 2, y = y0, z = z0 - 2 }, { x = x1 + 2, y = y1, z = z1 + 2 })
+	if ecart(depart, cible) <= CHARGE_MAX then core.load_area(boite(depart, cible, mode)) end
+end
+
+-- Un long trajet (de la base à une ville, constaté au J10b : fondée à 126 blocs, « pas de chemin à pied » ensuite) : la
+-- carte est lue en tâche de fond, puis suite(). Tout de suite si c'est près ; au-delà de LOIN_MAX, on n'attend rien.
+function M.loin(depart, cible)
+	local d = ecart(depart, cible)
+	return d > CHARGE_MAX and d <= LOIN_MAX
+end
+function M.eveiller(depart, cible, mode, suite)
+	if not M.loin(depart, cible) then return suite() end
+	local a, b = boite(depart, cible, mode)
+	core.emerge_area(a, b, function(_, _, reste) if reste == 0 then core.after(0, suite) end end)
 end
 
 -- Les pieds dans une fine couche de neige : pour le moteur, la case est pleine, et aucun chemin n'en part (constaté le
@@ -277,6 +294,12 @@ end
 -- Coincé : nouveau chemin depuis là où il est (ESSAIS au total), sinon abandon.
 local function recalculer(bot, d, obj)
 	if d.essais >= ESSAIS then return arreter(bot, false, S("bloqué en chemin")) end
+	if M.loin(obj:get_pos(), d.cible) and not d.eveil then -- encore loin : sa carte s'est peut-être rendormie
+		d.eveil, d.t = "attendre", 0
+		return M.eveiller(obj:get_pos(), d.cible, d.mode, function() d.eveil, d.t = "lue", BLOQUE_APRES + 1 end)
+	end
+	if d.eveil == "attendre" then return end
+	d.eveil = nil
 	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode, true)
 	if not chemin then return arreter(bot, false, S("bloqué en chemin")) end
 	d.chemin, d.i, d.progres, d.t, d.essais = chemin, 1, math.huge, 0, d.essais + 1

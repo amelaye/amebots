@@ -108,7 +108,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
 - **Intégration** (`tests/integration/`) : `run.sh` crée `tests/_tmp/itest/` (jeu, amebots, `amebots_itest`, mods
   nécessaires), lance le faux Ollama (port 11498) puis le serveur (port 30997 ; chester : 30998 ; carte plate à graine fixe,
   forêt comprise, générée avant les bots, clairière dégagée autour de la base), attend la fin (garde-fou :
-  15 min pour une partie (30 pour la 12), 45 min pour tout sur un seul monde), vérifie le journal `[amebots_itest] OK|ÉCHEC|CONNU|CORRIGÉ …`, les erreurs Lua et les requêtes reçues par
+  15 min pour une partie (30 pour la 12 et la 15), 45 min pour tout sur un seul monde), vérifie le journal `[amebots_itest] OK|ÉCHEC|CONNU|CORRIGÉ …`, les erreurs Lua et les requêtes reçues par
   le faux Ollama. J1 : socle chargé, dépendances, outil de dev absent, fait du moteur (`core.write_json` → `8192.0`),
   aucune requête Ollama (le client arrive au J4). J4 : faux Ollama avec règles (`fake_script.json`, marqueurs
   `ITEST_*` dans l'événement) et mots magiques (`FAKE_HOSTILE_*`, `FAKE_ERROR_500`, `FAKE_TIMEOUT`, `FAKE_SLOW`) ;
@@ -146,6 +146,12 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   voie, la station et son câble, l'atelier d'Inge et l'usine qu'Archi bâtit autour ; chacun sur sa parcelle, rien chez les
   autres. Chaque étape ne demande que « ville : fonder ». Rendus : `ville_gare.png`, `ville_station.png`,
   `ville_atelier.png`.
+- **Partie 15** (J10b) : une ville de 128 blocs de côté bâtie jusqu'à la dernière parcelle, par les bots de chaque métier
+  en même temps ; bilan au premier quartier entier, puis à la fin (rien chez les autres, rues sans un trou, bâtiments
+  intacts, chaque façade atteinte à pied). Le temps y est pressé (trajets d'Archi, budgets de blocs, horloge des quotas :
+  `ville_entiere.lua`), les garde-fous non. Longue (une demi-heure au plus) : ni dans `make itest`, ni dans
+  `make itest-parties` ; `AMEBOTS_ITEST_PARTIE=15 tests/integration/run.sh`. Bâtiments du faux modèle :
+  `tests/integration/fake_ville.json`. Rendus : `ville_quartier.png`, `ville_entiere.png`.
 - **Mise au point** : `AMEBOTS_ITEST_COPIE=1` à `4` joue plusieurs fois la même partie en même temps, chacune avec d'autres
   étapes (`AMEBOTS_ITEST_SEUL`), son dossier (`_c1`…) et ses ports.
 - **Autotest du faux Ollama** (`tests/fake_ollama_check.py`, J1) : requêtes conformes et non conformes, mots

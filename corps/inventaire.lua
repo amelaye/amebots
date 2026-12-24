@@ -129,6 +129,39 @@ function M.pris(bot, avant)
 	return gagne, perdu
 end
 
+-- Le sac d'Archi est plein : ses déblais et ses fournitures y prennent toute la place (constaté au J10b : la Grand-Rue
+-- d'une ville, taillée dans un coteau, donne 24 piles de terre, et plus rien ne se bâtissait). Elle garde une pile de
+-- chaque terrain, le reste est détruit, comme avec jeter ; si ça ne libère rien, ses fournitures retournent d'où elles
+-- viennent, elle en reprendra. Jamais ce qu'on lui a livré ; et jamais le sac de qui ne se fournit pas : sa pierre est
+-- son gain. Renvoie vrai si une case s'est libérée.
+function M.alleger(bot)
+	if not core.check_player_privs(bot, { give = true }) then return false end
+	local inv, jetes, vus = M.get(bot), {}, {}
+	local communs = lire("communs")[bot] or {}
+	local function livre(objet) return (communs[objet] or 0) > 0 end
+	local function vider(i, pile)
+		jetes[#jetes + 1] = pile:get_count() .. " × " .. pile:get_name()
+		inv:set_stack("main", i, ItemStack(""))
+	end
+	for i, pile in ipairs(inv:get_list("main")) do
+		local objet = pile:get_name()
+		if not pile:is_empty() and not livre(objet) and terrain.naturel(core.registered_nodes[objet]) then
+			if vus[objet] then vider(i, pile) end
+			vus[objet] = true
+		end
+	end
+	if #jetes == 0 then
+		for i, pile in ipairs(inv:get_list("main")) do
+			local objet = pile:get_name()
+			if not pile:is_empty() and not livre(objet) and M.est_fourniture(bot, objet) then vider(i, pile) end
+		end
+	end
+	if #jetes == 0 then return false end
+	M.sauver(bot)
+	core.log("action", ("[amebots] %s : sac plein, allégé de %s"):format(bot, table.concat(jetes, ", ")))
+	return true
+end
+
 -- Première case de l'inventaire principal qui contient cet objet, ou nil.
 function M.case_de(bot, objet)
 	for i, pile in ipairs(M.get(bot):get_list("main")) do

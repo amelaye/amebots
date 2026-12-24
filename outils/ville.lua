@@ -129,10 +129,12 @@ local function a_pied(bot, r, x0, z0, cote, rappel)
 		if not ESSAIS[i] then return rappel(nil) end
 		local x, z = math.floor(cote * ESSAIS[i][1]), math.floor(cote * ESSAIS[i][2])
 		local y = r.y[z * cote + x]
-		if y and amebots.deplacement.chemin(bot, depart, { x = x0 + x, y = y + 1, z = z0 + z }, "marche") then
-			return rappel(true)
-		end
-		core.after(0, essayer, i + 1)
+		if not y then return essayer(i + 1) end
+		local but = { x = x0 + x, y = y + 1, z = z0 + z }
+		amebots.deplacement.eveiller(depart, but, "marche", function()
+			if amebots.deplacement.chemin(bot, depart, but, "marche") then return rappel(true) end
+			core.after(0, essayer, i + 1)
+		end)
 	end
 	essayer(1)
 end
@@ -358,9 +360,11 @@ local function batir_centre(bot, v, p, fini)
 	local dx, dz = orienter.tourner("sud", ax - (e.x0 + e.x1) / 2, az - (e.z0 + e.z1) / 2)
 	local lieu = { x = (place.x0 + place.x1) / 2 + dx, y = p.niveau + 1, z = (place.z0 + place.z1) / 2 + dz }
 	local style = v.quartiers[1].style
-	local palette = conception.palette_de(bot, style and conception.ambiance(bot, style) or "medieval")
+	local ambiance = style and conception.ambiance(bot, style) or "medieval"
+	local palette = conception.palette_de(bot, ambiance)
 	local r = construction.lancer_chantier(bot, { lieu = lieu, orientation = "sud", style = "medieval" }, fini, plan,
-		{ plan = p.centre, style = p.centre, largeur = plan.largeur, profondeur = plan.profondeur, etages = plan.etages,
+		{ plan = p.centre, style = p.centre, ambiance = ambiance,
+			largeur = plan.largeur, profondeur = plan.profondeur, etages = plan.etages,
 			parcelle = p.id, ville = v.id }, palette)
 	if r.ok then return end
 	-- pas de place pour lui : le milieu est pavé comme le reste, jamais un trou de terre au cœur de la ville
@@ -527,7 +531,9 @@ local function ville(bot, args)
 		local type, relief = amebots.ville.type_de(p), ""
 		local pente = (p.haut or 0) - (p.bas or 0)
 		if type == "chantier" and p.fonction ~= "place" and pente > 4 then
-			relief = (" Le terrain est en pente (%d blocs) : terrasse d'abord."):format(pente)
+			-- toute la parcelle : plus petit, le talus resterait sous les abords du bâtiment (constaté au J10b)
+			relief = (" Le terrain est en pente (%d blocs), d'abord : terrasser(parcelle:%d, largeur %d, profondeur %d).")
+				:format(pente, p.id, p.x1 - p.x0 + 1, p.z1 - p.z0 + 1)
 		elseif type ~= "chantier" and type ~= "route" then -- Archi, elle, déblaie en bâtissant
 			if type ~= "mine" and pente > 2 then
 				relief = (" Le terrain est en pente (%d blocs) : si ça te gêne, commande à Archi de l'aplanir."):format(pente)

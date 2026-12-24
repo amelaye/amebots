@@ -298,6 +298,9 @@ local function etape_cable(bot, t, e)
 	if en_place(e.pos, e.c.nom, e.c.param2) then return "suivante" end
 	local quoi, raison = trop_loin(bot, t, e.pos)
 	if quoi then return quoi, raison end
+	-- le bout d'où part le câble est parfois dans le bloc de carte voisin, endormi faute de joueur : on y lirait
+	-- « ignore » (constaté au J10b, en haut d'un pylône à cheval sur y = 16)
+	core.load_area(vector.subtract(e.pos, 1), vector.add(e.pos, 1))
 	if e.c.sur then e.c.face = vector.add(e.c.sur, plans.face(e.c.cote, core.get_node(e.c.sur).param2)) end
 	local ok, non = amebots.actions.tendre(bot, e.c, plans.CABLE)
 	return ok and "suivante" or "arret", non

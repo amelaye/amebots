@@ -60,7 +60,11 @@ local function verifier(plan, t, quoi)
 			local a = plan.rues[c.avec]
 			local y = r.niveaux[math.max(1, math.min(r.n, c.s))]
 			local ya = a.niveaux[math.max(1, math.min(a.n, r.c - a.u0))]
-			T.ok(math.abs(y - ya) <= 1, ("%s : carrefour %d-%d, %d et %d"):format(quoi, i, c.avec, y, ya))
+			T.eq(y, ya, ("%s : carrefour %d-%d"):format(quoi, i, c.avec))
+			-- et elle y reste sur toute la largeur de l'autre, trottoirs compris (un trou d'un bloc, sinon : J10b)
+			for s = c.s - plans.bord(a.type), c.s + plans.bord(a.type) do
+				T.eq(r.niveaux[s] or ya, ya, ("%s : carrefour %d-%d, à %d de son axe"):format(quoi, i, c.avec, s - c.s))
+			end
 		end
 	end
 end
@@ -459,6 +463,32 @@ T.describe("ville : le carnet des parcelles", function()
 			T.eq(amebots.ville.fond_de_gare("parcelle:" .. p.id, 4)[but[1]], but[2], sortie)
 		end
 		T.eq(amebots.ville.fond_de_gare("parcelle:1", 4), nil, "une rue n'est pas une gare")
+	end)
+
+	T.it("le sol d'une parcelle est relu quand la carte dort, jamais deviné", function()
+		local v = banc()
+		local p, eveil = trouver(v, "entree_mine"), false
+		core.get_node_or_nil = function(q)
+			return eveil and { name = q.y <= 12 and "default:dirt" or "air" } or nil
+		end
+		core.load_area = function() eveil = true end
+		T.eq(amebots.ville.centre(p).y, 13)
+	end)
+
+	T.it("on va devant une maison finie, au bord de la place : jamais sur le toit ni sur la fontaine", function()
+		local v = banc()
+		local m, place = trouver(v, "maison"), trouver(v, "place")
+		m.facade = "est"
+		local c = amebots.ville.lieu("parcelle:" .. m.id)
+		T.ok(c.x > m.x0 and c.x < m.x1, "à bâtir : en son milieu")
+		m.etat, place.etat = "finie", "finie"
+		c = amebots.ville.lieu("parcelle " .. m.id)
+		T.ok(c.x == m.x1 + 1 and c.z > m.z0 and c.z < m.z1 and c.y == m.niveau + 1, "un pas dans la rue")
+		c = amebots.ville.lieu("ville")
+		T.ok(c.z == place.z0 + 1 and c.y == place.niveau + 1, "au bord de la place")
+		local f = trouver(v, "ferme")
+		f.etat = "finie"
+		T.eq(amebots.ville.lieu("parcelle:" .. f.id).x, amebots.ville.centre(f).x, "dans son champ, il y travaille")
 	end)
 
 	T.it("relue depuis le stockage, la ville est la même", function()

@@ -78,6 +78,8 @@ end
 -- Milieu d'une parcelle, sur son sol : là où l'on va, et où l'on bâtit.
 function M.centre(p)
 	local x, z = math.floor((p.x0 + p.x1) / 2), math.floor((p.z0 + p.z1) / 2)
+	-- relue si la carte dort : sinon on prenait le niveau prévu, parfois sous terre (constaté au J10b, Pioche)
+	core.load_area({ x = x, y = p.niveau - 14, z = z }, { x = x, y = p.niveau + 14, z = z })
 	local y = terrain.surface(function(i, j, k)
 		local n = core.get_node_or_nil({ x = i, y = j, z = k })
 		return n and n.name
@@ -96,15 +98,36 @@ function M.fond_de_gare(lieu, marge)
 	return c
 end
 
+-- Où l'on arrive quand une parcelle est finie : devant sa façade, un pas dans la rue ; sur la place, au bord. Son
+-- milieu est alors un toit, ou le haut de la fontaine (constaté au J10b : on ne pouvait plus « aller à la ville »).
+function M.devant(p)
+	local x, z = math.floor((p.x0 + p.x1) / 2), math.floor((p.z0 + p.z1) / 2)
+	if p.fonction == "place" then z = p.z0 + 1
+	elseif p.facade == "sud" then z = p.z0 - 1 elseif p.facade == "nord" then z = p.z1 + 1
+	elseif p.facade == "ouest" then x = p.x0 - 1 elseif p.facade == "est" then x = p.x1 + 1
+	else return M.centre(p) end
+	-- la rue monte peut-être devant : la première case où l'on tient debout, trottoir et dalles compris
+	core.load_area({ x = x, y = p.niveau - 2, z = z }, { x = x, y = p.niveau + 6, z = z })
+	local function plein(y)
+		return (core.registered_nodes[core.get_node({ x = x, y = y, z = z }).name] or {}).walkable
+	end
+	for y = p.niveau - 1, p.niveau + 4 do
+		if plein(y - 1) and not plein(y) and not plein(y + 1) then return { x = x, y = y, z = z } end
+	end
+	return { x = x, y = p.niveau + 1, z = z }
+end
+
 -- Lieu nommé par un bot : « parcelle:12 », ou « ville » (sa place). nil sinon.
 function M.lieu(texte)
 	local v = M.courante()
 	if not v then return nil end
-	if texte == "ville" then
-		for _, p in ipairs(v.parcelles) do if p.fonction == "place" then return M.centre(p) end end
-	end
 	local p = M.parcelle_de(texte)
-	return p and M.centre(p) or nil
+	if texte == "ville" then
+		for _, q in ipairs(v.parcelles) do if q.fonction == "place" then p = q end end
+	end
+	if not p then return nil end
+	local batie = p.etat == "finie" and not VIVANTE[type_de(p)] or p.fonction == "place" and p.dalle
+	return batie and M.devant(p) or M.centre(p)
 end
 
 -- Métiers -------------------------------------------------------------------------------------------------------------
