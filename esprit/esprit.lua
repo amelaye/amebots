@@ -169,6 +169,9 @@ function M.vider(nom)
 	e.generation, e.occupe = e.generation + 1, nil
 end
 
+-- Change à chaque arrêt, pause ou quarantaine : un long travail lancé avant ne doit pas aboutir après.
+function M.generation(nom) return b(nom).generation end
+
 function M.vider_tout()
 	for _, fiche in ipairs(amebots.fiches.liste) do M.vider(fiche.nom) end
 end

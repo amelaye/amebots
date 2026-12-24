@@ -115,8 +115,10 @@ end
 
 -- Compile une route : niveaux L, type (nom, ou table comme M.TYPES : plans/ville.lua), carrefours = { { s, demi (de
 -- l'autre route), cote (un T : l'autre n'est que de ce côté, 1 ou -1 ; le trottoir d'en face reste) } }. Renvoie
--- { noeuds = { { x, y, s, rôle, param2 } }, vides = { { x, y, s } } (à dégager) }.
-function M.compiler(L, type_, carrefours)
+-- { noeuds = { { x, y, s, rôle, param2 } }, vides = { { x, y, s } } (à dégager) }. bouts (facultatif) : { debut, fin
+-- } en cul-de-sac, fermés par un trottoir ; le marquage s'arrête avant, de quoi y faire demi-tour.
+M.RETOUR = 5
+function M.compiler(L, type_, carrefours, bouts)
 	local t = type(type_) == "table" and type_ or M.TYPES[type_]
 	local n, w, tr = #L, t.demi, t.trottoir
 	local bord = w + tr
@@ -135,9 +137,10 @@ function M.compiler(L, type_, carrefours)
 		pieton = pieton and abs(d) == pieton.demi + M.LIBRE
 		for x = -bord, bord do
 			for h = 1, HAUT_LIBRE do vides[#vides + 1] = { x, y + h, s } end
-			if abs(x) <= w then
+			local ferme = tr > 0 and e == 0 and bouts and (bouts.debut and s == 1 or bouts.fin and s == n)
+			if abs(x) <= w and not ferme then
 				local role, p2 = "chaussee", 0
-				if c then role = "chaussee"
+				if c or bouts and (bouts.debut and s <= M.RETOUR or bouts.fin and s > n - M.RETOUR) then role = "chaussee"
 				elseif pieton then role, p2 = "bande", 1
 				elseif x == 0 and t.axe then role = t.axe
 				elseif t.files and abs(x) == 2 and s % 2 == 0 then role = "axe"

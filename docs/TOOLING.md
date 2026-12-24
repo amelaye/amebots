@@ -142,6 +142,10 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   une rue qui grimpe (asphalte, aucune pente, un véhicule d'essai la monte sans buter) et la place, une maison, un champ, une entrée de mine sur leurs parcelles, sans un bloc à côté ; décisions
   hostiles refusées ; suspendue puis abandonnée. Chaque étape ne demande que « ville : fonder » : trois serveurs à la fois
   (`AMEBOTS_ITEST_SEUL="ville : fonder,ville : la place"`). Rendus : `ville_rue.png`, `ville_place.png`, `ville_maison.png`.
+- **Partie 14** (J10b) : les métiers à machines en ville, avec les vrais advtrains, chair_lift et technic : la gare et sa
+  voie, la station et son câble, l'atelier d'Inge et l'usine qu'Archi bâtit autour ; chacun sur sa parcelle, rien chez les
+  autres. Chaque étape ne demande que « ville : fonder ». Rendus : `ville_gare.png`, `ville_station.png`,
+  `ville_atelier.png`.
 - **Mise au point** : `AMEBOTS_ITEST_COPIE=1` à `4` joue plusieurs fois la même partie en même temps, chacune avec d'autres
   étapes (`AMEBOTS_ITEST_SEUL`), son dossier (`_c1`…) et ses ports.
 - **Autotest du faux Ollama** (`tests/fake_ollama_check.py`, J1) : requêtes conformes et non conformes, mots

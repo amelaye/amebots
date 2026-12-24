@@ -128,8 +128,10 @@ function M.registre(bot)
 end
 
 -- Le monde vu par le compilateur ------------------------------------------------------------------
+function M.hauteurs(a, b) return math.min(a.y, b.y) - 40, math.max(a.y, b.y) + 48 end -- où l'on cherche le sol
+
 function M.monde(depart, arrivee)
-	local haut, bas = math.max(depart.y, arrivee.y) + 48, math.min(depart.y, arrivee.y) - 40
+	local bas, haut = M.hauteurs(depart, arrivee)
 	local vus, sols, m = {}, {}, {}
 	function m.lire(x, y, z)
 		local p = { x = x, y = y, z = z }

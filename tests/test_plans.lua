@@ -293,3 +293,38 @@ T.describe("plans : tour, kiosque, fontaine, jardin", function()
 		T.ok(fleurs > 0, "des fleurs dans les parterres")
 	end)
 end)
+
+T.describe("plans : abords ramenés à la place qu'il y a", function()
+	local commun = dofile((T.ROOT or ".") .. "/plans/commun.lua")
+	local function plan() -- des murs de 5 × 5, une allée de six blocs devant, une lanterne de chaque côté
+		local c = commun.cases()
+		for x = 0, 4 do for z = 0, 4 do c.poser(x, 0, z, "mur") end end
+		for d = 1, 6 do c.poser(2, -1, -d, "chemin") end
+		c.poser(-2, 0, -4, "lumiere_ext")
+		c.poser(6, 0, -4, "lumiere_ext")
+		local p = commun.plan(c, 1000)
+		p.murs = { x0 = p.ancre.x, z0 = p.ancre.z, x1 = p.ancre.x + 4, z1 = p.ancre.z + 4 }
+		return p
+	end
+	T.it("tailler : l'allée raccourcit, les murs non ; l'ancre et les murs suivent", function()
+		local p = plan()
+		T.eq(p.largeur .. "x" .. p.profondeur, "9x11")
+		T.ok(commun.tailler(p, 7, 8))
+		T.eq(p.largeur .. "x" .. p.profondeur, "5x8", "les lanternes ne tiennent plus")
+		T.eq(p.ancre.x .. "," .. p.ancre.z, "0,3")
+		T.eq(p.murs.x0 .. "," .. p.murs.z0 .. "," .. p.murs.x1 .. "," .. p.murs.z1, "0,3,4,7")
+		local murs, allee = 0, 0
+		for _, n in ipairs(p.noeuds) do
+			if n[4] == "mur" then murs = murs + 1 elseif n[4] == "chemin" then allee = allee + 1 end
+			T.ok(n[1] >= 0 and n[1] < p.largeur and n[3] >= 0 and n[3] < p.profondeur, "dans l'emprise")
+		end
+		T.eq(murs .. "," .. allee, "25,3")
+		-- le même plan se refait d'après ce qu'il a retenu (inspecter_chantier)
+		local q = T.ok(commun.rogner(plan(), unpack(p.rogne)))
+		T.eq(#q.noeuds, #p.noeuds)
+	end)
+	T.it("ce qui tient déjà ne change pas ; des murs trop grands : non", function()
+		T.eq(#commun.tailler(plan(), 9, 11).noeuds, 33)
+		T.eq(commun.tailler(plan(), 4, 11), nil)
+	end)
+end)

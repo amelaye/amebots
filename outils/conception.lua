@@ -401,6 +401,7 @@ M.defs = {
 				if not prog then return fini(false, pourquoi) end
 				local plan, err2 = conception.compiler(prog)
 				if not plan then return fini(false, "programme impossible à bâtir : " .. err2) end
+				if parcelle then plan = construction.a_la_parcelle(plan, parcelle, parcelle.facade or "sud") end
 				if plan.largeur > args.largeur + MARGE or plan.profondeur > args.profondeur + MARGE then
 					return fini(false, ("« %s » fait %d × %d : trop grand pour %d × %d"):format(prog.nom, plan.largeur,
 						plan.profondeur, args.largeur, args.profondeur))

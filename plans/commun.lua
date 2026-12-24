@@ -102,4 +102,57 @@ function M.plan(c, volume)
 		fondations = "dessous", meta = meta }
 end
 
+-- Ce qui est posé au sol autour d'un bâtiment, et qu'on raccourcit sans rien abîmer : l'allée, les lanternes, la haie…
+local AU_SOL = { chemin = true, lumiere_ext = true, haie = true, plante = true, plante2 = true, cloture = true }
+local function au_sol(n) return AU_SOL[n[4]] and n[2] <= 0 end
+
+-- Emprise de ce qui est bâti, abords exceptés : { x0, z0, x1, z1 }.
+function M.bati(plan)
+	local e = { x0 = math.huge, z0 = math.huge, x1 = -math.huge, z1 = -math.huge }
+	for _, n in ipairs(plan.noeuds) do
+		if not au_sol(n) then
+			e.x0, e.z0 = math.min(e.x0, n[1]), math.min(e.z0, n[3])
+			e.x1, e.z1 = math.max(e.x1, n[1]), math.max(e.z1, n[3])
+		end
+	end
+	return e
+end
+
+-- Les abords ramenés dans ce rectangle (repère du plan) ; le bâti, lui, ne se coupe pas. Le plan est modifié (coin
+-- minimal en (0, 0), ancre et murs déplacés d'autant). Renvoie le plan, ou nil si le bâti lui-même dépasse.
+function M.rogner(plan, x0, z0, x1, z1)
+	local b = M.bati(plan)
+	if b.x0 < x0 or b.z0 < z0 or b.x1 > x1 or b.z1 > z1 then return nil end
+	local t, g = {}, { x0 = math.huge, z0 = math.huge, x1 = -math.huge, z1 = -math.huge }
+	for _, n in ipairs(plan.noeuds) do
+		if n[1] >= x0 and n[1] <= x1 and n[3] >= z0 and n[3] <= z1 then
+			t[#t + 1] = n
+			g.x0, g.z0, g.x1, g.z1 = math.min(g.x0, n[1]), math.min(g.z0, n[3]), math.max(g.x1, n[1]), math.max(g.z1, n[3])
+		end
+	end
+	if #t == #plan.noeuds then return plan end
+	plan.rogne = { x0, z0, x1, z1 } -- de quoi refaire le même plan (outils/construction.lua, inspecter_chantier)
+	for _, n in ipairs(t) do n[1], n[3] = n[1] - g.x0, n[3] - g.z0 end
+	plan.noeuds, plan.largeur, plan.profondeur = t, g.x1 - g.x0 + 1, g.z1 - g.z0 + 1
+	plan.emprise = { x0 = 0, z0 = 0, x1 = g.x1 - g.x0, z1 = g.z1 - g.z0 }
+	if plan.ancre then plan.ancre = { x = plan.ancre.x - g.x0, z = plan.ancre.z - g.z0 } end
+	local m = plan.murs
+	if m then m.x0, m.x1, m.z0, m.z1 = m.x0 - g.x0, m.x1 - g.x0, m.z0 - g.z0, m.z1 - g.z0 end
+	return plan
+end
+
+-- Un plan ramené à une façade et une profondeur données (une parcelle) : la place qui reste va d'abord devant, pour
+-- l'allée, et se partage de chaque côté. Seulement pour un plan « à ancre » (conceptions, formes) ; nil : trop grand.
+function M.tailler(plan, largeur, profondeur)
+	if plan.largeur <= largeur and plan.profondeur <= profondeur then return plan end
+	if not plan.ancre then return nil end
+	local b = M.bati(plan)
+	local fx, fz = largeur - (b.x1 - b.x0 + 1), profondeur - (b.z1 - b.z0 + 1)
+	if fx < 0 or fz < 0 then return nil end
+	local gauche, devant = math.min(b.x0, math.floor(fx / 2)), math.min(b.z0, fz)
+	gauche = math.max(gauche, fx - (plan.largeur - 1 - b.x1)) -- ce que la droite n'emploie pas
+	gauche = math.min(gauche, fx)
+	return M.rogner(plan, b.x0 - gauche, b.z0 - devant, b.x1 + fx - gauche, b.z1 + fz - devant)
+end
+
 return M

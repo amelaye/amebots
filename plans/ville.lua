@@ -14,6 +14,7 @@ M.TAILLES = { "petite", "moyenne", "grande" }
 M.CENTRES = { "fontaine", "kiosque", "tour", "jardin" }
 M.QUARTIERS_MAX, M.PARCELLES_MAX = 4, 40
 M.COTE_MIN = 48
+local VILLAGE = 88  -- en dessous, un village : les métiers n'y ont pas tous leur part
 M.CASE = 8          -- maille du relevé du sol (M.dessous)
 M.SOUS = 8          -- une galerie passe au moins à tant de blocs sous la ville
 local GRANDE_VAUT = 3  -- petites parcelles que remplace une grande
@@ -21,7 +22,7 @@ local TERRE_MAX = 1000 -- terre à remuer sur une parcelle, au plus (un seul ter
 
 -- Ce qu'une parcelle accueille. zone : le type de zone qu'elle ouvre, donc le métier qui peut la prendre (zones.lua) ;
 -- bord : au bord de la ville ; pente : relief toléré ; mesures : façade × profondeur imposées ; loin : à l'écart de la
--- place (positif) ou tout près (négatif).
+-- place (positif) ou tout près (négatif) ; plat : cherche le plus plat (ces métiers n'ont pas la pelle d'Archi).
 M.FONCTIONS = {
 	maison = { zone = "chantier", nom = "une maison" },
 	halle = { zone = "chantier", nom = "une halle", loin = -0.5 },
@@ -29,11 +30,12 @@ M.FONCTIONS = {
 	marche = { zone = "chantier", nom = "un marché", loin = -1 },
 	entrepot = { zone = "chantier", nom = "un entrepôt", loin = 0.2 },
 	jardin = { zone = "chantier", nom = "un jardin" },
-	atelier = { zone = "atelier", nom = "un atelier à machines", loin = 0.3, minimum = "moyenne" },
-	gare = { zone = "couloir", nom = "la gare", bord = true, mesures = { 28, 16 } },
+	atelier = { zone = "atelier", nom = "un atelier à machines", loin = 0.3, minimum = "moyenne", plat = true },
+	gare = { zone = "couloir", nom = "la gare", bord = true, plat = true, mesures = { 28, 16 } },
 	entree_mine = { zone = "mine", nom = "l'entrée de la mine", bord = true, pente = 12, mesures = { 15, 15 } },
-	ferme = { zone = "ferme", nom = "une ferme", bord = true, loin = 0.3, minimum = "moyenne" },
-	station_telesiege = { zone = "telesiege", nom = "une station de télésiège", bord = true, mesures = { 20, 16 } },
+	ferme = { zone = "ferme", nom = "une ferme", bord = true, loin = 0.3, minimum = "moyenne", plat = true },
+	station_telesiege = { zone = "telesiege", nom = "une station de télésiège", bord = true, plat = true,
+		mesures = { 20, 16 } },
 	-- ouvertes par le compilateur, jamais demandées par le modèle
 	place = { zone = "chantier", nom = "la place", voirie = true },
 	rue = { zone = "route", nom = "une rue", voirie = true },
@@ -58,8 +60,13 @@ M.RUES = {
 }
 function M.bord(type_) return M.RUES[type_].demi + M.RUES[type_].trottoir end
 
--- Programme : arguments typés, comme un outil. cat : catalogue de matériaux ; ambiances : celles que connaît Archi.
-function M.defs(cat, ambiances)
+-- Programme : arguments typés, comme un outil. cat : catalogue de matériaux ; ambiances : celles que connaît Archi ;
+-- choix (facultatif) : les fonctions possibles sur ce serveur (ville.lua) ; les autres ne se demandent même pas.
+function M.defs(cat, ambiances, choix)
+	choix = choix or M.CHOIX
+	local function si(fonction) -- un « oui » ou « non », seulement si elle est possible
+		for _, f in ipairs(choix) do if f == fonction then return { type = "bool" } end end
+	end
 	local sol = {}
 	for _, role in ipairs({ "pavage", "bordure" }) do
 		if #(cat.toits or {}) > 0 then sol[role] = { type = "enum", valeurs = cat.toits } end
@@ -72,21 +79,32 @@ function M.defs(cat, ambiances)
 			nom = { type = "string", max = 30, requis = true }, ambiance = { type = "string", max = 160 },
 			style = { type = "enum", valeurs = ambiances },
 			parcelles = { type = "objets", max = 10, requis = true, element = {
-				fonction = { type = "enum", valeurs = M.CHOIX, requis = true },
+				fonction = { type = "enum", valeurs = choix, requis = true },
 				nombre = { type = "number", min = 1, max = 12 }, taille = { type = "enum", valeurs = M.TAILLES },
 				style = { type = "string", max = 24 } } } } },
 		place = { type = "objet", champs = { taille = { type = "enum", valeurs = M.TAILLES },
 			centre = { type = "enum", valeurs = M.CENTRES } } },
-		gare = { type = "bool" }, entree_mine = { type = "bool" },
+		gare = si("gare"), entree_mine = si("entree_mine"),
 	}
 end
 M.catalogue = catalogue
+
+-- Le programme sans ce que ce serveur ne sait pas faire (choix : ville.lua) : la parcelle s'en va, pas la ville.
+function M.possible(prog, choix)
+	local oui = {}
+	for _, f in ipairs(choix) do oui[f] = true end
+	for _, q in ipairs(prog.quartiers) do
+		for i = #q.parcelles, 1, -1 do if not oui[q.parcelles[i].fonction] then table.remove(q.parcelles, i) end end
+	end
+	prog.gare, prog.entree_mine = prog.gare and oui.gare, prog.entree_mine and oui.entree_mine
+	return prog
+end
 
 -- Les demandes du programme, à plat : { fonction, taille, style, quartier, w, d }. dues : fonctions que la ville doit
 -- avoir pour que chaque métier présent y ait sa part ; elles vont au dernier quartier. Un village (moins de 88 de côté)
 -- n'en a pas la place : elles y chasseraient les maisons.
 function M.demandes(prog, dues, cote)
-	local village = (cote or 128) < 88
+	local village = (cote or 128) < VILLAGE
 	if village then dues = nil end
 	local t, vues = {}, {}
 	local function ajouter(q, fonction, taille, style)
@@ -381,29 +399,24 @@ local function tracer(R, pris, prog, P)
 		return t, remarque
 	end
 	if trace == "place_centrale" then
-		-- la place au milieu, une rue par côté, et un anneau s'il y a la place
-		local r = floor(P / 2)
+		-- la place au milieu, encadrée de quatre rues qui traversent la ville : on en fait le tour en véhicule sans quitter
+		-- l'asphalte, et les façades d'en face la ferment sur ses quatre côtés
+		local r, B, e = floor(P / 2), M.bord(G), M.bord("rue")
 		local px, pz, note = milieu, milieu, nil
 		for dx = -12, 12, 4 do for dz = -12, 12, 4 do
 			local x, z = milieu + dx, milieu + dz
-			local bas, haut = R.relief(x - r, z - r, x + r, z + r)
-			local n = 3 * (haut - bas) + 5 * R.mouille(x - r, z - r, x + r, z + r) + 0.3 * (abs(dx) + abs(dz))
-				+ (pris(x - r, z - r, x + r, z + r) and 500 or 0)
+			local t = r + 2 * B + 1 -- la place et ses rues : un seul niveau
+			local bas, haut = R.relief(x - t, z - t, x + t, z + t)
+			local n = 3 * (haut - bas) + 5 * R.mouille(x - t, z - t, x + t, z + t) + 0.3 * (abs(dx) + abs(dz))
+				+ (pris(x - t, z - t, x + t, z + t) and 500 or 0)
 			if not note or n < note then px, pz, note = x, z, n end
 		end end
 		local t = { place = { x0 = px - r, z0 = pz - r, x1 = px + r, z1 = pz + r } }
-		for i, v in ipairs({ { "x", pz, px + r + 1, L - 2 }, { "x", pz, 1, px - r - 1 }, { "z", px, pz + r + 1, L - 2 },
-				{ "z", px, 1, pz - r - 1 } }) do
-			t[i] = { axe = v[1], c = v[2], jeu = 0, u0 = v[3], u1 = v[4], type = i <= 2 and G or "rue" }
-		end
-		local a = r + 27
-		if min(px, pz, L - 1 - px, L - 1 - pz) - a >= 16 then
-			local e = M.bord("rue") -- deux côtés vont jusqu'aux angles, les deux autres s'y attachent
-			for _, s in ipairs({ -1, 1 }) do
-				t[#t + 1] = { axe = "x", c = pz + s * a, jeu = 0, u0 = px - a - e, u1 = px + a + e, type = "rue" }
-			end
-			for _, s in ipairs({ -1, 1 }) do
-				t[#t + 1] = { axe = "z", c = px + s * a, jeu = 0, u0 = pz - a + e, u1 = pz + a - e, type = "rue" }
+		for i, v in ipairs({ { "x", pz - r - B - 1, G }, { "z", px - r - e - 1, "rue" }, { "z", px + r + e + 1, "rue" },
+				{ "x", pz + r + e + 1, "rue" } }) do
+			-- un village n'a pas la place de quatre rues : deux, et des façades ferment les deux autres côtés
+			if i <= 2 or L >= VILLAGE then
+				t[i] = { axe = v[1], c = v[2], jeu = 0, u0 = 1, u1 = L - 2, type = v[3] }
 			end
 		end
 		return t, remarque
@@ -413,13 +426,25 @@ local function tracer(R, pris, prog, P)
 	return t, remarque
 end
 
--- La place, le long de la rue principale : près du milieu, sur le plus plat.
+-- La place, le long de la rue principale : près du milieu, sur le plus plat, de préférence à l'angle d'un carrefour
+-- (deux rues la bordent, des façades ferment le reste : plus bas, placer).
+local ANGLE = 14
+local RECUL = 18 -- de quoi loger une parcelle derrière elle
 local function poser_place(R, pris, rue, autres, P)
 	local b, mieux, note = M.bord(rue.type), nil, nil
 	local milieu = rue.u0 + floor(rue.n / 2)
+	local departs = {}
+	for du = -floor(R.L / 4), floor(R.L / 4), 2 do departs[#departs + 1] = { milieu + du - floor(P / 2), 0 } end
+	for _, a in ipairs(autres) do
+		if a.axe ~= rue.axe then
+			departs[#departs + 1] = { a.c + M.bord(a.type) + 1, ANGLE }
+			departs[#departs + 1] = { a.c - M.bord(a.type) - P, ANGLE }
+		end
+	end
 	for _, cote in ipairs({ 1, -1 }) do
-		for du = -floor(R.L / 4), floor(R.L / 4), 2 do
-			local u0 = milieu + du - floor(P / 2)
+		for _, depart in ipairs(departs) do
+			local u0 = depart[1]
+			local du = u0 + floor(P / 2) - milieu
 			local v0 = cote > 0 and rue.c + b + 1 or rue.c - b - P
 			local x0, z0 = point(rue.axe, u0, v0)
 			local r = { x0 = x0, z0 = z0, x1 = x0 + P - 1, z1 = z0 + P - 1 }
@@ -429,7 +454,9 @@ local function poser_place(R, pris, rue, autres, P)
 			for _, a in ipairs(autres) do libre = libre and not touche(r, rect_rue(a)) end
 			if libre then
 				local bas, haut = R.relief(r.x0, r.z0, r.x1, r.z1)
-				local n = 5 * (haut - bas) + 0.4 * abs(du)
+				-- trop près du bord de la ville, rien ne pourrait la fermer de ce côté
+				local bord = min(r.x0, r.z0, R.L - 1 - r.x1, R.L - 1 - r.z1)
+				local n = 5 * (haut - bas) + 0.4 * abs(du) - depart[2] + 3 * max(0, RECUL - bord)
 				if not note or n < note then mieux, note = r, n end
 			end
 		end
@@ -457,6 +484,8 @@ local function ancrages(R, place, n)
 end
 
 local FACADES = { x = { [1] = "sud", [-1] = "nord" }, z = { [1] = "ouest", [-1] = "est" } }
+local OPPOSEE = { nord = "sud", sud = "nord", est = "ouest", ouest = "est" }
+local SUR_LA_PLACE, EN_FACE = 25, 15 -- ce que vaut une façade sur la place, ou de l'autre côté de la rue
 local DEHORS = { { "ouest", "x0", -1 }, { "est", "x1", 1 }, { "sud", "z0", -1 }, { "nord", "z1", 1 } }
 
 -- Terre à remuer pour mettre la parcelle à ce niveau, estimée.
@@ -476,7 +505,7 @@ local function placer(R, pris, rues, place, demandes, ancres, souffler)
 		local f, a = M.FONCTIONS[d.fonction], ancres[d.quartier]
 		local ecart = d.fonction == "maison" and 1 or 2
 		local mieux, note
-		local function essayer(r, y, facade, sortie)
+		local function essayer(r, y, facade, sortie, prime)
 			for _, q in ipairs(rects) do if touche(r, q) then return end end
 			for _, q in ipairs(faites) do
 				if touche(r, q, d.fonction == "maison" and q.fonction == "maison" and 1 or ecart) then return end
@@ -491,6 +520,8 @@ local function placer(R, pris, rues, place, demandes, ancres, souffler)
 			local bord = min(r.x0, r.z0, L - 1 - r.x1, L - 1 - r.z1)
 			local n = (f.bord and 0.25 or 1) * (abs(x - a.x) + abs(z - a.z)) + 3 * (haut - bas) + remue / 60
 				+ (f.bord and 5 * bord or 0) + (f.loin and -f.loin * (abs(x - centre.x) + abs(z - centre.z)) or 0)
+			if f.plat then n = n + 10 * max(0, haut - bas - 2) end
+			n = n - (prime or 0)
 			if d.fonction == "maison" then -- une rue se tient : les maisons se serrent, façade contre façade
 				for _, q in ipairs(faites) do
 					if q.facade == facade and touche(r, q, 2) and q.fonction == "maison" then n = n - 7 break end
@@ -500,6 +531,20 @@ local function placer(R, pris, rues, place, demandes, ancres, souffler)
 				note = n
 				mieux = { x0 = r.x0, z0 = r.z0, x1 = r.x1, z1 = r.z1, niveau = y, facade = facade, bas = bas, haut = haut,
 					sortie = sortie }
+			end
+		end
+		-- la place d'abord : là où aucune rue ne la borde, une façade la ferme
+		local civile = f.zone == "chantier" and d.fonction ~= "entrepot"
+		for _, e in ipairs(civile and DEHORS or {}) do
+			local lx, lz = point(e[1] == "sud" or e[1] == "nord" and "x" or "z", d.w, d.d)
+			local cote = e[1] == "ouest" and { place.x0 - lx } or e[1] == "est" and { place.x1 + 1 } or nil
+			for k = -3, (cote and place.z1 - place.z0 - lz or place.x1 - place.x0 - lx) + 4 do
+				local x0 = cote and cote[1] or place.x0 + k
+				local z0 = cote and place.z0 + k or e[1] == "sud" and place.z0 - lz or e[1] == "nord" and place.z1 + 1
+				local q = { x0 = x0, z0 = z0, x1 = x0 + lx - 1, z1 = z0 + lz - 1 }
+				if q.x0 >= 1 and q.z0 >= 1 and q.x1 <= L - 2 and q.z1 <= L - 2 then
+					essayer(q, place.niveau, OPPOSEE[e[1]], nil, SUR_LA_PLACE)
+				end
 			end
 		end
 		for _, r in ipairs(rues) do
@@ -526,7 +571,11 @@ local function placer(R, pris, rues, place, demandes, ancres, souffler)
 							if f.mesures and (not d0 or d0 > 6) then return end
 						end
 						local y = r.niveaux[max(1, min(r.n, u + floor(w / 2) - r.u0))]
-						essayer(q, y, FACADES[r.axe][cote], sortie)
+						-- de l'autre côté de la rue, face à la place : elle la ferme aussi
+						local face = { x0 = q.x0, z0 = q.z0, x1 = q.x1, z1 = q.z1 }
+						local bout = (r.axe == "x" and "z" or "x") .. (cote > 0 and "0" or "1")
+						face[bout] = face[bout] - cote * (2 * b + 2)
+						essayer(q, y, FACADES[r.axe][cote], sortie, civile and touche(face, place) and EN_FACE or nil)
 					end
 					for u = r.u0 + 1, r.u0 + r.n - w + 1, 2 do ici(u) end
 					ici(r.u0 + r.n - w + 1) -- jusqu'au bout de la rue
@@ -542,6 +591,46 @@ local function placer(R, pris, rues, place, demandes, ancres, souffler)
 		end
 	end
 	return faites, retirees
+end
+
+-- Une rue s'arrête où la ville s'arrête : un peu après sa dernière parcelle, son dernier carrefour ou la place. La
+-- première traverse toute l'emprise : c'est par elle qu'on arrive.
+local APRES = 3
+local function ecourter(rues, i, faites, place, L)
+	local r = rues[i]
+	local de, a = r.n, 1
+	local function garder(q, marge)
+		local bout = rect_rue(r)
+		if not touche(bout, q, 1) then return end
+		local u0, u1 = q.x0, q.x1
+		if r.axe == "z" then u0, u1 = q.z0, q.z1 end
+		de, a = min(de, max(1, u0 - r.u0 - marge)), max(a, min(r.n, u1 - r.u0 + marge))
+	end
+	for _, p in ipairs(faites) do garder(p, APRES) end
+	garder(place, routes.LIBRE)
+	for j, autre in ipairs(rues) do if j ~= i then garder(rect_rue(autre), routes.LIBRE + 2) end end
+	-- le bout est à plat : pas de rampe contre le trottoir qui ferme la rue
+	local function plat(s, pas) return r.niveaux[s] == r.niveaux[s + pas] and r.niveaux[s] == r.niveaux[s + 2 * pas] end
+	while de > 1 and not plat(de, 1) do de = de - 1 end
+	while a < r.n and not plat(a, -1) do a = a + 1 end
+	if a - de + 1 < 12 or de <= 4 and a >= r.n - 3 then return end
+	if de <= 4 then de = 1 end
+	if a >= r.n - 3 then a = r.n end
+	local niveaux = {}
+	for s = de, a do niveaux[#niveaux + 1] = r.niveaux[s] end
+	r.u0, r.n, r.niveaux = r.u0 + de - 1, a - de + 1, niveaux
+end
+
+-- Bouts d'une rue en cul-de-sac : un trottoir les ferme (routes.compiler). Ni au bord de la ville, où la route pourra
+-- continuer, ni contre une autre rue ou la place.
+local function fermer(rues, i, L)
+	local r = rues[i]
+	r.bouts = {}
+	for quoi, s in pairs({ debut = 1, fin = r.n }) do
+		local u, libre = r.u0 + s, true
+		for j, a in ipairs(rues) do if j ~= i then libre = libre and not touche(rect_rue(r, s, s), rect_rue(a), 1) end end
+		if libre and u > 3 and u < L - 4 then r.bouts[quoi] = true end
+	end
 end
 
 -- D'abord ce qui veut le bord de la ville, puis la première parcelle de chaque autre métier (les maisons d'Archi
@@ -632,6 +721,8 @@ function M.compiler(prog, t)
 	end
 	for _, d in ipairs(ecartees) do retirees[#retirees + 1] = d end
 	if #faites < 4 then return nil, "presque rien ne tient ici : un terrain plus plat, plus sec, ou plus grand" end
+	for i = 2, #rues do ecourter(rues, i, faites, place, L) end
+	for i, r in ipairs(rues) do fermer(rues, i, L) end
 	-- chaque rue au quartier dont elle est la plus proche ; la première, au premier
 	local parcelles, quartiers = {}, {}
 	local rang = {}
@@ -738,6 +829,30 @@ function M.paver_place(demi, creux)
 		end
 	end
 	return { noeuds = noeuds, vides = vides }
+end
+
+-- Ce qui habille une parcelle bâtie : une clôture sur les côtés et au fond (la façade reste ouverte sur la rue), et
+-- l'allée menée jusqu'au trottoir. Un quartier a des clôtures, le suivant des haies. pris : colonnes « x,z » du
+-- bâtiment et de ses abords ; allee : celles de son allée. Renvoie { { x, z, rôle } … } ; "chemin" se pose dans le sol.
+M.ENCLOS = { maison = true, jardin = true, entrepot = true }
+function M.habiller(p, pris, allee)
+	local t = {}
+	if not M.ENCLOS[p.fonction] or not p.facade then return t end
+	local role = (p.fonction == "jardin" or p.quartier % 2 == 0) and "haie" or "cloture"
+	for x = p.x0, p.x1 do for z = p.z0, p.z1 do
+		local bords = { ouest = x == p.x0, est = x == p.x1, sud = z == p.z0, nord = z == p.z1 }
+		local devant = bords[p.facade]
+		bords[p.facade] = nil
+		local k = x .. "," .. z
+		if devant then
+			-- la dernière case, entre l'allée du bâtiment et le trottoir
+			local d = ({ ouest = { 1, 0 }, est = { -1, 0 }, sud = { 0, 1 }, nord = { 0, -1 } })[p.facade]
+			if not pris[k] and allee[(x + d[1]) .. "," .. (z + d[2])] then t[#t + 1] = { x, z, "chemin" } end
+		elseif not pris[k] and (bords.ouest or bords.est or bords.sud or bords.nord) then
+			t[#t + 1] = { x, z, role }
+		end
+	end end
+	return t
 end
 
 -- Où poser un plan sur sa parcelle : façade sur rue (à un bloc), au milieu de la largeur, le jardin derrière.

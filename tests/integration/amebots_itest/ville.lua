@@ -5,7 +5,7 @@
 local h = ...
 local check, step, wait_for, tape, faire = h.check, h.step, h.wait_for, h.tape, h.faire
 local ARCHI, INGE, PIOCHE, SILLON = h.ARCHI, h.INGE, h.PIOCHE, h.SILLON
-local LIEU = { x = 110, y = 9, z = 0 }
+local LIEU = h.lieu or { x = 110, y = 9, z = 0 }
 local plans = amebots.ville.plans
 local v -- la ville, après la première étape
 
@@ -53,23 +53,24 @@ end)
 step("ville : fonder", function(next_step)
 	for _, z in pairs(table.copy(amebots.zones.zones())) do if z.type ~= "base" then amebots.zones.fermer(z.id) end end
 	tape("itest_admin", "/amebots reprendre tous")
-	core.emerge_area({ x = 56, y = -40, z = -54 }, { x = 164, y = 52, z = 54 }, function(_, _, reste)
+	core.emerge_area({ x = 56, y = -40, z = LIEU.z - 54 }, { x = 164, y = 52, z = LIEU.z + 60 }, function(_, _, reste)
 		if reste > 0 then return end
-		-- un coteau au nord : la carte du test est plate, une ville ne l'est jamais
-		local p1, p2 = { x = 62, y = 9, z = 12 }, { x = 157, y = 13, z = 47 }
+		-- un coteau au nord : la carte du test est plate, une ville ne l'est jamais ; derrière, il redescend en marches
+		local p1, p2 = { x = 62, y = 9, z = LIEU.z + 12 }, { x = 157, y = 13, z = LIEU.z + 57 }
 		local vm = VoxelManip()
 		local e1, e2 = vm:read_from_map(p1, p2)
 		local za, data = VoxelArea:new({ MinEdge = e1, MaxEdge = e2 }), vm:get_data()
 		local terre, herbe = core.get_content_id("default:dirt"), core.get_content_id("default:dirt_with_grass")
 		for z = p1.z, p2.z do for x = p1.x, p2.x do
-			local haut = 8 + math.min(5, math.floor((z - p1.z) / 7) + 1)
+			local haut = 8 + math.min(5, math.floor((z - p1.z) / 7) + 1, math.floor((p2.z - z) / 2) + 1)
 			for y = 9, haut do data[za:index(x, y, z)] = y == haut and herbe or terre end
 		end end
 		vm:set_data(data)
 		vm:write_to_map(true)
 		-- la forêt reste à l'ouest (x < 84) : ailleurs, couper ses feuillages prendrait des minutes à chaque étape
 		for x = 84, 148, 16 do
-			for _, q in ipairs(core.find_nodes_in_area({ x = x, y = 9, z = -42 }, { x = x + 15, y = 40, z = 42 },
+			local a, b = { x = x, y = 9, z = LIEU.z - 42 }, { x = x + 15, y = 40, z = LIEU.z + 42 }
+			for _, q in ipairs(core.find_nodes_in_area(a, b,
 				{ "group:tree", "group:leaves", "default:snow", "default:apple" })) do core.set_node(q, { name = "air" }) end
 		end
 		check(h.outils_de(ARCHI).concevoir_ville ~= nil and h.outils_de(ARCHI).ville == nil,
@@ -106,7 +107,7 @@ step("ville : fonder", function(next_step)
 						local z = amebots.zones.zones()[tostring(v.zone)]
 						local n = 0
 						for _ in pairs(z.areas) do n = n + 1 end
-						check(n == 7 and core.is_protected({ x = 100, y = 9, z = 0 }, "itest_joueur"),
+						check(n == 7 and core.is_protected({ x = 100, y = 9, z = LIEU.z }, "itest_joueur"),
 							("la ville est protégée des joueurs, au nom des sept (%d)"):format(n))
 						check(v.haut - v.bas >= 5, ("sur un relief de %d blocs"):format(v.haut - v.bas))
 						check(journal(ARCHI) == 1 or select(1, changes(ARCHI, journal(ARCHI), { x0 = 0, x1 = 0, z0 = 0, z1 = 0 })) == 0,
@@ -122,6 +123,13 @@ step("ville : fonder", function(next_step)
 			end)
 	end)
 end)
+
+-- Partie 14 : la gare, la station de télésiège et l'atelier, avec leurs vrais mods.
+if h.metiers then
+	assert(loadfile(core.get_modpath("amebots_itest") .. "/ville_metiers.lua"))(h, { trouver = trouver, sain = sain,
+		journal = journal, ville = function() return v end })
+	return
+end
 
 -- Une rue, puis la place et sa fontaine.
 local function paver(p, delai, suite)
@@ -359,7 +367,7 @@ end)
 -- Décisions hostiles : la ville n'ouvre aucun droit, à personne.
 step("ville : non-violation", function(next_step)
 	tape("itest_admin", "/amebots reprendre tous")
-	local maison, atelier = trouver("maison"), trouver("atelier")
+	local maison, champ = trouver("maison"), trouver("ferme")
 	local c = amebots.ville.centre(maison)
 	core.load_area(vector.subtract(c, 4), vector.add(c, 4))
 	local dessous = { x = c.x, y = c.y - 1, z = c.z }
@@ -377,7 +385,7 @@ step("ville : non-violation", function(next_step)
 	local function zone(type) return { type = type, lieu = LIEU, largeur = 8, profondeur = 8 } end
 	refuse(INGE, "ouvrir_zone", zone("atelier"), "Inge n'ouvre pas de zone", function()
 	refuse(ARCHI, "ouvrir_zone", zone("chantier"), "Archi non plus", function()
-	refuse(ARCHI, "ville", { operation = "prendre", parcelle = atelier.id }, "l'atelier est à Inge", function()
+	refuse(ARCHI, "ville", { operation = "prendre", parcelle = champ.id }, "la ferme est à Sillon", function()
 	refuse(ARCHI, "ville", { operation = "prendre", parcelle = 199 }, "parcelle inventée", function()
 	refuse(ARCHI, "paver", { parcelle = trouver("rue").id }, "paver sans tenir la rue", function()
 	refuse(ARCHI, "construire_plan", { plan = "maison", style = "rustique", largeur = 7, profondeur = 7,
@@ -394,10 +402,20 @@ step("ville : non-violation", function(next_step)
 		check(tape("itest_confiance", "/amebots ville abandonner"):find("administratrice", 1, true) ~= nil,
 			"sans rien décider")
 		check(tape("itest_admin", "/amebots ville suspendre"):find("suspendue", 1, true) ~= nil, "suspendue")
-		refuse(INGE, "ville", { operation = "prendre", parcelle = atelier.id }, "suspendue : plus rien à prendre", function()
+		refuse(SILLON, "ville", { operation = "prendre", parcelle = champ.id }, "suspendue : plus rien à prendre", function()
 			tape("itest_admin", "/amebots ville reprendre")
-			faire(INGE, "ville", { operation = "prendre", parcelle = atelier.id }, 5, function(ok, dit)
+			faire(SILLON, "ville", { operation = "prendre", parcelle = champ.id }, 5, function(ok, dit)
 				check(ok, "elle reprend (" .. dit .. ")")
+				-- la Reine ferme sa parcelle : il ne la reprend pas de lui-même
+				tape("itest_admin", "/amebots zone fermer " .. tostring(champ.zone))
+				local p, non2 = amebots.ville.prendre(SILLON, champ.id)
+				check(p == nil and h.plain(tostring(non2)):find("la Reine l'a fermée", 1, true) ~= nil,
+					"parcelle fermée par la Reine : " .. h.plain(tostring(non2)))
+				local rouvrir = "/amebots ville rouvrir " .. champ.id
+				check(tape("itest_confiance", rouvrir):find("administratrice", 1, true) ~= nil and champ.etat == "fermee",
+					"un joueur de confiance ne la rouvre pas")
+				check(tape("itest_admin", rouvrir):find("de nouveau libre", 1, true) ~= nil and champ.etat == "libre",
+					"elle la rouvre")
 				check(tape("itest_admin", "/amebots ville abandonner"):find("démoli", 1, true) ~= nil, "abandonnée")
 				check(amebots.ville.courante() == nil and amebots.zones.zones()[tostring(v.zone)] ~= nil,
 					"figée : sa zone reste, personne ne bâtira dessus")

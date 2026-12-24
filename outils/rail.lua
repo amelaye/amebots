@@ -68,10 +68,12 @@ local RAISONS = { relief = "le relief ne laisse passer aucun rail", carte = "la 
 	["trop court"] = "trop court : il faut une soixantaine de blocs entre deux gares, ou plus d'écart",
 	["trop long"] = "trop long pour une seule ligne" }
 
+local DERRIERE = 4 -- blocs gardés libres derrière le premier rail
 local function preparer(bot, args)
 	local bouts = {}
 	for i, lieu in ipairs({ args.depart, args.arrivee }) do
-		local p, raison = communs.lieu(bot, lieu)
+		local p, raison = amebots.ville.fond_de_gare(lieu, DERRIERE), nil
+		if not p then p, raison = communs.lieu(bot, lieu) end
 		if not p then return nil, raison end
 		p = vector.round(p)
 		if not amebots.presence.dans_territoire(p) then return nil, S("hors du territoire des AmeBots") end
@@ -81,7 +83,7 @@ local function preparer(bot, args)
 	if math.abs(a.x - b.x) + math.abs(a.z - b.z) > 2 * communs.ECART_MAX + amebots.cfg.ligne_longueur_max then
 		return nil, ("trop loin : %d rails par ligne au plus"):format(amebots.cfg.ligne_longueur_max)
 	end
-	local dir, place = communs.sens(a, b), { derriere = 4, devant = plans.GARE + 3, cote = 4 }
+	local dir, place = communs.sens(a, b), { derriere = DERRIERE, devant = plans.GARE + 3, cote = 4 }
 	local a2, k1 = communs.hors_des_autres(bot, a, dir, place)
 	local b2, k2 = communs.hors_des_autres(bot, b, vector.multiply(dir, -1), place)
 	if not a2 or not b2 then return nil, S("pas de place pour une gare") end
@@ -102,12 +104,17 @@ local function etape_tracer(bot, t, e)
 	if rails then
 		local r = rails[e.k]
 		if r then -- la carte d'abord, le long du tracé
-			local y = math.floor((e.a.y + e.b.y) / 2)
-			local large = e.deux and plans.ECART + 4 or 4
-			local quoi = amebots.presence.carte.generer(t, { x = r.x - large, y = y - 24, z = r.z - large },
-				{ x = r.x + large, y = y + 24, z = r.z + large })
-			if quoi == "attendre" then return "patienter" end
-			if quoi == "absente" then return "arret", RAISONS.carte end
+			-- sur toute la hauteur que lira voie.monde, en deux moitiés : dans un coin jamais visité, le ciel non plus
+			-- n'est pas généré, et le tracé échouerait toujours (constaté le 2026-12-24)
+			local bas, haut = voie.hauteurs(e.a, e.b)
+			local y, large = math.floor((bas + haut) / 2), e.deux and plans.ECART + 4 or 4
+			e.carte = e.carte or { {}, {} }
+			for i, h in ipairs({ { bas, y }, { y, haut } }) do
+				local quoi = amebots.presence.carte.generer(e.carte[i], { x = r.x - large, y = h[1], z = r.z - large },
+					{ x = r.x + large, y = h[2], z = r.z + large })
+				if quoi == "attendre" then return "patienter" end
+				if quoi == "absente" then return "arret", RAISONS.carte end
+			end
 			e.k = e.k < #rails and math.min(#rails, e.k + 8) or #rails + 1
 			return "patienter"
 		end

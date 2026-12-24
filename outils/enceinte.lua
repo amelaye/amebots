@@ -5,6 +5,7 @@
 local mp = amebots.modpath
 local usines = dofile(mp .. "/plans/usines.lua")
 local conception = dofile(mp .. "/plans/conception.lua")
+local commun = dofile(mp .. "/plans/commun.lua")
 local communs = dofile(mp .. "/outils/communs.lua")
 local M = { usines = usines }
 local RAYON = 14
@@ -65,9 +66,18 @@ local function commande(bot, lieu)
 	end
 end
 
-local function batir(bot, args, prog, lieu, r, mes, fini)
-	local plan, err = conception.compiler(prog)
-	while not plan and usines.alleger(prog) do plan, err = conception.compiler(prog) end
+local function batir(bot, zone, prog, lieu, r, mes, fini)
+	-- l'allée et les lanternes s'arrêtent au bord de la zone ; un ouvrage du dehors qui en sortirait s'en va (en ville,
+	-- une parcelle n'a pas six blocs devant le portail : constaté dans le moteur le 2026-12-24)
+	local function compiler()
+		local plan, err = conception.compiler(prog)
+		if not plan then return nil, err end
+		local ox, oz = lieu.x - plan.ancre.x, lieu.z - plan.ancre.z
+		plan = commun.rogner(plan, zone.p1.x - ox, zone.p1.z - oz, zone.p2.x - ox, zone.p2.z - oz)
+		return plan, not plan and "elle sortirait de la zone" or nil
+	end
+	local plan, err = compiler()
+	while not plan and usines.alleger(prog) do plan, err = compiler() end
 	if not plan then return refus("programme impossible à bâtir : " .. err) end
 	plan.autour = { cases = r.cases, y0 = r.y0, x0 = math.floor(lieu.x - (mes.largeur - 1) / 2 + 0.5),
 		z0 = math.floor(lieu.z - (mes.profondeur - 1) / 2 + 0.5) }
@@ -113,12 +123,14 @@ M.defs = {
 			for _, f in ipairs(FACADES) do
 				if libre[f] < 1 then return refus("les murs sortiraient de la zone : qu'on l'agrandisse, ou ailleurs") end
 			end
-			local portail = args.portail or "sud"
+			-- en ville, le portail donne sur la rue
+			local parcelle = zone.parcelle and amebots.ville.parcelle(zone.parcelle)
+			local portail = args.portail or parcelle and parcelle.facade or "sud"
 			local ambiance = args.ambiance and outil.ambiance(bot, args.ambiance) or nil
 			local o = { graine = centre.x * 31 + centre.z, ambiance = ambiance, portail = portail, place = libre,
 				plafond = plafond, nom = "Usine" }
 			if args.modele ~= "invention" then
-				return batir(bot, args, usines.programme(args.modele, mes, o), centre, r, mes, fini)
+				return batir(bot, zone, usines.programme(args.modele, mes, o), centre, r, mes, fini)
 			end
 			return outil.inventer(bot,
 				{ brief = ("Une usine autour des machines d'un collègue ; un grand volume d'un seul étage "
@@ -126,12 +138,12 @@ M.defs = {
 				largeur = 32, profondeur = 32 }, function(prog, pourquoi)
 					if prog then prog = usines.ajuster(prog, mes, portail) end
 					-- un dessin raté n'arrête pas le chantier d'un collègue : le modèle qui va le mieux avec le lieu
-					local res = prog and batir(bot, args, prog, centre, r, mes, fini)
+					local res = prog and batir(bot, zone, prog, centre, r, mes, fini)
 					if not res or not res.ok then
 						local autre = usines.MODELES[(o.graine % #usines.MODELES) + 1]
 						core.log("action", ("[amebots] %s : enceinte inventée impossible (%s), modèle %s"):format(bot,
 							tostring(pourquoi or res and res.resume), autre))
-						res = batir(bot, args, usines.programme(autre, mes, o), centre, r, mes, fini)
+						res = batir(bot, zone, usines.programme(autre, mes, o), centre, r, mes, fini)
 					end
 					if not res.ok then fini(false, res.resume) end
 				end)

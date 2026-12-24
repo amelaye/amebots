@@ -389,16 +389,22 @@ function sous.charte(nom, statut, args)
 	return true, #t > 0 and table.concat(t, "\n") or S("Aucune charte.")
 end
 
--- La ville (SPEC §7.5) : tout le monde lit ; l'administratrice seule la suspend, la reprend, l'abandonne.
+-- La ville (SPEC §7.5) : tout le monde lit ; l'administratrice seule la suspend, la reprend, l'abandonne, et rend aux
+-- bots une parcelle dont elle avait fermé la zone.
 function sous.ville(nom, statut, args)
-	local quoi = args == "" and "voir" or args
+	local quoi, id = args == "" and "voir" or args, args:match("^rouvrir%s+(%d+)$")
 	if quoi == "voir" then
 		local t = amebots.ville.registre()
 		return true, #t > 0 and table.concat(t, "\n") or S("Aucune ville.")
-	elseif quoi ~= "suspendre" and quoi ~= "reprendre" and quoi ~= "abandonner" then
-		return false, S("Usage : /amebots ville [voir|suspendre|reprendre|abandonner]")
+	elseif quoi ~= "suspendre" and quoi ~= "reprendre" and quoi ~= "abandonner" and not id then
+		return false, S("Usage : /amebots ville [voir|suspendre|reprendre|abandonner|rouvrir <parcelle>]")
 	end
 	if statut ~= "ADMIN" then return false, S("Seule l'administratrice décide pour la ville.") end
+	if id then
+		if not amebots.ville.rouvrir(tonumber(id)) then return false, S("La parcelle @1 n'est pas fermée.", id) end
+		core.log("action", ("[amebots] ville : parcelle %d rouverte par %s"):format(id, nom))
+		return true, S("La parcelle @1 est de nouveau libre.", id)
+	end
 	local v
 	if quoi == "abandonner" then v = amebots.ville.abandonner() else v = amebots.ville.suspendre(quoi == "suspendre") end
 	if not v then return false, S("Aucune ville.") end
@@ -436,7 +442,8 @@ local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous
 	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
 	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | liens [bot] | oublie <bot> | "
 	.. "carnet <bot> [effacer <numéro>] | commandes [bot] | charte [effacer <numéro>] | "
-	.. "ville [voir|suspendre|reprendre|abandonner] | validations | valider <id> | refuser <id> [raison]")
+	.. "ville [voir|suspendre|reprendre|abandonner|rouvrir <parcelle>] | validations | valider <id> | "
+	.. "refuser <id> [raison]")
 
 -- Pause d'un bot (aussi par les mots-clés d'arrêt du chat, dialogue.lua).
 M.pauser = pause_un

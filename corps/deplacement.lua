@@ -164,6 +164,7 @@ end
 local function a_pied(depart, cible)
 	local de = amebots.presence.entite.noeud(depart)
 	if solide(de) and libre({ x = de.x, y = de.y + 1, z = de.z }) then de.y = de.y + 1 end
+	de = au_sol(de) or de -- en plein saut, ou en train de retomber d'une marche : aucun chemin ne part de l'air
 	local chemin = core.find_path(de, cible, 48, 1, 4, "A*_noprefetch")
 	return chemin and sans_coins(chemin)
 end

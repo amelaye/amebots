@@ -117,8 +117,9 @@ end
 
 -- Étapes : dégager, remblayer, puis paver ; ce qui est déjà le bon bloc reste. lampes : à reprendre (lampadaires).
 -- voulu_de(rôle) -> nœud (facultatif) : les matériaux d'une autre voirie, les rues d'une ville (outils/ville.lua).
-local function etapes_de(r, plan, sol, lampes, voulu_de)
-	lampes = lampes or {}
+-- siens (facultatif) : ce que ce bot a posé là ; si le plan veut la case, il peut y toucher, sinon elle reste.
+local function etapes_de(r, plan, sol, lampes, voulu_de, siens)
+	lampes, siens = lampes or {}, siens or {}
 	local vers = voulu_de or noeud
 	local creuser, poser, vus = {}, {}, {}
 	local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
@@ -138,7 +139,7 @@ local function etapes_de(r, plan, sol, lampes, voulu_de)
 		local dd = def(la) or {}
 		if v and pareil(la, v[2]) or dd.buildable_to and (dd.liquidtype or "none") == "none" then return end
 		if v and terrain.naturel(dd) then return end -- la pose s'en charge
-		if not terrain.naturel(dd) and not la:find("^streets:") and not lampes[k] then return la end
+		if not terrain.naturel(dd) and not la:find("^streets:") and not lampes[k] and not siens[k] then return la end
 		vus[k] = true
 		creuser[#creuser + 1] = { op = "creuser", pos = p, rang = 1 }
 		if la:find("^streets:mark_") then -- gratter un marquage laisse l'asphalte dessous : encore un coup de pioche

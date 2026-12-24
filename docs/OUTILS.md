@@ -251,6 +251,13 @@ dans le carnet (« fais autre chose »). Exemple :
   un câble bouclé. Rues et place se terminent en se pavant.
 - Les bâtiments ne sont **pas** dans le programme urbain : chacun est conçu plus tard, parcelle par parcelle
   (`concevoir_batiment` avec `lieu = "parcelle:<id>"`), pour garder des appels courts.
+- La place : à l'angle d'un carrefour quand c'est possible ; là où aucune rue ne la borde, une façade la ferme.
+  `place_centrale` : quatre rues d'asphalte en font le tour (deux dans un village). Les rues s'arrêtent peu après leur
+  dernière parcelle, un cul-de-sac est fermé d'un trottoir ; la première traverse toute l'emprise.
+- `fonction` : l'énumération ne propose que ce que ce serveur sait faire (sans advtrains, pas de gare) ; demandée quand
+  même, cette parcelle s'en va, la ville reste.
+- Une maison, un jardin, un entrepôt sur sa parcelle : clôture ou haie (un quartier sur deux) sur trois côtés, à la hauteur
+  du terrain, et l'allée menée au trottoir. Une allée trop longue pour la parcelle est raccourcie, le bâtiment jamais.
 - Compilé par `plans/ville.lua` ; carnet des parcelles : `ville.lua` ; rendu vu de dessus (parcelles, rues, état) :
   `tools/ville.lua` hors du jeu, vue de dessus des scénarios en jeu (`docs/TOOLING.md`).
 

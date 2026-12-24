@@ -530,9 +530,11 @@ il lit la parcelle suivante.
 - **Sous la ville** : galeries et Digtron passent dessous, jamais à moins de 8 blocs sous le sol le plus bas des environs
   (relevé du terrain par carrés de 8), qu'il y ait déjà une parcelle au-dessus ou non ; seule la parcelle de l'entrée de
   mine descend librement (contrôle 3, §10.1). La zone de cette mine s'étend sous la ville, jusqu'à 48 × 48.
-- **Admin** : `/amebots ville [voir|suspendre|reprendre|abandonner]` (§9.2) ; rendu vu de dessus (§13). Une seule
+- **Admin** : `/amebots ville [voir|suspendre|reprendre|abandonner|rouvrir <parcelle>]` (§9.2) ; rendu vu de dessus (§13). Une seule
   ville à la fois ; la suivante quand la première est finie ou abandonnée, ailleurs : la zone de l'ancienne reste, personne
-  ne bâtit dessus. Fermer la zone de la ville (`/amebots zone fermer`) l'abandonne aussi.
+  ne bâtit dessus. Fermer la zone de la ville (`/amebots zone fermer`) l'abandonne aussi, chantiers des parcelles compris.
+  Fermer celle d'une parcelle la retire de la ville : le travail s'arrête, aucun bot ne la reprend, jusqu'à
+  `/amebots ville rouvrir <parcelle>`.
 
 ### 7.6 Sillon et la santé des bots (Q21, Q22)
 Demande de l'administratrice : un fermier qui cherche des graines, fait des champs et des élevages « pour donner à
@@ -696,7 +698,7 @@ de… » écrit par un autre joueur ne vaut rien). Comparaison exacte des noms (
 | `commandes [bot]` | tableau des commandes entre bots, les plus récentes d'abord (§7.1) | admin, confiance |
 | `charte [effacer <numéro>]` | chartes des quartiers d'Archi (§7.10) ; effacer : admin seulement | admin, confiance |
 | `carnet <bot> [effacer <L3\|P1\|C2>]` | projets, leçons apprises, conceptions et styles (Archi) ; effacer une leçon (L), un projet (P) ou une conception (C) | admin (lecture : confiance aussi) |
-| `ville [voir\|suspendre\|reprendre\|abandonner]` | plan de ville, avancement par parcelle et par bot ; suspendre gèle les prises de parcelles ; abandonner fige la ville sans rien démolir (§7.5) | admin (voir : confiance aussi) |
+| `ville [voir\|suspendre\|reprendre\|abandonner\|rouvrir <parcelle>]` | plan de ville, avancement par parcelle et par bot ; suspendre gèle les prises de parcelles ; abandonner fige la ville sans rien démolir (§7.5) | admin (voir : confiance aussi) |
 | `oublie <bot>` | efface les souvenirs | admin |
 | `privs sync <bot>` | réapplique les privilèges de la fiche | admin |
 

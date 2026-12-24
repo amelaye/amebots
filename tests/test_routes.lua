@@ -140,6 +140,16 @@ T.describe("routes : chaussée et carrefour", function()
 		T.eq(table.concat(canaux), "abcd")
 	end)
 
+	T.it("cul-de-sac : le bout est fermé d'un trottoir sur toute la largeur, sans marquage juste avant", function()
+		local c = index(routes.compiler(plat(20, 8), "rue", nil, { fin = true }).noeuds)
+		for x = -2, 2 do
+			T.eq(c[x .. ",8,20"][4], "trottoir")
+			T.eq(c[x .. ",9,20"][4], "trottoir@quart")
+			T.eq(c[x .. ",8,17"][4], "chaussee")
+		end
+		T.eq(c["0,8,1"][4], "axe", "l'autre bout reste ouvert")
+	end)
+
 	T.it("repère -> monde et retour, dans les deux axes ; à droite de qui avance", function()
 		for _, axe in ipairs({ "x", "z" }) do
 			local r = { axe = axe, c = 5, u0 = -20 }
@@ -184,6 +194,57 @@ T.describe("routes : étapes", function()
 		monde["2,13,7"] = "streets:light_horizontal_on" -- il fait nuit : elle est posée, et allumée
 		n("streets:light_horizontal_on", { walkable = true, groups = { cracky = 1, streets_light = 1 } })
 		T.eq(poses(outil.etapes_de(r, plan, sol, {}, noeud))["2,13,7"], nil, "on n'y revient pas")
+	end)
+
+	-- Relecture de sécurité du J10b : reprendre une rue creusait son propre remblai ; et la seconde rue d'un carrefour
+	-- retirait l'asphalte de la première de part et d'autre.
+	T.it("deux rues en remblai qui se croisent, puis reprises : ni trou dans la chaussée, ni remblai retiré", function()
+		T.env({})
+		local monde = {}
+		local function n(nom, d) core.registered_nodes[nom], core.registered_items[nom] = d, d end
+		n("default:dirt", { walkable = true, groups = { crumbly = 3 } })
+		n("air", { walkable = false, buildable_to = true, groups = {} })
+		local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
+		core.get_node_or_nil = function(p)
+			return { name = monde[cle(p)] or (p.y <= 5 and "default:dirt" or "air") }
+		end
+		local outil = dofile(T.Mock.ROOT .. "/outils/routes.lua").init(amebots.esprit.construction)
+		amebots.garde.posable = function() return true end
+		local function noeud(role)
+			n("test:" .. role, { walkable = true, groups = { cracky = 1 } })
+			return "test:" .. role
+		end
+		local type_ = { demi = 2, trottoir = 1, axe = "axe" }
+		local rues = { { axe = "z", c = 10, u0 = 0, demi = 2, niveaux = plat(24, 8) },
+			{ axe = "x", c = 12, u0 = -2, demi = 2, niveaux = plat(24, 8) } }
+		local function paver(i)
+			local r = rues[i]
+			local plan = routes.compiler(r.niveaux, type_, { { s = 12, demi = 2 } })
+			local etapes = T.ok(outil.etapes_de(r, plan, plat(24, 5), nil, noeud, monde)) -- tout ce qui est là est à lui
+			local creuse = {}
+			for _, e in ipairs(etapes) do
+				if e.op == "creuser" then
+					creuse[#creuse + 1], monde[cle(e.pos)] = cle(e.pos), nil
+				end
+			end
+			for _, e in ipairs(etapes) do if e.op == "placer" then monde[cle(e.pos)] = e.nom end end
+			return creuse, plan
+		end
+		local function pleins()
+			for i, r in ipairs(rues) do
+				for s = 1, 24 do for x = -3, 3 do for y = 6, 8 do
+					local p = routes.monde(r, x, y, s)
+					T.ok(monde[cle(p)], ("rue %d : rien en %s"):format(i, cle(p)))
+				end end end
+			end
+		end
+		paver(1)
+		paver(2)
+		pleins()
+		for i = 1, 2 do
+			for _, k in ipairs((paver(i))) do T.ok(tonumber(k:match(",(-?%d+),")) > 7, "remblai creusé en " .. k) end
+		end
+		pleins()
 	end)
 end)
 

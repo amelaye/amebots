@@ -53,6 +53,22 @@ T.describe("tâches en étapes", function()
 		T.eq(b.allers, 1)
 	end)
 
+	T.it("un poste qui se cherche encore : on patiente, sans aller ailleurs entre-temps", function()
+		local b, cle = banc({ x = 0, y = 0, z = 0 })
+		local appels, but = 0, { x = 1, y = 9, z = 0 }
+		b.lancer({ { op = "placer", pos = { x = 0, y = 9, z = 0 }, nom = "default:wood", poste = function()
+			appels = appels + 1
+			if appels < 4 then return nil, nil, true end
+			return but
+		end } })
+		b.tourner(3)
+		T.eq(b.allers, 0, "il cherche encore")
+		b.tourner(4)
+		T.eq(b.allers, 1)
+		T.eq(b.pos.x, but.x)
+		T.eq(b.monde[cle({ x = 0, y = 9, z = 0 })], "default:wood")
+	end)
+
 	T.it("fournitures : juste ce qui reste à poser de ce nœud, pas une pile entière (sac plein au 4e chantier)",
 		function()
 			local b = banc({ x = 0, y = 0, z = 0 })

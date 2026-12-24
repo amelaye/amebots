@@ -42,13 +42,15 @@ local function verifier(plan, t, quoi)
 			T.ok(p.fonction == "rue" and q.fonction == "rue" or not touche(p, q),
 				("%s : %d (%s) et %d (%s) se chevauchent"):format(quoi, i, p.fonction, j, q.fonction))
 		end
-		if not plans.FONCTIONS[p.fonction].voirie then -- façade sur une rue
+		if not plans.FONCTIONS[p.fonction].voirie then -- façade sur une rue, ou sur la place
 			local devant = { x0 = p.x0, z0 = p.z0, x1 = p.x1, z1 = p.z1 }
 			local d = ({ sud = { "z0", -1 }, nord = { "z1", 1 }, ouest = { "x0", -1 }, est = { "x1", 1 } })[p.facade]
 			devant[d[1]] = devant[d[1]] + d[2]
 			local rue = false
-			for _, q in ipairs(plan.parcelles) do rue = rue or q.fonction == "rue" and touche(devant, q) end
-			T.ok(rue, quoi .. " : la parcelle " .. i .. " donne sur une rue")
+			for _, q in ipairs(plan.parcelles) do
+				rue = rue or (q.fonction == "rue" or q.fonction == "place") and touche(devant, q)
+			end
+			T.ok(rue, quoi .. " : la parcelle " .. i .. " donne sur une rue, ou sur la place")
 		end
 	end
 	for i, r in ipairs(plan.rues) do
@@ -155,6 +157,75 @@ T.describe("ville : le plan (logique pure)", function()
 		T.eq(n.lanterne, 4)
 		T.eq(n.poteau, 12)
 		T.eq(n.pavage + n.bordure + n.motif + n.gazon, 19 * 19)
+	end)
+
+	T.it("la place centrale : quatre rues en font le tour, et des façades la ferment en face", function()
+		local plan = T.ok(plans.compiler(programme("place_centrale"), terrain({ sol = function() return 10 end })))
+		local place
+		for _, p in ipairs(plan.parcelles) do if p.fonction == "place" then place = p end end
+		local cotes = {}
+		for _, r in ipairs(plan.rues) do
+			local e = plans.rect_rue(r)
+			if touche(e, place, 1) then
+				cotes[#cotes + 1] = r.axe .. (r.axe == "x" and (r.c > place.z0 and "+" or "-") or (r.c > place.x0 and "+" or "-"))
+			end
+		end
+		table.sort(cotes)
+		T.eq(table.concat(cotes, " "), "x+ x- z+ z-")
+		local village = T.ok(plans.compiler(programme("place_centrale"), terrain({ cote = 64,
+			sol = function() return 10 end })))
+		T.ok(#village.rues == 2 and #village.parcelles >= 6, "un village : deux rues, " .. #village.parcelles)
+	end)
+
+	T.it("la place est bordée : là où aucune rue ne passe, une façade la regarde", function()
+		for _, trace in ipairs({ "rue_principale", "grille" }) do
+			local plan = T.ok(plans.compiler(programme(trace), terrain({ sol = function() return 10 end })))
+			local place, ouverts = nil, 0
+			for _, p in ipairs(plan.parcelles) do if p.fonction == "place" then place = p end end
+			for _, d in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+				local bande = { x0 = place.x0 + d[1], x1 = place.x1 + d[1], z0 = place.z0 + d[2], z1 = place.z1 + d[2] }
+				local bordee = false
+				for _, p in ipairs(plan.parcelles) do bordee = bordee or p ~= place and touche(bande, p) end
+				if not bordee then ouverts = ouverts + 1 end
+			end
+			T.ok(ouverts <= 1, trace .. " : côtés ouverts " .. ouverts)
+		end
+	end)
+
+	T.it("une rue s'arrête après sa dernière parcelle ; un cul-de-sac se ferme, la première rue traverse tout", function()
+		local fermes, courtes = 0, 0
+		for _, trace in ipairs(plans.TRACES) do
+			local plan = T.ok(plans.compiler(programme(trace), terrain()))
+			T.ok(plan.rues[1].n >= 100 or trace == "rive", trace .. " : " .. plan.rues[1].n)
+			for i, r in ipairs(plan.rues) do
+				T.eq(#r.niveaux, r.n)
+				if r.n < 100 then courtes = courtes + 1 end
+				for quoi in pairs(r.bouts) do
+					fermes = fermes + 1
+					local s = quoi == "debut" and 1 or r.n
+					T.ok(r.u0 + s > 3 and r.u0 + s < 124, "pas au bord de la ville")
+					T.ok(i > 1, "la première rue reste ouverte : c'est par elle qu'on arrive")
+				end
+			end
+		end
+		T.ok(fermes > 0 and courtes > 0, fermes .. " bouts fermés")
+	end)
+
+	T.it("clôture sur trois côtés, haies au quartier suivant, l'allée menée au trottoir ; façade ouverte", function()
+		local p = { fonction = "maison", quartier = 1, facade = "sud", x0 = 0, x1 = 12, z0 = 0, z1 = 14 }
+		local pris, allee = { ["6,1"] = true, ["0,7"] = true }, { ["6,1"] = true }
+		local n = {}
+		for _, c in ipairs(plans.habiller(p, pris, allee)) do
+			n[c[3]] = (n[c[3]] or 0) + 1
+			T.ok(c[3] == "chemin" and c[1] == 6 and c[2] == 0 or c[3] == "cloture" and c[2] > 0, c[1] .. "," .. c[2])
+			T.ok(not (c[1] == 0 and c[2] == 7), "ni sur le bâtiment")
+		end
+		T.eq(n.chemin, 1)
+		T.eq(n.cloture, 13 + 13 + 13 - 1)
+		p.quartier = 2
+		T.eq(plans.habiller(p, pris, allee)[1][3], "haie")
+		p.fonction = "halle"
+		T.eq(#plans.habiller(p, pris, allee), 0, "une halle reste ouverte à tous")
 	end)
 
 	T.it("un plan se pose façade sur rue, à un bloc, au milieu ; trop grand : non", function()
@@ -323,16 +394,71 @@ T.describe("ville : le carnet des parcelles", function()
 		T.ok(amebots.ville.prendre("AmeBot-Miner2", mine.id))
 	end)
 
-	T.it("zone d'une parcelle fermée par la Reine : elle redevient libre ; celle de la ville : abandonnée", function()
+	T.it("zone d'une parcelle fermée par la Reine : personne ne la reprend, sauf si elle la rouvre", function()
 		local v = banc()
-		local p = trouver(v, "rue")
-		T.ok(amebots.ville.prendre(ARCHI, p.id))
-		amebots.zones.fermer(p.zone)
+		local f, annulees = trouver(v, "ferme"), {}
+		T.ok(amebots.ville.prendre(SILLON, f.id))
+		amebots.taches.en_cours[SILLON], amebots.taches.annuler = {}, function(bot) annulees[#annulees + 1] = bot end
+		local _, n = amebots.ville.compter(v)
+		amebots.zones.fermer(f.zone)
+		amebots.taches.en_cours[SILLON] = nil
+		T.eq(table.concat(annulees, ","), SILLON, "son travail s'arrête aussitôt")
 		amebots.ville.menage()
-		T.eq(p.etat, "libre")
+		T.eq(f.etat, "fermee")
+		for _, p in ipairs(amebots.ville.libres(v, fiche(SILLON))) do T.ok(p.id ~= f.id, "on ne la lui propose plus") end
+		T.contains(core.get_translated_string("fr", select(2, amebots.ville.prendre(SILLON, f.id))), "la Reine l'a fermée")
+		T.eq(select(2, amebots.ville.compter(v)), n - 1, "elle ne manque pas à la ville")
+		T.contains(table.concat(amebots.ville.registre(), " "), f.id .. " ferme fermée")
+		T.eq(amebots.ville.rouvrir(1), nil, "une parcelle qui n'est pas fermée ne se rouvre pas")
+		T.ok(amebots.ville.rouvrir(f.id))
+		T.ok(amebots.ville.prendre(SILLON, f.id))
+	end)
+
+	T.it("la Reine ferme la zone de la ville : les chantiers des parcelles s'arrêtent aussi", function()
+		local v = banc()
+		local r = trouver(v, "rue")
+		T.ok(amebots.ville.prendre(ARCHI, r.id))
+		local zone = r.zone
 		amebots.zones.fermer(v.zone)
-		T.eq(amebots.ville.courante(), nil)
 		T.eq(v.etat, "abandonnee")
+		T.eq(amebots.ville.courante(), nil)
+		T.eq(amebots.zones.zones()[tostring(zone)], nil, "la zone de la rue est fermée")
+		T.eq(amebots.zones.zone_de_travail(ARCHI, { x = r.x0, y = 11, z = r.z0 }), nil)
+	end)
+
+	T.it("une seule ville à la fois, même loin de la première", function()
+		banc({ amebots_territoire = "-400,-400,400,400" })
+		local w, non = amebots.ville.fonder(ARCHI, plans.poser(json.decode(PLAT), 150, 150), {})
+		T.eq(w, nil)
+		T.contains(core.get_translated_string("fr", non), "déjà une ville")
+	end)
+
+	T.it("la ville n'enferme pas un bot sans zone dans ses rues", function()
+		T.env({ settings = { amebots_territoire = "-300,-300,300,300" } })
+		T.eq(amebots.zones.a_des_zones(PIOCHE), false)
+		banc()
+		T.eq(amebots.zones.a_des_zones(PIOCHE), false, "invité en ville n'est pas une zone de travail")
+	end)
+
+	T.it("sur sa place finie, Archi n'ouvre plus de route", function()
+		local v = banc()
+		local r = trouver(v, "place")
+		T.ok(amebots.ville.prendre(ARCHI, r.id))
+		r.pave = true
+		T.ok(amebots.ville.terminer(ARCHI, r.id))
+		T.ok(amebots.zones.refus_ouverture(fiche(ARCHI), "route", { x = r.x0, y = 6, z = r.z0 },
+			{ x = r.x1, y = 20, z = r.z1 }) ~= nil)
+	end)
+
+	T.it("la voie d'une gare part du fond de sa parcelle, vers le dehors", function()
+		local v = banc()
+		local p = T.ok(trouver(v, "gare"))
+		for sortie, but in pairs({ est = { "x", p.x0 + 4 }, ouest = { "x", p.x1 - 4 }, nord = { "z", p.z0 + 4 },
+				sud = { "z", p.z1 - 4 } }) do
+			p.sortie = sortie
+			T.eq(amebots.ville.fond_de_gare("parcelle:" .. p.id, 4)[but[1]], but[2], sortie)
+		end
+		T.eq(amebots.ville.fond_de_gare("parcelle:1", 4), nil, "une rue n'est pas une gare")
 	end)
 
 	T.it("relue depuis le stockage, la ville est la même", function()
@@ -456,6 +582,36 @@ T.describe("ville : dans l'esprit des bots", function()
 		T.contains(amebots.ville.etat(SILLON), "pour toi : parcelle")
 		T.contains(amebots.esprit.inactif(SILLON), "ville(prendre, ")
 		T.contains(table.concat(amebots.ville.lieux(SILLON), ","), "ville,parcelle:")
+	end)
+
+	T.it("sans advtrains ni chair_lift : ni gare ni station au programme, une parcelle doit pouvoir se finir", function()
+		T.env({ settings = { amebots_territoire = "-300,-300,300,300" } })
+		local vrais, sans = amebots.esprit.outils, {}
+		amebots.esprit.outils = function(f)
+			local o = vrais(f)
+			for nom in pairs(sans) do o.defs[nom] = nil end
+			for _, n in ipairs({ "tracer_ligne", "tracer_telesiege", "poser_machine", "amenager_champ" }) do
+				for _, x in ipairs(f.outils) do if x == n and not sans[n] then o.defs[n] = {} end end
+			end
+			return o
+		end
+		amebots.presence.entite.objet = function(nom) return nom ~= INGE or nil end -- Inge est absent
+		T.eq(table.concat(amebots.ville.choix(), ","), table.concat(plans.CHOIX, ","), "tous les mods : tout se peut")
+		T.eq(table.concat(amebots.ville.dues(), ","), "gare,entree_mine,ferme,station_telesiege", "l'atelier attendra Inge")
+		sans = { tracer_ligne = true, tracer_telesiege = true }
+		T.not_contains(table.concat(amebots.ville.choix(), ","), "gare")
+		T.eq(table.concat(amebots.ville.dues(), ","), "entree_mine,ferme")
+		local defs = plans.defs({ toits = {} }, { "medieval" }, amebots.ville.choix())
+		T.eq(defs.gare, nil)
+		T.ok(defs.entree_mine)
+		local decision = dofile(ROOT .. "/esprit/decision.lua")
+		T.eq(decision.valider_args(defs, programme(nil, { gare = true })).gare, nil, "demandée quand même : ignorée")
+		-- un atelier demandé sans technic : cette parcelle s'en va, la ville reste
+		sans = { poser_machine = true, tracer_ligne = true }
+		local prog = plans.possible(programme(), amebots.ville.choix())
+		T.eq(#prog.quartiers[2].parcelles, 2, "les ateliers sont partis")
+		T.ok(not prog.gare and prog.entree_mine)
+		T.eq(compter(T.ok(plans.compiler(prog, terrain())), "atelier"), 0)
 	end)
 
 	T.it("amebots_ville = false : pas d'elle-même ; seulement si la Reine le demande", function()

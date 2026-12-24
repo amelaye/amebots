@@ -134,10 +134,11 @@ function M.circule(bot, pos)
 	return false
 end
 
--- Le bot a-t-il au moins une zone où travailler (la sienne, une où il est invité, la base) ?
+-- Le bot a-t-il au moins une zone où travailler (la sienne, une où il est invité, la base) ? La ville n'en est pas
+-- une : elle ne donne aucun droit, et y être invité ne doit pas enfermer un bot sans zone dans ses rues.
 function M.a_des_zones(bot)
 	for _, z in pairs(M.donnees.zones) do
-		if z.bot == bot or z.type == "base" or (z.invites or {})[bot] then return true end
+		if z.type ~= "ville" and (z.bot == bot or z.type == "base" or (z.invites or {})[bot]) then return true end
 	end
 	return false
 end
@@ -281,6 +282,7 @@ function M.fermer(id)
 	M.donnees.zones[tostring(id)] = nil
 	sauver()
 	core.log("action", ("[amebots] zone %d fermée (%s, %s)"):format(z.id, z.type, z.bot))
+	if amebots.ville then amebots.ville.zone_fermee(z) end
 	return true
 end
 

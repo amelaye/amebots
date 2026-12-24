@@ -250,6 +250,9 @@ step("archi : routes, carrefour et feux", function(next_step)
 						table.sort(t)
 						return table.concat(t, " ")
 					end
+					-- un contrôleur ne compte que dans un bloc de carte éveillé : en jeu, par qui attend au feu ; ici, par nous
+					-- (Inge, sa commande livrée, est déjà rentré chez lui : constaté le 2026-12-24)
+					core.forceload_block({ x = 15, y = 10, z = -94 }, true)
 					local vus, k = {}, 0
 					wait_for(function()
 						local e = etat()

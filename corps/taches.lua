@@ -79,7 +79,9 @@ local function poste(bot, e)
 	if e.poste then
 		local p, non, attendre = e.poste(bot, e)
 		if p then return au_bord(bot, p, e) end
-		if non then return nil, non, attendre end
+		-- la recherche continue au pas suivant : surtout pas un poste au hasard, il serait en l'air (constaté le
+		-- 2026-12-24, Treuil au pied d'un versant)
+		if non or attendre then return nil, non, attendre end
 	end
 	for _, d in ipairs(POSTES) do
 		local p = { x = e.pos.x + d[1], y = e.pos.y + d[2], z = e.pos.z + d[3] }

@@ -8,6 +8,7 @@
 local mp = amebots.modpath
 local palettes = dofile(mp .. "/palettes.lua")
 local orienter = dofile(mp .. "/plans/orienter.lua")
+local commun = dofile(mp .. "/plans/commun.lua")
 local terrain = dofile(mp .. "/plans/terrain.lua")
 local formes = dofile(mp .. "/plans/formes.lua")
 local mesures = dofile(mp .. "/plans/mesures.lua")
@@ -348,6 +349,7 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 	local noeuds, err = orienter.compiler(plan, palette, { x = ox, y = y0, z = oz }, orientation)
 	if not noeuds then return nil, err end
 	if autour then noeuds = M.laisser(noeuds, autour) end
+	if args.parcelle then M.habiller(args.parcelle, noeuds, palette, lieu.y) end
 	local vus = {}
 	for i = #noeuds, 1, -1 do -- un meuble interdit ici manque, voilà tout ; un mur, lui, arrête tout
 		if noeuds[i].role:sub(1, 7) == "meuble." and not amebots.garde.posable(noeuds[i].nom) then table.remove(noeuds, i) end
@@ -445,6 +447,35 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 		orientation = orientation }
 end
 
+-- Clôture et allée d'une parcelle de la ville, ajoutées aux nœuds du bâtiment : à la hauteur du terrain, là où il n'y
+-- a rien (un arbre resté debout en tient lieu).
+function M.habiller(parcelle, noeuds, palette, y)
+	local pris, allee = {}, {}
+	for _, n in ipairs(noeuds) do
+		pris[n.pos.x .. "," .. n.pos.z] = true
+		if n.role == "chemin" then allee[n.pos.x .. "," .. n.pos.z] = true end
+	end
+	for _, c in ipairs(amebots.ville.plans.habiller(parcelle, pris, allee)) do
+		local sol = surface(c[1], c[2], y + 8, y - 8)
+		local nom = palette[c[3]]
+		local dessus = sol and lire_noeud(c[1], sol + 1, c[2])
+		local d = dessus and def_noeud(dessus) or {}
+		if nom and d.buildable_to and (d.liquidtype or "none") == "none" and terrain.naturel(def_noeud(lire_noeud(c[1], sol,
+				c[2]))) then
+			noeuds[#noeuds + 1] = { pos = { x = c[1], y = c[3] == "chemin" and sol or sol + 1, z = c[2] }, nom = nom,
+				param2 = 0, role = c[3] }
+		end
+	end
+end
+
+-- L'allée et les lanternes d'un plan trop long pour sa parcelle s'arrêtent à son bord : on ne refuse pas une maison
+-- pour un bout de chemin. sens : l'orientation demandée.
+function M.a_la_parcelle(plan, parcelle, sens)
+	local w, prof = parcelle.x1 - parcelle.x0 + 1, parcelle.z1 - parcelle.z0 + 1
+	if sens == "est" or sens == "ouest" then w, prof = prof, w end
+	return commun.tailler(plan, w, prof) or plan
+end
+
 -- Lance un chantier : le plan posé sur le terrain et vérifié en entier, enregistré (de quoi le recompiler pour
 -- l'inspecter : fiche), puis bâti bloc à bloc par une tâche.
 -- palette (facultatif) : celle d'une conception ou d'un style du carnet, au lieu du style nommé.
@@ -455,10 +486,11 @@ local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 	local parcelle, ville = amebots.ville.parcelle_de(args.lieu)
 	if parcelle and parcelle.fonction ~= "place" then
 		local sens = args.orientation or parcelle.facade or "sud"
+		plan = M.a_la_parcelle(plan, parcelle, sens)
 		local place, non = amebots.ville.plans.implanter(parcelle, plan, sens, orienter.tourner)
 		if not place then return { ok = false, resume = non, duree = "instant" } end
 		lieu = { x = place.x, y = lieu.y, z = place.z }
-		args = { lieu = lieu, orientation = sens, style = args.style, style_carnet = args.style_carnet }
+		args = { lieu = lieu, orientation = sens, style = args.style, style_carnet = args.style_carnet, parcelle = parcelle }
 	end
 	if parcelle then fiche.parcelle, fiche.ville = parcelle.id, ville.id end
 	-- la charte du quartier (charte.lua) : ses matériaux passent avant ceux du style ; un aéroport a la sienne
@@ -473,6 +505,7 @@ local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 	local d = lire_chantiers()
 	local id = d.suivant
 	d.suivant = id + 1
+	fiche.rogne = plan.rogne
 	fiche.id, fiche.bot, fiche.style, fiche.orientation, fiche.origine, fiche.emprise = id, bot, fiche.style or args.style,
 		prep.orientation, prep.origine, prep.emprise
 	fiche.etapes, fiche.etat, fiche.t = #prep.etapes, "en_cours", os.time()
@@ -701,6 +734,7 @@ M.defs = {
 			palette = palette or palettes.resoudre(c.style, reel, M.scie)
 			if not palette then return { ok = false, resume = "style inconnu : " .. tostring(c.style), duree = "instant" } end
 			if c.charte and M.imposer then palette = M.imposer(palette, c.charte) end
+			if c.rogne then plan = commun.rogner(plan, unpack(c.rogne)) or plan end
 			local o, e1, e2 = c.origine, c.emprise[1], c.emprise[2]
 			local lire = lecteur({ x = e1.x - 1, y = e1.y - 2, z = e1.z - 1 }, { x = e2.x + 1, y = e2.y + 1, z = e2.z + 1 })
 			local function monde(x, y, z)

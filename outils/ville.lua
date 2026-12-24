@@ -192,7 +192,10 @@ local function compiler_doucement(prog, t, rappel)
 		local debut = core.get_us_time()
 		repeat
 			local ok, plan, raison = coroutine.resume(co)
-			if not ok then error(debug.traceback(co, plan)) end
+			if not ok then -- jamais un serveur arrêté pour un programme bizarre du modèle
+				core.log("error", "[amebots] plan de ville : " .. debug.traceback(co, tostring(plan)))
+				return rappel(nil, "ce programme ne se dessine pas : essaie plus simple")
+			end
 			if coroutine.status(co) == "dead" then return rappel(plan, raison) end
 		until core.get_us_time() - debut > TRANCHE
 		core.after(0, pas)
@@ -228,14 +231,16 @@ local function concevoir_ville(bot, args, fini, ctx)
 	local non = amebots.zones.refus_ouverture(fiche, "ville", p1, p2)
 	if non then return refus(non) end
 	local gen = amebots.ville.plans
-	local fondee = false
+	local fondee, lance = false, amebots.esprit.generation(bot)
+	-- un arrêt, même suivi d'une reprise, annule la ville demandée avant : elle ne naît pas des minutes plus tard
+	local function toujours() return amebots.etat.actif(amebots.e, bot) and amebots.esprit.generation(bot) == lance end
 	local function terrain_lu(r)
-		if not amebots.etat.actif(amebots.e, bot) then return fini(false, S("interrompu")) end
+		if not toujours() then return fini(false, S("interrompu")) end
 		local cat = conception.du_jour(args.brief, 7)
 		local mat = { toits = {} }
 		for i = 1, #cat.toits, math.max(1, math.floor(#cat.toits / 14)) do mat.toits[#mat.toits + 1] = cat.toits[i] end
 		local ambiances, siennes = conception.ambiances(bot)
-		local defs = gen.defs(mat, ambiances)
+		local defs = gen.defs(mat, ambiances, amebots.ville.choix())
 		local la = {}
 		for _, f in ipairs(amebots.fiches.liste) do
 			if amebots.presence.entite.objet(f.nom) then la[#la + 1] = ("%s (%s)"):format(f.surnom, f.metier) end
@@ -252,19 +257,27 @@ local function concevoir_ville(bot, args, fini, ctx)
 				if fondee then return end
 				if not ok then return fini(false, "ville impossible : " .. texte(contenu)) end
 				local lu, brut = pcall(core.parse_json, contenu)
-				local prog, err = decision.valider_args(defs, lu and brut or nil)
+				local prog, err = decision.valider_args(gen.defs(mat, ambiances), lu and brut or nil)
 				if not prog then return fini(false, "programme refusé : " .. tostring(err)) end
+				prog = gen.possible(prog, amebots.ville.choix())
 				prog.nom = amebots.carnet.propre(prog.nom, 40)
 				if prog.nom == "" then return fini(false, "il faut un nom à la ville") end
 				for _, q in ipairs(prog.quartiers) do
 					q.nom, q.ambiance = amebots.carnet.propre(q.nom, 30), amebots.carnet.propre(q.ambiance or "", 160)
+					for _, p in ipairs(q.parcelles) do p.style = p.style and amebots.carnet.propre(p.style, 24) end
 				end
 				prog.caractere = amebots.carnet.propre(prog.caractere, 200)
 				compiler_doucement(prog, { cote = cote, sol = function(x, z) return r.y[z * cote + x] end,
 					eau = function(x, z) return r.eau[z * cote + x] end, pris = deja_pris(x0, z0),
 					dues = amebots.ville.dues() }, function(plan, pourquoi)
-				if fondee or not amebots.etat.actif(amebots.e, bot) then return end
+				if fondee or not toujours() then return end
 				if not plan then return fini(false, "« " .. prog.nom .. " » : " .. pourquoi) end
+				local pris = deja_pris(x0, z0) -- une zone a pu s'ouvrir pendant que la ville se dessinait
+				for _, p in ipairs(plan.parcelles) do
+					if pris(p.x0, p.z0, p.x1, p.z1) then
+						return fini(false, "quelqu'un vient d'ouvrir une zone sur le tracé : recommence, elle sera contournée")
+					end
+				end
 				local retirees, remarques = #plan.retirees, plan.remarques
 				local v, non2 = amebots.ville.fonder(bot, gen.poser(plan, x0, z0), prog.materiaux_place or {})
 				if not v then return fini(false, texte(non2)) end
@@ -296,12 +309,7 @@ end
 -- Ce que ce bot a déjà posé là : un trottoir d'une rue voisine, une borne se reprennent ; jamais le bloc d'un autre.
 local function les_siens(bot, a, b)
 	local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
-	local t = {}
-	for k in pairs(amebots.annulation.siens(bot, a, b, cle)) do
-		local x, y, z = k:match("^(-?%d+),(-?%d+),(-?%d+)$")
-		t[k] = { x = tonumber(x), y = tonumber(y), z = tonumber(z) }
-	end
-	return t
+	return amebots.annulation.siens(bot, a, b, cle)
 end
 
 -- Étapes d'une rue ou de la place : comme une route (outils/routes.lua).
@@ -311,7 +319,7 @@ local function etapes_voirie(bot, v, p)
 	if p.fonction == "rue" then
 		local rue = v.rues[p.rue]
 		r = { axe = rue.axe, c = rue.c, u0 = rue.u0, demi = amebots.ville.plans.RUES[rue.type].demi, niveaux = rue.niveaux }
-		plan = routes.plans.compiler(rue.niveaux, amebots.ville.plans.RUES[rue.type], rue.croix)
+		plan = routes.plans.compiler(rue.niveaux, amebots.ville.plans.RUES[rue.type], rue.croix, rue.bouts)
 	else
 		local demi = (p.x1 - p.x0) / 2
 		r = { axe = "z", c = p.x0 + demi, u0 = p.z0 - 1, demi = demi, niveaux = {} }
@@ -324,7 +332,7 @@ local function etapes_voirie(bot, v, p)
 	local sol, non = routes.profil(r, #r.niveaux, math.floor((p.bas + p.haut) / 2))
 	if not sol then return nil, non end
 	local a, b = { x = p.x0, y = p.bas - 12, z = p.z0 }, { x = p.x1, y = p.haut + 16, z = p.z1 }
-	return routes.etapes_de(r, plan, sol, les_siens(bot, a, b), noeud)
+	return routes.etapes_de(r, plan, sol, nil, noeud, les_siens(bot, a, b))
 end
 
 -- L'édifice du milieu : un des plans connus, à la mesure de la place.
@@ -479,8 +487,7 @@ function V.telesiege(bot, p)
 	for _, l in ipairs(amebots.telesiege.lignes(bot)) do
 		local plan = amebots.telesiege.plan(l)
 		if dedans(p, plan.montee, 4) or dedans(p, plan.arrivee, 4) then
-			local ferme = amebots.telesiege.boucle(l)
-			if ferme then return true end
+			if amebots.telesiege.boucle(l).ferme then return true end
 			return nil, ("le câble de « %s » n'est pas bouclé"):format(l.nom)
 		end
 	end
@@ -517,10 +524,14 @@ local function ville(bot, args)
 		local p, non = amebots.ville.prendre(bot, id)
 		if not p then return refus(non) end
 		local _, v = amebots.ville.parcelle(id)
-		local relief = (p.fonction ~= "rue" and p.fonction ~= "place" and p.haut and p.haut - p.bas > 4)
-			and (" Le terrain est en pente (%d blocs) : terrasse d'abord."):format(p.haut - p.bas) or ""
-		local type = amebots.ville.type_de(p)
-		if type ~= "chantier" and type ~= "route" then -- Archi, elle, déblaie en bâtissant
+		local type, relief = amebots.ville.type_de(p), ""
+		local pente = (p.haut or 0) - (p.bas or 0)
+		if type == "chantier" and p.fonction ~= "place" and pente > 4 then
+			relief = (" Le terrain est en pente (%d blocs) : terrasse d'abord."):format(pente)
+		elseif type ~= "chantier" and type ~= "route" then -- Archi, elle, déblaie en bâtissant
+			if type ~= "mine" and pente > 2 then
+				relief = (" Le terrain est en pente (%d blocs) : si ça te gêne, commande à Archi de l'aplanir."):format(pente)
+			end
 			local a, b = { x = p.x0, y = p.bas, z = p.z0 }, { x = p.x1, y = p.haut + 3, z = p.z1 }
 			core.load_area(a, b)
 			if #core.find_nodes_in_area(a, b, { "group:tree" }) > 0 then
