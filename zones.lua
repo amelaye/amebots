@@ -8,21 +8,23 @@ local S = core.get_translator("amebots")
 -- Types de zone, taille au sol (côté max) et hauteur max (nil : toute la profondeur sous la surface, pour la mine).
 M.TYPES = {
 	chantier = { cote = 32, hauteur = 32 },
-	atelier = { cote = 32, hauteur = 16 },
+	atelier = { cote = 32, hauteur = 32 }, -- (16 jusqu'au 2026-12-24 : une usine a un toit et une cheminée)
 	mine = { cote = 48, hauteur = nil },
 	ferme = { cote = 48, hauteur = 16 },
 	cueillette = { cote = 32, hauteur = 8 },
 	bois = { cote = 32, hauteur = 40 }, -- ouverte par l'outil `abattre`, à tous les bots (outils/bois.lua)
 	telesiege = { cote = 104, hauteur = 96 }, -- ouvertes par `tracer_telesiege` seulement (outils/telesieges.lua)
 	couloir = { cote = 54, hauteur = 64 }, -- ouvertes par `tracer_ligne` seulement (outils/rail.lua)
+	route = { cote = 128, hauteur = 48 }, -- ouvertes par `tracer_route` seulement (outils/routes.lua) : longues, étroites
+	aeroport = { cote = 240, hauteur = 64 }, -- ouverte par `amenager_aeroport`, une fois la Reine d'accord
 	base = { cote = 32, hauteur = 32 },
 }
 -- Le type d'une zone découle des outils du bot (docs/OUTILS.md §10) ; la base commune est à tous.
 local OUTIL_DU_TYPE = { chantier = "terrasser", atelier = "poser_machine", mine = "creuser_galerie",
 	ferme = "amenager_champ", cueillette = "cueillir", telesiege = "tracer_telesiege",
-	couloir = "tracer_ligne" }
+	couloir = "tracer_ligne", route = "tracer_route", aeroport = "amenager_aeroport" }
 -- Ne comptent pas dans le plafond de zones d'un bot : elles ont leurs propres limites.
-local HORS_COMPTE = { base = true, bois = true, telesiege = true, couloir = true }
+local HORS_COMPTE = { base = true, bois = true, telesiege = true, couloir = true, route = true, aeroport = true }
 M.PROTECTEURS = { "protector:protect", "protector:protect2", "protector:protect_hidden" }
 local FOND_DU_MONDE = -31000
 
@@ -226,6 +228,7 @@ function M.ouvrir(fiche, type, p1, p2, invites, ouverte_par)
 	sauver()
 	core.log("action", ("[amebots] zone %d ouverte (%s, %s) %s → %s par %s"):format(z.id, type, fiche.nom,
 		core.pos_to_string(p1), core.pos_to_string(p2), ouverte_par))
+	if amebots.charte then amebots.charte.installe(z) end -- la cheffe de chantier sait qui s'installe chez elle
 	return z
 end
 

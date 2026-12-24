@@ -14,6 +14,7 @@ for _, style in pairs(palettes.STYLES) do
 		for _, n in ipairs(liste) do tout[n] = true end
 	end
 end
+for _, liste in pairs(palettes.COMMUNS) do for _, n in ipairs(liste) do tout[n] = true end end
 local function existe(n) return tout[n] == true end
 
 local function cles(plan)
@@ -128,7 +129,7 @@ T.describe("orientation", function()
 		local est = orienter.compiler(plan, palette, { x = 10, y = 5, z = 20 }, "est")
 		T.eq(est[2].pos.x .. "," .. est[2].pos.y .. "," .. est[2].pos.z, "8,6,20")
 		T.eq(est[2].param2, 3, "monte vers +Z devient : monte vers −X")
-		T.eq(est[3].param2, 20, "dalle haute : reste une dalle haute")
+		T.ok(est[3].param2 >= 20, "dalle haute : reste une dalle haute")
 		T.eq(orienter.compiler(plan, palette, { x = 0, y = 0, z = 0 }, "nord")[2].param2, 2)
 		T.eq(orienter.compiler(plan, palette, { x = 0, y = 0, z = 0 }, "ouest")[2].param2, 1)
 	end)

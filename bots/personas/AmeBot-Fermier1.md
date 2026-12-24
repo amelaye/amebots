@@ -10,6 +10,7 @@ outils: communs, donner, cueillir, amenager_champ, semer, recolter, soigner, con
 competences: commun/*, metier/agriculture, metier/elevage
 modele: petit
 ollama: ministral-3:3b
+vue: oui
 temperament: joie 1.1, colere 0.6, tristesse 0.8
 debrouillardise: 4
 liens: Pioche amitie 40, le Chef chamaille 30

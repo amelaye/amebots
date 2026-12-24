@@ -42,10 +42,14 @@ local function au_sol(p)
 	end
 end
 
-local function chez_un_humain(pos)
+-- en_visite : en voyage (corps/voyage.lua), les zones de l'administratrice sont ouvertes, celles des joueurs jamais.
+local function chez_un_humain(pos, en_visite)
+	local function admis(nom)
+		return amebots.fiches.par_nom[nom] or (en_visite and amebots.statut(nom) == "ADMIN")
+	end
 	if areas then
 		for _, a in pairs(areas:getAreasAtPos(pos)) do
-			if not amebots.fiches.par_nom[a.owner] then return a.owner end
+			if not admis(a.owner) then return a.owner end
 		end
 	end
 	if core.get_modpath("protector") then
@@ -53,7 +57,7 @@ local function chez_un_humain(pos)
 		for _, p in ipairs(core.find_nodes_in_area(vector.subtract(pos, r), vector.add(pos, r),
 				amebots.zones.PROTECTEURS)) do
 			local owner = core.get_meta(p):get_string("owner")
-			if not amebots.fiches.par_nom[owner] then return owner end
+			if not admis(owner) then return owner end
 		end
 	end
 end
@@ -169,8 +173,13 @@ function M.chemin(bot, depart, cible, mode, bloque)
 	cible = vector.round(cible)
 	charger(depart, cible, mode)
 	if mode == "marche" then cible = au_sol(cible) or cible end
-	if not amebots.presence.dans_territoire(cible) then return nil, S("hors du territoire des AmeBots") end
-	local qui = chez_un_humain(cible)
+	local en_visite = amebots.voyage.visite(bot) ~= nil
+	local function permis(p)
+		if en_visite then return amebots.voyage.en_visite(bot, p) end
+		return amebots.presence.dans_territoire(p)
+	end
+	if not permis(cible) then return nil, S("hors du territoire des AmeBots") end
+	local qui = chez_un_humain(cible, en_visite)
 	if qui then return nil, S("c'est chez @1", qui) end
 	if mode ~= "noclip" and not libre(cible) then return nil, S("la place est prise") end
 	local chemin
@@ -188,8 +197,8 @@ function M.chemin(bot, depart, cible, mode, bloque)
 		chemin = ligne(depart, cible)
 	end
 	for _, p in ipairs(chemin) do
-		if not amebots.presence.dans_territoire(p) then return nil, S("le chemin sort du territoire") end
-		qui = chez_un_humain(p)
+		if not permis(p) then return nil, S("le chemin sort du territoire") end
+		qui = chez_un_humain(p, en_visite)
 		if qui then return nil, S("le chemin passe chez @1", qui) end
 	end
 	return chemin
@@ -217,9 +226,10 @@ function M.aller(bot, cible, voulu, rappel)
 	if not amebots.etat.actif(amebots.e, bot) then return false, S("tu es en pause") end
 	local obj = amebots.presence.entite.objet(bot)
 	if not obj then return false, S("tu n'es pas là") end
-	local mode = M.mode(bot, voulu)
+	local en_visite = amebots.voyage.visite(bot) ~= nil
+	local mode = en_visite and "marche" or M.mode(bot, voulu) -- en ville, on marche
 	-- Destination dans ses zones de travail (demande de l'administratrice) ; sans zone, le territoire.
-	if amebots.zones.a_des_zones(bot) and not amebots.zones.dans_ses_zones_xz(bot, cible) then
+	if not en_visite and amebots.zones.a_des_zones(bot) and not amebots.zones.dans_ses_zones_xz(bot, cible) then
 		local raison = S("hors de tes zones de travail")
 		amebots.disjoncteur.refus(bot, "leger", raison)
 		return false, raison

@@ -2,9 +2,10 @@
 -- Le modèle ne choisit ses matériaux QUE dans ce catalogue (une soixantaine de nœuds réels, jamais tout le registre) ;
 -- chaque identifiant est ensuite revérifié. Les formes (escaliers, dalles, pentes) n'y sont pas : le compilateur les
 -- tire du matériau du toit ou de la base.
--- noms : noms du registre (triés) ; def(nom) -> définition ; a_des_formes(nom) -> escaliers ou pentes existent pour
--- ce matériau ; exclu(nom) -> liste noire, mod caché. Ordre : les matériaux de construction de minetest_game d'abord
--- (pierre, brique, bois, chaume), puis les autres mods, les blocs de métal et de gemmes en dernier.
+-- noms : noms du registre ; def(nom) -> définition ; a_des_formes(nom) -> ce matériau a ses pentes et ses dalles ;
+-- exclu(nom) -> liste noire, mod caché. Tous les mods du serveur y passent, à parts mesurées.
+local racine = rawget(_G, "amebots") and amebots.modpath or "."
+local coupes = dofile(racine .. "/plans/coupes.lua")
 local M = {}
 
 -- Rôles du programme (clés de « materiaux ») et leur nombre de choix au plus.
@@ -46,50 +47,110 @@ function M.classer(nom, d, a_des_formes)
 	return "blocs"
 end
 
--- Catalogue : { blocs = { … }, bois, toits, verres, lumieres } ; un matériau de toit est aussi un bloc (mur, base).
-function M.construire(noms, def, a_des_formes, exclu)
+-- Tout ce que le serveur offre, classé une fois pour toutes : { classe = { noms triés } } ; un matériau de toit est
+-- aussi
+-- un bloc (mur, base).
+function M.indexer(noms, def, a_des_formes, exclu)
 	local par = { blocs = {}, bois = {}, toits = {}, verres = {}, lumieres = {} }
 	local ordre = {}
 	for _, n in ipairs(noms) do ordre[#ordre + 1] = n end
-	local function rang(n)
-		if n:find("^default:%a+block$") or n == "default:mese" then return 2 end -- métaux, gemmes
-		if n:find("^default:") or n == "farming:straw" then return 0 end
-		return 1
-	end
-	table.sort(ordre, function(a, b)
-		if rang(a) ~= rang(b) then return rang(a) < rang(b) end
-		return a < b
-	end)
+	table.sort(ordre)
 	for _, n in ipairs(ordre) do
 		if not exclu(n) then
 			local classe = M.classer(n, def(n), a_des_formes)
 			if classe then
-				local liste = par[classe]
-				if #liste < M.QUOTAS[classe] then liste[#liste + 1] = n end
-				if classe == "toits" and #par.blocs < M.QUOTAS.blocs then par.blocs[#par.blocs + 1] = n end
+				table.insert(par[classe], n)
+				if classe == "toits" then table.insert(par.blocs, n) end
 			end
 		end
 	end
 	return par
 end
 
--- Formes d'un matériau (noms réels, alias suivis par existe) : pente du toit (moreblocks, sinon escalier), escalier,
--- angle saillant, dalle. Les formes de stairs et de moreblocks portent le nom du bloc (default:brick -> brick).
-function M.formes_de(nom, existe)
-	local sub = nom and nom:match(":(.+)$")
-	if not sub then return nil end
-	local function premier(...)
-		for _, n in ipairs({ ... }) do
-			local r = existe(n)
-			if r then return type(r) == "string" and r or n end
+-- Ce qu'évoque un mot du brief : des morceaux d'identifiants. Le goût reste au modèle ; ceci ne fait que mettre sous
+-- ses
+-- yeux, parmi des centaines de blocs, ceux qui ont une chance de lui servir.
+M.EVOQUE = {
+	{ "steampunk vapeur cuivre laiton engrenage machine", { "copper", "brass", "bronze", "rust", "cast_iron", "basalt",
+		"ors", "hardwood", "sequoia", "patina" } },
+	{ "usine industriel atelier manufacture filature entrepot hangar", { "brick", "concrete", "cement", "steel", "tar",
+		"iron", "asphalt", "sidewalk", "grey" } },
+	{ "nucleaire centrale reacteur beton bunker", { "concrete", "cement", "stainless", "resistant", "grey", "steel" } },
+	{ "futur futuriste moderne laboratoire villa contemporain", { "scifi", "white", "concrete", "cement", "cedar", "birch",
+		"glass", "steel" } },
+	{ "haussmann immeuble paris bourgeois art_deco palace hotel theatre", { "sandstone", "marble", "tuff", "brass", "gold",
+		"slate", "gneiss", "serpentine" } },
+	{ "medieval chateau manoir gothique auberge taverne colombage", { "stone_brick", "slate", "cobble", "gneiss", "tuff",
+		"chalk", "oak", "hardwood", "schist", "basalt" } },
+	{ "japon japonais pagode temple zen asiatique", { "hardwood", "white", "natural", "slate", "red", "pine", "cedar" } },
+	{ "romain roman villa forum thermes antique grec", { "marble", "tuff", "ors", "sandstone", "rhyolitic", "gneiss" } },
+	{ "desert riad oasis sable souk oriental", { "adobe", "desert", "sandstone", "ors", "natural", "date_palm",
+		"orange" } },
+	{ "chalet montagne nordique neige scandinave foret cabane", { "spruce", "fir", "sequoia", "pine", "gneiss", "slate",
+		"aspen", "birch" } },
+	{ "maison cottage ferme grange campagne jardin", { "wood", "planks", "straw", "brick", "cobble", "oak", "clay" } },
+	{ "marin port phare plage bateau", { "white", "blue", "cyan", "planks", "chalk", "birch" } },
+}
+
+local function hasard(s, graine) -- un nombre stable tiré d'un nom : le choix change d'une demande à l'autre
+	local h = 5381 + (graine or 0) * 131
+	for i = 1, #s do h = (h * 33 + s:byte(i)) % 1000003 end
+	return h
+end
+
+-- Un catalogue à la mesure du prompt (M.QUOTAS), tiré de l'index selon le brief : ce qu'il évoque d'abord, de tous les
+-- mods à la fois (aucun ne prend plus du tiers), et une part d'imprévu selon la graine. Listes triées (déterminisme).
+function M.choisir(index, brief, graine)
+	local motifs, texte = {}, " " .. (brief or ""):lower() .. " "
+	for _, e in ipairs(M.EVOQUE) do
+		for mot in e[1]:gmatch("%S+") do
+			if texte:find(mot, 1, true) then
+				for _, m in ipairs(e[2]) do motifs[m] = true end
+				break
+			end
 		end
 	end
-	local f = { escalier = premier("stairs:stair_" .. sub, "moreblocks:stair_" .. sub),
-		angle = premier("moreblocks:slope_" .. sub .. "_outer", "stairs:stair_outer_" .. sub),
-		dalle = premier("stairs:slab_" .. sub, "moreblocks:slab_" .. sub) }
-	f.pente = premier("moreblocks:slope_" .. sub) or f.escalier
-	if not f.pente or not f.dalle then return nil end
-	return f
+	local par = {}
+	for classe, noms in pairs(index) do
+		local notes = {}
+		for _, n in ipairs(noms) do
+			local note = hasard(n, graine) % 100
+			for m in pairs(motifs) do if n:find(m, 1, true) then note = note + 150 break end end
+			if n:find("^default:") then note = note + 20 end
+			if n:find("^default:%a+block$") and not motifs.copper and not motifs.gold then note = note - 60 end
+			notes[#notes + 1] = { n, note }
+		end
+		table.sort(notes, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+		local quota, compte, liste, restants = M.QUOTAS[classe], {}, {}, {}
+		local par_mod = math.max(3, math.ceil(quota / 3))
+		for _, x in ipairs(notes) do
+			local mod = x[1]:match("^([^:]+)")
+			if #liste < quota and (compte[mod] or 0) < par_mod then
+				compte[mod] = (compte[mod] or 0) + 1
+				liste[#liste + 1] = x[1]
+			else
+				restants[#restants + 1] = x[1]
+			end
+		end
+		for _, n in ipairs(restants) do if #liste < quota then liste[#liste + 1] = n end end
+		table.sort(liste)
+		par[classe] = liste
+	end
+	return par
+end
+
+-- Catalogue sans brief (tests, outils hors du jeu).
+function M.construire(noms, def, a_des_formes, exclu)
+	return M.choisir(M.indexer(noms, def, a_des_formes, exclu), "", 0)
+end
+
+-- Le matériau a-t-il ses pentes et ses dalles (de quoi faire un toit) ?
+function M.a_des_formes(nom, existe, scie)
+	for _, forme in ipairs({ "pente", "dalle" }) do
+		local n = coupes.noeud(nom, forme, existe, scie)
+		if type(n) ~= "string" then return false end
+	end
+	return true
 end
 
 -- Liste des choix d'un rôle du programme (mur, toit…), dans l'ordre du catalogue.

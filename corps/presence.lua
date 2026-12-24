@@ -87,6 +87,7 @@ function M.renvoyer(fiche)
 	amebots.taches.annuler(fiche.nom)
 	entite.retirer(fiche.nom)
 	carte.liberer(fiche.nom)
+	amebots.voyage.oublier(fiche.nom)
 	amebots.sauver()
 	core.log("action", "[amebots] renvoyé : " .. fiche.nom)
 end
@@ -125,6 +126,7 @@ end
 local dernier_dedans = {} -- [bot] = dernière position à l'intérieur
 
 local function dedans(nom, p, en_route)
+	if amebots.voyage.visite(nom) then return amebots.voyage.en_visite(nom, p), "promenade" end -- Archi en voyage
 	if not dans_territoire(p) then return false, "territoire" end
 	if en_route or not amebots.zones.a_des_zones(nom) then return true end
 	return amebots.zones.dans_ses_zones_xz(nom, p), "zone de travail"
@@ -185,6 +187,7 @@ end
 
 -- Retour immédiat à la base (quarantaine, malaise).
 function M.retour_base(nom)
+	amebots.voyage.oublier(nom)
 	local pos = M.place_base(nom)
 	if pos then M.teleporter(nom, { x = pos.x, y = pos.y + 0.5, z = pos.z }) end
 end

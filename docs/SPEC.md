@@ -34,7 +34,7 @@ Ollama, puis serveur de test de l'administratrice (Q20), puis production.
 
 | Nom (compte) | Surnom | Métier | Privilèges | Déplacement | Modèle (§5.4) |
 |---|---|---|---|---|---|
-| AmeBot-Builder1 | Archi | bâtisseuse | défaut + `give`, `fly`, `noclip` | vol, noclip (hors zones d'autrui) | grand |
+| AmeBot-Builder1 | Archi | bâtisseuse | défaut + `give`, `fly`, `noclip`, `teleport` (voyages, §12.6) | vol, noclip (hors zones d'autrui) | grand |
 | AmeBot-Inge1 | Inge | ingénieur | défaut + `fly` | vol | grand |
 | AmeBot-Cheminot1 | le Chef | chef de gare | défaut + `train_operator`, `train_admin`, `track_builder`, `railway_operator`, `interlocking`, `atlatc` (Q5 : confirmé, encadré §10.6) | marche, train | petit |
 | AmeBot-Miner1 | Pioche | mineur | défaut | marche, escalade | petit |
@@ -190,7 +190,7 @@ Ordre fixe, du plus stable au plus variable (Ollama réutilise le cache du préf
 | 2. Persona | voix, caractère, exemples (fiche du bot) | ≤ 1 400 car. |
 | 3. Outils du bot | catalogue compact (nom, paramètres, une ligne) | ≤ 2 950 car. (grand gabarit : 3 150) |
 | 4. Compétences métier | 1 ou 2 fiches choisies par mots-clés de l'événement (après les outils : elles changent d'un appel à l'autre, le préfixe 1–3 reste en cache) | ≤ 2 × 1 600 car. |
-| 5. État | position (repère le plus proche), zone, tâche, inventaire résumé, dernier résultat, joueurs connectés à proximité (noms seulement) | ≤ 800 car. |
+| 5. État | position (repère le plus proche), zone, tâche, inventaire résumé, charte du quartier (§7.10), dernier résultat, joueurs connectés à proximité (noms seulement) | ≤ 1 000 car. |
 | 6. Consignes de l'admin | permanentes, toujours présentes | ≤ 10 consignes |
 | 7. Mémoire | souvenirs pertinents (top 6) | ≤ 900 car. |
 | 7 bis. Leçons | celles du carnet qui ont un mot commun avec l'événement (J8) | 3, ≤ 480 car. |
@@ -230,6 +230,18 @@ Ce qui **n'est pas** génératif, volontairement :
 Coût (§5.4) : conception, rêverie et bilan sont des appels **longs** (600 à 1 000 tokens générés, plusieurs minutes
 sur le grand modèle), en priorité 4, jamais pendant un échange avec l'admin ou un joueur de confiance. C'est
 acceptable : un bâtiment conçu se construit en 20 à 40 minutes.
+
+### 4.5 La vue (demande de l'administratrice, 2026-12-24)
+Le mod prend une **photo** : les nœuds d'un endroit (VoxelManip, lecture seule) ou d'un plan pas encore bâti sont dessinés
+en perspective, avec les vraies textures et les modèles des mods (`rendu.lua`, 448 × 336, par tranches de 4 ms), puis
+envoyés à Ollama en PNG (`images` de `/api/chat`). Le modèle répond en JSON : ce qu'il voit, ce qui est bien, ce qui est
+à reprendre, une note (`bots/generatif/regard.md`).
+- **Qui regarde** : le bot lui-même si son modèle lit les images (`vue: oui` dans sa fiche : Archi, Galène, Sillon),
+  sinon le plus petit de ces modèles, pour tous les autres (`amebots_oeil` pour en imposer un). La capacité est vérifiée
+  auprès d'Ollama (`/api/show`).
+- **Quand** : à la fin de tout ouvrage de douze blocs au moins (« prendre du recul »), par l'outil `regarder`, et Archi
+  devant le dessin de chaque conception. Après toute décision (file générative) ; `amebots_vue_heure` par bot.
+- Un regard est un avis : il ne change aucun garde-fou.
 
 ## 5. Ollama
 
@@ -612,6 +624,20 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
   quelque part ce qu'il n'arrive pas à faire.
 - Aucun de ces choix ne change l'obéissance, les garde-fous ni les soupapes.
 
+### 7.10 Archi, cheffe de chantier (demande de l'administratrice, 2026-12-24)
+« Que le tout soit harmonieux » : varié, mais d'une même famille.
+- **La charte** (§5.10 de `docs/OUTILS.md`) : Archi donne le ton d'un quartier ; le Lua l'applique là où il choisit un
+  matériau ; tous la lisent. C'est elle qui décide du goût, jamais une liste.
+- **Prévenue** : un collègue ouvre une zone visible chez elle (chantier, atelier, ferme, télésiège, ligne), ou y finit un
+  ouvrage qui jure (accord de l'œil ≤ 5/10, ou clôtures et lampadaires comptés). Un bel ouvrage ne la dérange pas. Si
+  personne ne voit, les blocs comptés suffisent.
+- **Elle dirige** : `diriger` passe une commande de travaux acceptée d'office. L'autre travaille avec **ses** outils, dans
+  **ses** zones ou celle où elle l'invite, sous `garde.lua` ; il peut répondre que c'est impossible.
+- **Limites** : l'allure seulement (ni mine, ni machines, ni trains, ni bêtes, ni sécurité). La Reine et les joueurs de
+  confiance passent avant. Rien n'attend son accord : absente ou en pause, elle ne bloque personne.
+- **Admin** : `/amebots charte`, `/amebots charte effacer <numéro>` ; réglage `amebots_charte` (non : chacun bâtit comme
+  il l'entend).
+
 ## 8. Mémoire
 
 | Mémoire | Contenu | Limite | Persistance |
@@ -660,6 +686,7 @@ de… » écrit par un autre joueur ne vaut rien). Comparaison exacte des noms (
 | `journal <bot> [n]` | n dernières décisions (résumé) | admin |
 | `liens [bot]` | ce que les bots ressentent les uns pour les autres, dernier tournant (§7.8) | admin |
 | `commandes [bot]` | tableau des commandes entre bots, les plus récentes d'abord (§7.1) | admin, confiance |
+| `charte [effacer <numéro>]` | chartes des quartiers d'Archi (§7.10) ; effacer : admin seulement | admin, confiance |
 | `carnet <bot> [effacer <L3\|P1\|C2>]` | projets, leçons apprises, conceptions et styles (Archi) ; effacer une leçon (L), un projet (P) ou une conception (C) | admin (lecture : confiance aussi) |
 | `ville [voir\|suspendre\|reprendre\|abandonner]` | plan de ville, avancement par parcelle et par bot ; suspendre gèle les prises de parcelles ; abandonner fige la ville sans rien démolir (§7.5) | admin (voir : confiance aussi) |
 | `oublie <bot>` | efface les souvenirs | admin |
@@ -1009,7 +1036,9 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 | Type | Qui l'ouvre | Taille | Remarque |
 |---|---|---|---|
 | `chantier` | Archi | ≤ 32 × 32 au sol, hauteur ≤ 32 | plus grand : validation |
-| `atelier` | Inge | ≤ 32 × 32 au sol, hauteur ≤ 16 | machines plafonnées par zone |
+| `atelier` | Inge | ≤ 32 × 32 au sol, hauteur ≤ 32 (16 jusqu'au 2026-12-24 : Archi y bâtit les murs) | machines plafonnées par zone |
+| `route` | Archi (`tracer_route`) | ≤ 128 de long, la largeur de la route et un bloc de chaque côté, hauteur ≤ 48 | hors du plafond de zones |
+| `aeroport` | Archi (`amenager_aeroport`) | ≤ 240 × 240, hauteur ≤ 64 | un seul ; après validation de la Reine |
 | `mine` | Pioche, Galène | ≤ 48 × 48 au sol, **toute la profondeur** sous la surface | entrée en surface comprise |
 | `ferme` | Sillon | ≤ 48 × 48 au sol, hauteur ≤ 16 | champs, rigoles, enclos ; grange par commande à Archi |
 | `telesiege` | Treuil | un couloir de 9 blocs de large par jambe de la ligne, du sol à 5 blocs au-dessus du câble, et la place du moteur derrière la roue (11 × 15) | créées par `tracer_telesiege` si tout passe les contrôles ; hors du plafond de zones du bot ; sans validation dans le territoire (Q24) |
@@ -1028,6 +1057,18 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 Positions nommées (`entrepot`, `base`, `mine-est`, `chantier-nord`…) créées par l'admin ou automatiquement
 (`chantier:<id>`, `mine:<id>`). Le modèle désigne les lieux par repère ; une coordonnée n'est acceptée que dans le
 territoire, et pour agir, que dans une zone du bot.
+
+### 12.6 Voyages d'Archi (décision de l'administratrice, 2026-12-24)
+Seule exception à « un bot ne sort jamais du territoire » : **Archi**, avec le privilège `teleport`, vers les
+destinations du réglage `amebots_voyages` (« Nom:x,z,rayon » ; par défaut Beauvallon, -1109,-519, 100 blocs). Elle y arrive
+par téléportation, se promène **à pied** dans le cercle, regarde et parle.
+- Elle n'y touche à rien : `garde.lua` refuse toute modification hors du territoire (inchangé), et là-bas aucun outil de
+  travail ne répond (`corps/voyage.lua`, PERMIS). Ni vol, ni noclip.
+- Elle entre dans les zones areas de l'administratrice, jamais dans celles d'un joueur, ni par un chemin qui y passe.
+- 30 minutes au plus ; `rentrer`, un renvoi, une quarantaine ou la perte du privilège la ramènent. Au redémarrage, elle
+  est à la base.
+- Un compte créé avant cette date reçoit le privilège au démarrage, **une seule fois** (`comptes.lua`, AJOUTES ; demande
+  de l'administratrice). Retiré ensuite par `/revoke`, il ne revient pas.
 
 ## 13. Observabilité (indispensable en headless)
 
@@ -1091,6 +1132,10 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_troupeau_espece_max` / `amebots_troupeau_max` | 8 / 24 | bêtes de Sillon par espèce / en tout |
 | `amebots_reverie` | 1200 | secondes entre deux rêveries d'un bot sans projet (§4.4) ; 0 : jamais |
 | `amebots_bilan` | 1800 | secondes entre deux bilans d'un bot (§4.4) ; 0 : jamais |
+| `amebots_vue`, `amebots_vue_heure`, `amebots_oeil` | oui, voir `settingtypes.txt` | la vue des bots, regards par heure et par bot, modèle qui regarde (§4.5) |
+| `amebots_enceintes` | oui | Inge commande d'office les murs de chaque usine à Archi |
+| `amebots_charte` | oui | Archi, cheffe de chantier (§7.10) |
+| `amebots_voyages` | voir `settingtypes.txt` | où Archi peut voyager (§12.6) |
 | `amebots_arbres_jour` | 12 | arbres sauvages qu'un bot peut abattre par jour réel (§7.9) ; 0 : jamais |
 | `amebots_dons_actifs` | true | interrupteur général des dons (plafonds par caractère : §10.6, champ `generosite:` des fiches) |
 | `amebots_journal_entrees` | 100 | décisions gardées par bot dans le journal (anneau) |

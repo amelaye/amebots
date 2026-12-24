@@ -243,29 +243,12 @@ function M.compiler(formes, limites)
 		local _, err = compile(c, f, etat)
 		if err then return nil, err end
 	end
-	-- « vide » : creuse dans les formes précédentes ; il ne reste que des blocs
-	for k, v in pairs(c.t) do if v[4] == "vide" then c.t[k] = nil end end
-	local noeuds = c.liste()
-	if #noeuds == 0 then return nil, "rien à construire" end
-	if #noeuds > max_volume then return nil, ("trop de blocs (%d, %d au plus)"):format(#noeuds, max_volume) end
-	-- recalé pour que le coin minimal soit en (0, ·, 0) ; ancre : où tombe le lieu demandé
-	local x0, z0, x1, z1, y1 = math.huge, math.huge, -math.huge, -math.huge, -math.huge
-	for _, n in ipairs(noeuds) do
-		x0, z0 = math.min(x0, n[1]), math.min(z0, n[3])
-		x1, z1, y1 = math.max(x1, n[1]), math.max(z1, n[3]), math.max(y1, n[2])
-	end
-	local meta = { fenetres = 0, lumieres = 0 }
-	for _, n in ipairs(noeuds) do
-		n[1], n[3] = n[1] - x0, n[3] - z0
-		if n[4] == "verre" then meta.fenetres = meta.fenetres + 1 end
-		if n[4] == "lumiere" then meta.lumieres = meta.lumieres + 1 end
-	end
+	local plan, err = commun.plan(c, max_volume)
+	if not plan then return nil, err end
 	-- murs : ceux de la dernière boîte (façades, débord du toit et raccord au sol de l'inspection)
-	local b = etat.boite
-	local murs = b and { x0 = b[1].x - x0, z0 = b[1].z - z0, x1 = b[2].x - x0, z1 = b[2].z - z0, y0 = b[1].y }
-	return { noeuds = noeuds, largeur = x1 - x0 + 1, profondeur = z1 - z0 + 1, etages = 1, hauteur = y1 + 2,
-		emprise = { x0 = 0, z0 = 0, x1 = x1 - x0, z1 = z1 - z0 }, ancre = { x = -x0, z = -z0 },
-		fondations = "dessous", murs = murs, meta = meta }
+	local b, a = etat.boite, plan.ancre
+	plan.murs = b and { x0 = b[1].x + a.x, z0 = b[1].z + a.z, x1 = b[2].x + a.x, z1 = b[2].z + a.z, y0 = b[1].y }
+	return plan
 end
 
 return M

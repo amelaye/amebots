@@ -41,7 +41,7 @@ end
 T.describe("conception : catalogue", function()
 	T.it("classement : blocs, toits et leurs formes, bois, verres, lumières ; ni meuble, ni glace, ni terrain", function()
 		local c = catalogue.construire(noms(), function(n) return DEFS[n] end,
-			function(n) return catalogue.formes_de(n, existe) ~= nil end, function(n) return n:find("lava") ~= nil end)
+			function(n) return catalogue.a_des_formes(n, existe) end, function(n) return n:find("lava") ~= nil end)
 		T.eq(table.concat(c.toits, ","), "default:brick", "seule la brique a pente et dalle")
 		T.eq(table.concat(c.blocs, ","), "default:brick,default:stone,default:wood")
 		T.eq(table.concat(c.bois, ","), "default:tree")
@@ -49,12 +49,22 @@ T.describe("conception : catalogue", function()
 		T.eq(table.concat(c.lumieres, ","), "default:meselamp", "une lampe qui ressemble à du verre reste une lumière")
 	end)
 
-	T.it("formes d'un matériau : pente moreblocks, dalle par son alias, rien pour un matériau sans formes", function()
-		local f = catalogue.formes_de("default:brick", existe)
-		T.eq(f.pente, "moreblocks:slope_brick")
-		T.eq(f.escalier, "stairs:stair_brick")
-		T.eq(f.dalle, "moreblocks:slab_brick", "l'alias donne le nom réel")
-		T.eq(catalogue.formes_de("default:wood", existe), nil)
+	T.it("choix selon le brief : tous les mods y passent, à parts mesurées, et la graine fait varier", function()
+		local index = { blocs = {}, toits = {}, bois = {}, verres = {}, lumieres = {} }
+		for i = 1, 60 do
+			table.insert(index.blocs, ("default:pierre%02d"):format(i))
+			table.insert(index.blocs, ("darkage:roche%02d"):format(i))
+			table.insert(index.blocs, ("bakedclay:terre%02d"):format(i))
+		end
+		table.insert(index.blocs, "technic:copper_plate")
+		local c = catalogue.choisir(index, "une usine steampunk", 1)
+		T.eq(#c.blocs, catalogue.QUOTAS.blocs)
+		T.contains(table.concat(c.blocs, " "), "technic:copper_plate", "le brief l'évoque")
+		local mods = {}
+		for _, n in ipairs(c.blocs) do local m = n:match("^%w+"); mods[m] = (mods[m] or 0) + 1 end
+		T.ok(mods.default <= 12 and mods.darkage >= 5 and mods.bakedclay >= 5, "aucun mod n'écrase les autres")
+		T.eq(table.concat(catalogue.choisir(index, "une usine steampunk", 1).blocs), table.concat(c.blocs))
+		T.ok(table.concat(catalogue.choisir(index, "une usine steampunk", 2).blocs) ~= table.concat(c.blocs))
 	end)
 end)
 
@@ -101,14 +111,15 @@ T.describe("conception : programme", function()
 		T.contains(avec(function(p) p.materiaux.toit = "default:chest" end), "une valeur parmi")
 		T.contains(avec(function(p) for i = 2, 7 do p.volumes[i] = p.volumes[1] end end), "6 au plus")
 		T.contains(avec(function(p) p.volumes[1].largeur = 40 end), "hors bornes")
-		T.contains(avec(function(p) p.volumes[1].toit.type = "dome" end), "une valeur parmi")
+		T.contains(avec(function(p) p.volumes[1].toit.type = "soucoupe" end), "une valeur parmi")
 		T.contains(avec(function(p) p.ornements[1].type = "catapulte" end), "une valeur parmi")
-		T.contains(avec(function(p) p.materiaux = nil end), "argument manquant")
+		T.contains(avec(function(p) p.ambiance = "baroque" end), "une valeur parmi")
+		T.contains(avec(function(p) p.volumes = nil end), "argument manquant")
 	end)
 end)
 
 T.describe("conception : compilateur", function()
-	local PALETTE = setmetatable({}, { __index = function(_, role) return "x:" .. role end })
+	local PALETTE = setmetatable({}, { __index = function(_, role) return "x:" .. (role:gsub("@.*$", "")) end })
 	local function compiler(nom)
 		local prog = assert(valider(FIXTURES[nom]))
 		return assert(conception.compiler(prog)), prog
@@ -148,11 +159,12 @@ T.describe("conception : compilateur", function()
 		local p = conception.palette({ base = "default:brick", mur = "default:wood", toit = "default:brick" },
 			{ porte = "doors:door_wood", lumiere_ext = "default:torch", toit_escalier = "R", toit_angle = "R",
 				toit_dalle = "R", appui = "R", marche = "R", poutre = "default:tree" },
-			function(n) return catalogue.formes_de(n, existe) end)
+			existe)
 		T.eq(p.mur2, "default:wood", "mur2 = mur s'il manque")
 		T.eq(p.toit_escalier, "moreblocks:slope_brick")
 		T.eq(p.toit_dalle, "moreblocks:slab_brick")
 		T.eq(p.marche, "stairs:stair_brick")
+		T.eq(p["toit@pente"], "moreblocks:slope_brick")
 		T.eq(p.porte, "doors:door_wood")
 	end)
 end)

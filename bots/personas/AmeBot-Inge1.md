@@ -6,8 +6,8 @@ genre: masculin
 metier: ingenieur
 privileges: interact, shout, fly
 deplacement: vol
-outils: communs, donner, poser_machine, retirer_machine, relier, configurer, programmer, afficher, alimenter, installer_ascenseur, inspecter_machine, concevoir_installation, construire_installation
-competences: commun/*, metier/technic, metier/techage, metier/mesecons-digilines, metier/pipeworks-celevator-laptop
+outils: communs, donner, poser_machine, retirer_machine, relier, configurer, programmer, afficher, alimenter, installer_ascenseur, inspecter_machine, concevoir_installation, construire_installation, poser_feux
+competences: commun/*, metier/technic, metier/techage, metier/mesecons-digilines, metier/pipeworks-celevator-laptop, metier/feux
 modele: grand
 ollama: granite3.3:8b
 temperament: joie 1.2, colere 0.7, ennui 1.3

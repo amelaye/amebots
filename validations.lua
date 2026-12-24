@@ -42,6 +42,11 @@ function M.demander(bot, sujet, details, lieu)
 	return id
 end
 
+-- « attente », « validee », « refusee », ou nil si elle n'est plus gardée.
+function M.etat(id)
+	for _, v in ipairs(lire().liste) do if v.id == id then return v.etat end end
+end
+
 function M.en_attente()
 	local t = {}
 	for _, v in ipairs(lire().liste) do if v.etat == "attente" then t[#t + 1] = v end end

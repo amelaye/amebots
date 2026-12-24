@@ -38,6 +38,24 @@ end
 
 -- Nom d'un modèle d'Ollama (réglage de l'administratrice) : « qwen3:4b », « hf.co/org/modele:Q4_K_M »… ; "" si vide,
 -- nil s'il est invalide.
+-- Destinations d'Archi : « Nom:x,z » ou « Nom:x,z,rayon », séparées par des points-virgules. Une entrée mal écrite est
+-- ignorée et signalée.
+function M.voyages(s, erreurs)
+	local t = {}
+	for item in (s or ""):gmatch("[^;]+") do
+		local nom, reste = item:match("^%s*([^:]-)%s*:%s*(.-)%s*$")
+		local n = {}
+		for v in (reste or ""):gmatch("[^,]+") do n[#n + 1] = tonumber(v) end
+		if nom and nom ~= "" and #nom <= 30 and #n >= 2 and math.abs(n[1]) < 30900 and math.abs(n[2]) < 30900 then
+			t[#t + 1] = { nom = nom, x = math.floor(n[1]), z = math.floor(n[2]), rayon = math.max(16, math.min(200, n[3]
+				or 100)) }
+		elseif item:match("%S") then
+			erreurs[#erreurs + 1] = "amebots_voyages : destination ignorée (Nom:x,z,rayon attendu)"
+		end
+	end
+	return t
+end
+
 function M.nom_de_modele(s)
 	s = (s or ""):match("^%s*(.-)%s*$")
 	if s == "" then return "" end
@@ -139,6 +157,12 @@ function M.lire(get)
 		malaises_max = borne(tonumber(get("amebots_malaises_max")) or 3, 1, 20),
 		annulation_jours = borne(tonumber(get("amebots_annulation_jours")) or 30, 1, 365),
 		territoire_areas = booleen(get("amebots_territoire_areas"), true),
+		voyages = M.voyages(get("amebots_voyages") or "Beauvallon:-1109,-519,100", erreurs),
+		enceintes = booleen(get("amebots_enceintes"), true),
+		charte = booleen(get("amebots_charte"), true),
+		vue = booleen(get("amebots_vue"), true),
+		vue_heure = math.floor(borne(tonumber(get("amebots_vue_heure")) or 4, 0, 60)),
+		oeil = M.nom_de_modele(get("amebots_oeil")) or "",
 		ollama_url = (get("amebots_ollama_url") or "http://127.0.0.1:11434"):gsub("/+$", ""),
 		modele_grand = modeles.grand,
 		modele_petit = modeles.petit,

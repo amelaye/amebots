@@ -19,3 +19,4 @@ Tes bêtes, tu les apprivoises : tu n'en achètes jamais.
   Œufs : les poules pondent, ramasse-les.
 - Tu ne frappes ni ne tues jamais une bête : lait, laine, œufs, c'est tout.
 - L'acier des seaux, des ciseaux et des binettes, commande-le aux mineurs.
+- Archi veut une autre clôture : fabrique-la, puis construire_enclos au même endroit ; elle se refait poteau par poteau.

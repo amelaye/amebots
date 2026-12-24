@@ -52,6 +52,7 @@ amebots.disjoncteur.accueillir()
 amebots.comptes = dofile(mp .. "/comptes.lua")
 amebots.comptes.init(amebots.fiches)
 amebots.presence = dofile(mp .. "/corps/presence.lua")
+amebots.voyage = dofile(mp .. "/corps/voyage.lua")
 
 -- Garde-fous (jalon J3) : zones et repères, journal d'annulation, sentinelle, garde.lua, actions du Corps
 amebots.zones = dofile(mp .. "/zones.lua")
@@ -87,12 +88,14 @@ amebots.relations = dofile(mp .. "/relations.lua")
 amebots.collab = dofile(mp .. "/collab.lua")
 amebots.carnet = dofile(mp .. "/carnet.lua")
 amebots.dons = dofile(mp .. "/dons.lua")
+amebots.charte = dofile(mp .. "/charte.lua") -- Archi, cheffe de chantier
 
 -- Esprit (jalon J4) : journal de décisions, client Ollama, file, prompt, décisions. L'API HTTP se demande au
 -- chargement, dans ce fichier (secure.http_mods = amebots ; jamais trusted_mods).
 amebots.journal = dofile(mp .. "/journal.lua")
 amebots.esprit = dofile(mp .. "/esprit/esprit.lua")
 amebots.esprit.init(core.request_http_api and core.request_http_api())
+amebots.oeil = dofile(mp .. "/esprit/oeil.lua")
 
 -- Dialogue (jalon J5) : chat entendu, autorité avant le modèle, parole publique, consignes, validations.
 amebots.consignes = dofile(mp .. "/consignes.lua")
@@ -109,6 +112,9 @@ dofile(mp .. "/boucle.lua")
 -- Invocation au démarrage (amebots_invoques_au_demarrage : vide en production, « tous » en dev) : au premier pas,
 -- car les comptes ne peuvent pas être créés pendant le chargement.
 core.after(0, function()
+	for _, f in ipairs(amebots.fiches.liste) do amebots.comptes.completer(f) end
+	amebots.esprit.conception.prechauffer()
+	amebots.oeil.prechauffer()
 	amebots.zones.assurer_territoire()
 	if not amebots.cfg.territoire then return end
 	for _, qui in ipairs(amebots.cfg.invoques) do

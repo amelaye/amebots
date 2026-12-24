@@ -46,6 +46,27 @@ amebots_marge_humains (Marge autour des humains) int 12 4 64
 # Aucun bot n'agit à moins de ce rayon (en blocs) du point d'apparition fixe (static_spawnpoint) s'il est défini.
 amebots_rayon_spawn (Rayon du spawn) int 200 0 5000
 
+# Où Archi peut voyager (elle seule, avec le privilège teleport) : « Nom:x,z,rayon », séparés par des points-virgules.
+# Elle s'y promène à pied et regarde ; elle n'y pose ni n'y creuse rien. Vide : aucun voyage.
+amebots_voyages (Voyages d'Archi) string Beauvallon:-1109,-519,100
+
+# Quand Inge a monté une usine (deux machines au moins), il en commande les murs à Archi, d'office.
+amebots_enceintes (Murs commandés pour chaque usine) bool true
+
+#    Archi est la cheffe de chantier : elle donne le ton de chaque quartier (clôtures, lumières, chemins, toits), les
+#    autres le suivent, et elle fait reprendre ce qui jure. Non : chacun bâtit comme il l'entend.
+amebots_charte (Archi, cheffe de chantier) bool true
+
+# La vue : le mod prend une « photo » de ce que fait un bot, et un modèle qui lit les images la regarde (il en faut un
+# parmi ceux des fiches, champ vue: oui ; Ollama 0.13.1 au moins pour ministral-3).
+amebots_vue (Les bots regardent leur travail) bool true
+
+# Regards par heure et par bot : lire une image est long sur un processeur.
+amebots_vue_heure (Regards par heure et par bot) int 4 0 60
+
+# Modèle qui regarde pour tous ceux dont le modèle ne voit pas (vide : le plus petit modèle de fiche qui voit).
+amebots_oeil (Modèle qui regarde pour les autres) string
+
 # Blocs posés ou creusés par seconde, par bot.
 amebots_blocs_par_seconde (Blocs par seconde) int 8 1 50
 

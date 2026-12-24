@@ -128,6 +128,19 @@ function M.est_cloture(nom)
 	return groupe(nom, "fence") > 0 and nom:find("fence", 1, true) ~= nil and not nom:find("rail", 1, true)
 		and not nom:find("gate", 1, true)
 end
+-- La clôture que veut la charte d'Archi ici (charte.lua), et sa mention pour un message ; ou nil, "".
+function M.cloture_voulue(lieu)
+	local nom = amebots.charte and amebots.charte.voulu(lieu, "cloture")
+	if not nom or not M.est_cloture(nom) then return nil, "" end
+	return nom, (" ; dans ce quartier, Archi veut : %s"):format(nom_de(nom))
+end
+-- Celle de la charte s'il y en a assez dans le sac, sinon la plus fournie.
+function M.choisir_cloture(bot, lieu, besoin)
+	local voulue = M.cloture_voulue(lieu)
+	local n = voulue and M.sac(bot)[voulue] or 0
+	if voulue and n >= besoin then return voulue, n end
+	return M.choisir(bot, M.est_cloture)
+end
 function M.est_portillon(nom) return nom:find("^doors:gate_.*_closed$") ~= nil end
 
 -- Compte rendu de fin d'une tâche de ferme : la phrase, plus la dernière étape sautée.
@@ -420,16 +433,18 @@ M.defs = {
 			end
 			-- la clôture, si le sac a de quoi la faire toute (contre les bêtes ; un champ sans clôture pousse aussi)
 			local note = ""
-			local bois, nb = M.choisir(bot, M.est_cloture)
 			local porte = M.choisir(bot, M.est_portillon)
-			local cl, pente = ferme.cloture(tour, function(x, z) -- le sol une fois aplani
+			local function aplani(x, z) -- le sol une fois aplani
 				if x >= r.x0 and x <= r.x1 and z >= r.z0 and z <= r.z1 then return y end
 				return sol(x, z)
-			end, bois, porte)
+			end
+			local bois, nb = M.choisir_cloture(bot, c, (ferme.cloture(tour, aplani) or { clotures = 0 }).clotures)
+			local cl, pente = ferme.cloture(tour, aplani, bois, porte)
 			if cl and bois and porte and nb >= cl.clotures then
 				for _, e in ipairs(cl.etapes) do etapes[#etapes + 1] = e end
 			else
 				note = cl and (" ; sans clôture : il faudrait %d clôtures et un portillon"):format(cl.clotures)
+					.. select(2, M.cloture_voulue(c))
 					or (" ; sans clôture : " .. tostring(pente))
 			end
 			amebots.taches.lancer(bot, "champ", etapes, M.fin(fini, function(ok, t)

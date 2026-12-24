@@ -76,4 +76,30 @@ function M.entree(c, px, auvent)
 	return 2
 end
 
+-- Un plan à partir de cases posées en coordonnées libres : le « vide » creuse, le coin minimal vient en (0, ·, 0),
+-- l'ancre dit où tombe le lieu demandé, les fenêtres et les lumières sont comptées. volume : blocs au plus. Renvoie le
+-- plan, ou nil, raison.
+function M.plan(c, volume)
+	-- « vide » : creuse dans les formes précédentes ; il ne reste que des blocs
+	for k, v in pairs(c.t) do if v[4] == "vide" then c.t[k] = nil end end
+	local noeuds = c.liste()
+	if #noeuds == 0 then return nil, "rien à construire" end
+	if #noeuds > volume then return nil, ("trop de blocs (%d, %d au plus)"):format(#noeuds, volume) end
+	-- recalé pour que le coin minimal soit en (0, ·, 0) ; ancre : où tombe le lieu demandé
+	local x0, z0, x1, z1, y1 = math.huge, math.huge, -math.huge, -math.huge, -math.huge
+	for _, n in ipairs(noeuds) do
+		x0, z0 = math.min(x0, n[1]), math.min(z0, n[3])
+		x1, z1, y1 = math.max(x1, n[1]), math.max(z1, n[3]), math.max(y1, n[2])
+	end
+	local meta = { fenetres = 0, lumieres = 0 }
+	for _, n in ipairs(noeuds) do
+		n[1], n[3] = n[1] - x0, n[3] - z0
+		if n[4] == "verre" then meta.fenetres = meta.fenetres + 1 end
+		if n[4] == "lumiere" then meta.lumieres = meta.lumieres + 1 end
+	end
+	return { noeuds = noeuds, largeur = x1 - x0 + 1, profondeur = z1 - z0 + 1, etages = 1, hauteur = y1 + 2,
+		emprise = { x0 = 0, z0 = 0, x1 = x1 - x0, z1 = z1 - z0 }, ancre = { x = -x0, z = -z0 },
+		fondations = "dessous", meta = meta }
+end
+
 return M

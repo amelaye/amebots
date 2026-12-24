@@ -11,7 +11,7 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 
 | Bot | Surnom | Métier | Privilèges | Modèle (gabarit) |
 |---|---|---|---|---|
-| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions | défaut + `give`, `fly`, `noclip` | `ministral-3:8b` (grand) |
+| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions, usines, routes, aéroport | défaut + `give`, `fly`, `noclip`, `teleport` | `ministral-3:8b` (grand) |
 | AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | `granite3.3:8b` (grand) |
 | AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | `phi4-mini:3.8b` (petit) |
 | AmeBot-Miner1 | Pioche | mineur (pioche et Digtron) | défaut | `llama3.2:3b` (petit) |
@@ -22,7 +22,8 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 Territoire des AmeBots : x -5637 → -4596, z 6228 → 7389, profondeur illimitée, vide de constructions de joueurs ;
 mise en service sur un carré d'essai de 200 × 200 au centre (x -5216 → -5017, z 6709 → 6908) ; tracés de train
 libres à l'intérieur ; le territoire **appartient aux bots** (zone areas à leur nom : les humains n'y construisent
-pas) ; un bot n'en sort jamais (demi-tour à la frontière) (`docs/SPEC.md` §12). **Autonomes** : sans instruction, Archi peut fonder une ville que les sept
+pas) ; un bot n'en sort jamais (demi-tour à la frontière), sauf Archi en voyage, qui regarde sans rien toucher
+(`docs/SPEC.md` §12, §12.6). **Autonomes** : sans instruction, Archi peut fonder une ville que les sept
 remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
 test avant la production.
 
@@ -32,7 +33,8 @@ autorité, langue, secret), J6 (Archi : plans, construction, conception généra
 unified_inventory, recettes, fabriquer, savoir des blocs, jeter), J7 (mineurs : mine, fonte, Digtron), J7b (Sillon :
 champs, bêtes, garde-manger, soins), J8 (commandes entre bots, livraisons, projets, rêverie et leçons, dons), J9
 (Inge : machines, installations, ascenseur), J9c (techage : vapeur, électricité, tubes, hydrogène), J9b (Treuil :
-télésièges, objets portés et utilisés) et J10 (le Chef : lignes de train) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
+télésièges, objets portés et utilisés), J10 (le Chef : lignes de train) et J10a (Archi : coupes de moreblocks,
+intérieurs, vue, voyages, usines, routes, aéroport, cheffe de chantier) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
@@ -86,7 +88,8 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
    rouge (`/stop <bot>`, `/stop tous`, admin et confiance), signalement par les joueurs (alerte seulement), annulation
    large, alertes. Elles ne passent jamais par le modèle ; une quarantaine n'est levée que par l'administratrice.
 7. **Comptes des bots** : privilèges accordés uniquement aux comptes `AmeBot-*`, déclarés dans leur fiche, appliqués à
-   la création ; ensuite `/grant` et `/revoke` de l'administratrice font foi et sont vérifiés à chaque usage. Mot de
+   la création (ce qu'une fiche déclare de nouveau : donné une fois au démarrage) ; ensuite `/grant` et `/revoke` de
+   l'administratrice font foi et sont vérifiés à chaque usage. Mot de
    passe aléatoire jamais stocké ni journalisé ; tout nom commençant par `AmeBot-` (casse ignorée) est **refusé à la
    connexion** — sinon un humain hériterait de `give`, `noclip` ou `train_admin`. Aucun privilège n'est accordé à un
    humain, jamais. Un privilège donné à un bot par un **mod** (et non par un `/grant` de l'administratrice) est
@@ -143,8 +146,10 @@ amebots/                   -- le dépôt EST le mod
     telesiege.lua          --   télésièges de Treuil : carnet des lignes, étapes, moteur, sièges, veille (SPEC §10.6)
     voie.lua               --   lignes du Chef : carnet, pose des rails, trains, veille (ils freinent) (SPEC §10.6)
     objets.lua             --   objets portés et utilisés : effets reproduits sans toucher aux privilèges (SPEC §3.8)
+    voyage.lua             --   voyages d'Archi hors du territoire : à pied, sans rien toucher (SPEC §12.6)
     carte.lua              --   forceload borné, emerge
     taches.lua             --   machine à états, tâches = programmes d'étapes, budgets par pas
+  rendu.lua                -- la « photo » d'un endroit ou d'un plan (logique pure ; SPEC §4.5)
   garde.lua                -- garde-fous (territoire, zones, protection, marges, listes, budgets), jeton, journal
   annulation.lua           -- journal d'annulation (mod storage) ; SEUL module qui écrit directement le monde
   sentinelle.lua           -- soupape indépendante : jetons, on_placenode/on_dignode, contrôle après étape et cycle Digtron
@@ -158,6 +163,7 @@ amebots/                   -- le dépôt EST le mod
     decision.lua           --   schéma JSON, validation, une seule réparation
     memoire.lua            --   conversation entendue, souvenirs, consignes
     generatif.lua          --   appels longs, un à la fois, après toute décision : conception, rêverie, bilan
+    oeil.lua               --   la vue : photo, modèle qui regarde, recul après un ouvrage (SPEC §4.5)
     vie.lua                --   vie propre : rêverie (projets), bilan (leçons) (SPEC §4.4)
   dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique
   causerie.lua             -- causeries entre bots : qui en a envie, à qui, de quoi (SPEC §6.7) ; parole seule
@@ -168,12 +174,14 @@ amebots/                   -- le dépôt EST le mod
   carnet.lua               -- carnet de chaque bot : projets, envies, savoir-faire, leçons (SPEC §4.4, §7.4, §7.9)
   dons.lua                 -- dons aux joueurs : générosité, plafonds, jamais Archi (SPEC §10.6)
   ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
+  charte.lua               -- Archi, cheffe de chantier : le ton de chaque quartier, ce qui jure, le suivi (SPEC §7.10)
   humeur.lua               -- émotions simulées : naissent de faits, s'estompent, colorent le ton et la bulle (SPEC §7.7)
   relations.lua            -- ce que chaque bot ressent pour chaque autre : amitié, amour, chamaillerie… (SPEC §7.8)
   sante.lua                -- points de vie des bots, dégâts, soins par la nourriture, malaise (SPEC §7.6)
   outils/                  -- implémentation des outils de docs/OUTILS.md (communs, savoir, collab, bois, construction,
                            --   conception, machines, rail, mine, ferme, télésièges)
-  plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes,
+  plans/                   -- compilateurs (conceptions : coupes de moreblocks, façades, toits, ornements, intérieurs ; usines, routes,
+                           --   aéroport ; plan de ville), générateurs paramétriques (maison, tour…), formes,
                            --   mine, tunnelier, ferme (champs, clôtures, plafonds du troupeau), machines (catalogue,
                            --   familles de nœuds, techage), réseaux (tracé des câbles, fils et tubes)
   lignes.lua               -- compilateur des lignes de train : tracé, profil, ouvrages, gares, commandes ATC ; pur

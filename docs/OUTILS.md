@@ -81,6 +81,8 @@ une cible de déplacement (pas de filature).
 | `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette : refusé s'il n'est pas de son métier), `lieu`, `largeur`, `profondeur` 4–48 | ouvre une zone de travail centrée sur le lieu, protégée à son nom ; en hauteur, de 4 sous le lieu au plafond du type (une **mine** : du fond du monde à 8 au-dessus du lieu, l'entrée) ; repère « type:numéro » | tous les contrôles de `zones.refus_ouverture` : taille du type (SPEC §12.2), territoire, marge des humains, spawn, chevauchement, plafond de zones | instant |
 | `fermer_zone` | `zone` (numéro) | ferme une de **ses** zones (jamais la base, jamais celle d'un autre), et son repère | refus pendant une tâche en cours | instant |
 | `observer` | `rayon` 4–16 | description : biome, relief, nœuds notables **visibles**, bots et joueurs proches, zones protégées proches, repères | instant |
+| `regarder` | `lieu`, `question` ≤ 120 car. | prend du recul et **voit** l'endroit : photo faite par le mod, lue par un modèle qui voit (SPEC §4.5) ; réponse : ce qui se voit, ce qui est bien, ce qui est à reprendre, note sur 10 | lecture seule ; `amebots_vue_heure` regards par heure ; dans le territoire, ou en voyage | tâche |
+| `pelleter` | | aide à aplanir le grand terrain commun (aéroport) : prend une parcelle de 12 × 12, puis la suivante, un quart d'heure durant | proposé seulement tant qu'un terrain est ouvert ; bots invités par Archi ; sans `give`, seulement une parcelle dont il a la terre ; terrain naturel seulement | tâche |
 | `inventaire` | — | contenu résumé : chaque objet sous le nom qu'un joueur voit en jeu (traduit s'il existe une traduction), quantités, objets portés, outil en main et usure | instant |
 | `jeter` | `objet` (identifiant ou nom en jeu d'un objet du sac), `quantite` 1–9999 (défaut : tout) | **détruit** l'objet, comme la poubelle d'unified_inventory ; **jamais posé au sol** (un joueur pourrait le ramasser : Archi « donnerait » ses fournitures, SPEC §10.6) ; quand et quoi jeter : au modèle de le décider, l'état montre « Sac : n/32 cases » (« presque plein » à 2 cases près) ; nom ambigu → les candidats | instant |
 | `chercher_recette` | `objet` (nom en jeu, en français ou en anglais, ou identifiant), `sens` (recette, usages ; défaut recette) | comme le guide d'unified_inventory : **recette** = 3 recettes au plus (celles qu'il indexe, types des mods compris : four, machines ; sinon celles du moteur), type en français, ingrédients comptés, groupes expliqués avec deux exemples, et pour l'établi ce qui manque dans l'inventaire (« tu as tout : fabriquer ») ; sans recette, d'où il vient (comme `chercher_savoir`) ; **usages** = 15 objets au plus qu'on fabrique avec lui ; nom ambigu → les candidats, à préciser | instant |
@@ -117,7 +119,16 @@ une cible de déplacement (pas de filature).
 | `concevoir_batiment` | `brief` ≤ 300 car. (intention : usage, ambiance, style ou « nouveau »), `lieu`, `largeur`, `profondeur` 7–32 | **appel génératif** dédié (plusieurs minutes, après toute décision plus urgente) : le modèle écrit un programme architectural (§5.3) avec les matériaux d'un catalogue de nœuds réels ; validé, compilé, noté sur 20 par les mesures ; gardé dans son carnet (§5.5) ; renvoie le numéro de la conception, son emprise, sa note et ses défauts | grammaire imposée ; emprise compilée ≤ 32 et ≤ demande + 4 ; matériaux du catalogue seulement ; aucun bloc touché |
 | `construire_conception` | `conception` (numéro du carnet), `lieu`, `orientation` | recompile la conception et la construit | comme `construire_plan` |
 | `concevoir_ville` | `brief` ≤ 300 car. (caractère, ambiance), `lieu`, `cote` 48–`amebots_ville_cote_max` | **appel de conception** : le modèle écrit un programme urbain (§5.4) ; compilé en plan de ville (rues, parcelles) ; fonde la ville et sa zone (SPEC §7.5) | une seule ville à la fois ; terrain étudié ; marge des humains ; sans validation dans le territoire (Q20) |
-| `creer_style` | `nom` ≤ 24 car., `materiaux` (rôle → nœud du catalogue, mêmes rôles que §5.3) | compose une palette nommée, gardée dans son carnet ; `construire_plan` et `construire_formes` la prennent par `style_carnet` | nœuds du catalogue seulement (donc réels, hors liste noire et mods cachés) ; 10 styles au plus |
+| `creer_style` | `nom` ≤ 24 car., `inspiration` (une ambiance connue), `materiaux` (rôle → n'importe quel bloc du serveur) | compose une ambiance à elle, gardée dans son carnet ; les conceptions la prennent par son nom, `construire_plan` et `construire_formes` par `style_carnet` | chaque bloc doit convenir à son rôle (plein, façonné, ses pentes pour un toit) ; liste noire et mods cachés exclus ; 24 ambiances, la moins aimée part |
+| `retenir_avis` | `conception`, `aime` (oui/non), `pourquoi` ≤ 80 car. | note ce que la Reine ou un ami dit d'un bâtiment : sa note et celle de son ambiance montent ou descendent, et l'avis est relu à la conception suivante | son carnet seulement |
+| `batir_enceinte` | `lieu` (`installation:N`), `modele`, `ambiance`, `portail` (façade), `brief` | bâtit une usine autour des machines d'un collègue (§5.7) | dans une zone où elle est invitée ; aucune case d'une machine ni d'un câble n'est prise ; mêmes garde-fous qu'un chantier |
+| `tracer_route` | `nom`, `de`, `vers`, `type` (rue, avenue, chemin) | une route droite de 8 à 96 blocs (§5.8), et ses carrefours | zone `route` ouverte par l'outil ; ni lac, ni bâtiment en travers ; 6 blocs de déblai ou de remblai au plus |
+| `amenager_aeroport` | `operation` (proposer, batir, voir), `taille` (international, aerodrome), `lieu`, `ambiance` | un aéroport par étapes (§5.9) | **validation de la Reine** avant le premier bloc ; un seul |
+| `voyager` | `destination` (réglage `amebots_voyages`) | téléportation hors du territoire, pour regarder (§5.6) | privilège `teleport` vérifié à l'usage et tant que dure le voyage |
+| `se_promener` | | en voyage : va voir à pied un bâtiment qu'elle ne connaît pas, l'étudie, en retient l'ambiance | lecture seule ; jamais chez un joueur |
+| `donner_le_ton` | `nom`, `lieu`, `rayon` 16–160, `ambiance` (des siennes), `partage` (abords, toits, complet), `intention` | donne ou change la charte d'un quartier (§5.10) | dans le territoire ; 8 quartiers au plus |
+| `tour_de_chantier` | `lieu` | ce que chacun bâtit dans ce quartier, ce qui jure, ce que l'œil a noté | lecture seule |
+| `diriger` | `a`, `lieu`, `consigne` | ordre de chantier à un collègue : une commande de travaux acceptée d'office s'il a le droit de travailler là | 6 par heure, 2 en cours par bot ; aucun droit de plus pour l'autre, qui peut dire non |
 | `terrasser` | `lieu`, `largeur`, `profondeur` 3–32, `niveau` (−3..+3 par rapport au sol au lieu demandé) | aplanit le rectangle centré sur le lieu : au-dessus du niveau, le terrain naturel est creusé de haut en bas (arbres compris, sur 16 blocs) ; dessous, remblai avec ce que donne le sol dominant (terre pour de l'herbe), pris dans son sac puis ses fournitures | tâche ; rectangle dans ses zones de travail, loin des humains ; **1 024 blocs** au plus ; refus d'avance si un liquide ou autre chose que du terrain est dans le volume ; sac plein → le bloc n'est pas creusé (rien n'est jeté par terre) |
 | `construire_plan` | `plan`, `style` ou `style_carnet`, `largeur`, `profondeur`, `hauteur` (étages 1–4), `lieu`, `orientation`, `options` | génère et construit un bâtiment paramétrique ; renvoie l'identifiant du chantier | côtés ≤ `amebots_cote_max_chantier` sans validation ; style du carnet absent → refus |
 | `construire_formes` | `formes` (liste ≤ 30), `style` ou `style_carnet`, `lieu`, `orientation` | construction libre par formes simples (§5.2) ; pour un détail ou une retouche | volume total plafonné, palette du style |
@@ -179,23 +190,35 @@ dans le carnet (« fais autre chose »). Exemple :
   caché (`amebots_mods_caches`). Ici seulement des identifiants sont acceptés, car le schéma n'en laisse passer
   aucun autre. Les formes (pentes, angles, dalles, marches, appuis) sont tirées du toit, de l'accent et de la base ;
   les rôles absents (porte, lumières dehors, clôture, plantes) viennent du style `rustique`.
-- `volumes` : 1 à 6 ; `x`, `z` (centre, −12..12), `largeur`, `profondeur` 5–17 (ramenées à un nombre impair),
-  `etages` 1–4, `hauteur_etage` 4–5, `ouvert` (rez-de-chaussée ouvert entre ses poteaux : halle, pavillon),
-  `toit` (`type` : `deux_pans`, `croupe`, `pagode`, `plat` ; `sens` `x`/`z` ; `debord` 0–2), `ouvertures` ≤ 8
-  (`facade` : `sud`, `nord`, `est`, `ouest` ; `type` : `porte`, `fenetres`, `arcades` ; `position` : `centre`,
+- `volumes` : 1 à 6 ; `x`, `z` (centre, −14..14), `largeur`, `profondeur` 5–27 (ramenées à un nombre impair),
+  `etages` 1–7, `hauteur_etage` 4–6 (12 pour une halle d'un étage), `plan` (rectangle, rond), `facade` (travees,
+  arcades, colombages, haussmann, brique, balcons, industrielle, steampunk, verriere, beton, futuriste), `fenetres`
+  (droite, arc, fente, bandeau), `ouvert` (rez-de-chaussée ouvert entre ses poteaux : halle, pavillon),
+  `toit` (`type` : `deux_pans`, `croupe`, `demi_croupe`, `mansarde`, `pagode`, `fleche`, `appentis`, `sheds`,
+  `quinconce`, `voute`, `dome`, `plat` ; `sens` `x`/`z` ; `pente` ; `verriere` ; `debord` 0–2), `ouvertures` ≤ 8
+  (`facade` : `sud`, `nord`, `est`, `ouest` ; `type` : `porte`, `portail`, `fenetres`, `arcades` ; `position` : `centre`,
   `gauche`, `droite` ; `etage` : `rdc`, `etages`, `tous`). Le volume 1 est le corps principal : sans porte
   demandée (et s'il n'est pas ouvert), il en reçoit une au sud.
-- `ornements` ≤ 12 : `cheminee`, `tourelle`, `balcon` (2 étages au moins), `portique`, `corniche`, `lanterne`,
-  `jardinieres`, `auvent` ; `volume` (numéro 1–6), `facade`.
+- `ambiance` : un livre de départ (`palettes.lua`) ou une ambiance de son carnet ; `materiaux` : ce qu'elle y change ;
+  `nom_ambiance` : le nom de ce qu'elle invente, gardé au carnet avec la note du bâtiment.
+- `ornements` ≤ 12 (`volume`, `facade`, `position`) : `lucarnes`, `cheminee`, `tourelle`, `clocheton`, `balcon`,
+  `oriel`, `porche`, `portique`, `auvent`, `corniche`, `lanterne`, `jardinieres` ; industrie : `cheminee_usine`,
+  `engrenage`, `tuyaux`, `lanterneau`, `quai`, `passerelle`, `silo`, `chateau_eau`, `reacteur`, `tour_refroidissement`.
 - `abords` ≤ 8, autour du volume 1 : `chemin`, `lanternes`, `haie`, `jardin`, `cloture`, `banc` ; `cote`.
-- `interieur` ≤ 200 car. : gardé dans le carnet pour `decorer` (pas encore compilé).
-- Compilation **déterministe** en formes (§5.2), avec les principes de `build-design` : soubassement, bandeaux,
-  chaînages d'angle, travées de 5 blocs au plus (4 pour un volume ouvert) séparées de pilastres,
-  fenêtres centrées dans chaque travée avec appui, porte encadrée avec marche et param2 tourné vers la rue, toits qui
-  débordent, une lumière au plafond de chaque étage. 6 000 blocs au plus ; emprise compilée (abords compris) ≤ 32
-  et ≤ la demande + 4, sinon refus. La conception est **notée sur 20 avant toute construction** par les mesures
-  d'`inspecter_chantier` (trop de matériaux, mur plat, façade sans fenêtre, pas de lumière dehors, pas d'abords) ;
-  la note et les défauts sont rendus au modèle.
+- `interieur` ≤ 200 car. : gardé dans le carnet. `pieces` ≤ 12 (`usage` : salon, cuisine, chambre, salle_de_bain, bureau,
+  bibliotheque, atelier, taverne, boutique, laboratoire, entree, attente) : distribuées étage par étage ; sans rien, un
+  logement ordinaire. `plans/interieurs.lua` cloisonne les longs étages et meuble chaque pièce avec homedecor,
+  ma_pops_furniture, xdecor, lrfurn, computers : adossé aux murs, autour d'une table, posé sur un comptoir ; jamais devant
+  une porte, un passage ou un escalier, rien de haut devant une fenêtre. Un mod absent : le meuble manque, c'est tout.
+- Compilation **déterministe** (`plans/conception.lua`) : façades en relief (`plans/facades.lua` : pilastres, appuis,
+  volets, corniches en demi-blocs, arcs), toits (`plans/toits.lua` : arêtiers et noues trouvés tout seuls, lucarnes),
+  ouvrages (`plans/ornements.lua`), escaliers intérieurs, lampes. Un sculpteur (`plans/coupes.lua`) choisit pour chaque
+  case la coupe de moreblocks et son sens, parmi 24, qui épousent la forme voulue ; un matériau sans pentes se rabat
+  sur des escaliers, puis sur le bloc entier. 8 000 blocs au plus ; emprise ≤ 32 et ≤ la demande + 4.
+- **Note sur 20 avant toute construction** (relief, coupes, matériaux, murs plats, façades aveugles, abords), puis
+  **regard** d'Archi sur le dessin de son plan (SPEC §4.5) : la moyenne des deux fait la note du carnet.
+- Chantier : rangée par rangée, par carrés de 5 × 5 ; ce qui pend dans le vide s'appuie sur une motte de terre, reprise
+  à la fin de la rangée (astuce de l'administratrice).
 
 ### 5.4 Programme urbain (sortie de l'appel `concevoir_ville`, SPEC §7.5)
 ```json
@@ -221,10 +244,51 @@ dans le carnet (« fais autre chose »). Exemple :
 
 ### 5.5 Carnet d'Archi
 Gardé en mod storage (`carnet:<bot>`), lu par `outils/conception.lua` : **20 conceptions** au plus (programme validé,
-brief, emprise, note estimée ; quand il est plein, la moins bien notée puis la plus ancienne part) et **10 styles**
-(`creer_style`). Les numéros de conception ne sont jamais réutilisés. Un chantier de conception garde son numéro et
+brief, emprise, note estimée ; quand il est plein, la moins bien notée puis la plus ancienne part) et **24 ambiances**
+(`creer_style`, `nom_ambiance`, voyages), et les 40 derniers bâtiments étudiés en voyage. Les numéros de conception ne sont jamais réutilisés. Un chantier de conception garde son numéro et
 son programme : `inspecter_chantier` le recompile avec sa palette. Une conception se construit autant de fois qu'Archi
 le veut, à des lieux et orientations différents.
+
+### 5.6 Voyages (SPEC §12.6)
+`voyager` puis `se_promener`, autant de fois qu'elle veut, puis `rentrer` (30 minutes au plus). Étudier un bâtiment :
+le mod lit ses blocs (le plus haut de chaque colonne : le toit ; le pied : la base ; le reste : murs et accent), en fait
+une ambiance (« Beauvallon 3 »), et son œil dit ce qui le rend beau. Les cinq dernières visites sont relues à chaque
+conception.
+
+### 5.7 Enceintes d'usine (`plans/usines.lua`, `outils/enceinte.lua`)
+Inge finit une installation de deux machines au moins : il commande ses murs à Archi, d'office (`amebots_enceintes`).
+Elle accepte (la voilà invitée dans son atelier), puis `batir_enceinte`. Modèles : `filature` (toit en quinconce),
+`steampunk`, `centrale`, `verriere`, `manufacture`, `laboratoire`, `hangar`, ou `invention` : son propre programme, ramené
+aux mesures de la halle. La graine (le lieu) fait varier toit, ouvrages et décors. Halle : deux blocs libres autour des
+machines, trois au-dessus, portail de plain-pied. Un câble qui sort traverse le mur. Refus si un panneau solaire, un
+détecteur de jour ou une flamme se trouve au milieu. La commande est finie avec les murs.
+
+### 5.8 Routes et feux (`plans/routes.lua`, `outils/routes.lua` ; mod streets)
+Chaussée d'asphalte, axe et rives peints, trottoirs, lampadaires ; le niveau suit le terrain, une marche de deux
+demi-pentes tous les trois blocs au plus. Une route qui en croise une autre s'y raccorde à sa hauteur : carrefour nu,
+passages piétons, un poteau par angle, boîtiers digilines sous la chaussée, repère `carrefour:N`, et les feux sont
+commandés à Inge (`poser_feux`, §6).
+
+### 5.9 Aéroport (`plans/aeroport.lua`, `outils/aeroport.lua`)
+D'un seul niveau, bâti étape par étape (chacune est un chantier). Deux tailles :
+- `international` (224 × 184 blocs, 20 étapes, 69 000 blocs environ) : deux pistes parallèles de 224 blocs (15 de large,
+  seuils, zones de toucher, balises, PAPI d'airutils, manche à air), un taxiway chacune ; trois terminaux différents (nef de
+  verre, dents de scie, rotonde) avec leur jetée et leurs passerelles, reliés par des galeries ; tour de contrôle ;
+  avenue, dépose-minute et parking ; côté nord, deux grands hangars (JU-52 : 29 d'ouverture), cinq hangars de deux PA
+  (13 d'ouverture : un PA-28 fait 12 d'envergure), caserne ;
+- `aerodrome` (128 × 76, 9 étapes) : une piste, un grand hangar, trois hangars de PA, une tour, une aérogare.
+`proposer` cherche, à 320 blocs à la ronde, la place qui demande le moins de terre à remuer, et demande l'accord de la
+Reine. Le premier `batir` ouvre le **terrassement à plusieurs** (`outils/terrassement.lua`) : Archi invite les bots
+présents, chacun prend des parcelles (`pelleter`), la terre des bosses comble les creux, Archi remblaie où elle manque.
+Terrain plat, `batir` fait ensuite une étape à la fois.
+
+### 5.10 Cheffe de chantier (`charte.lua`, `outils/cheffe.lua`, SPEC §7.10)
+Une **charte** par quartier : une ambiance d'Archi, un partage, une intention. Matériaux partagés : `abords` (clôtures,
+lumières, chemins, haies, pied des murs), `toits` (les toits aussi), `complet` (murs, accents et poutres aussi). Sans
+charte, le premier bâtiment d'un coin donne le ton de ses abords (rayon 64).
+Appliquée par le Lua : bâtiments et enceintes d'Archi, pentes et dalles comprises ; clôtures de Sillon (s'il en a assez,
+sinon le message dit laquelle prendre) ; ouvrages du Chef, en bois ou en pierre. Un aéroport garde sa propre ambiance.
+Lue par tous : une ligne d'état dans le prompt, et l'œil note l'accord avec le quartier.
 
 ## 6. Inge — AmeBot-Inge1 (ingénieur)
 
@@ -244,6 +308,7 @@ Jalons J9 et J9c (techage), écrits dans `outils/machines.lua`. Partout, « sa m
 | `inspecter_machine` | `lieu` | ses machines à 16 blocs : position, état, courant, contenu | aucun bloc touché |
 | `concevoir_installation` | `brief` ≤ 300 car. (but : « éclairer la base la nuit »), `lieu`, `filiere` (technic, techage : celles du serveur) | **appel de conception** : le modèle compose une installation ; compilée sur place, bilan d'énergie calculé ; renvoie l'id et ce qui manque | ≤ 12 éléments, ≤ 16 liaisons ; catalogue seulement ; plafond de machines ; pas de code |
 | `construire_installation` | `installation` (id), `orientation` | pose et relie l'installation compilée, règle et programme ; repère `installation:<id>` | comme `poser_machine` et `relier` ; tout le matériel dans le sac avant la première pose |
+| `poser_feux` | `carrefour` (numéro) | monte les quatre feux de streets d'un carrefour d'Archi (canaux a, b, c, d) et son contrôleur LTC-4000E, réglé en minuterie | feux et contrôleur dans son sac ; dans la zone de la route, où la commande d'Archi l'invite |
 
 Catalogue (`plans/machines.lua` : rôle → nœud réel ; un rôle n'est proposé que si son nœud existe sur le serveur) :
 - technic, basse tension : `generateur` (200 EU), `panneau_solaire`, `centrale_solaire`, `poste_commutation`,
@@ -371,7 +436,7 @@ acier existe pour les matériaux tendres).
 | `semer` | `champ`, `culture` (graine ou légume, nom en jeu ou identifiant) | sème case par case (vraie pose), arrache les mauvaises herbes, relaboure une terre redevenue sèche | graines dans le sac ; pas les plantes à tuteur (haricot, raisin, cacao) |
 | `recolter` | `champ` | récolte ce qui est mûr, replante aussitôt | son champ |
 | `soigner` | `a` (bot) | porte à manger à un collègue blessé, avec ce que le sac contient, jusqu'à 20/20 | seulement là où Sillon a le droit d'aller (la base, ses zones) : un mineur blessé au fond de sa mine se soigne au garde-manger en rentrant |
-| `construire_enclos` | `lieu`, `largeur`, `profondeur` 5–16, `espece` | clôture et portillon (fermé : Sillon enjambe, les bêtes non), qui suivent le terrain (3 blocs d'écart au plus ; chaque poteau dépasse le sol de ses voisins) ; dit combien de bêtes sauvages sont dedans ; renvoie le numéro de l'enclos (repère `enclos:<n>`) | zone `ferme` ; refus si une bête d'autrui est dans le pré, si le tracé rencontre un arbre, de l'eau ou une construction ; clôtures (d'une seule sorte) et portillon dans le sac |
+| `construire_enclos` | `lieu`, `largeur`, `profondeur` 5–16, `espece` | sur un enclos ou un champ à lui : refait la clôture avec celle du quartier (charte d'Archi), poteau par poteau, bêtes dedans ; ailleurs : clôture et portillon (fermé : Sillon enjambe, les bêtes non), qui suivent le terrain (3 blocs d'écart au plus ; chaque poteau dépasse le sol de ses voisins) ; dit combien de bêtes sauvages sont dedans ; renvoie le numéro de l'enclos (repère `enclos:<n>`) | zone `ferme` ; refus si une bête d'autrui est dans le pré, si le tracé rencontre un arbre, de l'eau ou une construction ; clôtures (d'une seule sorte) et portillon dans le sac |
 | `apprivoiser` | `espece` (vache, mouton, poule, lapin, phacochere), `rayon` 8–32 (défaut 16) | nourrit la bête **sauvage** adulte la plus proche jusqu'à l'apprivoiser (8 repas, 4 pour un lapin), deux par appel au plus ; les bêtes choisies l'attendent sur place, le temps de la tâche | dans ses zones, loin des humains ; jamais une bête qui a un maître, ni une bête apprivoisée sans maître connu ; plafonds du troupeau ; assez de nourriture dans le sac |
 | `conduire` | `espece`, `enclos` | va chercher ses bêtes restées dehors (à 16 blocs, quatre au plus) ; chacune suit ses pas jusque dans l'enclos | ses bêtes seulement (`owner` = lui) ; elles sont relâchées si la tâche est coupée |
 | `nourrir_betes` | `enclos`, `reproduire` (oui/non) | sans `reproduire` : un repas chacune, jamais celui qui leur ferait chercher un partenaire ; avec : deux couples au plus, nourris puis menés côte à côte, et les petits comptés | plafonds (SPEC §10.6) ; 5 minutes de repos entre deux petits ; **mobs_redo ne fait naître un petit que si un vrai joueur est dans les parages**, sauf les moutons : l'outil le dit et ne gaspille pas la nourriture |
@@ -433,6 +498,9 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | communs (§4) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `etudier_terrain`, `terrasser`, `construire_plan`, `construire_formes`, `concevoir_batiment`, `construire_conception`, `creer_style`, `decorer`, `inspecter_chantier`, `demolir_chantier`, `concevoir_ville` | ✓ | | | | | | |
+| `pelleter` (terrain commun ouvert) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `retenir_avis`, `batir_enceinte`, `tracer_route`, `amenager_aeroport`, `voyager`, `se_promener`, `donner_le_ton`, `tour_de_chantier`, `diriger` | ✓ | | | | | | |
+| `poser_feux` | | ✓ | | | | | |
 | `se_fournir` | ✓ (`give`) | | | | | | |
 | `donner` (§4.1) | ✗ (refus) | ✓ modérée | ✓ rare | ✓ rare | ✓ généreuse | ✓ généreuse | ✓ rare |
 | `poser_machine`, `retirer_machine`, `relier`, `configurer`, `programmer`, `afficher`, `alimenter`, `installer_ascenseur`, `inspecter_machine`, `concevoir_installation`, `construire_installation` | | ✓ | | | | | |

@@ -27,9 +27,17 @@ local telesieges = dofile(mp .. "/outils/telesieges.lua")
 local rail = dofile(mp .. "/outils/rail.lua")
 local vie = dofile(mp .. "/esprit/vie.lua")
 conception.init(construction)
+local enceinte = dofile(mp .. "/outils/enceinte.lua").init(conception, construction)
+local routes = dofile(mp .. "/outils/routes.lua").init(construction)
+local terrassement = dofile(mp .. "/outils/terrassement.lua").init(construction)
+local aeroport = dofile(mp .. "/outils/aeroport.lua").init(construction, conception, routes, terrassement)
+local voyages = dofile(mp .. "/outils/voyage.lua").init(conception)
+local cheffe = dofile(mp .. "/outils/cheffe.lua").init(conception)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
-local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif,
+local M = { enceinte = enceinte, aeroport = aeroport, terrassement = terrassement, ollama = ollama,
+	prompt = prompt, memoire = memoire,
+	decision = decision, generatif = generatif,
 	vie = vie, conception = conception, bois = bois, ateliers = ateliers,
 	telesieges = telesieges, rail = rail }
 vie.init(M)
@@ -89,7 +97,8 @@ function M.outils(fiche)
 	local voulus = {}
 	for _, o in ipairs(fiche.outils) do voulus[o] = true end
 	local t = { liste = {}, defs = {} }
-	for _, famille in ipairs({ communs, savoir, collab, bois }) do -- outils communs (« communs » dans la fiche : tous)
+	-- outils communs (« communs » dans la fiche : tous)
+	for _, famille in ipairs({ communs, savoir, collab, bois, terrassement }) do
 		if famille == savoir then savoir.preparer_defs() end
 		for _, nom in ipairs(famille.liste) do
 			if (voulus.communs or voulus[nom]) and (not famille.disponible or famille.disponible()) then
@@ -99,11 +108,12 @@ function M.outils(fiche)
 		end
 	end
 	-- de métier
-	for _, famille in ipairs({ construction, conception, ateliers, mine, digtron, ferme, elevage, telesieges, rail,
+	for _, famille in ipairs({ construction, conception, enceinte, routes, routes.feux, aeroport, voyages, cheffe,
+		ateliers, mine, digtron, ferme, elevage, telesieges, rail,
 			collab.dons }) do
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (not famille.disponible or famille.disponible()) then
-				if famille == conception or famille == ateliers then famille.preparer_defs() end
+				if famille == ateliers then famille.preparer_defs() end
 				t.liste[#t.liste + 1] = nom
 				t.defs[nom] = famille.defs[nom]
 			end
@@ -165,7 +175,10 @@ local function etat_texte(nom)
 		t[#t + 1] = ("Position : %s%s."):format(core.pos_to_string(p),
 			proche and (", à %d blocs du repère « %s »"):format(math.floor(d + 0.5), proche) or "")
 		local z = amebots.zones.zone_de_travail(nom, p)
-		t[#t + 1] = z and ("Tu es dans ta zone %d (%s)."):format(z.id, z.type) or "Tu es hors de tes zones."
+		local v = amebots.voyage.visite(nom)
+		t[#t + 1] = v and ("Tu es en voyage à %s : à pied, sans rien toucher ; rentrer pour revenir."):format(v.nom)
+			or z and ("Tu es dans ta zone %d (%s)."):format(z.id, z.type) or "Tu es hors de tes zones."
+		if not v and amebots.charte then t[#t + 1] = amebots.charte.etat(nom, p) end -- le ton donné par Archi
 	end
 	t[#t + 1] = ("Santé : %d/20."):format(amebots.sante.pv(nom))
 	local mods = prompt.mods_metier(amebots.fiches.par_nom[nom])
@@ -209,7 +222,7 @@ M.etat_texte = etat_texte -- l'état tel que le modèle le lit (tests, /amebots 
 -- fois moins : sinon un projet qui se fait à l'établi s'arrêtait en route (constaté au J8, scénario `vie_propre`).
 local ENCHAINES_MAX, POIDS = 9, 3
 local PRODUIT = { fabriquer = true, commander = true, repondre_commande = true, livrer = true, projet = true,
-	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true }
+	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true, donner_le_ton = true, diriger = true }
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
 
@@ -320,6 +333,13 @@ function M.executer(nom, d, entree, meta)
 	local executer = perche and function()
 		return { ok = false, resume = "tu es assis sur un siège, en l'air : attends d'être redescendu", duree = "instant" }
 	end or def.executer
+	local v = amebots.voyage.visite(nom)
+	if v and not amebots.voyage.PERMIS[outil] then
+		executer = function()
+			return { ok = false, resume = ("tu es en voyage à %s : regarde, promène-toi, et rentre avant de travailler"):format(
+				v.nom), duree = "instant" }
+		end
+	end
 	local r = executer(nom, d.action.args, function(ok, raison)
 		if b(nom).generation ~= gen then return end
 		e.occupe = nil
@@ -597,6 +617,7 @@ function M.pas()
 		if not a then break end
 		envoyer(a)
 	end
+	generatif.perimer(t)
 	-- appels génératifs : seulement quand aucune décision n'attend, jamais sous un serveur qui peine
 	if not lag and not veille then
 		for _, fiche in ipairs(amebots.fiches.liste) do -- rêverie et bilan (J8)

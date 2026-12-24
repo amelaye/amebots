@@ -374,6 +374,21 @@ function sous.commandes(_, _, args)
 	return true, #t > 0 and table.concat(t, "\n") or S("Aucune commande.")
 end
 
+-- Chartes des quartiers d'Archi (SPEC §7.10). Tout le monde lit ; l'administratrice seule efface.
+function sous.charte(nom, statut, args)
+	local id = args:match("^effacer%s+(%d+)$")
+	if id then
+		if statut ~= "ADMIN" then return false, S("Seule l'administratrice efface une charte.") end
+		if not amebots.charte.effacer(tonumber(id)) then return false, S("Pas de charte n° @1.", id) end
+		core.log("action", ("[amebots] charte %s effacée par %s"):format(id, nom))
+		return true, S("Effacé.")
+	elseif args ~= "" then
+		return false, S("Usage : /amebots charte [effacer <numéro>]")
+	end
+	local t = amebots.charte.registre()
+	return true, #t > 0 and table.concat(t, "\n") or S("Aucune charte.")
+end
+
 -- Demandes de validation (SPEC §9.6).
 function sous.validations()
 	local t = {}
@@ -401,7 +416,7 @@ local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous
 	.. "repere <nom> <x,y,z> | repere retirer <nom> | repere liste | annuler <bot> <minutes> | "
 	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
 	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | liens [bot] | oublie <bot> | "
-	.. "carnet <bot> [effacer <numéro>] | commandes [bot] | "
+	.. "carnet <bot> [effacer <numéro>] | commandes [bot] | charte [effacer <numéro>] | "
 	.. "validations | valider <id> | refuser <id> [raison]")
 
 -- Pause d'un bot (aussi par les mots-clés d'arrêt du chat, dialogue.lua).

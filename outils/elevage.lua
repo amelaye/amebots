@@ -88,20 +88,72 @@ M.liste = { "construire_enclos", "apprivoiser", "conduire", "nourrir_betes", "re
 local ESPECE = { type = "enum", valeurs = ferme.ESPECES, requis = true }
 local ENCLOS = { type = "number", min = 1, max = 1000000, requis = true }
 
+-- L'enclos ou le champ à lui qui contient ce point, ou nil.
+local function a_lui_ici(bot, c)
+	for _, sorte in ipairs({ "enclos", "champs" }) do
+		for _, f in ipairs(F.fiches(bot, sorte)) do
+			if c.x >= f.r.x0 and c.x <= f.r.x1 and c.z >= f.r.z0 and c.z <= f.r.z1 then return f end
+		end
+	end
+end
+
+-- Refaire sa clôture avec celle du quartier (charte d'Archi, SPEC §7.10) : poteau par poteau, jamais plus d'un trou à
+-- la fois, les bêtes restent dedans. Seulement les poteaux qu'il a posés.
+local function refaire(bot, f, c, fini)
+	local voulue = F.cloture_voulue(c)
+	if not voulue then return F.refus("c'est déjà clos, et Archi n'a pas donné de ton à ce quartier") end
+	local r, l = f.r, {}
+	local a, b = { x = r.x0 - 1, y = f.y - 4, z = r.z0 - 1 }, { x = r.x1 + 1, y = f.y + 6, z = r.z1 + 1 }
+	core.load_area(a, b)
+	local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
+	for k in pairs(amebots.annulation.siens(bot, a, b, cle)) do
+		local x, y, z = k:match("^(-?%d+),(-?%d+),(-?%d+)$")
+		local p = { x = tonumber(x), y = tonumber(y), z = tonumber(z) }
+		local nom = F.lire(p.x, p.y, p.z)
+		if nom and nom ~= voulue and F.est_cloture(nom) then l[#l + 1] = p end
+	end
+	if #l == 0 then return F.refus("ta clôture est déjà celle du quartier") end
+	local n = F.sac(bot)[voulue] or 0
+	if n < #l then
+		return F.refus(("il te faut %d × %s pour la refaire (tu en as %d)"):format(#l, F.nom_de(voulue), n))
+	end
+	table.sort(l, function(u, v) -- en faisant le tour, de bas en haut
+		if u.x ~= v.x then return u.x < v.x end
+		if u.z ~= v.z then return u.z < v.z end
+		return u.y < v.y
+	end)
+	local etapes = {}
+	for _, p in ipairs(l) do
+		local pied = p.y
+		while F.est_cloture(F.lire(p.x, pied - 1, p.z) or "") do pied = pied - 1 end
+		local depuis = { x = math.max(r.x0 + 1, math.min(r.x1 - 1, p.x)), y = pied,
+			z = math.max(r.z0 + 1, math.min(r.z1 - 1, p.z)) }
+		etapes[#etapes + 1] = { op = "creuser", pos = p, depuis = depuis }
+		etapes[#etapes + 1] = { op = "placer", pos = p, nom = voulue, depuis = depuis }
+	end
+	lancer(bot, "refaire_cloture", r, f.y, etapes, F.fin(fini, function(ok)
+		return ok and ("clôture refaite : %d × %s, comme le quartier"):format(#l, F.nom_de(voulue)) or nil
+	end))
+	return { ok = true, duree = "tache", resume = ("tu refais ta clôture, poteau par poteau (%d)"):format(#l) }
+end
+
 M.defs = {
 	construire_enclos = {
 		args = { lieu = { type = "lieu", requis = true },
 			largeur = { type = "number", min = 5, max = ferme.COTE_MAX, requis = true },
 			profondeur = { type = "number", min = 5, max = ferme.COTE_MAX, requis = true }, espece = ESPECE },
-		ligne = "construire_enclos(lieu, largeur, profondeur 5–16, espece) — clôturer un pré, bêtes sauvages dedans ou non",
+		ligne = "construire_enclos(lieu, largeur, profondeur 5–16, espece) — clôturer un pré ; chez toi : refaire la clôture",
 		executer = function(bot, args, fini)
 			local c, raison = communs.lieu(bot, args.lieu)
 			if not c then return F.refus(raison) end
 			c = vector.round(c)
+			local mien = a_lui_ici(bot, c)
+			if mien then return refaire(bot, mien, c, fini) end
 			local r = terrain.rectangle(c.x, c.z, math.floor(args.largeur), math.floor(args.profondeur))
 			local sol = F.sols(r, c.y)
-			local bois, nb = F.choisir(bot, F.est_cloture)
 			local porte = F.choisir(bot, F.est_portillon)
+			local besoin = (ferme.cloture(r, sol) or { clotures = 0 }).clotures
+			local bois, nb = F.choisir_cloture(bot, c, besoin)
 			local plan, pourquoi, ecart = ferme.cloture(r, sol, bois, porte)
 			if not plan then
 				return F.refus(pourquoi == "pente" and ("terrain trop en pente (%d blocs d'écart)"):format(ecart)
@@ -126,7 +178,7 @@ M.defs = {
 			if deja then return F.refus("ça empiète sur " .. deja) end
 			if not porte or not bois or nb < plan.clotures then
 				return F.refus(("il te faut %d clôtures de la même sorte (tu en as %d) et un portillon (%s)"):format(
-					plan.clotures, nb, porte and "tu l'as" or "il te manque"))
+					plan.clotures, nb, porte and "tu l'as" or "il te manque") .. select(2, F.cloture_voulue(c)))
 			end
 			local y = sol(c.x, c.z)
 			local recensement = amebots.betes.recenser(bot, { r = r, y = y, suite = function(betes, t)

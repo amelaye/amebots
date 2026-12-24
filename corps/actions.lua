@@ -53,7 +53,8 @@ function M.placer(bot, pos, objet, param2, attendu, sur)
 	local def = core.registered_items[objet]
 	local pointe = { type = "node", under = sur and { x = pos.x, y = pos.y - 1, z = pos.z } or pos, above = pos }
 	local oriente = param2 and (def.paramtype2 == "facedir" or def.paramtype2 == "4dir"
-		or def.paramtype2 == "wallmounted") and core.get_item_group(objet, "door") == 0
+		or def.paramtype2 == "wallmounted" or def.paramtype2 == "colorwallmounted") and core.get_item_group(objet,
+			"door") == 0
 	local reste
 	if oriente then
 		reste = core.item_place_node(pile, faux, pointe, param2)

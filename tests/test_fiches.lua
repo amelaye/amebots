@@ -32,7 +32,7 @@ T.describe("fiches des bots", function()
 	T.it("champs : privilèges en liste, couleur sans guillemets, phrases « occupé » FR et EN", function()
 		local archi = tout.par_nom["AmeBot-Builder1"]
 		T.eq(archi.surnom, "Archi")
-		T.eq(table.concat(archi.privileges, ","), "interact,shout,give,fly,noclip")
+		T.eq(table.concat(archi.privileges, ","), "interact,shout,give,fly,noclip,teleport")
 		T.eq(archi.couleur, "#E8A33D")
 		T.ok(#archi.occupe >= 3 and #archi.occupe_en >= 3, "phrases occupé")
 		T.contains(archi.sections.Voix, "Tu es AmeBot-Builder1")

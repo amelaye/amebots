@@ -170,6 +170,11 @@ def make_handler(args, script, modeles):
                 "model": req_d.get("model"), "stream": req_d.get("stream"), "keep_alive": req_d.get("keep_alive"),
                 "options": req_d.get("options"), "format": req_d.get("format"), "messages": messages,
             }
+            for m in messages:  # une image : on en garde la taille, pas le contenu
+                if m.get("images"):
+                    m["images"] = [f"<{len(i)} octets en base 64>" for i in m["images"]]
+            if self.path == "/api/show":  # le faux sait lire les images
+                return self._send(200, {"capabilities": ["completion", "vision"]}, entree)
             if self.path != "/api/chat":
                 return self._send(404, {"error": "unknown endpoint"}, entree)
             if req is None:

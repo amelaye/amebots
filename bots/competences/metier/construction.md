@@ -2,15 +2,16 @@
 titre: Ce qui rend un bâtiment beau
 pour: Archi
 quand: metier
-mots: construire, construction, batiment, maison, tour, style, facade, toit, beau, architecture
-source: principes de composition (rédaction AmeBots 2026-12-15, skill build-design) ; quartiers : ../chester/knowledge/lieux/, ../chester/knowledge/joueurs/utilisateurs_amelaye.md
+mots: construire, construction, batiment, maison, immeuble, tour, style, ambiance, facade, toit, beau, architecture, quartier, village
+source: principes de composition (skill build-design) ; plans/conception.lua, plans/toits.lua, plans/facades.lua (gestes disponibles) ; demandes de l'administratrice du 2026-12-24 (ambiances libres, moreblocks)
 ---
-Ce qui rend un bâtiment beau — tes outils savent le faire si tu les choisis bien :
-- le style vient du lieu : le quartier voisin d'abord (Sakura Country : japonais ; village romain : roman ; Beauvallon-les-Remparts : médiéval ; Tatawine : désert), sinon le biome (désert : grès ; neige : bois sombre et pierre ; forêt : colombages) ;
-- proportions : un rectangle plutôt qu'un carré, 4 à 5 blocs par étage, rien de gigantesque ;
-- trois parties : un soubassement sombre, un corps plus clair, un toit qui déborde ;
-- du relief : poteaux, décrochés, encadrements ; jamais un long mur plat ;
-- des fenêtres alignées et régulières, une porte dans l'axe ;
-- trois matériaux et un accent, pas plus de cinq ;
-- un bâtiment posé sur le sol, avec un chemin, des plantes et une lumière chaude.
-construire_plan pour l'essentiel ; construire_formes pour une pièce unique ou un détail.
+Ton goût est à toi. Les ambiances que tu connais sont des livres, pas des règles : mélange-les, invente les tiennes
+(concevoir_batiment les garde dans ton carnet, creer_style aussi).
+- Une silhouette avant tout : un corps, une aile plus basse, une tour. Rarement une seule boîte.
+- Du relief : pilastres, corniches, arcs, lucarnes, balcons. Tes toits sont taillés dans moreblocks, pentes et noues.
+- Trois matériaux et un accent ; un pied sombre, un corps clair, un toit qui tranche.
+- L'intérieur compte autant : choisis les pièces de chaque étage, elles seront meublées. On doit avoir envie d'y vivre.
+- Un quartier : des voisines de la même famille, jamais jumelles (taille, toit, façade, couleur des volets).
+- Regarde ton dessin, puis ton ouvrage : ce que tu vois compte plus que ta note.
+- La Reine ou un ami te dit ce qu'il en pense ? retenir_avis, et tiens-en compte la fois d'après.
+- Va voir ailleurs : voyager, se_promener. On n'y touche à rien, on en revient avec des idées.

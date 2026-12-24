@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 11
+local PARTIES = 12
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -4364,6 +4364,14 @@ do
 		sans_souci("annulation")
 		next_step()
 	end)
+end
+
+partie(12)
+if PARTIE == 12 then -- « make itest » (un seul monde) la saute : ses mods changeraient celui des autres étapes
+	assert(loadfile(core.get_modpath("amebots_itest") .. "/archi.lua"))({ check = check, step = step, wait_for = wait_for,
+		tape = tape, plain = plain, faire = faire, outils_de = outils_de, pos_de = pos_de, poser_corps = poser_corps,
+		exporter = exporter, ARCHI = ARCHI, INGE = INGE, PIOCHE = PIOCHE,
+		SILLON = SILLON })
 end
 
 partie(nil)

@@ -34,12 +34,49 @@ local function privileges(fiche)
 	return p
 end
 
+-- Privilèges ajoutés à une fiche après la création des comptes : { [bot] = { [privilège] = true } }. Un compte d'avant
+-- ne dit pas s'il lui manque parce qu'il est nouveau ou parce que l'administratrice l'a retiré : seuls ceux-ci se
+-- donnent.
+local AJOUTES = { ["AmeBot-Builder1"] = { teleport = true } } -- voyages d'Archi, administratrice, 2026-12-24
+local function cle_declares(nom) return "privs_declares:" .. nom end
+local function noter_declares(fiche)
+	amebots.stockage:set_string(cle_declares(fiche.nom), table.concat(fiche.privileges, ","))
+end
+
 function M.appliquer(fiche)
 	en_application[fiche.nom] = true
 	core.set_player_privs(fiche.nom, privileges(fiche))
 	en_application[fiche.nom] = nil
 	core.log("action", ("[amebots] privilèges de %s : %s"):format(fiche.nom,
 		core.privs_to_string(core.get_player_privs(fiche.nom), ", ")))
+end
+
+-- Donne à un compte existant ce que sa fiche déclare de nouveau, UNE fois (demande de l'administratrice) :
+-- ce qu'elle retire ensuite par /revoke ne revient jamais. Renvoie la liste donnée.
+function M.completer(fiche)
+	if not core.get_auth_handler().get_auth(fiche.nom) then return {} end
+	local lu, deja, donnes = amebots.stockage:get_string(cle_declares(fiche.nom)), {}, {}
+	if lu == "" then
+		for _, p in ipairs(fiche.privileges) do deja[p] = not (AJOUTES[fiche.nom] or {})[p] end
+	else
+		for p in lu:gmatch("[^,]+") do deja[p] = true end
+	end
+	local privs = core.get_player_privs(fiche.nom)
+	for _, p in ipairs(fiche.privileges) do
+		if not deja[p] and core.registered_privileges[p] and not privs[p] then
+			privs[p] = true
+			donnes[#donnes + 1] = p
+		end
+	end
+	if #donnes > 0 then
+		en_application[fiche.nom] = true
+		core.set_player_privs(fiche.nom, privs)
+		en_application[fiche.nom] = nil
+		core.log("action", ("[amebots] %s reçoit ce que sa fiche déclare de nouveau : %s"):format(fiche.nom,
+			table.concat(donnes, ", ")))
+	end
+	noter_declares(fiche)
+	return donnes
 end
 
 -- Crée le compte s'il n'existe pas. Interdit pendant le chargement des mods (« Calling this function during script
@@ -50,6 +87,7 @@ function M.assurer(fiche)
 	auth.create_auth(fiche.nom, core.get_password_hash(fiche.nom, mot_de_passe()))
 	core.log("action", "[amebots] compte créé : " .. fiche.nom)
 	M.appliquer(fiche)
+	noter_declares(fiche)
 	return true
 end
 

@@ -32,6 +32,7 @@ core.register_globalstep(function(dtime)
 	if not amebots.cfg.actif then return end
 	amebots.deplacement.pas(dtime) -- seulement les bots en route
 	amebots.taches.pas(dtime) -- seulement les bots en tâche (construction…)
+	amebots.oeil.pas() -- une tranche de la photo en cours, s'il y en a une
 	tenir()
 	amebots.telesiege.pas() -- la carte d'une ligne en marche, avant que ses sièges n'avancent
 	acc_sante = acc_sante + dtime
@@ -48,6 +49,7 @@ core.register_globalstep(function(dtime)
 	depuis_purge = depuis_purge + acc
 	acc = 0
 	amebots.presence.entretenir()
+	amebots.voyage.veiller()
 	amebots.sentinelle.nettoyer()
 	amebots.esprit.pas()
 	if depuis_sauvegarde >= 60 then

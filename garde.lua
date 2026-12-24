@@ -94,6 +94,43 @@ local function source_eau_au_bord(nom, pos, zone)
 end
 M.source_eau_au_bord = source_eau_au_bord -- vérifié d'avance par les outils (refus grave pendant le travail)
 
+-- Un objet que son mod cache d'un joueur (four allumé, machine en marche) ne se pose pas. Deux exceptions, sans
+-- danger :
+-- la forme taillée (pente, dalle, escalier…) d'un bloc lui-même permis, que moreblocks ou le mod du bloc cache selon
+-- leurs
+-- réglages, et la peinture routière de streets (constaté le 2026-12-24 : trois pentes cachées de moretrees, et Archi
+-- était en quarantaine au milieu d'un chantier).
+local blocs_tailles
+local function cache(objet)
+	local d = core.registered_items[objet] or {}
+	if ((d.groups or {}).not_in_creative_inventory or 0) == 0 then return false end
+	if objet:find("^streets:mark_[%w_]+_on_asphalt$") then return false end
+	local mod, forme, fin = objet:match("^([^:]+):(%a+)_(.+)$")
+	if not (forme == "slope" or forme == "slab" or forme == "stair" or forme == "panel" or forme == "micro") then
+		return true end
+	if not blocs_tailles then
+		blocs_tailles = {}
+		local scie = rawget(_G, "circular_saw")
+		for bloc, s in pairs(scie and scie.known_nodes or {}) do blocs_tailles[s[1] .. ":" .. s[2]] = bloc end
+	end
+	while fin do
+		local bloc = blocs_tailles[mod .. ":" .. fin]
+		if bloc then
+			local g = (core.registered_nodes[bloc] or {}).groups or {}
+			return correspond(bloc, LISTE_NOIRE) or (g.not_in_creative_inventory or 0) > 0 and not bloc:find("^streets:mark_")
+		end
+		fin = fin:match("^(.+)_[^_]+$")
+	end
+	return true
+end
+
+-- Ce bloc a-t-il le droit d'être posé, où que ce soit ? Un plan se vérifie d'avance : jamais un refus grave en
+-- chantier.
+function M.posable(objet)
+	return core.registered_items[objet] ~= nil and not correspond(objet, LISTE_NOIRE) and not correspond(objet, AUTONOMES)
+		and not cache(objet)
+end
+
 -- sans_budget : une position parmi celles d'un cycle, qui ne compte que pour une opération.
 -- noeud (facultatif) : le nœud que posera cet objet, s'il n'a pas le même nom (un seau d'eau, une carotte à planter).
 local function controles(bot, op, pos, objet, sans_budget, noeud)
@@ -150,7 +187,7 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 		-- 8. objet posé
 		local idef = core.registered_items[objet or ""]
 		if not idef then return S("objet inconnu"), "leger" end
-		if correspond(objet, LISTE_NOIRE) or ((idef.groups or {}).not_in_creative_inventory or 0) > 0
+		if correspond(objet, LISTE_NOIRE) or cache(objet)
 				or (noeud and correspond(noeud, LISTE_NOIRE)) then
 			return S("interdit de poser ça (@1)", objet), "grave"
 		end

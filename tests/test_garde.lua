@@ -24,7 +24,8 @@ T.describe("zones (logique pure)", function()
 	T.it("tailles par type ; une mine n'a pas de hauteur maximale", function()
 		T.ok(z.taille_ok("chantier", { x = 0, y = 0, z = 0 }, { x = 31, y = 31, z = 31 }))
 		T.ok(not z.taille_ok("chantier", { x = 0, y = 0, z = 0 }, { x = 32, y = 5, z = 5 }))
-		T.ok(not z.taille_ok("atelier", { x = 0, y = 0, z = 0 }, { x = 5, y = 16, z = 5 }))
+		T.ok(z.taille_ok("atelier", { x = 0, y = 0, z = 0 }, { x = 31, y = 31, z = 31 }), "une usine et sa cheminée")
+		T.ok(not z.taille_ok("atelier", { x = 0, y = 0, z = 0 }, { x = 5, y = 32, z = 5 }))
 		T.ok(z.taille_ok("mine", { x = 0, y = -30000, z = 0 }, { x = 47, y = 10, z = 47 }))
 		T.ok(not z.taille_ok("inconnu", { x = 0, y = 0, z = 0 }, { x = 1, y = 1, z = 1 }))
 	end)
@@ -36,7 +37,7 @@ T.describe("zones (logique pure)", function()
 			table.sort(t)
 			return table.concat(t, ",")
 		end
-		T.eq(types("AmeBot-Builder1"), "base,bois,chantier")
+		T.eq(types("AmeBot-Builder1"), "aeroport,base,bois,chantier,route")
 		T.eq(types("AmeBot-Inge1"), "atelier,base,bois")
 		T.eq(types("AmeBot-Miner1"), "base,bois,mine")
 		T.eq(types("AmeBot-Fermier1"), "base,bois,cueillette,ferme")
@@ -135,5 +136,31 @@ T.describe("journal d'annulation (docs/SPEC.md §10.4)", function()
 		T.eq(amebots.annulation.pose_par("AmeBot-Miner1", P), e, "relu avant de juger")
 		la, chargee = "default:wood", false
 		T.eq(amebots.annulation.pose_par("AmeBot-Miner1", P), nil, "quelqu'un l'a changé")
+	end)
+end)
+
+T.describe("objets cachés de l'inventaire créatif", function()
+	T.it("une pente d'un bloc permis et la peinture routière passent ; le reste, non (quarantaine du 2026-12-24)",
+		function()
+		T.env({ settings = { amebots_territoire = "-48,-48,48,48" } })
+		local function noeud(nom, cache)
+			core.registered_nodes[nom] = { groups = { cracky = 3, not_in_creative_inventory = cache and 1 or nil } }
+			core.registered_items[nom] = core.registered_nodes[nom]
+		end
+		_G.circular_saw = { known_nodes = { ["moretrees:spruce_planks"] = { "moretrees", "spruce_planks" },
+			["secret:bloc"] = { "secret", "bloc" } } }
+		noeud("moretrees:spruce_planks")
+		noeud("moretrees:slope_spruce_planks_outer_half", true)
+		noeud("secret:bloc", true)
+		noeud("secret:slope_bloc", true)
+		noeud("streets:mark_solid_white_stripe_on_asphalt", true)
+		noeud("default:furnace_active", true)
+		local g = amebots.garde
+		T.ok(g.posable("moretrees:slope_spruce_planks_outer_half"))
+		T.ok(g.posable("streets:mark_solid_white_stripe_on_asphalt"))
+		T.ok(not g.posable("secret:slope_bloc"), "la pente d'un bloc caché reste cachée")
+		T.ok(not g.posable("default:furnace_active"))
+		T.ok(not g.posable("default:lava_source"))
+		_G.circular_saw = nil
 	end)
 end)

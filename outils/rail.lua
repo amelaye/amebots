@@ -212,6 +212,12 @@ local ENDROIT = { type = "enum", valeurs = { "depart", "arrivee", "gare1", "gare
 local ENDROIT_REQUIS = { type = "enum", valeurs = ENDROIT.valeurs, requis = true }
 local LIEU = { type = "lieu", requis = true }
 
+-- Pierre ou bois : ce qui va avec le quartier d'Archi (charte.lua) au départ de la ligne.
+local function style_du_quartier(pos)
+	local pied = amebots.charte and amebots.charte.voulu(pos, "base")
+	return pied and core.get_item_group(pied, "wood") + core.get_item_group(pied, "tree") > 0 and "bois" or "pierre"
+end
+
 M.liste = { "tracer_ligne", "poser_voie", "poser_element", "retirer_element", "mettre_en_service", "programmer_atc",
 	"programmer_luaatc", "inspecter_ligne" }
 
@@ -233,7 +239,8 @@ M.defs = {
 			lancer(bot, "tracer_ligne", { { op = "tracer", pos = p.a, a = p.a, b = p.b, nom = nom, faire = etape_tracer,
 				deux = (args.trains or 1) >= 2,
 				options = { vitesse = math.floor(args.vitesse or 8), passages = math.floor(args.gares or 0),
-					style = args.style or "pierre", nom = function(o) return core.registered_aliases[o] or o end } } }, fini,
+					style = args.style or style_du_quartier(p.a),
+					nom = function(o) return core.registered_aliases[o] or o end } } }, fini,
 				function(t) return resume(bot, t.ligne, p.remarques) end)
 			return tache("tu étudies le terrain et tu cherches le meilleur tracé")
 		end,

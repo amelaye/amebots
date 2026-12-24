@@ -19,7 +19,10 @@ local PLANS = {}
 for _, nom in ipairs({ "maison", "tour", "kiosque", "fontaine", "jardin" }) do
 	PLANS[nom] = dofile(mp .. "/plans/" .. nom .. ".lua")
 end
+local CARRE = 5             -- côté des carrés de travail (M.ranger)
+local PORTEE_CARRE = 4.4 -- celle des actions est de 4,5 : les coins d'un carré sont au bord
 local FOURNITURES_HEURE = 4000 -- objets reçus par heure au plus (SPEC §10.6 : plafond horaire)
+local FOURNITURES_CHANTIER = 20000 -- et pour poser des plans validés (deux grands bâtiments par heure)
 local PENTE_MAX = 4            -- écart de hauteur du terrain sous le bâtiment, au-delà : terrasser d'abord
 local RUE = { [0] = { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } } -- facedir -> (x, z) : d'où une porte se pose
 local VOLUME_TERRASSEMENT = 1024 -- blocs creusés et remblayés par terrassement, au plus (docs/OUTILS.md §5)
@@ -36,6 +39,13 @@ local function reel(nom)
 	local cible = core.registered_aliases[nom]
 	if cible and rawget(core.registered_items, cible) then return cible end
 	return rawget(core.registered_items, nom) and nom or nil
+end
+
+-- Sous quel mod et quel nom la scie circulaire de moreblocks range les formes d'un matériau (ou nil).
+function M.scie(nom)
+	local scie = rawget(_G, "circular_saw")
+	local s = scie and scie.known_nodes and scie.known_nodes[nom]
+	if s then return s[1], s[2] end
 end
 
 local function lire_noeud(x, y, z)
@@ -95,10 +105,12 @@ end
 
 -- Fournitures --------------------------------------------------------------------------------------------------------
 local recus = {} -- [bot] = { t0, n } : compte horaire
+local recus_chantier = {} -- le même, pour les blocs d'un plan
 
 -- Donne au bot `quantite` × `objet` (privilège give vérifié à l'usage, liste noire des garde-fous, plafond horaire).
 -- Les fournitures sont comptées à part (amebots.stockage « fournitures ») : jamais livrables (SPEC §10.6).
-function M.fournir(bot, objet, quantite)
+-- chantier : pour un plan validé (volume borné), compté à part de ce qu'elle se donne elle-même.
+function M.fournir(bot, objet, quantite, chantier)
 	objet = reel(objet) or objet
 	local def = core.registered_items[objet]
 	if not def or objet == "" then return false, S("objet inconnu : @1", objet) end
@@ -110,9 +122,11 @@ function M.fournir(bot, objet, quantite)
 	end
 	quantite = math.max(1, math.min(quantite or def.stack_max or 99, def.stack_max or 99))
 	local now = os.time()
-	local r = recus[bot]
-	if not r or now - r.t0 >= 3600 then r = { t0 = now, n = 0 }; recus[bot] = r end
-	if r.n + quantite > FOURNITURES_HEURE then return false, S("assez de fournitures pour cette heure") end
+	local compte = chantier and recus_chantier or recus
+	local r = compte[bot]
+	if not r or now - r.t0 >= 3600 then r = { t0 = now, n = 0 }; compte[bot] = r end
+	if r.n + quantite > (chantier and FOURNITURES_CHANTIER or FOURNITURES_HEURE) then return false,
+		S("assez de fournitures pour cette heure") end
 	local inv = amebots.actions.inventaire.get(bot)
 	local reste = inv:add_item("main", ItemStack(objet .. " " .. quantite))
 	local donne = quantite - reste:get_count()
@@ -162,12 +176,118 @@ local function remblai_de(sol)
 	return "default:dirt"
 end
 
+-- Ordre de travail : rangée par rangée, et dans une rangée par carrés de 5 × 5 en serpentin, chacun fait d'une seule
+-- place au-dessus de son milieu (tout y est à portée). Bloc à bloc dans l'ordre du plan, elle se déplaçait à chaque
+-- geste : un bloc par seconde au lieu de huit (constaté dans le moteur, 2026-12-24). Le déblai d'abord, de haut en
+-- bas ; puis les poses, de bas en haut. Une porte garde sa place devant la façade ; qui ne vole pas se place comme il
+-- peut.
+local function par_carres(liste, sens)
+	local cle, x0, z0 = {}, math.huge, math.huge
+	for _, e in ipairs(liste) do x0, z0 = math.min(x0, e.pos.x), math.min(z0, e.pos.z) end
+	for i, e in ipairs(liste) do
+		local cx, cz = math.floor((e.pos.x - x0) / CARRE), math.floor((e.pos.z - z0) / CARRE)
+		cle[e] = { sens * e.pos.y, cz, cz % 2 == 0 and cx or -cx, i }
+		local place = { x = x0 + cx * CARRE + 2, y = e.pos.y + 1, z = z0 + cz * CARRE + 2 }
+		if not e.depuis then
+			e.poste, e.portee = function(bot)
+				if not bot or amebots.deplacement.mode(bot, "noclip") == "noclip" then return place end
+				if e.op ~= "creuser" then return nil end
+				-- à pied : debout au milieu du carré, sur la rangée qu'il creuse ou dans ce qu'il en a déjà ôté
+				for y = place.y, place.y - 1, -1 do
+					local p = { x = place.x, y = y, z = place.z }
+					local sous = core.get_node_or_nil({ x = p.x, y = y - 1, z = p.z })
+					local d = sous and core.registered_nodes[sous.name]
+					if d and d.walkable ~= false and amebots.deplacement.libre(p) then return p end
+				end
+			end, PORTEE_CARRE
+		end
+	end
+	table.sort(liste, function(a, b)
+		local u, v = cle[a], cle[b]
+		for k = 1, 3 do if u[k] ~= v[k] then return u[k] < v[k] end end
+		return u[4] < v[4]
+	end)
+	return liste
+end
+
+function M.ranger(etapes)
+	local deblai, poses, t = {}, {}, {}
+	for _, e in ipairs(etapes) do
+		local l = e.op == "placer" and poses or e.op == "creuser" and deblai or t
+		l[#l + 1] = e
+	end
+	for _, e in ipairs(par_carres(deblai, -1)) do t[#t + 1] = e end
+	for _, e in ipairs(par_carres(poses, 1)) do t[#t + 1] = e end
+	return t
+end
+
+-- Bâtir autour de machines : aucune de leurs cases n'est prise, le sol n'est pas repris sous leurs pieds, et le
+-- plancher
+-- s'arrête aux murs. noeuds : ceux du plan, en place ; a : plan.autour.
+function M.laisser(noeuds, a)
+	local t = {}
+	for _, n in ipairs(noeuds) do
+		local p = n.pos
+		local ici = a.cases[p.x .. "," .. p.y .. "," .. p.z]
+		local dessus = p.y < a.y0 and a.cases[p.x .. "," .. (p.y + 1) .. "," .. p.z]
+		if not ici and not dessus then t[#t + 1] = n end
+	end
+	return t
+end
+
+-- Étais (l'astuce de l'administratrice, 2026-12-24) : un bloc qui n'aurait rien à toucher au moment de sa pose (bout
+-- d'avant-toit, corbeau, lucarne) s'appuie sur une motte de terre posée juste dessous ; elle est reprise dès que la
+-- rangée est finie. etat(p) -> plein ?, vide ? : ce qui est déjà là. Logique pure : etapes -> etapes.
+local ETAI = "default:dirt"
+local AUTOUR = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 } }
+function M.etayer(etapes, etat)
+	local t, pose, etais, rangee = {}, {}, {}, nil
+	local function cle(x, y, z) return x .. "," .. y .. "," .. z end
+	local prevu = {}
+	for _, e in ipairs(etapes) do if e.op == "placer" then prevu[cle(e.pos.x, e.pos.y, e.pos.z)] = true end end
+	local function reprendre()
+		for _, p in ipairs(etais) do
+			t[#t + 1] = { op = "creuser", pos = p, poste = p.poste, portee = p.poste and PORTEE_CARRE }
+			p.poste = nil
+			pose[cle(p.x, p.y, p.z)] = nil
+		end
+		etais = {}
+	end
+	for _, e in ipairs(etapes) do
+		if e.op == "placer" then
+			local p = e.pos
+			if rangee and p.y ~= rangee then reprendre() end
+			rangee = p.y
+			local tenu = false
+			for _, d in ipairs(AUTOUR) do
+				local x, y, z = p.x + d[1], p.y + d[2], p.z + d[3]
+				if pose[cle(x, y, z)] or (etat({ x = x, y = y, z = z })) then tenu = true break end
+			end
+			local q = { x = p.x, y = p.y - 1, z = p.z }
+			if not tenu and not prevu[cle(q.x, q.y, q.z)] and select(2, etat(q)) then
+				q.poste = e.poste and function(bot)
+					local place = e.poste(bot) -- un bloc plus bas que pour ce qu'il porte : la motte resterait hors de portée
+					return place and { x = place.x, y = place.y - 1, z = place.z }
+				end
+				t[#t + 1] = { op = "placer", pos = { x = q.x, y = q.y, z = q.z }, nom = ETAI, poste = q.poste,
+					portee = q.poste and PORTEE_CARRE }
+				pose[cle(q.x, q.y, q.z)] = true
+				etais[#etais + 1] = q
+			end
+			pose[cle(p.x, p.y, p.z)] = true
+		end
+		t[#t + 1] = e
+	end
+	reprendre()
+	return t
+end
+
 -- Prépare un bâtiment (plan d'un générateur ou compilé de formes) : oriente, pose sur le terrain. Renvoie { etapes,
 -- origine, y0, emprise, plan } ou nil, raison. Logique séparée de l'exécution : le chantier entier est vérifié avant
 -- le premier bloc.
 function M.preparer(bot, args, lieu, plan, palette_donnee)
 	local palette, remplaces = palette_donnee, {}
-	if not palette then palette, remplaces = palettes.resoudre(args.style, reel) end
+	if not palette then palette, remplaces = palettes.resoudre(args.style, reel, M.scie) end
 	if not palette then return nil, remplaces end
 	for _, r in ipairs(remplaces) do
 		core.log("action", ("[amebots] palette %s : %s remplacé par %s"):format(r.style, r.role, r.noeud))
@@ -190,27 +310,44 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 	end
 	core.load_area({ x = math.min(unpack(xs)), y = lieu.y - 8, z = math.min(unpack(zs)) },
 		{ x = math.max(unpack(xs)), y = lieu.y + plan.hauteur + 8, z = math.max(unpack(zs)) })
+	local niveau = plan.niveau -- imposé : un aéroport est d'un seul niveau (outils/aeroport.lua)
+	local ecart = niveau and 14 or 8
+	local autour = plan.autour -- des machines à l'intérieur (outils/enceinte.lua) : { cases, y0, x0, x1, z0, z1 }
 	-- terrain sous les murs : le bâtiment repose sur le plus haut, les fondations descendent jusqu'au sol
 	local hauts, bas = {}, math.huge
 	local y0
 	for lx = 0, plan.largeur - 1 do
 		for lz = 0, plan.profondeur - 1 do
 			local wx, wz = orienter.tourner(orientation, lx, lz)
-			local s = surface(ox + wx, oz + wz, lieu.y + 8, lieu.y - 8)
+			local gx, gz = ox + wx, oz + wz
+			local dedans = autour and gx > autour.x0 and gx < autour.x1 and gz > autour.z0 and gz < autour.z1
+			local s = dedans and autour.y0 - 1 or surface(gx, gz, lieu.y + ecart, lieu.y - ecart)
 			if not s then return nil, S("pas de sol sous le bâtiment (à 8 blocs du lieu), ou carte pas encore générée") end
 			-- une construction n'est pas un sol : jamais de bâtiment posé sur un autre (constaté au J6 : un kiosque
 			-- posé sur la colonne d'une fontaine)
 			local dessus = lire_noeud(ox + wx, s, oz + wz)
-			if not terrain.naturel(def_noeud(dessus)) then return nil, S("la place est prise (@1)", lisible(dessus)) end
+			if not dedans and not terrain.naturel(def_noeud(dessus)) and not (autour and autour.cases[gx .. "," .. s .. ","
+					.. gz]) and not (niveau and amebots.annulation.pose_par(bot, { x = gx, y = s, z = gz })) then return nil,
+						S("la place est prise (@1)", lisible(dessus)) end
 			hauts[lx .. "," .. lz] = s
 			y0 = math.max(y0 or s, s)
 			bas = math.min(bas, s)
 		end
 	end
-	if y0 - bas > PENTE_MAX then return nil, S("terrain trop en pente (@1 blocs) : terrasser d'abord", y0 - bas) end
-	y0 = y0 + 1
+	if y0 - bas > PENTE_MAX and not niveau then return nil, S("terrain trop en pente (@1 blocs) : terrasser d'abord",
+		y0 - bas) end
+	y0 = niveau or autour and autour.y0 or y0 + 1
 	local noeuds, err = orienter.compiler(plan, palette, { x = ox, y = y0, z = oz }, orientation)
 	if not noeuds then return nil, err end
+	if autour then noeuds = M.laisser(noeuds, autour) end
+	local vus = {}
+	for i = #noeuds, 1, -1 do -- un meuble interdit ici manque, voilà tout ; un mur, lui, arrête tout
+		if noeuds[i].role:sub(1, 7) == "meuble." and not amebots.garde.posable(noeuds[i].nom) then table.remove(noeuds, i) end
+	end
+	for _, n in ipairs(noeuds) do
+		if not vus[n.nom] and not amebots.garde.posable(n.nom) then return nil, S("interdit de poser ça (@1)", n.nom) end
+		vus[n.nom] = true
+	end
 	-- fondations : sous le pourtour (plans), ou sous le plus bas bloc de chaque colonne bâtie (formes), du sol au
 	-- soubassement
 	local dessous = {}
@@ -225,6 +362,9 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 		for lz = 0, plan.profondeur - 1 do
 			local pourtour = lx == 0 or lz == 0 or lx == plan.largeur - 1 or lz == plan.profondeur - 1
 			local haut = plan.fondations == "dessous" and dessous[lx .. "," .. lz] or (pourtour and 0)
+			-- seulement sous ce qui touche le sol : un débord de toit, une corniche, un balcon pendent dans le vide (jusqu'au
+			-- 2026-12-24, un mur plein montait sous chacun et cachait la façade)
+			if haut and haut > 0 then haut = nil end
 			if haut then
 				local wx, wz = orienter.tourner(orientation, lx, lz)
 				for y = hauts[lx .. "," .. lz] + 1, y0 + haut - 1 do
@@ -259,12 +399,15 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 	-- déblai : terrain naturel à l'intérieur du volume des murs, de haut en bas (rien ne tombe sur le chantier)
 	local deblai = {}
 	for y = y0 + plan.hauteur, y0, -1 do
-		for lx = 1, plan.largeur - 2 do
-			for lz = 1, plan.profondeur - 2 do
+		local m = niveau and 0 or 1 -- à niveau imposé, jusqu'au bord : le ciel d'une piste est dégagé
+		for lx = m, plan.largeur - 1 - m do
+			for lz = m, plan.profondeur - 1 - m do
 				local wx, wz = orienter.tourner(orientation, lx, lz)
 				local p = { x = ox + wx, y = y, z = oz + wz }
 				local n = core.get_node_or_nil(p)
-				if n and n.name ~= "air" and not occupe[core.pos_to_string(p)] and amebots.taches.naturel(n.name) then
+				local machine = autour and autour.cases[p.x .. "," .. p.y .. "," .. p.z]
+				if n and n.name ~= "air" and not machine and not occupe[core.pos_to_string(p)]
+						and amebots.taches.naturel(n.name) then
 					deblai[#deblai + 1] = { op = "creuser", pos = p }
 				end
 			end
@@ -284,6 +427,11 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 		end
 		if n.role == "eau" then eau[#eau + 1] = etape else etapes[#etapes + 1] = etape end
 	end
+	etapes = M.etayer(M.ranger(etapes), function(p)
+		local la = lire_noeud(p.x, p.y, p.z)
+		local d = la and def_noeud(la)
+		return d ~= nil and d.walkable ~= false, la == "air"
+	end)
 	for _, s in ipairs(eau) do etapes[#etapes + 1] = s end
 	return { etapes = etapes, origine = { x = ox, y = y0, z = oz }, y0 = y0, emprise = { min, max }, plan = plan,
 		orientation = orientation }
@@ -295,8 +443,15 @@ end
 local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 	local lieu, raison = communs.lieu(bot, args.lieu)
 	if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+	-- la charte du quartier (charte.lua) : ses matériaux passent avant ceux du style ; un aéroport a la sienne
+	local charte = fiche.plan ~= "aeroport" and M.imposer and amebots.charte and amebots.charte.ici(lieu)
+	palette = palette or palettes.resoudre(args.style, reel, M.scie)
+	if charte and palette then palette, fiche.charte = M.imposer(palette, charte.materiaux), charte.materiaux end
 	local prep, err = M.preparer(bot, args, lieu, plan, palette)
 	if not prep then return { ok = false, resume = texte(err), duree = "instant" } end
+	local premier = not charte and fiche.plan ~= "aeroport" and fiche.plan ~= "formes" and amebots.charte
+		and amebots.charte.d_office(bot, vector.round(lieu), tostring(fiche.style or args.style),
+			fiche.ambiance or args.style_carnet or args.style or "la sienne", palette)
 	local d = lire_chantiers()
 	local id = d.suivant
 	d.suivant = id + 1
@@ -307,7 +462,7 @@ local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 	ecrire_chantiers(d)
 	core.log("action", ("[amebots] %s : chantier %d (%s %s %d × %d, %d étapes) en %s"):format(bot, id, fiche.plan,
 		tostring(fiche.style), plan.largeur, plan.profondeur, #prep.etapes, core.pos_to_string(prep.origine)))
-	amebots.taches.lancer(bot, "construire_" .. (fiche.plan == "formes" and "formes" or "plan"), prep.etapes,
+	local tache = amebots.taches.lancer(bot, "construire_" .. (fiche.plan == "formes" and "formes" or "plan"), prep.etapes,
 		function(ok, pourquoi, t)
 			local dd = lire_chantiers()
 			local c = dd.liste[tostring(id)]
@@ -316,9 +471,14 @@ local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 				ecrire_chantiers(dd)
 			end
 			fini(ok, ok and S("chantier @1 fini (@2 blocs, @3 sautés)", id, t.faites, t.sautees) .. sautes(t) or pourquoi)
-		end, function(b, objet, n) return M.fournir(b, objet, n) end)
+		end, function(b, objet, n) return M.fournir(b, objet, n, true) end)
+	tache.conception, tache.quoi = fiche.conception, ("ton chantier %d, %s %s"):format(id, fiche.plan,
+		tostring(fiche.style))
+	tache.azimut = ({ sud = 38, est = 128, nord = 218, ouest = 308 })[prep.orientation] -- sa façade, de trois quarts
 	return { ok = true, resume = ("chantier %d : %s %s %d × %d, %d étage(s), commencé"):format(id, fiche.plan,
-		tostring(fiche.style), plan.largeur, plan.profondeur, fiche.etages), duree = "tache" }
+		tostring(fiche.style), plan.largeur, plan.profondeur, fiche.etages) .. (premier
+		and (" ; il donne le ton du quartier (charte n° %d) : donner_le_ton pour le changer"):format(premier.id) or ""),
+		duree = "tache" }
 end
 M.lancer_chantier = lancer_chantier
 M.reel = function(n) return reel(n) end
@@ -519,8 +679,9 @@ M.defs = {
 				return { ok = false, resume = ("pas de chantier n° %d"):format(arrondi(args.chantier)), duree = "instant" }
 			end
 			if c.style_carnet and M.palette_carnet then palette = M.palette_carnet(c.bot, c.style_carnet) end
-			palette = palette or palettes.resoudre(c.style, reel)
+			palette = palette or palettes.resoudre(c.style, reel, M.scie)
 			if not palette then return { ok = false, resume = "style inconnu : " .. tostring(c.style), duree = "instant" } end
+			if c.charte and M.imposer then palette = M.imposer(palette, c.charte) end
 			local o, e1, e2 = c.origine, c.emprise[1], c.emprise[2]
 			local lire = lecteur({ x = e1.x - 1, y = e1.y - 2, z = e1.z - 1 }, { x = e2.x + 1, y = e2.y + 1, z = e2.z + 1 })
 			local function monde(x, y, z)

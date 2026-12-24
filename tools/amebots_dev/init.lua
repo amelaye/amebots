@@ -577,6 +577,19 @@ core.register_on_mods_loaded(function()
 		for _, a in ipairs(alias) do fa:write(a, "\t", core.registered_aliases[a], "\n") end
 		fa:close()
 	end
+	-- Boîtes d'un nœud (dessin d'un nodebox ; à défaut, ce qu'on en sélectionne : pour un modèle qu'on ne sait pas lire)
+	local function boites_de(def)
+		local b = def.drawtype == "nodebox" and def.node_box or def.selection_box or def.collision_box
+		if type(b) ~= "table" or b.type == "regular" then return nil end
+		local t = {}
+		for _, cle in ipairs({ "fixed", "wall_side" }) do
+			local v = b[cle]
+			if type(v) == "table" then
+				for _, x in ipairs(type(v[1]) == "table" and v or { v }) do if #x == 6 then t[#t + 1] = x end end
+			end
+		end
+		return #t > 0 and t or nil
+	end
 	-- Textures, forme et orientation de chaque nœud : rendus des constructions sans client (tools/render_build.py).
 	local nodes = {}
 	for _, name in ipairs(names) do
@@ -591,6 +604,8 @@ core.register_on_mods_loaded(function()
 				groups = def.groups, light_source = def.light_source, walkable = def.walkable,
 				is_ground_content = def.is_ground_content, liquidtype = def.liquidtype,
 				interactif = def.on_construct ~= nil or def.on_rightclick ~= nil,
+				boites = boites_de(def), mesh = def.mesh, echelle = def.visual_scale,
+				scie = (rawget(_G, "circular_saw") or { known_nodes = {} }).known_nodes[name],
 				description = strip(def.description or ""):gsub("\n.*", "") }
 		end
 	end

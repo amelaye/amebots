@@ -180,15 +180,17 @@ T.describe("place des outils dans le prompt, tous les mods présents", function(
 		local budget = amebots.esprit.prompt.BUDGET
 		local familles = {}
 		for _, n in ipairs({ "communs", "savoir", "collab", "bois", "construction", "conception", "machines", "mine",
-			"digtron", "ferme", "elevage", "telesieges" }) do
+			"digtron", "ferme", "elevage", "telesieges", "rail", "enceinte", "routes", "aeroport", "voyage", "cheffe",
+			"terrassement" }) do
 			familles[n] = dofile(T.Mock.ROOT .. "/outils/" .. n .. ".lua")
 		end
+		familles.feux = familles.routes.feux
 		for _, f in ipairs(amebots.fiches.liste) do
 			local voulus, taille = {}, 0
 			for _, o in ipairs(f.outils) do voulus[o] = true end
 			if voulus.donner then taille = #familles.collab.dons.defs.donner.ligne + 1 end
 			for n, m in pairs(familles) do
-				local commun = n == "communs" or n == "savoir" or n == "collab" or n == "bois"
+				local commun = n == "communs" or n == "savoir" or n == "collab" or n == "bois" or n == "terrassement"
 				for _, o in ipairs(m.liste) do
 					if commun or voulus[o] then taille = taille + #m.defs[o].ligne + 1 end
 				end

@@ -69,7 +69,8 @@ function M.sens(a, b)
 	return { x = 0, y = 0, z = b.z > a.z and 1 or -1 }
 end
 
-M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "ouvrir_zone", "fermer_zone",
+M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "regarder", "ouvrir_zone",
+	"fermer_zone",
 	"equiper", "utiliser", "noter_consigne", "demander_validation" }
 
 -- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
@@ -247,7 +248,11 @@ M.defs = {
 	rentrer = {
 		args = {},
 		ligne = "rentrer() — retourner à la base",
-		executer = function(bot, _, fini) return M.defs.aller.executer(bot, { cible = "base" }, fini) end,
+		executer = function(bot, _, fini)
+			if amebots.voyage.rentrer(bot) then return { ok = true, resume = "te voilà de retour à la base",
+				duree = "instant" } end
+			return M.defs.aller.executer(bot, { cible = "base" }, fini)
+		end,
 	},
 	inventaire = {
 		args = {},
@@ -322,6 +327,28 @@ M.defs = {
 			end
 			table.sort(t)
 			return { ok = true, resume = table.concat(t, " ; "), duree = "instant" }
+		end,
+	},
+	-- Regarder pour de vrai (docs/SPEC.md §4.5) : une photo de l'endroit, lue par un modèle qui voit. Lecture seule.
+	regarder = {
+		args = { lieu = { type = "lieu", requis = true }, question = { type = "string", max = 120 } },
+		ligne = "regarder(lieu, question) — voir vraiment un ouvrage",
+		executer = function(bot, args, fini)
+			local lieu, raison = M.lieu(bot, args.lieu)
+			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+			lieu = vector.round(lieu)
+			if not amebots.presence.dans_territoire(lieu) and not amebots.voyage.en_visite(bot, lieu) then
+				return { ok = false, resume = texte(S("hors du territoire des AmeBots")), duree = "instant" }
+			end
+			local a, b = vector.subtract(lieu, { x = 14, y = 3, z = 14 }), vector.add(lieu, { x = 14, y = 24, z = 14 })
+			local p = pos_bot(bot) or lieu
+			local azimut = math.deg(math.atan2(p.x - lieu.x, -(p.z - lieu.z)))
+			amebots.oeil.regarder(bot, amebots.oeil.lire_zone(a, b), { azimut = azimut, hauteur = 26 },
+				(args.question or "") ~= "" and args.question or "l'endroit où tu travailles", function(r, pourquoi)
+					if not r then return fini(false, pourquoi) end
+					fini(true, "tu vois : " .. amebots.oeil.dire(r))
+				end)
+			return { ok = true, resume = "tu prends du recul pour regarder (quelques minutes)", duree = "tache" }
 		end,
 	},
 	-- Ouvrir une zone de travail (docs/OUTILS.md §4, SPEC §12.2) : tous les contrôles de zones.refus_ouverture

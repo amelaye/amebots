@@ -131,7 +131,23 @@ end
 -- dépassait les 180 s (vrai Ollama, J5). Un délai dépassé le refroidit (Ollama a pu redémarrer).
 M.chauds = {}
 
--- options (facultatif, appels génératifs) : { timeout, num_predict }.
+-- Un modèle sait-il lire une image ? (/api/show, « capabilities ») rappel(true | false), ou rappel(nil) si Ollama ne le
+-- dit pas (version trop ancienne).
+function M.voit(modele, rappel)
+	if not http then return rappel(nil) end
+	http.fetch({ url = amebots.cfg.ollama_url .. "/api/show", method = "POST", timeout = 10,
+		post_data = core.write_json({ model = modele }), extra_headers = { "Content-Type: application/json" } }, function(res)
+		local ok, data = pcall(core.parse_json, res.data or "")
+		if not res.succeeded or res.code ~= 200 or not ok or type(data) ~= "table"
+				or type(data.capabilities) ~= "table" then
+			return rappel(nil)
+		end
+		for _, c in ipairs(data.capabilities) do if c == "vision" then return rappel(true) end end
+		rappel(false)
+	end)
+end
+
+-- options (facultatif, appels génératifs) : { timeout, num_predict, images (PNG en base 64, joints à la question) }.
 function M.appeler(modele, systeme, utilisateur, schema, rappel, options)
 	local debut = core.get_us_time()
 	local cfg = amebots.cfg
@@ -140,7 +156,8 @@ function M.appeler(modele, systeme, utilisateur, schema, rappel, options)
 		url = cfg.ollama_url .. "/api/chat",
 		method = "POST",
 		timeout = options and options.timeout and math.max(options.timeout, delai) or delai,
-		post_data = M.corps(modele, { { role = "system", content = systeme }, { role = "user", content = utilisateur } },
+		post_data = M.corps(modele, { { role = "system", content = systeme },
+			{ role = "user", content = utilisateur, images = options and options.images } },
 			schema, options and options.num_predict),
 		extra_headers = { "Content-Type: application/json" },
 	}, function(res)

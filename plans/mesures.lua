@@ -4,15 +4,17 @@
 -- chiffres et des phrases courtes qu'Archi peut corriger (« mur arrière plat sur 11 blocs »).
 -- monde(x, y, z) -> nom du nœud en coordonnées LOCALES du plan (façade avant en z = 0), ou nil (carte absente) ;
 -- def(nom) -> définition ou nil ; palette : rôle -> nœud attendu ; nommer(nom) -> nom lisible (facultatif).
+local racine = rawget(_G, "amebots") and amebots.modpath or "."
+local coupes = dofile(racine .. "/plans/coupes.lua")
 local M = {}
 
 M.MUR_PLAT_MAX = 7 -- au-delà, un mur plat est signalé (skill build-design, principe 3)
-M.MATERIAUX_MAX = 5
+M.MATERIAUX_MAX = 7 -- murs, bases, chaînes, bois, toit et ses rives
 
 -- Enveloppe visible : la palette « sobre » se juge là (ni le plancher intérieur, ni les abords)
 local ENVELOPPE = { base = true, mur = true, mur2 = true, accent = true, poutre = true, toit = true,
 	toit_escalier = true, toit_dalle = true, appui = true }
-local TOIT = { toit = true, toit_escalier = true, toit_dalle = true }
+local TOIT = { toit = true, toit_escalier = true, toit_dalle = true, rive = true }
 local MUR = { mur = true, mur2 = true }
 local FACES = { "avant", "arriere", "gauche", "droite" }
 
@@ -53,10 +55,10 @@ end
 -- Cases de chaque façade, dans l'ordre le long du mur.
 local function face(plan, nom)
 	local w, t = murs(plan), {}
-	if nom == "avant" then for x = w.x0, w.x1 do t[#t + 1] = { x, w.z0 } end
-	elseif nom == "arriere" then for x = w.x1, w.x0, -1 do t[#t + 1] = { x, w.z1 } end
-	elseif nom == "gauche" then for z = w.z1, w.z0, -1 do t[#t + 1] = { w.x0, z } end
-	else for z = w.z0, w.z1 do t[#t + 1] = { w.x1, z } end end
+	if nom == "avant" then for x = w.x0, w.x1 do t[#t + 1] = { x, w.z0, 0, -1 } end
+	elseif nom == "arriere" then for x = w.x1, w.x0, -1 do t[#t + 1] = { x, w.z1, 0, 1 } end
+	elseif nom == "gauche" then for z = w.z1, w.z0, -1 do t[#t + 1] = { w.x0, z, -1, 0 } end
+	else for z = w.z0, w.z1 do t[#t + 1] = { w.x1, z, 1, 0 } end end
 	return t
 end
 
@@ -78,20 +80,24 @@ end
 function M.mesurer(plan, palette, monde, def, nommer)
 	nommer = nommer or function(n) return n end
 	local m = { total = #plan.noeuds, faits = 0, manquants = 0, autres = 0, familles = {}, exemples = {}, lumieres = 0,
+		coupes = 0, relief = 0,
 		lumieres_ext = 0, abords = { chemin = 0, plante = 0, marche = 0 }, faces = {} }
 	local roles = {}
 	local tx0, tx1, tz0, tz1
 	for _, n in ipairs(plan.noeuds) do
 		local x, y, z, role = n[1], n[2], n[3], n[4]
-		roles[x .. "," .. y .. "," .. z] = role
+		roles[x .. "," .. y .. "," .. z] = coupes.role(role)
 		local attendu, vu = palette[role], monde(x, y, z)
+		if attendu == false then m.total = m.total - 1 end -- une coupe que ce matériau n'a pas : rien n'était prévu
+		if role:find("@", 1, true) then m.coupes = m.coupes + 1 end
+		role = coupes.role(role)
 		local d = vu and def(vu)
 		local present = vu and attendu and meme(vu, attendu)
 		if present then
 			m.faits = m.faits + 1
-		elseif not vu or vu == "air" or (d and d.buildable_to) then
+		elseif attendu ~= false and (not vu or vu == "air" or (d and d.buildable_to)) then
 			m.manquants = m.manquants + 1
-		else
+		elseif attendu ~= false then
 			m.autres = m.autres + 1
 		end
 		if vu and vu ~= "air" and not (d and d.buildable_to) and ENVELOPPE[role] then
@@ -130,7 +136,12 @@ function M.mesurer(plan, palette, monde, def, nommer)
 				local role = roles[c[1] .. "," .. y .. "," .. c[2]]
 				if role and MUR[role] then
 					f.murs = f.murs + 1
-					suite = (role == avant) and suite + 1 or 1
+					-- un pilastre, un volet, un appui devant le mur : ce n'est plus un mur plat
+					if roles[(c[1] + (c[3] or 0)) .. "," .. y .. "," .. (c[2] + (c[4] or 0))] then
+						m.relief, suite = m.relief + 1, 0
+					else
+						suite = (role == avant) and suite + 1 or 1
+					end
 					f.mur_plat = math.max(f.mur_plat, suite)
 				else
 					suite = 0

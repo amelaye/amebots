@@ -104,3 +104,35 @@ T.describe("commandes", function()
 		T.eq(next(env.auth), nil, "aucun compte créé")
 	end)
 end)
+
+T.describe("privilèges ajoutés à une fiche", function()
+	local ARCHI = "AmeBot-Builder1"
+	local function banc(privs)
+		T.env({ settings = { amebots_territoire = "-48,-48,48,48" } })
+		local b = { privs = privs, ecrits = 0 }
+		for _, p in ipairs({ "interact", "shout", "give", "fly", "noclip", "teleport" }) do
+			core.registered_privileges[p] = core.registered_privileges[p] or {}
+		end
+		core.get_auth_handler = function() return { get_auth = function(n) return n == ARCHI and {} or nil end } end
+		core.get_player_privs = function() local t = {} for k in pairs(b.privs) do t[k] = true end return t end
+		core.set_player_privs = function(_, p) b.privs, b.ecrits = p, b.ecrits + 1 end
+		return b
+	end
+
+	T.it("un compte d'avant reçoit teleport une fois ; ce que l'administratrice avait retiré ne revient pas", function()
+		local b = banc({ interact = true, shout = true, give = true, noclip = true }) -- fly retiré par elle
+		local f = amebots.fiches.par_nom[ARCHI]
+		T.eq(table.concat(amebots.comptes.completer(f), ","), "teleport")
+		T.ok(b.privs.teleport and b.privs.give and not b.privs.fly)
+		b.privs.teleport = nil -- /revoke
+		T.eq(#amebots.comptes.completer(f), 0)
+		T.ok(not b.privs.teleport, "retiré, il le reste")
+		T.eq(b.ecrits, 1)
+	end)
+
+	T.it("un bot sans compte : rien ; un bot dont la fiche n'a rien de nouveau : rien", function()
+		local b = banc({ interact = true })
+		T.eq(#amebots.comptes.completer(amebots.fiches.par_nom["AmeBot-Inge1"]), 0)
+		T.eq(b.ecrits, 0)
+	end)
+end)

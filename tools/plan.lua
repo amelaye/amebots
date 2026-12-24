@@ -6,6 +6,7 @@
 --         <plan> peut être un fichier de formes (liste JSON, comme l'argument « formes » de construire_formes), ou
 --         un programme de conception (objet JSON, comme la sortie de concevoir_batiment) : validé contre le catalogue
 --         du registre exporté (registered_nodes.json), compilé, avec la palette de ses matériaux.
+--         « lot » au lieu du plan : plusieurs fichiers de programmes d'un coup, chacun donne <nom>.plan.
 -- Le registre (registered_items.txt, écrit par le mod de dev) décide des nœuds disponibles, comme en jeu.
 package.path = "./?.lua;" .. package.path
 local json = dofile("tests/json.lua")
@@ -38,51 +39,78 @@ for _, nom in ipairs({ "maison", "tour", "kiosque", "fontaine", "jardin" }) do
 end
 local orienter = dofile("plans/orienter.lua")
 
-local palette, remplaces = palettes.resoudre(style, existe)
-if not palette then io.stderr:write(remplaces .. "\n"); os.exit(1) end
-for _, r in ipairs(remplaces) do
-	io.stderr:write(("repli : %s/%s -> %s\n"):format(r.style, r.role, r.noeud))
-end
-local plan
-if nom_plan:find("%.json$") then
-	local f = assert(io.open(nom_plan))
-	local donnees = json.decode(f:read("*a"))
-	f:close()
-	local err
-	if donnees.volumes then -- programme de conception
-		local catalogue, conception = dofile("plans/catalogue.lua"), dofile("plans/conception.lua")
+-- Sous quel nom la scie circulaire range les formes d'un matériau (registered_nodes.json, lu une fois : il est gros).
+local defs_lues
+local function defs_noeuds()
+	if not defs_lues then
 		local fn = assert(io.open((registre_txt:gsub("registered_items%.txt$", "registered_nodes.json"))))
-		local defs = json.decode(fn:read("*a"))
+		defs_lues = json.decode(fn:read("*a"))
 		fn:close()
-		local noms = {}
-		for n in pairs(defs) do noms[#noms + 1] = n end
-		table.sort(noms)
-		local formes_de = function(n) return catalogue.formes_de(n, existe) end
-		local cat = catalogue.construire(noms, function(n) return defs[n] end,
-			function(n) return formes_de(n) ~= nil end, function(n) return n:find("lava") ~= nil end)
-		local prog
-		prog, err = dofile("esprit/decision.lua").valider_args(conception.defs(cat), donnees)
-		if not prog then io.stderr:write("programme refusé : " .. err .. "\n"); os.exit(1) end
-		plan, err = conception.compiler(prog)
-		if not plan then io.stderr:write(err .. "\n"); os.exit(1) end
-		palette = conception.palette(prog.materiaux, palette, formes_de)
+	end
+	return defs_lues
+end
+local function scie(n)
+	local d = defs_noeuds()[n]
+	if d and d.scie then return d.scie[1], d.scie[2] end
+end
+
+local function faire(quoi, voulu, cible, largeur, profondeur, etages, orientation)
+	local donnees
+	if quoi:find("%.json$") then
+		local f = assert(io.open(quoi))
+		donnees = json.decode(f:read("*a"))
+		f:close()
+		if donnees.ambiance then voulu = donnees.ambiance end
+	end
+	local palette, remplaces = palettes.resoudre(voulu, existe, scie)
+	if not palette then io.stderr:write(remplaces .. "\n"); return end
+	for _, r in ipairs(remplaces) do
+		io.stderr:write(("repli : %s/%s -> %s\n"):format(r.style, r.role, r.noeud))
+	end
+	local plan
+	if donnees then
+		local err
+		if donnees.volumes then -- programme de conception
+			local catalogue, conception = dofile("plans/catalogue.lua"), dofile("plans/conception.lua")
+			local defs = defs_noeuds()
+			local noms = {}
+			for n in pairs(defs) do noms[#noms + 1] = n end
+			table.sort(noms)
+			local cat = catalogue.construire(noms, function(n) return defs[n] end,
+				function(n) return catalogue.a_des_formes(n, existe, scie) end, function(n) return n:find("lava") ~= nil end)
+			local prog
+			prog, err = dofile("esprit/decision.lua").valider_args(conception.defs(cat), donnees)
+			if not prog then io.stderr:write("programme refusé : " .. err .. "\n"); return end
+			plan, err = conception.compiler(prog)
+			if not plan then io.stderr:write(err .. "\n"); return end
+			palette = conception.palette(prog.materiaux, palette, existe, scie)
+		else
+			plan, err = dofile("plans/formes.lua").compiler(donnees)
+			if not plan then io.stderr:write(err .. "\n"); return end
+		end
 	else
-		plan, err = dofile("plans/formes.lua").compiler(donnees)
-		if not plan then io.stderr:write(err .. "\n"); os.exit(1) end
+		local gen = plans[quoi]
+		if not gen then io.stderr:write("plan inconnu : " .. tostring(quoi) .. "\n"); return end
+		plan = gen.generer({ largeur = tonumber(largeur), profondeur = tonumber(profondeur), etages = tonumber(etages) },
+			voulu)
+	end
+	local noeuds, err = orienter.compiler(plan, palette, { x = 0, y = 0, z = 0 }, orientation or "sud")
+	if not noeuds then io.stderr:write(err .. "\n"); return end
+	local t = {}
+	for i, n in ipairs(noeuds) do t[i] = { n.pos.x, n.pos.y, n.pos.z, n.nom, n.param2, n.role } end
+	local f = assert(io.open(cible, "w"))
+	f:write(json.encode({ plan = quoi, style = voulu, largeur = plan.largeur, profondeur = plan.profondeur,
+		etages = plan.etages, meta = plan.meta, noeuds = t }))
+	f:close()
+	print(("%s %s : %d × %d, %d étage(s), %d nœuds, %d fenêtres, %d lumières"):format(quoi, voulu, plan.largeur,
+		plan.profondeur, plan.etages, #t, plan.meta.fenetres, plan.meta.lumieres))
+end
+
+if nom_plan == "lot" then -- luajit tools/plan.lua <registre> lot <style> <a.json> <b.json>… -> a.plan, b.plan…
+	for i = 4, #arg do
+		local ok, err = pcall(faire, arg[i], style, (arg[i]:gsub("%.json$", ".plan")))
+		if not ok then io.stderr:write(arg[i], " : ", tostring(err), "\n") end
 	end
 else
-	local gen = plans[nom_plan]
-	if not gen then io.stderr:write("plan inconnu : " .. tostring(nom_plan) .. "\n"); os.exit(1) end
-	plan = gen.generer({ largeur = tonumber(arg[5]), profondeur = tonumber(arg[6]), etages = tonumber(arg[7]) },
-		style)
+	faire(nom_plan, style, sortie, arg[5], arg[6], arg[7], arg[8])
 end
-local noeuds, err = orienter.compiler(plan, palette, { x = 0, y = 0, z = 0 }, arg[8] or "sud")
-if not noeuds then io.stderr:write(err .. "\n"); os.exit(1) end
-local t = {}
-for i, n in ipairs(noeuds) do t[i] = { n.pos.x, n.pos.y, n.pos.z, n.nom, n.param2, n.role } end
-local f = assert(io.open(sortie, "w"))
-f:write(json.encode({ plan = nom_plan, style = style, largeur = plan.largeur, profondeur = plan.profondeur,
-	etages = plan.etages, meta = plan.meta, noeuds = t }))
-f:close()
-print(("%s %s : %d × %d, %d étage(s), %d nœuds, %d fenêtres, %d lumières"):format(nom_plan, style, plan.largeur,
-	plan.profondeur, plan.etages, #t, plan.meta.fenetres, plan.meta.lumieres))

@@ -14,6 +14,7 @@ local M = { en_cours = {} } -- [bot] = { nom, etapes, i, rappel, fournir, budget
 local S = core.get_translator("amebots")
 
 local PORTEE = 4      -- sous la portée de 4,5 des actions
+local PREVOIR = 300   -- étapes d'avance pour lesquelles on se fournit
 local REFUS_MAX = 12  -- refus d'étapes tolérés avant d'abandonner (le disjoncteur compte de son côté)
 -- Arrivées au poste d'une même étape sans pouvoir agir (poussé hors du poste en retombant : constaté au J6, la porte
 -- d'une maison), avant de sauter l'étape : une tâche finit toujours.
@@ -45,6 +46,7 @@ local function finir(bot, ok, raison)
 	M.en_cours[bot] = nil
 	if t and t.nettoyer then t.nettoyer() end
 	if t and t.rappel then t.rappel(ok, raison, t) end
+	if t and ok then amebots.oeil.apres_ouvrage(bot, t) end
 end
 
 function M.annuler(bot, raison)
@@ -59,15 +61,29 @@ local POSTES = { { 0, 2, 0 }, { 1, 2, 0 }, { -1, 2, 0 }, { 0, 2, 1 }, { 0, 2, -1
 	{ -1, 1, 0 }, { 0, 1, 1 }, { 0, 1, -1 }, { 1, 1, 1 }, { -1, 1, -1 }, { 1, 1, -1 }, { -1, 1, 1 }, { 2, 1, 0 },
 	{ -2, 1, 0 }, { 0, 1, 2 }, { 0, 1, -2 }, { 1, 2, 1 }, { -1, 2, -1 }, { 1, 2, -1 }, { -1, 2, 1 } }
 
+-- Au bord d'une zone, le poste reste dedans : un pas dehors serait refusé, et dix refus mettent en quarantaine
+-- (constaté au bout d'une route, 2026-12-24). Renvoie p lui-même s'il est déjà dans une zone du bot.
+local function au_bord(bot, p, e)
+	local zones = amebots.zones
+	if zones.dans_ses_zones_xz(bot, p) then return p end
+	local z = zones.zone_de_travail(bot, e.pos)
+	if not z then return p end
+	return { x = math.max(z.p1.x, math.min(z.p2.x, p.x)), y = p.y, z = math.max(z.p1.z, math.min(z.p2.z, p.z)) }
+end
+
 -- Point d'où travailler : le point « depuis » de l'étape (porte : devant ; les pieds du bot y sont, à 1,5 près),
 -- sinon le premier poste libre (pieds et tête dégagés) autour du bloc : en forêt ou sous un toit, le point juste
 -- au-dessus est souvent dans des feuilles ou des blocs déjà posés, d'où le corps serait expulsé (constaté au J6).
 local function poste(bot, e)
 	if e.depuis then return e.depuis end
-	if e.poste then return e.poste(bot, e) end
+	if e.poste then
+		local p, non, attendre = e.poste(bot, e)
+		if p then return au_bord(bot, p, e) end
+		if non then return nil, non, attendre end
+	end
 	for _, d in ipairs(POSTES) do
 		local p = { x = e.pos.x + d[1], y = e.pos.y + d[2], z = e.pos.z + d[3] }
-		if amebots.deplacement.libre(p) then return p end
+		if amebots.deplacement.libre(p) and au_bord(bot, p, e) == p then return p end
 	end
 	return { x = e.pos.x, y = e.pos.y + 2, z = e.pos.z }
 end
@@ -229,10 +245,11 @@ local function etape(bot, t, e)
 		return ok and "attendre" or "echec", raison
 	end
 	if not actions.inventaire.case_de(bot, e.nom) then
-		-- juste ce qui reste à poser de ce nœud dans cette tâche : une pile entière à chaque fois laissait des restes,
-		-- et le sac d'Archi était plein au 4e chantier (constaté le 2026-12-21)
+		-- juste ce qui va servir de ce nœud dans les étapes à venir : une pile entière à chaque fois laissait des restes,
+		-- et le sac d'Archi était plein au 4e chantier (constaté le 2026-12-21) ; et pas tout le chantier d'avance, un
+		-- bâtiment taillé dans moreblocks a une cinquantaine de blocs différents
 		local restant = 0
-		for j = t.i, #t.etapes do
+		for j = t.i, math.min(#t.etapes, t.i + PREVOIR) do
 			if t.etapes[j].op == "placer" and t.etapes[j].nom == e.nom then restant = restant + 1 end
 		end
 		local ok, raison = (t.fournir or function() return false, S("tu n'as pas de @1", e.nom) end)(bot, e.nom,

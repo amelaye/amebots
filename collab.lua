@@ -230,6 +230,15 @@ end
 
 local function evenement(bot, texte) amebots.esprit.declencher(bot, 3, texte) end
 
+-- Des travaux ne s'acceptent que là où il a le droit de travailler : sa zone, la base, ou une zone du client, qui
+-- l'y invite du même coup. Renvoie vrai (et la zone où l'inviter), ou nil, raison.
+local function peut_travailler(c)
+	if amebots.zones.zone_de_travail(c.pour, c.pos) then return true end
+	local z = amebots.zones.zone_de_travail(c.de, c.pos)
+	if z and z.bot == c.de then return true, z.id end
+	return nil, S("ce lieu n'est dans aucune de tes zones : ouvres-en une là-bas (ouvrir_zone), puis accepte")
+end
+
 -- Outil commander : c comme dans M.ajouter. Renvoie la commande, ou nil, raison.
 function M.commander(c)
 	menage()
@@ -238,18 +247,21 @@ function M.commander(c)
 	sauver()
 	core.log("action", ("[amebots] commande n° %d : %s → %s, %s"):format(c.id, c.de, c.pour,
 		c.type ~= "objets" and c.type or (c.quantite .. " × " .. c.objet)))
+	if c.chef then -- un ordre de la cheffe de chantier : accepté d'office, s'il a le droit de travailler là
+		local peut, zone = peut_travailler(c)
+		if peut then
+			M.repondre(tableau(), c.id, c.pour, true, "", os.time())
+			if zone then c.zone = zone; amebots.zones.inviter(zone, c.pour) end
+			sauver()
+		end
+		evenement(c.pour, ("ORDRE DE CHANTIER n° %d de %s, cheffe de chantier : %s. %s ; si c'est impossible, "
+			.. "repondre_commande (non) et dis pourquoi."):format(c.id, NOMS.surnom(c.de), M.quoi(c, NOMS), peut
+			and "Fais-le avec tes outils, puis livrer" or "Ouvre une zone là-bas, accepte, fais-le, puis livrer"))
+		return ok
+	end
 	evenement(c.pour, ("COMMANDE n° %d de %s : %s%s. Accepte ou refuse : repondre_commande."):format(c.id,
 		NOMS.surnom(c.de), M.quoi(c, NOMS), (c.raison or "") ~= "" and (" (" .. c.raison .. ")") or ""))
 	return ok
-end
-
--- Des travaux ne s'acceptent que là où il a le droit de travailler : sa zone, la base, ou une zone du client, qui
--- l'y invite du même coup. Renvoie vrai (et la zone où l'inviter), ou nil, raison.
-local function peut_travailler(c)
-	if amebots.zones.zone_de_travail(c.pour, c.pos) then return true end
-	local z = amebots.zones.zone_de_travail(c.de, c.pos)
-	if z and z.bot == c.de then return true, z.id end
-	return nil, S("ce lieu n'est dans aucune de tes zones : ouvres-en une là-bas (ouvrir_zone), puis accepte")
 end
 
 function M.reponse(id, bot, accepte, raison)

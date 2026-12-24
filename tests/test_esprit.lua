@@ -243,7 +243,8 @@ T.describe("esprit : prompt", function()
 	T.it("outils proposés : seulement ceux qui existent et que la fiche donne", function()
 		T.env({ settings = REGLAGES })
 		local o = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE])
-		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,coffre,observer,ouvrir_zone,fermer_zone,"
+		T.eq(table.concat(o.liste, ","),
+			"attendre,aller,rentrer,inventaire,jeter,coffre,observer,regarder,ouvrir_zone,fermer_zone,"
 			.. "equiper,utiliser,noter_consigne,demander_validation,parcourir_objets,chercher_recette,chercher_savoir,"
 			.. "fabriquer,cuire,commander,repondre_commande,livrer,voir_commandes,partager,envie,projet,abattre,"
 			.. "descendre,creuser_galerie,prospecter,extraire_filon,eclairer,securiser,remonter,donner")
@@ -279,13 +280,15 @@ T.describe("esprit : prompt", function()
 			core.registered_nodes[n], core.registered_items[n] = d, d
 		end
 		local o = amebots.esprit.outils(amebots.fiches.par_nom["AmeBot-Builder1"])
-		T.eq(table.concat(o.liste, ","), "attendre,aller,rentrer,inventaire,jeter,coffre,observer,ouvrir_zone,fermer_zone,"
+		T.eq(table.concat(o.liste, ","),
+			"attendre,aller,rentrer,inventaire,jeter,coffre,observer,regarder,ouvrir_zone,fermer_zone,"
 			.. "equiper,utiliser,noter_consigne,demander_validation,"
 			.. "parcourir_objets,chercher_recette,chercher_savoir,fabriquer,cuire,"
 			.. "commander,repondre_commande,livrer,voir_commandes,partager,envie,projet,abattre,"
 			.. "etudier_terrain,se_fournir,terrasser,"
 			.. "construire_plan,construire_formes,inspecter_chantier,"
-			.. "concevoir_batiment,construire_conception,creer_style")
+			.. "concevoir_batiment,construire_conception,creer_style,retenir_avis,"
+			.. "batir_enceinte,voyager,se_promener,donner_le_ton,tour_de_chantier,diriger")
 		T.ok(next(o.defs.creer_style.args.materiaux.champs) ~= nil, "matériaux d'un style tirés du catalogue")
 		local lignes = {}
 		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end

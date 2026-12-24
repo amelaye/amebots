@@ -1086,7 +1086,8 @@ M.defs = {
 				local ou = r.poses[1].pos -- le repère : ce qu'il faut alimenter, s'il y en a un
 				for _, p in ipairs(r.poses) do if p.role and C.CATALOGUE[p.role].foyer then ou = p.pos end end
 				if ok then amebots.zones.repere("installation:" .. f.id, ou) end
-				fini(ok, raison)
+				local murs = ok and r.lourdes >= 2 and amebots.esprit.enceinte.commander(bot, f, ou)
+				fini(ok, murs and (texte(raison) .. " ; tu as demandé à Archi de bâtir les murs autour") or raison)
 			end
 			return lancer(bot, "construire_installation", r, finir, function(t)
 				return ("installation n° %d « %s » montée%s%s"):format(f.id, f.nom, bilan_courant(r), a_lancer(t))
