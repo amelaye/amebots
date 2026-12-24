@@ -24,13 +24,14 @@ local collab = dofile(mp .. "/outils/collab.lua")
 local bois = dofile(mp .. "/outils/bois.lua")
 local ateliers = dofile(mp .. "/outils/machines.lua")
 local telesieges = dofile(mp .. "/outils/telesieges.lua")
+local rail = dofile(mp .. "/outils/rail.lua")
 local vie = dofile(mp .. "/esprit/vie.lua")
 conception.init(construction)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
 local M = { ollama = ollama, prompt = prompt, memoire = memoire, decision = decision, generatif = generatif,
 	vie = vie, conception = conception, bois = bois, ateliers = ateliers,
-	telesieges = telesieges }
+	telesieges = telesieges, rail = rail }
 vie.init(M)
 local f = file_mod.nouvelle()
 M.file = f
@@ -98,7 +99,7 @@ function M.outils(fiche)
 		end
 	end
 	-- de métier
-	for _, famille in ipairs({ construction, conception, ateliers, mine, digtron, ferme, elevage, telesieges,
+	for _, famille in ipairs({ construction, conception, ateliers, mine, digtron, ferme, elevage, telesieges, rail,
 			collab.dons }) do
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (not famille.disponible or famille.disponible()) then
@@ -341,13 +342,17 @@ function M.executer(nom, d, entree, meta)
 		-- fin d'une tâche courte ne déclenche plus rien : le bot attend sa prochaine réflexion d'inactivité.
 		-- Des travaux DIFFÉRENTS, courts et réussis (récolter, moudre, cuire, déposer) ne sont pas une boucle : seuls
 		-- comptent un échec, un déplacement, ou le même outil que la fois d'avant (constaté au J7b, scénario `ferme`).
+		-- Équiper une gare, c'est cinq fois poser_element : un autre élément, ou ailleurs, est un autre travail (J10).
+		local a = d.action.args or {}
+		local travail = outil == "poser_element" and table.concat({ outil, tostring(a.type), tostring(a.endroit),
+			tostring(a.pk) }, " ") or outil
 		e.courtes = e.courtes or 0
 		if maintenant() - debut >= TACHE_COURTE then
 			e.courtes = 0
-		elseif not ok or SANS_GLOIRE[outil] or e.courte == outil then
+		elseif not ok or SANS_GLOIRE[outil] or e.courte == travail then
 			e.courtes = e.courtes + 1
 		end
-		e.courte = outil
+		e.courte = travail
 		if e.courtes >= COURTES_MAX then
 			e.courtes, e.prochaine = COURTES_MAX - 1, maintenant() + amebots.cfg.reflexion_inactif
 			core.log("action", ("[amebots] %s : %d tâches trop courtes de suite, plus de relance avant sa prochaine "

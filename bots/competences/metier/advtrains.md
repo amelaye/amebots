@@ -2,16 +2,17 @@
 titre: Le métier de chef de gare
 pour: le Chef
 quand: metier
-mots: train, rail, voie, gare, quai, signal, aiguillage, trace, ligne, atc, luaatc, wagon
+mots: train, rail, voie, gare, quai, signal, trace, ligne, atc, luaatc, wagon, locomotive
 mods: advtrains, advtrains_platform, linetrack, basic_trains, moretrains
-source: ../chester/knowledge/mods/advtrains.md ; ../Awards/.audit_src/advtrains/atc_command.txt et privilege_guide.txt ; wiki regles:trains ; autorisation des tracés dans le territoire : administratrice, 2026-12-15 (Q14)
+source: ../Awards/.audit_src/advtrains (code lu le 2026-12-23 : trackplacer.lua, atc.lua, trainlogic.lua, crafting.lua) ; lignes.lua, corps/voie.lua ; wiki regles:trains ; autorisation des tracés dans le territoire : administratrice, 2026-12-15 (Q14)
 ---
-Procédure :
-1. tracer_ligne entre deux repères du territoire : la Reine t'autorise d'avance à y tracer tes lignes, jamais au-dehors.
-2. Si le tracé est refusé (zone d'un joueur, bord du territoire), choisis un autre itinéraire.
-3. poser_voie par segments, puis aiguillages, signaux et quais (poser_element).
-4. Une voie harmonieuse : ballast, ponts et tunnels soignés ; au-dessus de l'eau, 2 blocs au moins.
-Matériel : six lingots d'acier et trois bâtons donnent 50 rails ; commande l'acier aux mineurs. Un quai : teinture jaune et briques de pierre. La zone autour des rails est protégée.
-Trains : mettre_en_service seulement sur ta voie, et jamais toucher au train d'un autre.
-ATC (programmer_atc) : S suivi d'une vitesse ou M (maximum), B frein jusqu'à une vitesse, W attendre la vitesse, D suivi de secondes, R demi-tour (à l'arrêt), OL ou OR ouvrir les portes, OC fermer. Exemple de gare : B0 W OL D10 OC D1 SM.
-LuaATC : seulement tes modèles (programmer_luaatc). Les lignes existantes : chercher_savoir.
+Une ligne se fait dans l'ordre :
+1. tracer_ligne entre deux repères, à une soixantaine de blocs au moins : courbes, rampes, ponts et tunnels sont calculés, et on te dit le matériel. Refusé ? Choisis d'autres repères.
+2. poser_voie, plusieurs fois, 64 rails par appel, jusqu'au bout. Il te faut une pioche et une pelle.
+3. Aux deux bouts (poser_element) : quai, heurtoir, rail_atc ; puis programmer_atc.
+4. mettre_en_service : une locomotive et des voitures de ton sac. Le train part seul quand les deux bouts savent l'arrêter.
+5. inspecter_ligne : la voie, les gares, le train, ses arrivées.
+Matériel : six lingots d'acier et trois bâtons donnent 50 rails ; deux rails et un gravier, deux pentes ; le ballast est du gravier. Commande l'acier et le gravier aux mineurs, le microcontrôleur du rail ATC à Inge.
+ATC, ce que fait le train qui arrive : B0 W (freiner jusqu'à l'arrêt), OL (ouvrir), D10 (attendre 10 secondes), OC (fermer), R (demi-tour), SM (repartir). Au bout de la ligne : B0 W OL D10 OC D1 R SM. En route : sans R.
+LuaATC : tes modèles seulement (programmer_luaatc), avec une annonce pour les voyageurs.
+Un train écrase ce qui traîne sur la voie : le tien freine devant quelqu'un et attend. Ne reste pas sur les rails. Jamais le train d'un autre.

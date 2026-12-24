@@ -99,6 +99,8 @@ local FAMILLES = {
 	{ "^(laptop:%l+)_o[nf]+$", "%1" },
 	{ "^(power_generators:[%w_]-)_active$", "%1" },
 	{ "^(chair_lift:wheel_powered_rope)_active$", "%1" },
+	{ "^(advtrains:[%l_]*signal[%l_]*)_o[nf]+$", "%1" }, -- un signal au rouge ou au vert, une croix qui clignote (J10)
+	{ "^(advtrains:across)_o[nf]+$", "%1" },
 	{ "^(default:chest[%l_]*)_open$", "%1" },
 	{ "^(default:furnace)_active$", "%1" },
 }

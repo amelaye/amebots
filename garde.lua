@@ -5,8 +5,9 @@
 -- (le four, le tunnelier ou une machine du bot, et l'entrepôt commun : ni journal ni jeton, aucun nœud ne change),
 -- « regler » (une machine du bot, J9), « allumer » (son allumeur de techage, au briquet, J9c),
 -- « labourer » (la houe change la terre, J7b), « raccorder » (un câble sur un bout de bras ou une roue à lui, J9b). Un
--- siège de télésiège : garde.verifier_siege. Les bêtes de Sillon : garde.verifier_bete. Un cycle de Digtron change
--- plusieurs nœuds d'un coup : garde.verifier_cycle contrôle TOUTES les positions prédites, ou refuse le cycle entier.
+-- siège de télésiège : garde.verifier_siege ; un train : garde.verifier_train. Les bêtes de Sillon :
+-- garde.verifier_bete. Un cycle de Digtron change plusieurs nœuds d'un coup : garde.verifier_cycle contrôle TOUTES les
+-- positions prédites, ou refuse le cycle entier.
 local M = {}
 local S = core.get_translator("amebots")
 
@@ -159,6 +160,15 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 		if amebots.machines.est_lourde(objet) and amebots.machines.compter(zone) >= cfg.max_machines_zone then
 			return S("trop de machines dans cette zone (@1 au plus)", cfg.max_machines_zone), "leger"
 		end
+		-- un rail (J10) : par qui en a le privilège, et dans le couloir d'une de ses lignes ; LuaATC a le sien
+		if noeud and (((core.registered_nodes[noeud] or {}).groups or {}).advtrains_track or 0) > 0 then
+			if zone.type ~= "couloir" then return S("un rail se pose dans le couloir d'une de tes lignes"), "leger" end
+			local lua = noeud:find("^advtrains_luaautomation:") ~= nil
+			if not core.check_player_privs(bot, { track_builder = true })
+					or lua and not core.check_player_privs(bot, { atlatc = true }) then
+				return S("tu n'as pas le privilège @1", lua and "atlatc" or "track_builder"), "leger"
+			end
+		end
 		if ((idef.groups or {}).igniter or 0) > 0 and feu_dangereux(pos) then
 			return S("ça prendrait feu : trop de choses brûlent autour"), "leger"
 		end
@@ -276,6 +286,55 @@ function M.verifier_siege(bot, op, siege)
 	local proche, qui = amebots.zones.humain_proche(siege.pos)
 	if proche then return refuser(S("trop près de chez @1", qui or "?"), "grave") end
 	if op ~= "poser" and siege.passager then return refuser(S("quelqu'un est assis dessus"), "leger") end
+	if not budget_ok(bot) then return refuser(S("trop vite"), "leger") end
+	return true
+end
+
+-- Un train (corps/voie.lua, docs/SPEC.md §10.6) : t = { ligne, train (sa fiche : wagons), cases (rails occupés) }.
+-- « creer » : sur sa voie, vide ; « commander », « retirer » : le sien seulement, même si train_admin permet plus, et
+-- jamais retiré avec quelqu'un dedans. Ni journal ni jeton : aucun nœud ne change.
+function M.verifier_train(bot, op, t)
+	local function refuser(raison, gravite)
+		amebots.disjoncteur.refus(bot, gravite, raison)
+		core.log("action", ("[amebots] refus %s train %s : %s"):format(bot, op, raison))
+		return false, raison, gravite
+	end
+	if not amebots.etat.actif(amebots.e, bot) then return refuser(S("tu es en pause"), "leger") end
+	if op ~= "creer" and op ~= "retirer" and op ~= "commander" then return refuser(S("opération inconnue"), "grave") end
+	if not core.check_player_privs(bot, { train_operator = true }) then
+		return refuser(S("tu n'as pas le privilège @1", "train_operator"), "leger")
+	end
+	if not t.ligne or t.ligne.bot ~= bot then return refuser(S("ce n'est pas à toi"), "grave") end
+	for _, w in ipairs(t.train and t.train.wagons or {}) do
+		local d = advtrains.wagons[w]
+		if d and d.owner ~= bot then return refuser(S("appartient à @1", tostring(d.owner)), "grave") end
+		-- le wagon d'un humain attelé au sien : il disparaîtrait, ou partirait, avec lui
+		for _, x in ipairs(d and ((advtrains.trains or {})[d.train_id] or {}).trainparts or {}) do
+			local autre = advtrains.wagons[x]
+			if autre and autre.owner ~= bot then
+				return refuser(S("le wagon de @1 y est attelé", tostring(autre.owner)), "leger")
+			end
+		end
+		if d and op == "retirer" and next(d.seatp or {}) then return refuser(S("quelqu'un est assis dedans"), "leger") end
+	end
+	if op == "creer" then
+		if #(t.cases or {}) == 0 then return refuser(S("opération inconnue"), "grave") end
+		if #t.ligne.trains >= 1 or amebots.voie.compter_trains(bot) >= amebots.cfg.max_trains then
+			return refuser(S("assez de trains en service"), "leger")
+		end
+		for _, r in ipairs(t.cases) do
+			local pos = { x = r.x, y = r.y, z = r.z }
+			if not amebots.presence.dans_territoire(pos) then return refuser(S("hors du territoire des AmeBots"), "grave") end
+			local zone = amebots.zones.zone_de_travail(bot, pos)
+			if not zone or zone.type ~= "couloir" or zone.bot ~= bot then
+				return refuser(S("hors de tes zones de travail"), "leger")
+			end
+			local proche, qui = amebots.zones.humain_proche(pos)
+			if proche then return refuser(S("trop près de chez @1", qui or "?"), "grave") end
+			if not amebots.annulation.pose_par(bot, pos) then return refuser(S("ce n'est pas à toi"), "grave") end
+			if advtrains.get_train_at_pos(pos) then return refuser(S("un train est déjà là"), "leger") end
+		end
+	end
 	if not budget_ok(bot) then return refuser(S("trop vite"), "leger") end
 	return true
 end

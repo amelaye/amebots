@@ -128,6 +128,11 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   Rendus : `tests/_tmp/itest_p7/eclairage_j9.png` et `ascenseur_j9.png`. La partie 8 : pierres broyées à la vapeur, fer
   fondu au four électrique, tubes à vide, chaîne de tubes qui tourne seule, témoin allumé à distance, soleil, hydrogène.
   Rendus : `tests/_tmp/itest_p8/vapeur_j9c.png`, `centrale_j9c.png` et `solaire_j9c.png`.
+- **Partie 10** (J10) : la ligne du Chef avec les vrais advtrains, advtrains_platform, basic_trains et mesecons
+  (`tools/mods_rail.sh`) : tracé (courbe, rampes, pont sur un étang), voie posée rail par rail, quais, heurtoirs, rails
+  ATC et LuaATC, train qui va et revient, freinage devant quelqu'un, arrêt avec le Chef, annulation complète. Le débit de
+  blocs y est relevé (40 par seconde) pour que la voie ne prenne pas toute la partie. Rendu :
+  `tests/_tmp/itest_p10/ligne_j10.png`.
 - **Mise au point** : `AMEBOTS_ITEST_COPIE=1` à `4` joue plusieurs fois la même partie en même temps, chacune avec d'autres
   étapes (`AMEBOTS_ITEST_SEUL`), son dossier (`_c1`…) et ses ports.
 - **Autotest du faux Ollama** (`tests/fake_ollama_check.py`, J1) : requêtes conformes et non conformes, mots
@@ -146,7 +151,9 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   connecté pendant une heure simulée : travail, soupapes, incidents en attente), `vapeur` (J9c, écrit : Luffy0805 demande du gravier, Inge conçoit, monte et fait tourner un broyeur à vapeur), `eclairage_auto` (J9, écrit : Luffy0805 demande à Inge d'éclairer son atelier la nuit ;
   il conçoit, voit ce qui lui manque, le fabrique, monte ; lampes allumées la nuit, éteintes le jour ; troisième générateur
   refusé par le plafond de la zone ; champs `atelier` et `machines` du scénario),
-  `ligne_entre_bases`, `ferme` (J7b, écrit : graines → champ → pain au garde-manger ; deux brebis sauvages apprivoisées, clôturées, ramenées →
+  `ligne_entre_bases` (J10, écrit : Luffy0805 demande au Chef de relier deux gares à quatre-vingts blocs, un étang et un
+  plateau entre elles ; tracé, voie, quais, heurtoirs, rails ATC, train à vapeur qui va et revient tout seul ; champ `rail`
+  du scénario), `ferme` (J7b, écrit : graines → champ → pain au garde-manger ; deux brebis sauvages apprivoisées, clôturées, ramenées →
   un agneau ; la vache d'alice jamais touchée. Des brebis, pas des vaches : sans vrai joueur, mobs_redo ne fait naître
   aucun veau), `telesiege` (J9b, écrit : Luffy0805 demande à Treuil de relier la base à une butte ; tracé, construction à pied, moteur, courant commandé à Inge qui conçoit, monte et relie deux générateurs, siège d'essai, puis il demande à Pioche de s'y asseoir et d'en faire le tour ; champ `telesiege` du scénario), `soins` (J7b, écrit : Pioche, blessé et sans rien à manger, se sert au garde-manger que Sillon vient de garnir, puis
   Sillon le soigne jusqu'à 20/20), `ville` (aucune instruction : Archi fonde une ville, les autres prennent leurs parcelles ;

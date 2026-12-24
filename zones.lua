@@ -14,13 +14,15 @@ M.TYPES = {
 	cueillette = { cote = 32, hauteur = 8 },
 	bois = { cote = 32, hauteur = 40 }, -- ouverte par l'outil `abattre`, à tous les bots (outils/bois.lua)
 	telesiege = { cote = 104, hauteur = 96 }, -- ouvertes par `tracer_telesiege` seulement (outils/telesieges.lua)
+	couloir = { cote = 54, hauteur = 64 }, -- ouvertes par `tracer_ligne` seulement (outils/rail.lua)
 	base = { cote = 32, hauteur = 32 },
 }
 -- Le type d'une zone découle des outils du bot (docs/OUTILS.md §10) ; la base commune est à tous.
 local OUTIL_DU_TYPE = { chantier = "terrasser", atelier = "poser_machine", mine = "creuser_galerie",
-	ferme = "amenager_champ", cueillette = "cueillir", telesiege = "tracer_telesiege" }
+	ferme = "amenager_champ", cueillette = "cueillir", telesiege = "tracer_telesiege",
+	couloir = "tracer_ligne" }
 -- Ne comptent pas dans le plafond de zones d'un bot : elles ont leurs propres limites.
-local HORS_COMPTE = { base = true, bois = true, telesiege = true }
+local HORS_COMPTE = { base = true, bois = true, telesiege = true, couloir = true }
 M.PROTECTEURS = { "protector:protect", "protector:protect2", "protector:protect_hidden" }
 local FOND_DU_MONDE = -31000
 

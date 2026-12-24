@@ -139,6 +139,35 @@ function M.tendre(bot, c, objet)
 	return true
 end
 
+-- Pose le nœud `noeud`, orienté, en prenant `objet` dans le sac (J10) : un rail d'advtrains, que son objet choisirait
+-- lui-même. Même chemin du moteur que pour un joueur : protection, callbacks des mods, sentinelle. Le nœud est celui du
+-- plan, jamais un nom venu du modèle. Renvoie true | false, raison.
+function M.poser_noeud(bot, pos, objet, noeud, param2)
+	pos = vector.round(pos)
+	local loin = hors_de_portee(bot, pos)
+	if loin then
+		amebots.disjoncteur.refus(bot, "leger", loin)
+		return false, loin
+	end
+	local case = inventaire.case_de(bot, objet)
+	if not case then return false, S("tu n'as pas de @1", objet) end
+	local ok, entree = amebots.garde.verifier(bot, "placer", pos, objet, noeud)
+	if not ok then return false, entree end
+	local inv, avant = inventaire.get(bot), inventaire.photo(bot)
+	core.item_place_node(ItemStack(noeud), inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case),
+		{ type = "node", under = pos, above = pos }, param2)
+	if core.get_node(pos).name == noeud then
+		local pile = inv:get_stack("main", case)
+		pile:take_item()
+		inv:set_stack("main", case, pile)
+	end
+	amebots.annulation.completer(bot, entree, inventaire.pris(bot, avant))
+	local change = amebots.sentinelle.apres_action(bot, "placer", pos, entree.ancien, noeud)
+	inventaire.sauver(bot)
+	if not change or core.get_node(pos).name ~= noeud then return false, S("rien n'a été posé") end
+	return true
+end
+
 -- Case du sac où est une houe, ou nil.
 function M.houe(bot)
 	for i, pile in ipairs(inventaire.get(bot):get_list("main")) do

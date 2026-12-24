@@ -40,13 +40,44 @@ function M.lieu(bot, cible)
 	return nil, S("lieu inconnu : @1", cible)
 end
 
+-- Une station ou une gare qui tomberait dans la zone d'un autre, ou à la base, se met au bord, dans l'axe de la ligne :
+-- « de la base à la mine » veut dire de l'une à l'autre, pas au milieu des lits. p, dir : la station et le sens où la
+-- pousser ; place : ce qu'elle occupe derrière, devant et de chaque côté. Renvoie la place, et le décalage ; ou nil.
+local ECART_MAX = 64
+function M.hors_des_autres(bot, p, dir, place)
+	local lx, lz = math.abs(dir.z) * place.cote, math.abs(dir.x) * place.cote
+	for k = 0, ECART_MAX do
+		local q = { x = p.x + k * dir.x, y = p.y, z = p.z + k * dir.z }
+		local x1, x2 = q.x - place.derriere * dir.x, q.x + place.devant * dir.x
+		local z1, z2 = q.z - place.derriere * dir.z, q.z + place.devant * dir.z
+		local a = { x = math.min(x1, x2) - lx, y = p.y - 8, z = math.min(z1, z2) - lz }
+		local b = { x = math.max(x1, x2) + lx, y = p.y + 16, z = math.max(z1, z2) + lz }
+		local libre = true
+		for _, z in pairs(amebots.zones.zones()) do
+			if (z.bot ~= bot or z.type == "base") and z.type ~= "bois" and amebots.zones.chevauche(a, b, z.p1, z.p2) then
+				libre = false
+			end
+		end
+		if libre then return q, k end
+	end
+end
+M.ECART_MAX = ECART_MAX
+
+-- La direction franche qui mène de a vers b.
+function M.sens(a, b)
+	if math.abs(b.x - a.x) >= math.abs(b.z - a.z) then return { x = b.x > a.x and 1 or -1, y = 0, z = 0 } end
+	return { x = 0, y = 0, z = b.z > a.z and 1 or -1 }
+end
+
 M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "ouvrir_zone", "fermer_zone",
 	"equiper", "utiliser", "noter_consigne", "demander_validation" }
 
 -- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
 local function types_ouvrables()
 	local t = {}
-	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" and n ~= "telesiege" then t[#t + 1] = n end end
+	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" and n ~= "telesiege" and n ~= "couloir" then
+		t[#t + 1] = n
+	end end
 	table.sort(t)
 	return t
 end
@@ -334,6 +365,11 @@ M.defs = {
 			end
 			if z.type == "telesiege" then -- la ligne entière, si rien n'est bâti
 				local ok, raison = amebots.esprit.telesieges.abandonner(bot, z.id)
+				if not ok then return refus(raison) end
+				return { ok = true, resume = "tracé abandonné, son couloir est fermé", duree = "instant" }
+			end
+			if z.type == "couloir" then -- de même, une ligne de train
+				local ok, raison = amebots.esprit.rail.abandonner(bot, z.id)
 				if not ok then return refus(raison) end
 				return { ok = true, resume = "tracé abandonné, son couloir est fermé", duree = "instant" }
 			end

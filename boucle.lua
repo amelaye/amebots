@@ -39,6 +39,7 @@ core.register_globalstep(function(dtime)
 		sante(acc_sante)
 		amebots.objets.pas()
 		amebots.telesiege.veiller()
+		amebots.voie.veiller()
 		acc_sante = 0
 	end
 	acc = acc + dtime

@@ -141,6 +141,7 @@ amebots/                   -- le dépôt EST le mod
     digtron.lua            --   tunnelier : un cycle prédit, contrôlé, puis comparé
     betes.lua              --   bêtes de Sillon : recenser, nourrir, traire, tondre, mener (garde.verifier_bete)
     telesiege.lua          --   télésièges de Treuil : carnet des lignes, étapes, moteur, sièges, veille (SPEC §10.6)
+    voie.lua               --   lignes du Chef : carnet, pose des rails, trains, veille (ils freinent) (SPEC §10.6)
     objets.lua             --   objets portés et utilisés : effets reproduits sans toucher aux privilèges (SPEC §3.8)
     carte.lua              --   forceload borné, emerge
     taches.lua             --   machine à états, tâches = programmes d'étapes, budgets par pas
@@ -175,10 +176,11 @@ amebots/                   -- le dépôt EST le mod
   plans/                   -- compilateurs (conceptions, plan de ville), générateurs paramétriques (maison, tour…), formes,
                            --   mine, tunnelier, ferme (champs, clôtures, plafonds du troupeau), machines (catalogue,
                            --   familles de nœuds, techage), réseaux (tracé des câbles, fils et tubes)
+  lignes.lua               -- compilateur des lignes de train : tracé, profil, ouvrages, gares, commandes ATC ; pur
   telesieges.lua           -- compilateur des télésièges : tracé, profil des pylônes, boucle du câble, moteur ; pur
   installations.lua        -- compilateur des installations conçues par Inge (places, liaisons, bilan d'énergie) ; pur
   palettes.lua             -- styles -> nœuds réels, vérifiés contre le registre au premier pas
-  modeles/                 -- luacontroller, ascenseur (J9) ; à venir : LuaATC : relus, paramétrés
+  modeles/                 -- luacontroller, ascenseur (J9), luaatc (J10) : relus, paramétrés
   savoir.lua               -- objets comme unified_inventory (liste, catégories, recherche), recettes et usages,
                            --   noms en jeu, fabrication, savoir des blocs (minerais, décors, ce qu'on creuse) ;
                            --   logique pure, sans base extérieure

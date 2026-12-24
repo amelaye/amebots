@@ -94,10 +94,11 @@ end
 function M.a_lui(bot, pos)
 	local f = M.fiche(pos)
 	if f then return f.bot == bot end
-	-- les pièces d'un ascenseur (treuil, boutons), d'un télésiège, d'une machine à vapeur : le registre n'a que la 1re
+	-- les pièces d'un ascenseur (treuil, boutons), d'un télésiège, d'une voie, d'une machine à vapeur : le registre
+	-- n'a que la 1re
 	local nom = core.get_node(pos).name
 	return (nom:find("^celevator:") ~= nil or nom:find("^chair_lift:") ~= nil or nom:find("^power_generators:") ~= nil
-		or catalogue.est_piece(nom)) and amebots.annulation.pose_par(bot, pos) ~= nil
+		or nom:find("^advtrains[%l_]*:") ~= nil or catalogue.est_piece(nom)) and amebots.annulation.pose_par(bot, pos) ~= nil
 end
 
 local function position(k)

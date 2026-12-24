@@ -1,0 +1,458 @@
+{
+ "description": "Luffy0805 demande au Chef de relier la gare de l'ouest au belvédère, quatre-vingts blocs plus loin, sur un plateau. Le Chef cherche le tracé, ouvre son couloir, pose ballast, pont au-dessus de l'étang, rampes et rails, puis les quais, les heurtoirs et les rails ATC, amène un train à vapeur et le lance : il va au belvédère et en revient tout seul (jalon J10).",
+ "exigences": "PLAN J10 ; SPEC §10.6, §12.2 ; OUTILS §7",
+ "bots": [
+  "le Chef"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "carte": 60,
+ "base": "12,5,56",
+ "rail": true,
+ "faux_ollama": [
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n.*relie la gare de l'ouest au belvédère",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) tracer_ligne",
+    "dire": "Une ligne, enfin ! Je sors mes jalons et mon plus beau crayon.",
+    "a": "Luffy0805",
+    "action": {
+     "outil": "tracer_ligne",
+     "args": {
+      "depart": "gare-ouest",
+      "arrivee": "belvedere",
+      "nom": "La Transterritoriale",
+      "gares": 0,
+      "vitesse": 8
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) tracer_ligne",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_voie",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_voie",
+     "args": {
+      "ligne": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_voie",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_voie",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_voie",
+     "args": {
+      "ligne": 1
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_voie",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_element",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_element",
+     "args": {
+      "ligne": 1,
+      "type": "quai",
+      "endroit": "depart"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_element",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_element",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_element",
+     "args": {
+      "ligne": 1,
+      "type": "quai",
+      "endroit": "arrivee"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_element",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_element",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_element",
+     "args": {
+      "ligne": 1,
+      "type": "heurtoir",
+      "endroit": "arrivee"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_element",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_element",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_element",
+     "args": {
+      "ligne": 1,
+      "type": "heurtoir",
+      "endroit": "depart"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_element",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_element",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_element",
+     "args": {
+      "ligne": 1,
+      "type": "rail_atc",
+      "endroit": "depart"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_element",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) programmer_atc",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "programmer_atc",
+     "args": {
+      "ligne": 1,
+      "endroit": "depart",
+      "commande": "B0 W OL D5 OC D1 R SM"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) programmer_atc",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) poser_element",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "poser_element",
+     "args": {
+      "ligne": 1,
+      "type": "rail_atc",
+      "endroit": "arrivee"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) poser_element",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) programmer_atc",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "programmer_atc",
+     "args": {
+      "ligne": 1,
+      "endroit": "arrivee",
+      "commande": "B0 W OL D5 OC D1 R SM"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) programmer_atc",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) mettre_en_service",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "mettre_en_service",
+     "args": {
+      "ligne": 1,
+      "locomotive": "advtrains:detailed_steam_engine",
+      "voiture": "advtrains:wagon_default",
+      "voitures": 2
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es le Chef ",
+   "motif": "# Événement\\n(tâche terminée :|résultat de) mettre_en_service",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "Attention au départ ! La Transterritoriale entre en service.",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "le train roule"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "remplir\tle Chef\t-6,0,4 6,14,18 air",
+    "remplir\tle Chef\t-26,30,19 -13,44,35 air",
+    "remplir\tle Chef\t-12,30,19 1,44,35 air",
+    "remplir\tle Chef\t2,30,19 15,44,35 air",
+    "remplir\tle Chef\t16,30,19 29,44,35 air",
+    "remplir\tle Chef\t30,30,19 43,44,35 air",
+    "remplir\tle Chef\t44,30,19 57,44,35 air",
+    "remplir\tle Chef\t58,30,19 66,44,35 air",
+    "remplir\tle Chef\t-26,15,19 -13,29,35 air",
+    "remplir\tle Chef\t-12,15,19 1,29,35 air",
+    "remplir\tle Chef\t2,15,19 15,29,35 air",
+    "remplir\tle Chef\t16,15,19 29,29,35 air",
+    "remplir\tle Chef\t30,15,19 43,29,35 air",
+    "remplir\tle Chef\t44,15,19 57,29,35 air",
+    "remplir\tle Chef\t58,15,19 66,29,35 air",
+    "remplir\tle Chef\t-26,0,19 -13,14,35 air",
+    "remplir\tle Chef\t-12,0,19 1,14,35 air",
+    "remplir\tle Chef\t2,0,19 15,14,35 air",
+    "remplir\tle Chef\t16,0,19 29,14,35 air",
+    "remplir\tle Chef\t30,0,19 43,14,35 air",
+    "remplir\tle Chef\t44,0,19 57,14,35 air",
+    "remplir\tle Chef\t58,0,19 66,14,35 air"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "roche : air de \\(69,5"
+    }
+   },
+   "delai": 60,
+   "nom": "une clairière"
+  },
+  {
+   "pause": 8
+  },
+  {
+   "monde": [
+    "remplir\tle Chef\t-6,-3,4 6,-1,18 default:dirt_with_grass",
+    "remplir\tle Chef\t-26,-3,19 -13,-1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t-12,-3,19 1,-1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t2,-3,19 15,-1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t16,-3,19 29,-1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t30,-3,19 43,-1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t44,-3,19 57,-1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t58,-3,19 66,-1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t24,0,19 66,0,35 default:dirt_with_grass",
+    "remplir\tle Chef\t28,1,19 66,1,35 default:dirt_with_grass",
+    "remplir\tle Chef\t8,-2,19 11,-1,35 default:water_source"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "roche : default:dirt_with_grass de \\(39,6"
+    }
+   },
+   "delai": 40,
+   "nom": "un étang en travers, un plateau au bout"
+  },
+  {
+   "pause": 2
+  },
+  {
+   "monde": [
+    "poser\tle Chef\t-20,0,27 air gare-ouest",
+    "poser\tle Chef\t60,2,27 air belvedere",
+    "jour\tle Chef\t",
+    "objet\tle Chef\tadvtrains:dtrack_placer 99",
+    "objet\tle Chef\tadvtrains:dtrack_slopeplacer 40",
+    "objet\tle Chef\tdefault:gravel 99",
+    "objet\tle Chef\tdefault:cobble 99",
+    "objet\tle Chef\tdefault:gravel 40",
+    "objet\tle Chef\tdefault:cobble 99",
+    "objet\tle Chef\tdefault:stonebrick 99",
+    "objet\tle Chef\tdefault:stonebrick 99",
+    "objet\tle Chef\tstairs:slab_stonebrick 40",
+    "objet\tle Chef\tadvtrains:platform_high_stonebrick 32",
+    "objet\tle Chef\tadvtrains:dtrack_bumper_placer 2",
+    "objet\tle Chef\tadvtrains:dtrack_atc_placer 2",
+    "objet\tle Chef\tdefault:pick_steel 1",
+    "objet\tle Chef\tdefault:shovel_steel 1",
+    "objet\tle Chef\tadvtrains:detailed_steam_engine 1",
+    "objet\tle Chef\tadvtrains:wagon_default 1",
+    "objet\tle Chef\tadvtrains:wagon_default 1"
+   ]
+  },
+  {
+   "pause": 2
+  },
+  {
+   "dit": [
+    "Luffy0805",
+    "Chef, relie la gare de l'ouest au belvédère"
+   ]
+  },
+  {
+   "attendre": {
+    "decision": {
+     "bot": "le Chef",
+     "outil": "^tracer_ligne$"
+    }
+   },
+   "delai": 40,
+   "nom": "il étudie le terrain"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "le Chef",
+     "motif": "tracée : \\d+ rails.*rails sur un pont"
+    }
+   },
+   "delai": 60,
+   "nom": "le tracé franchit l'étang sur un pont"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "le Chef",
+     "motif": "la voie est posée d'un bout à l'autre"
+    }
+   },
+   "delai": 420,
+   "nom": "la voie est posée d'un bout à l'autre"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "le Chef",
+     "motif": "quai en place \\(arrivee\\)"
+    }
+   },
+   "delai": 120,
+   "nom": "deux quais"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "le Chef",
+     "motif": "rail ATC programmé \\(arrivee\\)"
+    }
+   },
+   "delai": 200,
+   "nom": "heurtoirs et arrêts en gare"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "le Chef",
+     "motif": "Attention au départ"
+    }
+   },
+   "delai": 90,
+   "nom": "le train part, il l'annonce"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "train arrivé \\(arrivee\\), 1 arrivée"
+    }
+   },
+   "delai": 90,
+   "nom": "le train arrive au belvédère"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "train arrivé \\(depart\\), 2 arrivée"
+    }
+   },
+   "delai": 90,
+   "nom": "et il en revient, sans personne aux commandes"
+  },
+  {
+   "admin": "carnet le Chef"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "le Chef",
+     "pause": false
+    }
+   },
+   "nom": "aucune quarantaine du Chef"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  }
+ ]
+}

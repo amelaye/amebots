@@ -35,6 +35,11 @@ amebots_max_machines_zone (Machines par zone) int 12 0 60
 amebots_max_telesieges (Télésièges) int 2 0 8
 amebots_telesiege_longueur_max (Longueur d'un télésiège) int 64 16 96
 
+# Lignes de train que le Chef peut avoir en même temps, trains en service, et rails d'une ligne au plus.
+amebots_max_lignes (Lignes de train) int 3 0 12
+amebots_max_trains (Trains en service) int 2 0 8
+amebots_ligne_longueur_max (Longueur d'une ligne de train) int 240 60 600
+
 # Distance minimale (en blocs) entre ce que touche un bot et la zone ou le bloc de protection d'un humain.
 amebots_marge_humains (Marge autour des humains) int 12 4 64
 

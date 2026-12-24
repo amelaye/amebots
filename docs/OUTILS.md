@@ -302,18 +302,32 @@ fabriqué par `alimenter` avec des objets de l'entrepôt reste
 
 ## 7. Le Chef — AmeBot-Cheminot1 (chef de gare)
 
+Écrit au J10 (`outils/rail.lua`, `corps/voie.lua`, compilateur `lignes.lua`), avec le vrai modpack advtrains. Donnés
+seulement si advtrains est là. `endroit` : `depart`, `arrivee`, `gare1`, `gare2` ; `pk` : rang du rail depuis le départ.
+
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `tracer_ligne` | `de`, `a` (repères), `options` (vitesse, gares intermédiaires, style des ouvrages) | calcule un tracé (pente, ponts ≥ 2 blocs au-dessus de l'eau, tunnels) et crée son **couloir** (zone de largeur 7) ; sans validation dans le territoire (Q14) | aucun bloc touché ; refus si le couloir sort du territoire ou touche une zone ou la marge d'un humain |
-| `poser_voie` | `trace`, `de_pk`, `a_pk` (points kilométriques du tracé) | pose rails, ballast, ponts, tunnels du segment | dans le couloir du tracé ; ≤ 64 nœuds de voie par appel |
-| `poser_element` | `type` (aiguillage, signal, heurtoir, quai, passage_niveau, rail_atc, rail_luaatc), `lieu`, `orientation` | pose un élément de voie | dans le couloir d'un de ses tracés |
-| `retirer_element` | `lieu` | retire **son** élément | propriétaire = le Chef |
-| `mettre_en_service` | `train` (catalogue des wagons présents), `lieu`, `voitures` 1–6 | crée un train sur sa voie ; propriétaire = le Chef | plafond de trains (`amebots_max_trains`, défaut 2) |
-| `programmer_atc` | `lieu`, `commande` | écrit une commande ATC sur un rail ATC | grammaire ATC (`atc_command.txt`) validée par expression stricte ; ≤ 60 car. |
-| `programmer_luaatc` | `lieu`, `modele`, `parametres` | programme un rail LuaATC **depuis `modeles/`** | jamais de code libre ; privilège `atlatc` vérifié à l'usage |
-| `inspecter_ligne` | `trace` | trains, signaux, voies posées, incidents | aucun bloc touché |
+| `tracer_ligne` | `depart`, `arrivee` (lieux), `nom`, `vitesse` 4–10 (défaut 8), `gares` 0–2 en route, `style` des ouvrages (pierre, bois) | essaie tous les tracés simples (droit, en S, en angle, en zigzag), garde le moins coûteux au vu du relief, avec ses rampes, ponts et tunnels ; ouvre son **couloir** (largeur 7) ; dit le matériel et ce qui manque ; repères `ligne:<n>:depart`, `ligne:<n>:arrivee`… ; une gare qui tomberait à la base ou chez un collègue se met au bord de la zone | aucun bloc touché ; chaque zone passe tous les contrôles ; ≤ `amebots_max_lignes` et `amebots_ligne_longueur_max` rails ; sans validation dans le territoire (Q14) |
+| `poser_voie` | `ligne`, `de_pk`, `a_pk` (facultatifs : sinon la suite) | creuse, remblaie, pose tabliers, ballast, rails et piles, debout sur la voie déjà posée ; reprend où il s'était arrêté | dans le couloir ; ≤ 64 rails par appel ; tout le matériel d'abord ; jamais plus loin que la voie déjà posée ; vrai outil, vrai temps pour creuser |
+| `poser_element` | `ligne`, `type` (heurtoir, quai, rail_atc, rail_luaatc, signal, passage_niveau), `endroit` ou `pk` | équipe une gare : l'emplacement et le sens sont calculés ; un rail ATC remplace le rail ordinaire ; un signal passe au vert ; une croix de passage à niveau, au pk voulu | voie d'un seul tenant ; aucun train n'arrive sur le rail remplacé |
+| `retirer_element` | `ligne`, `type` (les mêmes, sauf quai ; ou `train`), `endroit`, `pk` | reprend **son** élément, et referme la voie ; `train` : le train au sac | à lui seulement ; pas un rail sous un train en service ; train vide de voyageurs et de marchandises |
+| `mettre_en_service` | `ligne`, `locomotive`, `voiture` (objets de son sac), `voitures` 0–6 | un train à quai, au départ, à son nom ; il part dès que les deux bouts de la ligne savent l'arrêter | un train par ligne, `amebots_max_trains` en tout ; voie à lui et libre ; pas plus long que le quai |
+| `programmer_atc` | `ligne`, `endroit`, `commande` (≤ 60 car. ; vide : celle d'une gare ordinaire) | ce que fait le train qui **arrive** ; le train en attente part si tout est prêt | commande lue mot à mot : S, B, W, D (≤ 120), OL, OR, OC, R ; ni condition, ni couplage, ni expulsion ; au bout de la ligne, arrêt et demi-tour obligatoires ; portes à l'arrêt seulement, du côté du quai ; vitesse de la ligne au plus |
+| `programmer_luaatc` | `ligne`, `endroit`, `modele` (terminus, passage), `annonce` ≤ 40 car., `attente` 3–120 s | programme un rail LuaATC **depuis `modeles/luaatc.lua`** : arrêt, annonce aux voyageurs, portes, départ | jamais de code libre ; annonce réduite à du texte et passée au filtre « jamais humain » ; privilège `atlatc` vérifié à l'usage |
+| `inspecter_ligne` | `ligne` | voie d'un seul tenant ou pk où elle s'arrête, quais, arrêts, train (pk, vitesse, retenu), arrivées en gare | aucun bloc touché |
 
-Exemples de commandes ATC valides : `SM`, `B0`, `B0 W OL D10 OC D1 SM`, `B0 W R D10 SM`.
+- **Faits du code** (advtrains 2.5, vérifiés dans le moteur le 2026-12-23) : seize directions, une courbe tourne d'un
+  seizième de tour ; une rampe prend trois rails pour un bloc, dans les quatre directions franches seulement ; un train
+  freine de 3 blocs par seconde chaque seconde (10 en urgence) ; un train roule même là où personne n'est, sa carte à lui
+  (`ndb`) lui suffit. Un rail se pose un par un, le nœud du plan (`actions.poser_noeud`) : l'objet du mod choisirait la
+  courbe d'après les rails voisins et les retoucherait, et pour un heurtoir ou un rail LuaATC il cherche un joueur
+  **connecté** — pour un bot, il arrêterait le serveur.
+- **Veille** : un train écrase ce qui est sur la voie (les bêtes toujours, un joueur au-dessus de 3 blocs/s). Toutes les
+  0,5 s, le mod regarde devant ceux du Chef : quelqu'un, freinage d'urgence, puis il repart une fois la voie libre. Le Chef
+  en pause, arrêté ou en quarantaine : ses trains s'arrêtent aussi. Rien de tout cela ne passe par le modèle.
+- Démonter une ligne posée : par l'administratrice (`/amebots annuler_chantier` sur ses zones, ou `/amebots annuler`) ; le
+  train rentre au sac, advtrains oublie les rails. Un simple tracé s'abandonne avec `fermer_zone`.
+- Pas d'aiguillage au J10 : une ligne porte un seul train, qui fait la navette ; rien ne s'en servirait encore.
 
 ## 8. Pioche et Galène — AmeBot-Miner1, AmeBot-Miner2 (mineurs)
 
@@ -421,7 +435,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | `etudier_trace`, `tracer_telesiege`, `construire_telesiege`, `motoriser`, `piloter_telesiege`, `poser_sieges`, `retirer_sieges`, `entretenir`, `inspecter_telesiege` | | | | | | | ✓ |
 
 `ouvrir_zone` est commun, mais le **type** dépend du métier : chantier (Archi), atelier (Inge), mine (Pioche,
-Galène), ferme et cueillette (Sillon) ; le Chef n'ouvre pas de zone avec cet outil (ses couloirs naissent de `tracer_ligne`). La zone `telesiege` naît de
+Galène), ferme et cueillette (Sillon) ; le Chef n'ouvre pas de zone avec cet outil (ses zones `couloir` naissent de `tracer_ligne`). La zone `telesiege` naît de
 `tracer_telesiege`. La zone `ville` naît de `concevoir_ville` ; dans la ville, chacun travaille sur les parcelles prises avec `ville`.
 
 Les privilèges (`give`, `fly`, `noclip`, advtrains) sont vérifiés **à l'usage** : un outil reste dans l'enum même si

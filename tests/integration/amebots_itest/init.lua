@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 9
+local PARTIES = 10
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -3838,6 +3838,348 @@ do
 				end) end)
 			end)
 		end) end)
+	end)
+end
+
+partie(10)
+-- Lignes de train du Chef (J10), avec le vrai modpack advtrains, basic_trains et mesecons (AMEBOTS_ITEST_PARTIE=10). On
+-- vérifie qu'un vrai train va d'une gare à l'autre et revient, qu'il freine devant quelqu'un, et que rien d'autre n'est
+-- touché.
+do
+	local CHEF = "AmeBot-Cheminot1"
+	local voie = amebots.voie
+	local L, inv = voie.plans, amebots.actions.inventaire
+	local DEPART, ARRIVEE = { x = -44, y = 9, z = -36 }, { x = 43, y = 9, z = -32 }
+	local LOCO, WAGON = "advtrains:subway_wagon", "advtrains:wagon_default"
+
+	local function sans_train(next_step)
+		if voie.disponible() then return false end
+		log("OK", "advtrains absent : étape sautée (AMEBOTS_ITEST_PARTIE=10)")
+		next_step()
+		return true
+	end
+
+	local function garnir(besoins)
+		for n, k in pairs(besoins) do
+			while k > 0 do
+				inv.get(CHEF):add_item("main", ItemStack(n .. " " .. math.min(k, 99)))
+				k = k - 99
+			end
+		end
+		inv.sauver(CHEF)
+	end
+
+	local function vider() inv.get(CHEF):set_list("main", {}); inv.sauver(CHEF) end
+	local function dit_non(outil, args, motif, titre)
+		local r = outils_de(CHEF)[outil].executer(CHEF, args, function() end)
+		check(not r.ok and plain(tostring(r.resume)):find(motif, 1, true) ~= nil, titre .. " (" .. plain(tostring(r.resume))
+			.. ")")
+	end
+	local function sans_souci(titre)
+		check(not (amebots.e.bots[CHEF] or {}).quarantaine, titre .. " : aucune quarantaine")
+	end
+	local function la_ligne() return voie.lignes(CHEF)[1] end
+	local function le_train()
+		local l = la_ligne()
+		local f = l and l.trains[1]
+		if not f then return nil end
+		local id, train = voie.vivant(f)
+		return train, f, l, id
+	end
+	local function rails_du_monde()
+		return #core.find_nodes_in_area({ x = -48, y = 0, z = -48 }, { x = 48, y = 30, z = -20 }, "group:advtrains_track")
+	end
+
+	step("ligne : mise en place, refus, tracé (J10)", function(next_step)
+		if sans_train(next_step) then return end
+		tape("itest_admin", "/amebots pause tous")
+		tape("itest_admin", "/amebots reprendre le Chef")
+		for _, z in pairs(table.copy(amebots.zones.zones())) do
+			if z.type ~= "base" and z.p1.z < -10 then amebots.zones.fermer(z.id) end
+		end
+		core.emerge_area({ x = -48, y = -10, z = -48 }, { x = 48, y = 44, z = -20 }, function(_, _, reste)
+		if reste > 0 then return end
+		for _, p in ipairs(core.find_nodes_in_area({ x = -48, y = 9, z = -46 }, { x = 48, y = 44, z = -22 },
+				{ "group:tree", "group:leaves", "group:flora", "group:leafdecay", "group:leafdecay_drop" })) do
+			core.remove_node(p)
+		end
+		for x = 2, 4 do for z = -46, -22 do -- un étang en travers
+			core.set_node({ x = x, y = 8, z = z }, { name = "default:water_source" })
+			core.set_node({ x = x, y = 7, z = z }, { name = "default:water_source" })
+		end end
+		for x = -48, 32, 16 do for z = -48, -32, 16 do core.forceload_block({ x = x, y = 8, z = z }, true) end end
+		local defs = outils_de(CHEF)
+		for _, o in ipairs(amebots.esprit.rail.liste) do if not defs[o] then check(false, "outil absent : " .. o) end end
+		check(outils_de(TREUIL).tracer_ligne == nil, "les trains sont au Chef seul")
+		local taille = 0
+		for _, n in ipairs(amebots.esprit.outils(amebots.fiches.par_nom[CHEF]).liste) do taille = taille + #defs[n].ligne + 1 end
+		check(taille <= amebots.esprit.prompt.BUDGET.outils, ("outils du Chef dans le prompt : %d octets"):format(taille))
+		-- les rails de tous les tracés possibles se raccordent d'après les tables du vrai mod
+		local faux, essais = 0, 0
+		for _, b in ipairs({ { 80, 0 }, { -80, 3 }, { 5, 90 }, { 70, -70 }, { -60, -90 }, { 100, 40 } }) do
+			for _, rails in ipairs(L.candidats({ x = 0, z = 0 }, { x = b[1], z = b[2] }, 240)) do
+				L.profil(rails, { sol = function(x) return x > 40 and 12 or x < -40 and 5 or 8 end })
+				local n = {}
+				for _, r in ipairs(rails) do local nom, p2 = L.noeud(r); n[L.cle(r)] = { name = nom, param2 = p2 } end
+				local avant
+				for i, r in ipairs(rails) do
+					local d = core.registered_nodes[n[L.cle(r)].name]
+					local conns = d and advtrains.get_track_connections(n[L.cle(r)].name, n[L.cle(r)].param2)
+					local entre, sort
+					for _, c in ipairs(conns or {}) do
+						if c.c == (r.a + 8) % 16 then entre = c elseif c.c == r.b then sort = c end
+					end
+					if not entre or not sort or avant and math.abs(rails[i - 1].y + (avant.y or 0) - r.y - (entre.y or 0)) > 0.02 then
+						faux = faux + 1
+					end
+					avant, essais = sort, essais + 1
+				end
+			end
+		end
+		check(faux == 0 and essais > 1000, ("%d rails calculés, %d mal raccordés"):format(essais, faux))
+		vider()
+		poser_corps(CHEF, { x = -38, y = 9.5, z = -30 })
+		core.after(1, function()
+		dit_non("tracer_ligne", { depart = DEPART, arrivee = { x = 200, y = 9, z = 0 }, nom = "Trop loin" }, "hors du territoire",
+			"hors du territoire")
+		dit_non("poser_voie", { ligne = 1 }, "pas encore de ligne", "pas de voie sans tracé")
+		faire(CHEF, "tracer_ligne", { depart = { x = -44, y = 9, z = 25 }, arrivee = { x = 44, y = 9, z = 25 },
+			nom = "Chez les gens" }, 60, function(ok, dit)
+		check(not ok and #voie.lignes(CHEF) == 0, "aucun couloir près d'un humain (" .. dit .. ")")
+		faire(CHEF, "tracer_ligne", { depart = DEPART, arrivee = { x = DEPART.x + 20, y = 9, z = -36 }, nom = "Courte" }, 20,
+			function(ok2, dit2)
+		check(not ok2 and dit2:find("trop court", 1, true) ~= nil, "trop court (" .. dit2 .. ")")
+		faire(CHEF, "tracer_ligne", { depart = DEPART, arrivee = ARRIVEE, nom = "La Transterritoriale" }, 60, function(ok3, dit3)
+			check(ok3, "tracée (" .. dit3 .. ")")
+			local l = la_ligne()
+			if not l then return next_step() end
+			local plan = voie.plan(l)
+			check(plan.ponts > 0 and plan.rampes >= 6, ("un pont (%d rails), des rampes (%d)"):format(plan.ponts, plan.rampes))
+			local z = amebots.zones.zones()[tostring(l.zones[1])]
+			check(z and z.type == "couloir" and rails_du_monde() == 0, ("%d zones ouvertes, aucun bloc touché"):format(#l.zones))
+			dit_non("poser_voie", { ligne = l.id }, "il te manque", "rien dans le sac")
+			dit_non("mettre_en_service", { ligne = l.id, locomotive = LOCO }, "la voie s'arrête", "pas de train sans voie")
+			sans_souci("tracé")
+			next_step()
+		end) end) end) end)
+		end)
+	end)
+
+	step("ligne : la voie (J10)", function(next_step)
+		if sans_train(next_step) then return end
+		local l = la_ligne()
+		if not l then return next_step() end
+		local plan = voie.plan(l)
+		garnir(plan.besoins)
+		garnir({ ["default:pick_diamond"] = 1, ["default:shovel_steel"] = 1 })
+		faire(CHEF, "poser_voie", { ligne = l.id }, 200, function(ok, dit)
+			check(ok, "premier morceau (" .. dit .. ")")
+			faire(CHEF, "poser_voie", { ligne = l.id }, 200, function(ok2, dit2)
+				local n, manque = voie.suivre(l)
+				check(ok2 and not manque and n == #plan.rails, "la voie est d'un seul tenant (" .. dit2 .. ")")
+				check(rails_du_monde() == #plan.rails, ("%d rails, pas un de plus"):format(rails_du_monde()))
+				local libres, reste, genants = true, 0, {}
+				for x = 2, 4 do for y = 9, 10 do for z = -46, -22 do
+					local nom = noeud({ x = x, y = y, z = z })
+					if nom ~= "air" and nom ~= "default:stonebrick" and nom ~= "default:snow" then libres = false; genants[nom] = y end
+				end end end
+				check(libres, "deux cases libres au-dessus de l'eau " .. dump(genants))
+				for _, r in ipairs(plan.rails) do
+					local lu = advtrains.ndb.get_node_raw(r)
+					if not lu or lu.name ~= r.nom or lu.param2 ~= r.param2 then reste = reste + 1 end
+				end
+				check(reste == 0, "advtrains connaît chaque rail (" .. reste .. " inconnus)")
+				check(inv.porte(CHEF, L.POSEUR) == 0, "un rail du sac par rail posé")
+				exporter("ligne_j10", { x = -48, y = 6, z = -42 }, { x = 48, y = 18, z = -26 })
+				sans_souci("voie")
+				next_step()
+			end)
+		end)
+	end)
+
+	step("ligne : gares, heurtoirs, signaux (J10)", function(next_step)
+		if sans_train(next_step) then return end
+		local l = la_ligne()
+		if not l or not l.batie then return next_step() end
+		vider()
+		dit_non("poser_element", { ligne = l.id, type = "quai", endroit = "depart" }, "il te manque", "pas de quai sans briques")
+		dit_non("poser_element", { ligne = l.id, type = "heurtoir", endroit = "gare1" }, "n'a pas de", "gare inconnue")
+		dit_non("programmer_atc", { ligne = l.id, endroit = "depart" }, "pas de rail ATC", "rien à programmer")
+		garnir({ [L.BORDURE] = 32, [L.DALLAGE] = 60, ["advtrains:dtrack_bumper_placer"] = 2, ["advtrains:dtrack_atc_placer"] = 2,
+			["advtrains:signal_off"] = 1, ["advtrains:across_off"] = 1, ["default:pick_diamond"] = 1,
+			["default:shovel_steel"] = 1 })
+		local travaux = { { "quai", "depart" }, { "heurtoir", "depart" }, { "rail_atc", "depart" }, { "signal", "depart" },
+			{ "passage_niveau", nil, 26 }, { "quai", "arrivee" }, { "heurtoir", "arrivee" }, { "rail_atc", "arrivee" } }
+		local function suivant(i)
+			local x = travaux[i]
+			if not x then
+				local n, manque = voie.suivre(l)
+				check(not manque and n == #voie.plan(l).rails, "la voie reste d'un seul tenant")
+				check(advtrains.interlocking.db.get_tcb(voie.plan(l).rails[1]) ~= nil, "le heurtoir garde sa section")
+				local s = core.find_nodes_in_area({ x = -48, y = 5, z = -46 }, { x = 48, y = 20, z = -22 }, "group:advtrains_signal")
+				check(#s == 1 and noeud(s[1]) == "advtrains:signal_on", ("le signal est au vert (%d, %s)"):format(#s,
+					s[1] and noeud(s[1]) or "?"))
+				sans_souci("gares")
+				return next_step()
+			end
+			faire(CHEF, "poser_element", { ligne = l.id, type = x[1], endroit = x[2], pk = x[3] }, 90, function(ok, dit)
+				check(ok, ("%s, %s (%s)"):format(x[1], x[2] or "pk", dit))
+				suivant(i + 1)
+			end)
+		end
+		suivant(1)
+	end)
+
+	step("ligne : le train (J10)", function(next_step)
+		if sans_train(next_step) then return end
+		local l = la_ligne()
+		if not l or not l.batie then return next_step() end
+		vider()
+		garnir({ [LOCO] = 1, [WAGON] = 1, ["default:stone"] = 1 })
+		dit_non("mettre_en_service", { ligne = l.id, locomotive = "default:stone" }, "ne roule pas", "une pierre")
+		dit_non("mettre_en_service", { ligne = l.id, locomotive = WAGON }, "pas de moteur", "une voiture seule")
+		dit_non("mettre_en_service", { ligne = l.id, locomotive = LOCO, voiture = WAGON, voitures = 6 }, "il te manque", "six voitures")
+		for _, c in ipairs({ "SM", "B0 W Cpl R SM", "/grant itest_joueur give" }) do
+			dit_non("programmer_atc", { ligne = l.id, endroit = "arrivee", commande = c }, "", "commande refusée : " .. c)
+		end
+		faire(CHEF, "programmer_atc", { ligne = l.id, endroit = "arrivee", commande = "B0 W OL D3 OC D1 R SM" }, 60, function(ok, dit)
+		check(ok and dit:find("I+B0 W OR D3 OC D1 R S8;", 1, true) ~= nil, "arrivée programmée (" .. dit .. ")")
+		faire(CHEF, "mettre_en_service", { ligne = l.id, locomotive = LOCO, voiture = WAGON }, 60, function(ok2, dit2)
+		local train, f, _, id = le_train()
+		check(ok2 and train ~= nil and dit2:find("il attend", 1, true) ~= nil, "à quai, il attend (" .. dit2 .. ")")
+		if not train then return next_step() end
+		check(#train.trainparts == 2 and advtrains.wagons[f.wagons[1]].owner == CHEF and inv.porte(CHEF, LOCO) == 0,
+			"deux véhicules, au nom du Chef, sortis de son sac")
+		check(voie.donner_le_depart(l) == 0 and train.velocity == 0, "pas de départ tant que rien n'arrête les trains")
+		dit_non("mettre_en_service", { ligne = l.id, locomotive = LOCO }, "a déjà son train", "un seul train par ligne")
+		faire(CHEF, "programmer_atc", { ligne = l.id, endroit = "depart", commande = "B0 W OL D3 OC D1 R SM" }, 60, function(ok3, dit3)
+		check(ok3 and dit3:find("le train part", 1, true) ~= nil, "le départ (" .. dit3 .. ")")
+		local pire = 0
+		wait_for(function()
+			local tr = le_train()
+			if tr then pire = math.max(pire, tr.velocity) end
+			return l.voyages >= 2
+		end, 90, function(la)
+			local tr = le_train()
+			check(la, ("aller et retour, %d arrivées"):format(l.voyages))
+			check(pire > 5 and pire <= 8.3, ("jamais plus vite que la ligne (%.1f)"):format(pire))
+			check(tr and not tr.off_track and l.trains[1].deraille == nil, "le train n'a pas quitté la voie")
+			check(advtrains.trains[id] == tr, "c'est toujours le même train")
+			local r = outils_de(CHEF).inspecter_ligne.executer(CHEF, { ligne = l.id })
+			check(r.ok and r.resume:find("d'un seul tenant", 1, true) ~= nil, "inspection (" .. plain(r.resume) .. ")")
+			sans_souci("train")
+			next_step()
+		end)
+		end) end) end)
+	end)
+
+	step("ligne : quelqu'un sur la voie, pause du Chef (J10)", function(next_step)
+		if sans_train(next_step) then return end
+		local train, f, l = le_train()
+		if not train then return next_step() end
+		local n = #voie.plan(l).rails
+		-- il attend que le train s'éloigne d'un bout, puis se met au milieu
+		wait_for(function()
+			local i = voie.rang_du_train(l, train)
+			return train.velocity > 4 and i and (f.bout == "depart" and i < 32 or f.bout == "arrivee" and i > n - 31)
+		end, 60, function(ok)
+			check(ok, "le train arrive")
+			local r = voie.plan(l).rails[math.floor(n / 2)]
+			poser_corps(CHEF, { x = r.x, y = r.y + 0.1, z = r.z })
+			wait_for(function() return f.retenu ~= nil and train.velocity == 0 end, 20, function(arrete)
+				local p = pos_de(CHEF)
+				local i = voie.rang_du_train(l, train) or 0
+				check(arrete and i ~= 0, ("il freine devant lui, à %d rails"):format(math.abs(i - math.floor(n / 2))))
+				check(amebots.sante.pv(CHEF) == 20 and vector.distance(p, r) < 3, "le Chef est entier")
+				poser_corps(CHEF, { x = -38, y = 9.5, z = -30 })
+				wait_for(function() return f.retenu == nil and train.velocity > 3 end, 20, function(reparti)
+					check(reparti, "la voie libre, il repart")
+					tape("itest_admin", "/amebots pause le Chef")
+					wait_for(function() return train.velocity == 0 and f.retenu ~= nil end, 10, function(pause)
+						check(pause, "en pause, son train s'arrête aussi")
+						core.after(3, function()
+							check(train.velocity == 0, "et reste arrêté")
+							local v = l.voyages
+							tape("itest_admin", "/amebots reprendre le Chef")
+							wait_for(function() return l.voyages > v end, 60, function(arrive)
+								check(arrive, "à la reprise, il finit son trajet")
+								next_step()
+							end)
+						end)
+					end)
+				end)
+			end)
+		end)
+	end)
+
+	step("ligne : LuaATC, un train d'alice (J10)", function(next_step)
+		if sans_train(next_step) then return end
+		local train, f, l = le_train()
+		if not train then return next_step() end
+		-- le train d'un humain : jamais commandé ni retiré, quoi que dise le carnet
+		local w = advtrains.create_wagon(LOCO, "alice")
+		local ok, raison = voie.retirer_train(l, { wagons = { w }, objets = { LOCO } })
+		check(not ok and plain(tostring(raison)):find("alice", 1, true) ~= nil and advtrains.wagons[w] ~= nil,
+			"le train d'alice n'est pas à lui (" .. plain(tostring(raison)) .. ")")
+		advtrains.wagons[w] = nil
+		amebots.disjoncteur.refus_recents[CHEF] = nil
+		vider()
+		dit_non("retirer_element", { ligne = l.id, type = "rail_atc", endroit = "arrivee" }, "retire-le d'abord", "pas sous un train")
+		local r = outils_de(CHEF).retirer_element.executer(CHEF, { ligne = l.id, type = "train" })
+		check(r.ok and #l.trains == 0 and inv.porte(CHEF, LOCO) == 1 and inv.porte(CHEF, WAGON) == 1
+			and next(advtrains.trains) == nil and next(advtrains.wagons) == nil, "train retiré, au sac (" .. plain(r.resume) .. ")")
+		garnir({ [L.POSEUR] = 1, ["advtrains_luaautomation:dtrack_placer"] = 1 })
+		faire(CHEF, "retirer_element", { ligne = l.id, type = "rail_atc", endroit = "arrivee" }, 60, function(ok1, dit1)
+		check(ok1 and inv.porte(CHEF, "advtrains:dtrack_atc_placer") == 1, "rail ATC repris (" .. dit1 .. ")")
+		faire(CHEF, "poser_element", { ligne = l.id, type = "rail_luaatc", endroit = "arrivee" }, 60, function(ok2, dit2)
+		check(ok2, "rail LuaATC posé, le serveur tient (" .. dit2 .. ")")
+		dit_non("programmer_luaatc", { ligne = l.id, endroit = "arrivee", modele = "passage" }, "modèle terminus", "mauvais modèle")
+		faire(CHEF, "programmer_luaatc", { ligne = l.id, endroit = "arrivee", modele = "terminus", attente = 3,
+			annonce = 'Terminus") os.exit() --' }, 60, function(ok3, dit3)
+		check(ok3, "programmé (" .. dit3 .. ")")
+		local v = l.voyages
+		faire(CHEF, "mettre_en_service", { ligne = l.id, locomotive = LOCO, voiture = WAGON }, 60, function(ok4, dit4)
+		check(ok4 and dit4:find("le train part", 1, true) ~= nil, "le train repart (" .. dit4 .. ")")
+		wait_for(function() return l.voyages >= v + 2 end, 90, function(la)
+			local tr = le_train()
+			check(la, "aller et retour avec le programme LuaATC")
+			check(tr and tr.text_inside == "Terminus osexit --", "l'annonce n'est que du texte (" .. tostring(tr and tr.text_inside) .. ")")
+			sans_souci("LuaATC")
+			next_step()
+		end)
+		end) end) end) end)
+	end)
+
+	step("ligne : tout annuler (J10)", function(next_step)
+		if sans_train(next_step) then return end
+		local l = la_ligne()
+		if not l then return next_step() end
+		dit_non("fermer_zone", { zone = l.zones[1] }, "demande à la Reine", "une ligne posée ne s'abandonne pas")
+		local plan = voie.plan(l)
+		vider()
+		amebots.annulation.annuler(CHEF, 0)
+		local connus, etang = 0, true
+		for _, r in ipairs(plan.rails) do if advtrains.ndb.get_node_raw(r) then connus = connus + 1 end end
+		for x = 2, 4 do for z = -40, -28 do
+			if core.get_item_group(noeud({ x = x, y = 8, z = z }), "water") == 0 then etang = false end
+		end end
+		check(rails_du_monde() == 0 and connus == 0, ("plus un rail, advtrains n'en connaît plus (%d)"):format(connus))
+		local restes_ = {}
+		for _, p in ipairs(core.find_nodes_in_area({ x = -48, y = 8, z = -46 }, { x = 48, y = 20, z = -22 }, { L.DALLAGE,
+				"default:gravel", "group:slab", L.BORDURE, "group:advtrains_signal", "advtrains:across_off" })) do
+			restes_[noeud(p)] = core.pos_to_string(p)
+		end
+		check(next(restes_) == nil and etang, "ni ballast, ni pont, ni quai, ni signal " .. dump(restes_))
+		check(next(advtrains.trains) == nil and #l.trains == 0 and inv.porte(CHEF, LOCO) == 1,
+			("le train est rentré au sac (%d, %d)"):format(#l.trains, inv.porte(CHEF, LOCO)))
+		check(advtrains.interlocking.db.get_tcb(plan.rails[1]) == nil and advtrains.interlocking.db.get_tcb(
+			plan.rails[#plan.rails]) == nil and next(advtrains.atc.controllers) == nil, "ni heurtoir ni programme oublié")
+		local r = outils_de(CHEF).fermer_zone.executer(CHEF, { zone = l.zones[1] })
+		local couloirs = 0
+		for _, z in pairs(amebots.zones.zones()) do if z.type == "couloir" then couloirs = couloirs + 1 end end
+		check(r.ok and couloirs == 0 and #voie.lignes(CHEF) == 0, "le couloir se referme (" .. plain(tostring(r.resume)) .. ")")
+		sans_souci("annulation")
+		next_step()
 	end)
 end
 

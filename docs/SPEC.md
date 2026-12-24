@@ -807,8 +807,10 @@ stationnaire au-dessus de la zone d'un humain.
   les mineurs ne serviraient plus à Inge et au Chef). La pose reste soumise à la liste noire (blocs de protection,
   TNT…). Plafond horaire de quantité.
 - **Le Chef, `train_admin`** : ne touche qu'aux trains et éléments dont il est propriétaire, même si le privilège
-  permet plus. **`atlatc`** : uniquement des modèles de `modeles/` paramétrés ; aucune chaîne venant du modèle n'est
-  du code (Q5).
+  permet plus (`garde.verifier_train` : le nom noté sur chaque wagon fait foi). **`atlatc`** : uniquement des modèles de
+  `modeles/luaatc.lua` paramétrés ; aucune chaîne venant du modèle n'est du code (Q5). Un rail ne se pose que dans le
+  couloir d'une de ses lignes. **Ses trains freinent devant quelqu'un** (joueur, bête, bot) et s'arrêtent avec lui (pause,
+  `/stop`, quarantaine) : `corps/voie.lua`, veille toutes les 0,5 s, sans le modèle (J10).
 - **Inge** : programmes luacontroller uniquement depuis `modeles/luacontroller.lua` (paramètres : nombres bornés, canaux
   réduits à des lettres et des chiffres ; jamais plus d'un réveil toutes les deux secondes) ; textes d'écran nettoyés,
   bornés, et passés au filtre « jamais humain » comme la parole ; **pas de
@@ -1012,7 +1014,7 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 | `ferme` | Sillon | ≤ 48 × 48 au sol, hauteur ≤ 16 | champs, rigoles, enclos ; grange par commande à Archi |
 | `telesiege` | Treuil | un couloir de 9 blocs de large par jambe de la ligne, du sol à 5 blocs au-dessus du câble, et la place du moteur derrière la roue (11 × 15) | créées par `tracer_telesiege` si tout passe les contrôles ; hors du plafond de zones du bot ; sans validation dans le territoire (Q24) |
 | `cueillette` | Sillon | ≤ 32 × 32 au sol, surface seulement | plantes seulement ; fermée à la fin de la cueillette |
-| `couloir` | le Chef | largeur 7, hauteur 8, le long d'un tracé | créé par `tracer_ligne` si tout le couloir passe les contrôles (Q14 : sans validation dans le territoire) |
+| `couloir` | le Chef | largeur 7, du pied des ouvrages à 6 blocs au-dessus des rails, en plusieurs zones le long du tracé ; hors du plafond de zones du bot | créé par `tracer_ligne` si tout le couloir passe les contrôles (Q14 : sans validation dans le territoire) |
 | `bois` | tous, par l'outil `abattre` | ≤ 32 × 32 au sol, hauteur ≤ 40 | une par bot, hors du plafond ; troncs, feuilles, pousses, et de quoi grimper (§7.9) |
 | `ville` | Archi (`concevoir_ville`) | emprise ≤ `amebots_ville_cote_max` (128) de côté, du sol −16 à +48 | une seule ; sans validation dans le territoire (Q20) ; hors du plafond de zones ; dedans, on n'agit que sur ses parcelles (§7.5) |
 | `base` | admin (ou première invocation, au repère `base`) | ≤ 32 × 32 | entrepôt, four, coffres communs ; partagée par les sept ; le garde-manger y est |
@@ -1077,6 +1079,8 @@ territoire, et pour agir, que dans une zone du bot.
 | `amebots_max_telesieges` | 2 | lignes de télésiège de Treuil |
 | `amebots_telesiege_longueur_max` | 64 | distance max entre les deux stations (sièges qui tombent : à mesurer) |
 | `amebots_max_trains` | 2 | trains mis en service par le Chef |
+| `amebots_max_lignes` | 3 | lignes de train du Chef |
+| `amebots_ligne_longueur_max` | 240 | rails d'une ligne au plus |
 | `amebots_max_blocs_forces` | 24 | forceload total (3 blocs au plus par bot en route, 1 à l'arrêt) |
 | `amebots_territoire_areas` | true | le territoire appartient aux bots (zone areas), §12.1 |
 | `amebots_annulation_jours` | 30 | conservation du journal d'annulation, §10.4 |

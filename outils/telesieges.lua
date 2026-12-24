@@ -33,32 +33,7 @@ local function manque(bot, besoins)
 	return next(t) and liste_en_clair(t) or nil
 end
 
--- Une station qui tomberait dans la zone d'un autre, ou à la base, se met au bord, dans l'axe de la ligne : « de la
--- base à la mine » veut dire de l'une à l'autre, pas au milieu des lits. p, dir : la station et le sens où la pousser ;
--- derriere, cote : ce qu'elle occupe derrière elle, et de chaque côté.
-local ECART_MAX = 64
-local function hors_des_autres(bot, p, dir, derriere, cote)
-	local lx, lz = math.abs(dir.z) * cote, math.abs(dir.x) * cote
-	for k = 0, ECART_MAX do
-		local q = { x = p.x + k * dir.x, y = p.y, z = p.z + k * dir.z }
-		local x1, x2 = q.x - derriere * dir.x, q.x + 3 * dir.x
-		local z1, z2 = q.z - derriere * dir.z, q.z + 3 * dir.z
-		local a = { x = math.min(x1, x2) - lx, y = p.y - 8, z = math.min(z1, z2) - lz }
-		local b = { x = math.max(x1, x2) + lx, y = p.y + 16, z = math.max(z1, z2) + lz }
-		local libre = true
-		for _, z in pairs(amebots.zones.zones()) do
-			if (z.bot ~= bot or z.type == "base") and z.type ~= "bois" and amebots.zones.chevauche(a, b, z.p1, z.p2) then
-				libre = false
-			end
-		end
-		if libre then return q, k end
-	end
-end
-
-local function sens(a, b)
-	if math.abs(b.x - a.x) >= math.abs(b.z - a.z) then return { x = b.x > a.x and 1 or -1, y = 0, z = 0 } end
-	return { x = 0, y = 0, z = b.z > a.z and 1 or -1 }
-end
+local ECART_MAX, hors_des_autres, sens = communs.ECART_MAX, communs.hors_des_autres, communs.sens
 
 -- Étudie un tracé : plan, remarques ; ou nil, raison.
 local function etudier(bot, args)
@@ -74,14 +49,15 @@ local function etudier(bot, args)
 		return nil, ("trop loin : %d blocs entre les stations au plus"):format(amebots.cfg.telesiege_longueur_max)
 	end
 	local remarques, dir = {}, sens(de, a)
-	local de2, k1 = hors_des_autres(bot, de, dir, 13, 7)
+	local de2, k1 = hors_des_autres(bot, de, dir, { derriere = 13, devant = 3, cote = 7 })
 	if not de2 then return nil, S("pas de place pour une station au départ") end
 	-- la seconde jambe, s'il y en a une, arrive par le petit côté
 	local forme = plans.forme(de2, a)
 	local coude = forme and forme.jambes[2]
 	local petit = dir.x ~= 0 and { x = 0, y = 0, z = a.z > de.z and -1 or 1 }
 		or { x = a.x > de.x and -1 or 1, y = 0, z = 0 }
-	local a2, k2 = hors_des_autres(bot, a, coude and petit or vector.multiply(dir, -1), 3, 4)
+	local a2, k2 = hors_des_autres(bot, a, coude and petit or vector.multiply(dir, -1),
+		{ derriere = 3, devant = 3, cote = 4 })
 	if not a2 then return nil, S("pas de place pour une station à l'arrivée") end
 	if k1 > 0 then remarques[#remarques + 1] = ("départ avancé de %d blocs, au bord de la zone"):format(k1) end
 	if k2 > 0 then remarques[#remarques + 1] = ("arrivée avancée de %d blocs, au bord de la zone"):format(k2) end

@@ -209,6 +209,7 @@ end
 
 -- Renvoie faux si le bloc doit rester : la machine contient des objets que le sac de son bot ne peut pas reprendre.
 local function restaurer_entree(bot, e)
+	if not amebots.voie.avant_annulation(e.pos) then return false end -- un train sur ce rail
 	if not amebots.machines.avant_annulation(e.pos, bot) then return false end
 	local node, meta = core.get_node(e.pos), core.get_meta(e.pos):to_table()
 	core.set_node(e.pos, { name = e.ancien.name, param2 = e.ancien.param2 or 0 })
@@ -219,6 +220,7 @@ local function restaurer_entree(bot, e)
 	if e.meta then core.get_meta(e.pos):from_table(core.deserialize(e.meta)) end
 	if e.machine then amebots.machines.noter(bot, e.pos, e.ancien.name, true) end
 	amebots.machines.techage.apres_annulation(bot, e.pos, node, meta)
+	amebots.voie.apres_annulation(bot, e.pos, node, meta)
 	return true
 end
 
