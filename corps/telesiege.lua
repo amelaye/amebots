@@ -182,7 +182,7 @@ local function place(bot, cible, pris, recherche)
 	local d = amebots.deplacement
 	local function bonne(p)
 		return a_portee(p, cible) and d.libre(p) and not pris[plans.cle(p)] and not pris[p.x .. "," .. p.z]
-			and not pris[plans.cle({ x = p.x, y = p.y + 1, z = p.z })] and amebots.zones.dans_ses_zones_xz(bot, p)
+			and not pris[plans.cle({ x = p.x, y = p.y + 1, z = p.z })] and amebots.zones.circule(bot, p)
 	end
 	-- au sol, le premier endroit où il peut aller à pied (le plus proche est parfois au sommet d'une souche), et d'où
 	-- il peut revenir : on descend quatre blocs d'un coup, on n'en remonte qu'un (constaté : enfermé dans un creux).

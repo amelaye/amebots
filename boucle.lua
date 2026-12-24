@@ -60,6 +60,7 @@ core.register_globalstep(function(dtime)
 	if depuis_purge >= 3600 then -- journal d'annulation : entrées de plus de 30 jours
 		depuis_purge = 0
 		amebots.annulation.purger()
+		amebots.ville.menage() -- parcelles laissées sans nouvelle
 	end
 end)
 

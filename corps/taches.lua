@@ -65,7 +65,7 @@ local POSTES = { { 0, 2, 0 }, { 1, 2, 0 }, { -1, 2, 0 }, { 0, 2, 1 }, { 0, 2, -1
 -- (constaté au bout d'une route, 2026-12-24). Renvoie p lui-même s'il est déjà dans une zone du bot.
 local function au_bord(bot, p, e)
 	local zones = amebots.zones
-	if zones.dans_ses_zones_xz(bot, p) then return p end
+	if zones.circule(bot, p) then return p end
 	local z = zones.zone_de_travail(bot, e.pos)
 	if not z then return p end
 	return { x = math.max(z.p1.x, math.min(z.p2.x, p.x)), y = p.y, z = math.max(z.p1.z, math.min(z.p2.z, p.z)) }

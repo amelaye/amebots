@@ -73,7 +73,7 @@ end
 -- À qui remettre en main propre : le client présent, pas trop loin, là où le livreur a le droit d'aller.
 local function en_main_propre(bot, client)
 	local moi, lui = pieds(bot), pieds(client)
-	return moi and lui and vector.distance(moi, lui) <= LOIN and amebots.zones.dans_ses_zones_xz(bot, lui)
+	return moi and lui and vector.distance(moi, lui) <= LOIN and amebots.zones.circule(bot, lui)
 end
 
 -- Porte n × objet à un collègue : en main propre si on peut aller à lui, sinon à l'entrepôt. fini(ok, raison, nombre,
@@ -87,7 +87,7 @@ local function porter(bot, client, objet, n, fini)
 		local moi, lui = pieds(b), pieds(client)
 		if not moi or not lui then return "arret", S("il n'est plus là") end
 		if vector.distance(moi, lui) > 3 then
-			if not amebots.zones.dans_ses_zones_xz(b, lui) then return "arret", S("il est parti là où tu ne vas pas") end
+			if not amebots.zones.circule(b, lui) then return "arret", S("il est parti là où tu ne vas pas") end
 			e.pos = amebots.presence.entite.noeud(lui)
 			e.depuis = amebots.approche.a_cote(b, e.pos)
 			return "approcher"

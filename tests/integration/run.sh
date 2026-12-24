@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
-# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 12 : une partie seulement, avec
+# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 13 : une partie seulement, avec
 # son dossier et ses ports (lancées ensemble par parties.sh).  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
 # Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
 # Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PARTIE=${AMEBOTS_ITEST_PARTIE:-}
 case "$PARTIE" in
 	"") WORK="$ROOT/tests/_tmp/itest"; PORT=30997; OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498} ;;
-	1|2|3|4|5|6|7|8|9|10|11|12) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
-	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 12"; exit 1 ;;
+	1|2|3|4|5|6|7|8|9|10|11|12|13) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
+	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 13"; exit 1 ;;
 esac
 # Mise au point : plusieurs essais de la même partie en même temps (étapes différentes, AMEBOTS_ITEST_SEUL), chacun avec
 # son dossier et ses ports : AMEBOTS_ITEST_COPIE=1 à 4.
@@ -57,6 +57,8 @@ fi
 case "$PARTIE" in 10|11) "$ROOT/tools/mods_rail.sh" "$W/worldmods" ;; esac
 # Partie 12 seulement : les mods de décor d'Archi, et les machines d'Inge
 [ "$PARTIE" = 12 ] && "$ROOT/tools/mods_deco.sh" "$W/worldmods" && "$ROOT/tools/mods_inge.sh" "$W/worldmods"
+# Partie 13 seulement : les rues de la ville, avec le vrai mod streets
+[ "$PARTIE" = 13 ] && "$ROOT/tools/mods_rues.sh" "$W/worldmods"
 cat > "$W/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -114,6 +116,10 @@ case "$PARTIE" in 10|11) printf 'amebots_blocs_par_seconde = 40\n' >> "$WORK/lua
 
 # Partie 12 : des bâtiments de deux mille blocs ; une ville à visiter ; des regards sans attendre
 [ "$PARTIE" = 12 ] && printf 'amebots_blocs_par_seconde = 50\namebots_territoire = -48,-120,48,48\namebots_voyages = Ville ITEST:200,0,60\namebots_vue_heure = 30\n' \
+	>> "$WORK/luanti.conf"
+
+# Partie 13 : une ville de 96 blocs de côté, à l'est, loin d'alice et de bob ; pavée vite
+[ "$PARTIE" = 13 ] && printf 'amebots_blocs_par_seconde = 50\namebots_territoire = -48,-60,170,60\namebots_vue = false\n' \
 	>> "$WORK/luanti.conf"
 
 # Mise au point : AMEBOTS_ITEST_SEUL="approcher,causerie" ne joue que les étapes de la partie dont le nom contient un de
@@ -175,7 +181,8 @@ fi
 
 # Rendus de ce qui a été bâti dans le moteur (maison d'Archi, J6 ; installations d'Inge, J9), à relire : non bloquant.
 for b in maison_j6 eclairage_j9 ascenseur_j9 vapeur_j9c centrale_j9c solaire_j9c \
-	fourneau_j9c maison_archi usine_archi routes_archi telesiege_j9b telesiege_equerre_j9b ligne_j10 croisement_j10; do
+	fourneau_j9c maison_archi usine_archi routes_archi telesiege_j9b telesiege_equerre_j9b ligne_j10 croisement_j10 \
+	ville_rue ville_place ville_maison; do
 	[ -f "$W/$b.json" ] && python3 -I "$ROOT/tools/render_build.py" "$W/$b.json" "$WORK/$b.png" >/dev/null 2>&1 \
 		&& echo "  rendu : $WORK/$b.png"
 done

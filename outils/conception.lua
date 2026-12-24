@@ -49,6 +49,17 @@ local function tout()
 	return index
 end
 
+-- Le catalogue d'un brief (les mêmes choix pour une même graine), et une liste de matériaux en clair : pour la ville.
+function M.du_jour(brief, graine) return catalogue.choisir(tout(), brief, graine) end
+function M.en_clair(noms)
+	local l = {}
+	for i, n in ipairs(noms) do
+		local couleur = amebots.oeil.couleur(n)
+		l[i] = ("%s (%s%s)"):format(n, construction.lisible(n), couleur and ", " .. couleur or "")
+	end
+	return table.concat(l, ", ")
+end
+
 -- Au démarrage du serveur : classer tout le registre prend près d'une seconde, jamais en pleine partie.
 function M.prechauffer() tout() end
 
@@ -233,13 +244,8 @@ local PROMPT = lire_prompt()
 local function catalogue_texte(c)
 	local t = {}
 	for _, classe in ipairs({ "blocs", "toits", "bois", "verres", "lumieres" }) do
-		local l = {}
-		for _, n in ipairs(c[classe]) do
-			local couleur = amebots.oeil.couleur(n)
-			l[#l + 1] = ("%s (%s%s)"):format(n, construction.lisible(n), couleur and ", " .. couleur or "")
-		end
 		t[#t + 1] = ("%s : %s"):format(({ blocs = "base, mur, mur2, accent, sol", toits = "toit (il a ses pentes)",
-			bois = "poutre, accent", verres = "verre", lumieres = "lumiere" })[classe], table.concat(l, ", "))
+			bois = "poutre, accent", verres = "verre", lumieres = "lumiere" })[classe], M.en_clair(c[classe]))
 	end
 	return table.concat(t, "\n")
 end
@@ -292,6 +298,25 @@ function noter_regard(bot, id, r)
 	ecrire(bot, cn)
 end
 
+-- Ce qu'il faut savoir pour bâtir sur une parcelle : la ville, le quartier, la parcelle, ses voisines déjà bâties.
+function M.dans_la_ville(p, v)
+	local q = v.quartiers[p.quartier]
+	local t = { ("%s : %s"):format(v.nom, v.caractere),
+		("Quartier %s%s"):format(q.nom, (q.ambiance or "") ~= "" and " : " .. q.ambiance or ""),
+		"Ce que tu bâtis : " .. amebots.ville.decrire(p, v) .. " ; façade sud de ton programme = côté rue" }
+	if (p.style or "") ~= "" and amebots.normaliser(p.style) ~= "nouveau" then t[#t + 1] = "Style voulu : " .. p.style end
+	local voisines = {}
+	for _, c in ipairs(construction.chantiers()) do
+		local a, b = c.emprise and c.emprise[1], c.emprise and c.emprise[2]
+		if a and c.ville == v.id and c.parcelle ~= p.id
+				and math.max(p.x0 - b.x, a.x - p.x1, p.z0 - b.z, a.z - p.z1) <= 12 then
+			voisines[#voisines + 1] = ("« %s »"):format(tostring(c.style))
+		end
+	end
+	if #voisines > 0 then t[#t + 1] = "Voisines (réponds-leur sans les copier) : " .. table.concat(voisines, ", ") end
+	return table.concat(t, "\n")
+end
+
 -- Fait écrire un programme par le modèle : rappel(programme validé), ou rappel(nil, raison). Sert à
 -- concevoir_batiment et
 -- à l'enceinte d'une usine (outils/enceinte.lua).
@@ -318,6 +343,8 @@ function M.inventer(bot, args, rappel)
 		blocs[#blocs + 1] = "# La charte du quartier (la tienne)\n" .. amebots.charte.dire(charte)
 			.. "\nCes matériaux se posent d'office. À toi le reste : jamais deux bâtiments pareils, mais une même famille."
 	end
+	local parcelle, ville = amebots.ville.parcelle_de(args.lieu)
+	if parcelle then blocs[#blocs + 1] = "# Ta ville\n" .. M.dans_la_ville(parcelle, ville) end
 	if #siennes > 0 then blocs[#blocs + 1] = "# Tes ambiances\n" .. table.concat(siennes, ", ") end
 	local vus = {}
 	for i = #(carnet.vus or {}), math.max(1, #(carnet.vus or {}) - 4), -1 do
@@ -343,7 +370,7 @@ function M.inventer(bot, args, rappel)
 		end)
 	return { ok = true, resume = "je conçois (plusieurs minutes)", duree = "tache" }
 end
-M.palette_de = palette_de
+M.palette_de, M.ambiances = palette_de, ambiances
 
 -- Le nom exact d'une ambiance connue d'elle (un livre, ou son carnet), ou nil.
 function M.ambiance(bot, nom)
@@ -365,6 +392,11 @@ M.defs = {
 		executer = function(bot, args, fini)
 			local lieu, raison = communs.lieu(bot, args.lieu)
 			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+			local parcelle = amebots.ville.parcelle_de(args.lieu)
+			if parcelle then -- jamais plus grand que sa parcelle, abords compris
+				local w, prof = amebots.ville.mesures(parcelle)
+				args.largeur, args.profondeur = math.min(args.largeur, w), math.min(args.profondeur, prof)
+			end
 			return M.inventer(bot, args, function(prog, pourquoi)
 				if not prog then return fini(false, pourquoi) end
 				local plan, err2 = conception.compiler(prog)
@@ -373,6 +405,11 @@ M.defs = {
 					return fini(false, ("« %s » fait %d × %d : trop grand pour %d × %d"):format(prog.nom, plan.largeur,
 						plan.profondeur, args.largeur, args.profondeur))
 				end
+				local place, non = true, nil
+				if parcelle then
+					place, non = amebots.ville.plans.implanter(parcelle, plan, parcelle.facade or "sud", orienter.tourner)
+				end
+				if not place then return fini(false, ("« %s » est %s"):format(prog.nom, non)) end
 				local palette = palette_ici(bot, prog, lieu)
 				local note, remarques = M.estimer(plan, palette)
 				local cn = M.carnet(bot)

@@ -389,6 +389,25 @@ function sous.charte(nom, statut, args)
 	return true, #t > 0 and table.concat(t, "\n") or S("Aucune charte.")
 end
 
+-- La ville (SPEC §7.5) : tout le monde lit ; l'administratrice seule la suspend, la reprend, l'abandonne.
+function sous.ville(nom, statut, args)
+	local quoi = args == "" and "voir" or args
+	if quoi == "voir" then
+		local t = amebots.ville.registre()
+		return true, #t > 0 and table.concat(t, "\n") or S("Aucune ville.")
+	elseif quoi ~= "suspendre" and quoi ~= "reprendre" and quoi ~= "abandonner" then
+		return false, S("Usage : /amebots ville [voir|suspendre|reprendre|abandonner]")
+	end
+	if statut ~= "ADMIN" then return false, S("Seule l'administratrice décide pour la ville.") end
+	local v
+	if quoi == "abandonner" then v = amebots.ville.abandonner() else v = amebots.ville.suspendre(quoi == "suspendre") end
+	if not v then return false, S("Aucune ville.") end
+	core.log("action", ("[amebots] ville %d « %s » : %s par %s"):format(v.id, v.nom, quoi, nom))
+	return true, ({ suspendre = S("@1 est suspendue : plus aucune parcelle ne se prend.", v.nom),
+		reprendre = S("@1 reprend.", v.nom),
+		abandonner = S("@1 est abandonnée : rien n'est démoli, plus rien ne s'y bâtit.", v.nom) })[quoi]
+end
+
 -- Demandes de validation (SPEC §9.6).
 function sous.validations()
 	local t = {}
@@ -417,7 +436,7 @@ local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous
 	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
 	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | liens [bot] | oublie <bot> | "
 	.. "carnet <bot> [effacer <numéro>] | commandes [bot] | charte [effacer <numéro>] | "
-	.. "validations | valider <id> | refuser <id> [raison]")
+	.. "ville [voir|suspendre|reprendre|abandonner] | validations | valider <id> | refuser <id> [raison]")
 
 -- Pause d'un bot (aussi par les mots-clés d'arrêt du chat, dialogue.lua).
 M.pauser = pause_un

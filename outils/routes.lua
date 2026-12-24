@@ -13,6 +13,7 @@ local construction
 function M.init(c) construction = c return M end
 
 local CLE = "routes"
+local TRONCON = 10 -- pas le long de la route, travaillés d'un seul tenant
 local ROUTES_MAX = 24 -- au-delà, la Reine en oublie ou en ferme : un réseau, pas un quadrillage
 function M.carnet()
 	local lu = amebots.stockage:get_string(CLE)
@@ -41,12 +42,19 @@ function M.palette()
 	palette = coupes.palette(p, construction.reel, construction.scie)
 	return palette
 end
-local function noeud(role)
-	local p = M.palette()
-	local base, forme = coupes.role(role)
-	if forme and p[role] == p[base] and p[base] ~= p.chaussee then return p["chaussee@" .. forme] end
-	return p[role]
+-- Nœud d'un rôle dans une palette ; un marquage qui n'a pas cette dalle laisse l'asphalte nu.
+function M.noeud_de(p)
+	return function(role)
+		local base, forme = coupes.role(role)
+		local n = p[role]
+		if forme and p[base] ~= p.chaussee and p.chaussee and n == p[base] and base ~= "trottoir" then
+			n = p["chaussee@" .. forme]
+		end
+		return type(n) == "string" and n or nil
+	end
 end
+local function noeud(role) return M.noeud_de(M.palette())(role) end
+local function pareil(a, b) return amebots.machines.catalogue.meme(a, b) end -- une lampe allumée est la même lampe
 
 -- Carrefours de la nouvelle route r avec celles qui existent : { { s, demi, y, autre } … }, ou nil, raison.
 local function croisements(d, r, n)
@@ -64,6 +72,13 @@ local function croisements(d, r, n)
 			local _, sa = routes.local_(a, p)
 			if s >= 1 - w2 and s <= n + w2 and sa >= 1 - r.demi and sa <= #a.niveaux + r.demi then
 				local y = a.niveaux[math.max(1, math.min(#a.niveaux, sa))]
+				-- on ne coupe pas une côte : le carrefour et ses passages piétons sont à plat, sur les deux routes
+				local cote = routes.dalles(a.niveaux, function() return true end)
+				for k = math.max(1, sa - r.demi - routes.LIBRE), math.min(#cote, sa + r.demi + routes.LIBRE) do
+					if cote[k] > 0 or a.niveaux[k] ~= y then
+						return nil, ("elle couperait « %s » dans une côte : croise-la plus loin, sur du plat"):format(a.nom)
+					end
+				end
 				t[#t + 1] = { s = s, demi = w2, y = y, autre = a, sa = sa }
 			end
 		elseif math.abs(a.c - r.c) <= r.demi + w2 + 4 then
@@ -82,14 +97,16 @@ local function lampadaires(bot, r, croix)
 	local t = {}
 	for _, c in ipairs(croix) do
 		local a = c.autre
-		local bord = routes.TYPES[a.type].demi + routes.TYPES[a.type].trottoir
+		local w = routes.TYPES[a.type].demi
+		local bord = w + routes.TYPES[a.type].trottoir
+		local pieces = { noeud("poteau"), noeud("coude"), noeud("lampe") }
 		for s = math.max(1, c.sa - r.demi - 5), math.min(#a.niveaux, c.sa + r.demi + 5) do
-			for _, x in ipairs({ -bord, bord }) do
-				for h = 1, 5 do
+			for x = -bord, bord do
+				for h = 1, math.abs(x) >= w and routes.HAUT_LAMPE or 0 do -- le poteau, et sa crosse au-dessus de la rive
 					local p = routes.monde(a, x, a.niveaux[s] + h, s)
 					local la = lire(p.x, p.y, p.z)
-					if la and (la == noeud("poteau") or la == noeud("lampe@dalle")) and amebots.annulation.pose_par(bot, p) then
-						t[p.x .. "," .. p.y .. "," .. p.z] = p
+					for _, n in ipairs(pieces) do
+						if la and pareil(la, n) and amebots.annulation.pose_par(bot, p) then t[p.x .. "," .. p.y .. "," .. p.z] = p end
 					end
 				end
 			end
@@ -99,13 +116,15 @@ local function lampadaires(bot, r, croix)
 end
 
 -- Étapes : dégager, remblayer, puis paver ; ce qui est déjà le bon bloc reste. lampes : à reprendre (lampadaires).
-local function etapes_de(r, plan, sol, lampes)
+-- voulu_de(rôle) -> nœud (facultatif) : les matériaux d'une autre voirie, les rues d'une ville (outils/ville.lua).
+local function etapes_de(r, plan, sol, lampes, voulu_de)
 	lampes = lampes or {}
+	local vers = voulu_de or noeud
 	local creuser, poser, vus = {}, {}, {}
 	local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
 	local voulu = {}
 	for _, n in ipairs(plan.noeuds) do
-		local nom = noeud(n[4])
+		local nom = vers(n[4])
 		if nom and amebots.garde.posable(nom) then
 			local p, p2 = routes.monde(r, n[1], n[2], n[3], n[5])
 			voulu[cle(p)] = { p, nom, p2 } -- le dernier posé gagne (carrefour par-dessus la route)
@@ -117,13 +136,13 @@ local function etapes_de(r, plan, sol, lampes)
 		if vus[k] or not la or la == "air" then return end
 		local v = voulu[k]
 		local dd = def(la) or {}
-		if v and la == v[2] or dd.buildable_to and (dd.liquidtype or "none") == "none" then return end
+		if v and pareil(la, v[2]) or dd.buildable_to and (dd.liquidtype or "none") == "none" then return end
 		if v and terrain.naturel(dd) then return end -- la pose s'en charge
 		if not terrain.naturel(dd) and not la:find("^streets:") and not lampes[k] then return la end
 		vus[k] = true
-		creuser[#creuser + 1] = { op = "creuser", pos = p }
+		creuser[#creuser + 1] = { op = "creuser", pos = p, rang = 1 }
 		if la:find("^streets:mark_") then -- gratter un marquage laisse l'asphalte dessous : encore un coup de pioche
-			creuser[#creuser + 1] = { op = "creuser", pos = p }
+			creuser[#creuser + 1] = { op = "creuser", pos = p, rang = 2 }
 		end
 	end
 	for _, p in pairs(lampes) do if not voulu[cle(p)] then enlever(p) end end -- (l'ordre se fait plus bas)
@@ -135,7 +154,7 @@ local function etapes_de(r, plan, sol, lampes)
 				core.pos_to_string(p)) end
 		end
 	end
-	local remblai = noeud("remblai")
+	local remblai = vers("remblai")
 	local liste = {}
 	for _, v in pairs(voulu) do liste[#liste + 1] = v end
 	for _, n in ipairs(plan.noeuds) do -- sous la chaussée, jusqu'au sol
@@ -146,27 +165,45 @@ local function etapes_de(r, plan, sol, lampes)
 				local dd = la and def(la)
 				if not dd or dd.walkable ~= false then break end
 				local q = { x = p.x, y = y, z = p.z }
-				if not voulu[cle(q)] then voulu[cle(q)] = true; liste[#liste + 1] = { q, remblai, 0 } end
+				if not voulu[cle(q)] then
+					local e = { q, remblai, 0 }
+					voulu[cle(q)], liste[#liste + 1] = e, e
+				end
 			end
 		end
 	end
 	for _, v in ipairs(liste) do
 		local gene = enlever(v[1])
 		if gene then return nil, ("quelque chose est bâti sur le passage : %s"):format(construction.lisible(gene)) end
-		poser[#poser + 1] = { op = "placer", pos = v[1], nom = v[2], param2 = v[3] }
+		local la = lire(v[1].x, v[1].y, v[1].z)
+		if not (la and la ~= v[2] and pareil(la, v[2])) then -- (de nuit, une lampe déjà posée est allumée)
+			poser[#poser + 1] = { op = "placer", pos = v[1], nom = v[2], param2 = v[3], rang = 1 }
+		end
 	end
-	table.sort(creuser, function(a, b)
-		if a.pos.y ~= b.pos.y then return a.pos.y > b.pos.y end
-		if a.pos.x ~= b.pos.x then return a.pos.x < b.pos.x end
-		return a.pos.z < b.pos.z
-	end)
-	table.sort(poser, function(a, b)
-		if a.pos.y ~= b.pos.y then return a.pos.y < b.pos.y end
-		if a.pos.x ~= b.pos.x then return a.pos.x < b.pos.x end
-		return a.pos.z < b.pos.z
-	end)
-	for _, e in ipairs(poser) do creuser[#creuser + 1] = e end
-	return construction.ranger(creuser)
+	-- par tronçons de dix pas, chacun dégagé puis pavé : rangée par rangée sur toute la longueur, Archi refaisait la rue
+	-- d'un bout à l'autre pour chaque hauteur (cinq blocs par seconde au lieu de vingt, mesuré dans le moteur au J10b)
+	local troncons, ordre = {}, {}
+	for _, l in ipairs({ creuser, poser }) do
+		for _, e in ipairs(l) do
+			local _, s = routes.local_(r, e.pos)
+			local k = math.floor((s - 1) / TRONCON)
+			if not troncons[k] then troncons[k] = {}; ordre[#ordre + 1] = k end
+			table.insert(troncons[k], e)
+		end
+	end
+	table.sort(ordre)
+	local t = {}
+	for _, k in ipairs(ordre) do
+		table.sort(troncons[k], function(a, b) -- déblai du haut vers le bas, puis poses du bas vers le haut
+			if a.op ~= b.op then return a.op == "creuser" end
+			if a.pos.y ~= b.pos.y then return (a.pos.y > b.pos.y) == (a.op == "creuser") end
+			if a.pos.x ~= b.pos.x then return a.pos.x < b.pos.x end
+			if a.pos.z ~= b.pos.z then return a.pos.z < b.pos.z end
+			return a.rang < b.rang
+		end)
+		for _, e in ipairs(construction.ranger(troncons[k])) do t[#t + 1] = e end
+	end
+	return t
 end
 M.etapes_de = etapes_de
 
@@ -188,6 +225,7 @@ local function profil(r, n, y0)
 	if eau > 6 then return nil, "de l'eau en travers : une route ne traverse pas un lac" end
 	return sol
 end
+M.profil = profil
 
 local function commander_feux(bot, c)
 	local inge
@@ -239,7 +277,9 @@ M.defs = {
 			if not croix then return refus(pourquoi) end
 			local fixes, bas, haut = {}, math.huge, -math.huge
 			for _, c in ipairs(croix) do
-				for s = math.max(1, c.s - c.demi - 5), math.min(n, c.s + c.demi + 5) do fixes[s] = c.y end
+				-- à plat jusqu'au passage piéton, et trois pas de plus pour la rampe
+				local plat = c.demi + 2 * routes.LIBRE
+				for s = math.max(1, c.s - plat), math.min(n, c.s + plat) do fixes[s] = c.y end
 			end
 			local L, relief = routes.niveaux(sol, fixes)
 			if not L then return refus(relief) end

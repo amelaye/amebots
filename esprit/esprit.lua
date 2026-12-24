@@ -33,12 +33,13 @@ local terrassement = dofile(mp .. "/outils/terrassement.lua").init(construction)
 local aeroport = dofile(mp .. "/outils/aeroport.lua").init(construction, conception, routes, terrassement)
 local voyages = dofile(mp .. "/outils/voyage.lua").init(conception)
 local cheffe = dofile(mp .. "/outils/cheffe.lua").init(conception)
+local ville = dofile(mp .. "/outils/ville.lua").init(construction, conception, routes, { ferme = ferme, mine = mine })
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
 local M = { enceinte = enceinte, aeroport = aeroport, terrassement = terrassement, ollama = ollama,
 	prompt = prompt, memoire = memoire,
 	decision = decision, generatif = generatif,
-	vie = vie, conception = conception, bois = bois, ateliers = ateliers,
+	vie = vie, construction = construction, conception = conception, ville = ville, bois = bois, ateliers = ateliers,
 	telesieges = telesieges, rail = rail }
 vie.init(M)
 local f = file_mod.nouvelle()
@@ -54,7 +55,21 @@ M.PRISE_DE_POSTE = "PRISE DE POSTE : tu arrives au travail. Mets-toi au travail 
 M.INACTIF = "Rien de prévu depuis un moment. Que fais-tu ? Si tu ne sais pas : feuillette les objets de ton métier "
 	.. "(parcourir_objets), choisis-en un, cherche sa recette (chercher_recette) et fabrique-le."
 
--- Avec un projet en cours, il ne feuillette pas : il s'y remet (J8).
+-- Ni ville, ni projet : celle qui sait en fonder une y pense (SPEC §7.5) ; aucune validation à demander (Q20).
+M.REVE_DE_VILLE = "Il n'y a pas encore de ville ici. En fonder une (concevoir_ville) est un beau projet, et il ne "
+	.. "demande aucun accord : ne donne pas de « cote »."
+M.FONDER = "Rien de prévu depuis un moment, et votre peuple n'a pas encore de ville. Si le cœur t'en dit, fonde-la : "
+	.. "cherche un beau terrain (etudier_terrain), puis concevoir_ville. Tu n'as rien à demander à personne."
+
+local function a_l_outil(nom, outil)
+	for _, o in ipairs(amebots.fiches.par_nom[nom].outils) do if o == outil then return true end end
+	return false
+end
+local function peut_fonder(nom)
+	return amebots.cfg.ville and a_l_outil(nom, "concevoir_ville") and ville.fonder.disponible()
+end
+
+-- Avec un projet en cours, il ne feuillette pas : il s'y remet (J8) ; sinon, sa parcelle ou la ville l'attend (J10b).
 function M.inactif(nom)
 	-- quelqu'un aimerait ce qu'il a : il y pense à ses moments creux, et fait comme il veut (SPEC §7.9)
 	local autre = amebots.carnet.envies_des_autres(nom)[1]
@@ -66,7 +81,9 @@ function M.inactif(nom)
 				amebots.carnet.prochaine_etape(p) or "?") .. suite
 		end
 	end
-	return M.INACTIF .. suite
+	local en_ville = amebots.ville.invitation(nom)
+	if en_ville then return "Rien de prévu depuis un moment. " .. en_ville .. suite end
+	return (peut_fonder(nom) and M.FONDER or M.INACTIF) .. suite
 end
 
 local function maintenant() return core.get_us_time() / 1e6 end
@@ -98,7 +115,7 @@ function M.outils(fiche)
 	for _, o in ipairs(fiche.outils) do voulus[o] = true end
 	local t = { liste = {}, defs = {} }
 	-- outils communs (« communs » dans la fiche : tous)
-	for _, famille in ipairs({ communs, savoir, collab, bois, terrassement }) do
+	for _, famille in ipairs({ communs, savoir, collab, bois, terrassement, ville }) do
 		if famille == savoir then savoir.preparer_defs() end
 		for _, nom in ipairs(famille.liste) do
 			if (voulus.communs or voulus[nom]) and (not famille.disponible or famille.disponible()) then
@@ -109,6 +126,7 @@ function M.outils(fiche)
 	end
 	-- de métier
 	for _, famille in ipairs({ construction, conception, enceinte, routes, routes.feux, aeroport, voyages, cheffe,
+		ville.fonder, ville.voirie,
 		ateliers, mine, digtron, ferme, elevage, telesieges, rail,
 			collab.dons }) do
 		for _, nom in ipairs(famille.liste) do
@@ -177,7 +195,9 @@ local function etat_texte(nom)
 		local z = amebots.zones.zone_de_travail(nom, p)
 		local v = amebots.voyage.visite(nom)
 		t[#t + 1] = v and ("Tu es en voyage à %s : à pied, sans rien toucher ; rentrer pour revenir."):format(v.nom)
-			or z and ("Tu es dans ta zone %d (%s)."):format(z.id, z.type) or "Tu es hors de tes zones."
+			or z and ("Tu es dans ta zone %d (%s%s)."):format(z.id, z.type, z.parcelle and ", parcelle " .. z.parcelle or "")
+			or "Tu es hors de tes zones."
+		t[#t + 1] = amebots.ville.etat(nom)
 		if not v and amebots.charte then t[#t + 1] = amebots.charte.etat(nom, p) end -- le ton donné par Archi
 	end
 	t[#t + 1] = ("Santé : %d/20."):format(amebots.sante.pv(nom))
@@ -222,7 +242,8 @@ M.etat_texte = etat_texte -- l'état tel que le modèle le lit (tests, /amebots 
 -- fois moins : sinon un projet qui se fait à l'établi s'arrêtait en route (constaté au J8, scénario `vie_propre`).
 local ENCHAINES_MAX, POIDS = 9, 3
 local PRODUIT = { fabriquer = true, commander = true, repondre_commande = true, livrer = true, projet = true,
-	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true, donner_le_ton = true, diriger = true }
+	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true, donner_le_ton = true, diriger = true,
+	ville = true }
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
 
@@ -232,7 +253,7 @@ local SUR_LE_SIEGE = { attendre = true, inventaire = true, observer = true, voir
 
 -- Actions qui ne font rien avancer : elles ne valent pas l'étape d'un projet.
 local SANS_EFFET = { attendre = true, aller = true, rentrer = true, inventaire = true, projet = true,
-	voir_commandes = true, envie = true }
+	voir_commandes = true, envie = true, ville = true }
 
 -- Ce qui manque à un bot pour travailler, tel que ses outils le lui disent (« il te faut une houe ») : phrases du Lua,
 -- jamais un texte de joueur ni du modèle. Oublié quand le même outil réussit, ou après une demi-heure.
@@ -426,6 +447,7 @@ local function lieux_connus(nom)
 		if r ~= "base" then reperes[#reperes + 1] = r end
 	end
 	table.sort(reperes)
+	for _, l in ipairs(amebots.ville.lieux(nom)) do t[#t + 1] = l end -- ses parcelles d'abord
 	for _, r in ipairs(reperes) do t[#t + 1] = r end
 	for _, fi in ipairs(amebots.fiches.liste) do
 		if fi.nom ~= nom and amebots.presence.entite.objet(fi.nom) then t[#t + 1] = fi.surnom end
@@ -624,7 +646,9 @@ function M.pas()
 			local nom, e = fiche.nom, b(fiche.nom)
 			if e.en_poste and not f.attente[nom] and amebots.etat.actif(amebots.e, nom) then
 				bois.reprendre(nom)
-				vie.pas(nom, not e.occupe, function() return etat_texte(nom) end, function() return lieux_connus(nom) end,
+				vie.pas(nom, not e.occupe, function()
+					return etat_texte(nom) .. (peut_fonder(nom) and "\n" .. M.REVE_DE_VILLE or "")
+				end, function() return lieux_connus(nom) end,
 					function() return M.outils(fiche) end)
 			end
 		end

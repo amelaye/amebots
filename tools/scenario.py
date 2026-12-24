@@ -12,7 +12,10 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
     "appels_minute": 3,                      plafond d'appels au modèle (défaut du mod : 3) ; faux Ollama seulement
     "stade": 3,                              secondes par stade de culture (défaut 200, comme farming redo)
     "atelier": true, "machines": 12,         mods de métier d'Inge (technic, mesecons…) ; machines par zone au plus
+    "blocs": 8,                              blocs par seconde et par bot (une ville : plus, sinon le scénario dure)
     "telesiege": true,                       les mêmes, et ceux de Treuil (chair_lift, power_generators)
+    "relief": "doux",                        carte plate à collines douces, sans arbres (mg flat), au lieu de la v7
+    "rues": true,                            streets : asphalte, marquages, lampadaires (la ville)
     "rail": true,                            advtrains, les quais et des trains (le Chef)
     "carte": 40,                             rayon de la vue de dessus finale autour de la base (0 : aucune)
     "faux_ollama": [ … ],                    règles du faux Ollama (tools/fake_ollama.py), ignorées avec le vrai
@@ -22,7 +25,7 @@ points d'entrée (chat et commandes, via le mod de dev amebots_dev). Format du s
   {"dit": ["alice", "Pioche, donne-moi du fer"]}   un joueur parle (ou tape « /stop Pioche »)
   {"admin": "consigne Pioche …"}                   l'administratrice « dev » tape /amebots …
   {"pause": 5}                                     laisser vivre le serveur
-  {"monde": ["objet\tPioche\tdefault:torch 4"]}   mise en place par le mod de dev (ordres objet, entree, poser)
+  {"monde": ["objet\tPioche\tdefault:torch 4"]}   mise en place par le mod de dev (ordres objet, entree, poser, ville : contrôle des parcelles)
   {"photo": {"sujet": "Pioche+Galène", "cadrage": "proche"|"large"}, "nom": "…"}   vue du jeu (avec les photos)
   {"attendre": CONDITION, "delai": 20, "delai_reel": 600, "nom": "…", "mode": "faux"}
   {"verifier": CONDITION, "nom": "…", "mode": "faux"}
@@ -569,11 +572,15 @@ def main():
                AMEBOTS_REFLEXION=str(sc.get("reflexion", 3600)), AMEBOTS_CAUSERIE=str(sc.get("causerie", 0)),
                AMEBOTS_STADE=str(sc.get("stade", 200)), AMEBOTS_REVERIE=str(sc.get("reverie", 0)),
                AMEBOTS_BILAN=str(sc.get("bilan", 0)), AMEBOTS_ATELIER="1" if sc.get("atelier") else "0",
-               AMEBOTS_MACHINES=str(sc.get("machines", 12)))
+               AMEBOTS_MACHINES=str(sc.get("machines", 12)), AMEBOTS_BLOCS=str(sc.get("blocs", 8)))
     if sc.get("techage"):  # techage en plus, avec « atelier » (J9c)
         env["AMEBOTS_TECHAGE"] = "1"
     if sc.get("telesiege"):  # chair_lift et power_generators, avec les mods d'Inge (J9b)
         env["AMEBOTS_TELESIEGE"] = "1"
+    if sc.get("relief") == "doux":
+        env["AMEBOTS_CARTE"] = "flat"
+    if sc.get("rues"):  # le mod streets (J10b)
+        env["AMEBOTS_RUES"] = "1"
     if sc.get("rail"):  # advtrains et ses trains (J10)
         env["AMEBOTS_RAIL"] = "1"
     if not REEL:

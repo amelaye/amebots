@@ -34,7 +34,10 @@ end
 -- Toutes les étapes dans la même mine ? Sinon la raison.
 local function hors_mine(bot, etapes)
 	for _, e in ipairs(etapes) do
-		if not mine_de(bot, e.pos) then return S("ça sortirait de ta mine (@1)", core.pos_to_string(e.pos)) end
+		local z = mine_de(bot, e.pos)
+		if not z then return S("ça sortirait de ta mine (@1)", core.pos_to_string(e.pos)) end
+		local dessous = amebots.ville.refus_mine(e.pos, z)
+		if dessous then return dessous end
 	end
 end
 
@@ -274,5 +277,6 @@ M.defs = {
 
 -- Pour outils/digtron.lua (même zone de mine, mêmes comptes rendus).
 M.hors_mine, M.lancer, M.pieds, M.DIRECTIONS = hors_mine, lancer, pieds, mine.DIRECTIONS
+M.chemin = lire_chemin -- { entree, chemin } de sa dernière mine (outils/ville.lua)
 
 return M

@@ -7,6 +7,9 @@ d'entrée) : sol de chaque colonne (hauteur et nœud du dessus), zones areas et 
 Dessin : couleur du nœud du dessus (palette par mots-clés), éclairée selon la hauteur et le relief ; zones des humains
 en rouge avec le nom du propriétaire, zones des bots en bleu ; repères en blanc ; trajet de chaque bot dans sa
 couleur, départ en carré, arrivée en disque, surnom à côté ; légende en bas. Colonnes non chargées : gris foncé.
+Une ville (champ « ville » : le plan de plans/ville.lua, en coordonnées du monde) : rues, place, parcelles à la couleur de
+leur fonction, un trait épais du côté de la rue, le numéro au milieu ; pleine : finie, rayée : en chantier, claire :
+encore libre. tools/ville.lua écrit la même carte, hors du moteur.
 
 Usage : python3 -I tools/render_carte.py <amebots_carte.json> <sortie.png> [--titre "…"]
 Appelé automatiquement par tools/scenario.py à la fin de chaque scénario.
@@ -144,12 +147,70 @@ def entiers(x):
     return int(x) if isinstance(x, float) and x.is_integer() else x
 
 
+# Fonction d'une parcelle -> nom, couleur (ville).
+FONCTIONS = {
+    "maison": ("maison", (205, 120, 85)), "halle": ("halle", (150, 90, 150)), "tour": ("tour", (110, 80, 170)),
+    "marche": ("marche", (230, 170, 60)), "entrepot": ("entrepot", (150, 120, 90)), "jardin": ("jardin", (90, 190, 90)),
+    "atelier": ("atelier", (120, 130, 150)), "gare": ("gare", (60, 90, 170)), "entree_mine": ("mine", (70, 60, 60)),
+    "ferme": ("ferme", (215, 205, 90)), "station_telesiege": ("telesiege", (90, 180, 200)),
+}
+CHAUSSEE, TROTTOIR = (95, 90, 88), (165, 160, 150)
+
+
+def dessiner_ville(img, ville, ecran):
+    """Rues, place et parcelles, par-dessus le terrain."""
+    def coins(p, r=0):
+        a, b = ecran(p["x0"] + r, p["z1"] - r), ecran(p["x1"] - r, p["z0"] + r)
+        return a[0] - PX // 2, a[1] - PX // 2, b[0] + PX // 2 - 1, b[1] + PX // 2 - 1
+    voirie = [p for p in ville["parcelles"] if p["fonction"] in ("rue", "place")]
+    for passe, couleur in ((0, TROTTOIR), (1, CHAUSSEE)):  # tous les trottoirs d'abord : les carrefours restent ouverts
+        for p in voirie:
+            x0, y0, x1, y1 = coins(p)
+            if p["fonction"] == "rue" and passe:
+                if p["x1"] - p["x0"] >= p["z1"] - p["z0"]:
+                    y0, y1 = y0 + PX, y1 - PX
+                else:
+                    x0, x1 = x0 + PX, x1 - PX
+            if p["fonction"] == "place" and passe:
+                x0, y0, x1, y1 = x0 + PX, y0 + PX, x1 - PX, y1 - PX
+            libre = p.get("etat", "finie") != "finie"
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    if not libre or (x + y) % 6 < 3:
+                        img.pose(x, y, couleur)
+    for p in ville["parcelles"]:
+        x0, y0, x1, y1 = coins(p)
+        if p["fonction"] == "place":
+            cx, cy, r = (x0 + x1) // 2, (y0 + y1) // 2, (x1 - x0) // 5
+            img.disque(cx, cy, r, TROTTOIR)
+            img.disque(cx, cy, r * 2 // 3, (70, 130, 210))
+        elif p["fonction"] != "rue":
+            nom, c = FONCTIONS.get(p["fonction"], ("?", INCONNU))
+            etat = p.get("etat", "finie")
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    if etat == "finie" or (etat == "prise" and (x + y) % 8 < 5) or (x + y) % 8 < 1:
+                        img.pose(x, y, c)
+            img.rect(x0, y0, x1, y1, eclaircir(c, 0.55), plein=False)
+            e = 3
+            bande = {"sud": (x0, y1 - e, x1, y1), "nord": (x0, y0, x1, y0 + e), "ouest": (x0, y0, x0 + e, y1),
+                     "est": (x1 - e, y0, x1, y1)}.get(p.get("facade"))
+            if bande:
+                img.rect(*bande, eclaircir(c, 0.45))
+        if p["fonction"] != "rue":
+            s = str(p["id"])
+            img.texte((x0 + x1) // 2 - 4 * len(s), (y0 + y1) // 2 - 5, s, BLANC)
+
+
 def rendre(carte, sortie, titre=""):
     carte = {k: (v if v is not None else []) for k, v in entiers(carte).items()}
     x1, z1, x2, z2 = carte["x1"], carte["z1"], carte["x2"], carte["z2"]
     larg, prof = x2 - x1 + 1, z2 - z1 + 1
     noeuds, sol = carte["noeuds"], carte["sol"]
+    ville = carte.get("ville") or None
+    presentes = [f for f in FONCTIONS if ville and any(p["fonction"] == f for p in ville["parcelles"])]
     legende_h = 30 + 14 * ((len(carte.get("bots", [])) + 2) // 3 + 1)  # bots, zones, puis coordonnées
+    legende_h += 14 * ((len(presentes) + 3) // 4)
     img = Image(larg * PX, prof * PX + 20 + legende_h)
     haut = 20  # bandeau du titre
 
@@ -180,6 +241,8 @@ def rendre(carte, sortie, titre=""):
     def ecran(x, z):
         return int((x - x1) * PX + PX // 2), int(haut + (z2 - z) * PX + PX // 2)
 
+    if ville:
+        dessiner_ville(img, ville, ecran)
     for zone in carte.get("zones", []):
         p1, p2 = zone["p1"], zone["p2"]
         a = ecran(min(p1["x"], p2["x"]), max(p1["z"], p2["z"]))
@@ -230,6 +293,11 @@ def rendre(carte, sortie, titre=""):
     x += img.w // 3
     img.rect(x, y, x + 9, y + 9, BOT, plein=False)
     img.texte(x + 14, y, "zone des bots", BLANC, contour=None)
+    for j, f in enumerate(presentes):
+        x, y2 = 6 + (j % 4) * (img.w // 4), y + 14 + 14 * (j // 4)
+        img.rect(x, y2, x + 9, y2 + 9, FONCTIONS[f][1])
+        img.texte(x + 14, y2, FONCTIONS[f][0], BLANC, contour=None)
+    y += 14 * ((len(presentes) + 3) // 4)
     img.texte(6, y + 14, f"x {x1} a {x2}, z {z1} a {z2} ; 1 bloc = {PX} px", (170, 170, 170), echelle=1, contour=None)
     img.png(sortie)
 

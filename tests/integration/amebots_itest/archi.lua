@@ -213,9 +213,15 @@ step("archi : routes, carrefour et feux", function(next_step)
 		check(core.get_node({ x = 0, y = 8, z = -90 }).name == "streets:mark_dashed_white_center_line_on_asphalt"
 			and core.get_node({ x = 0, y = 8, z = -90 }).param2 == 1, "un axe pointillé, dans le sens de la route")
 		local rampes = core.find_nodes_in_area({ x = -8, y = 8, z = -92 }, { x = 42, y = 12, z = -88 }, { "group:asphalt" })
-		local n = 0
-		for _, p in ipairs(rampes) do if core.get_node(p).name:find("slope", 1, true) then n = n + 1 end end
-		check(n >= 8, ("elle monte la butte en pente douce (%d demi-pentes)"):format(n))
+		local pentes, tailles, n = 0, {}, 0
+		for _, p in ipairs(rampes) do
+			local nom = core.get_node(p).name
+			if nom:find("slope", 1, true) then pentes = pentes + 1 end
+			local taille = nom:match("^streets:slab_.*asphalt(_?%w*)$")
+			if taille and not tailles[taille] then tailles[taille], n = true, n + 1 end
+		end
+		check(pentes == 0 and n >= 5, ("elle monte la butte en dalles de %d épaisseurs, sans une pente (%d)"):format(n,
+			pentes))
 		faire(ARCHI, "tracer_route", { nom = "Rue du Puits", de = { x = 12, y = 9, z = -102 }, vers = { x = 12, y = 9,
 			z = -78 },
 			type = "rue" }, 300, function(ok2, dit2)

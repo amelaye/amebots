@@ -97,6 +97,7 @@ local FAMILLES = {
 	{ "^celevator:controller_open$", "celevator:controller" },
 	{ "^(celevator:callbutton_%l-)_[ud][po]w?n?on[%l_]*$", "%1" },
 	{ "^(laptop:%l+)_o[nf]+$", "%1" },
+	{ "^(streets:light_%l+)_o[nf]+$", "%1" }, -- un lampadaire, de nuit ou de jour
 	{ "^(power_generators:[%w_]-)_active$", "%1" },
 	{ "^(chair_lift:wheel_powered_rope)_active$", "%1" },
 	{ "^(advtrains:[%l_]*signal[%l_]*)_o[nf]+$", "%1" }, -- un signal au rouge ou au vert, une croix qui clignote (J10)

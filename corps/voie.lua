@@ -251,7 +251,7 @@ local function endroits(bot, plan, cible, i, pile, a_l_ecart)
 	local function essayer(p, sur_la_voie)
 		if terrain.liquide(def_de(noeud(p).name)) then return end -- au fond d'un étang, il n'en remonterait pas
 		if not atteint(p, cible, pile) or not d.libre(p) or a_l_ecart and pres_de_la_voie(plan, p, i)
-				or d.libre({ x = p.x, y = p.y - 1, z = p.z }) or not amebots.zones.dans_ses_zones_xz(bot, p)
+				or d.libre({ x = p.x, y = p.y - 1, z = p.z }) or not amebots.zones.circule(bot, p)
 				or p.x == cible.x and p.z == cible.z and not (pile and p.y > cible.y + 1) or au_bord(p) then
 			return
 		end

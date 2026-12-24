@@ -149,6 +149,14 @@ local function ecrire_chantiers(d) amebots.stockage:set_string("chantiers", core
 
 function M.chantier(id) return lire_chantiers().liste[tostring(id)] end
 
+-- Tous les chantiers, du plus ancien au plus récent.
+function M.chantiers()
+	local t = {}
+	for _, c in pairs(lire_chantiers().liste) do t[#t + 1] = c end
+	table.sort(t, function(a, b) return a.id < b.id end)
+	return t
+end
+
 -- Surface du terrain d'une colonne (premier nœud praticable sous y_haut, arbres et feuilles ignorés), ou nil (pas de
 -- sol, ou carte pas générée).
 local function surface(x, z, y_haut, y_bas) return terrain.surface(lire_noeud, def_noeud, x, z, y_haut, y_bas) end
@@ -443,6 +451,16 @@ end
 local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 	local lieu, raison = communs.lieu(bot, args.lieu)
 	if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
+	-- sur une parcelle de la ville : façade sur rue, à sa place, sans déborder chez les voisins
+	local parcelle, ville = amebots.ville.parcelle_de(args.lieu)
+	if parcelle and parcelle.fonction ~= "place" then
+		local sens = args.orientation or parcelle.facade or "sud"
+		local place, non = amebots.ville.plans.implanter(parcelle, plan, sens, orienter.tourner)
+		if not place then return { ok = false, resume = non, duree = "instant" } end
+		lieu = { x = place.x, y = lieu.y, z = place.z }
+		args = { lieu = lieu, orientation = sens, style = args.style, style_carnet = args.style_carnet }
+	end
+	if parcelle then fiche.parcelle, fiche.ville = parcelle.id, ville.id end
 	-- la charte du quartier (charte.lua) : ses matériaux passent avant ceux du style ; un aéroport a la sienne
 	local charte = fiche.plan ~= "aeroport" and M.imposer and amebots.charte and amebots.charte.ici(lieu)
 	palette = palette or palettes.resoudre(args.style, reel, M.scie)
@@ -481,6 +499,7 @@ local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 		duree = "tache" }
 end
 M.lancer_chantier = lancer_chantier
+function M.plan(nom, params, style) return PLANS[nom].generer(params, style) end
 M.reel = function(n) return reel(n) end
 M.lisible = function(n) return lisible(n) end
 

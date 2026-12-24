@@ -57,6 +57,12 @@ amebots_enceintes (Murs commandés pour chaque usine) bool true
 #    autres le suivent, et elle fait reprendre ce qui jure. Non : chacun bâtit comme il l'entend.
 amebots_charte (Archi, cheffe de chantier) bool true
 
+# La ville (docs/SPEC.md §7.5) : Archi peut en fonder une d'elle-même, et chacun y prend ses parcelles. Non : seulement
+# si l'administratrice le lui demande. Côté le plus grand (blocs), et parcelles qu'un bot tient en même temps.
+amebots_ville (Archi peut fonder une ville) bool true
+amebots_ville_cote_max (Côté maximal d'une ville) int 128 48 128
+amebots_ville_parcelles_bot (Parcelles tenues par bot) int 2 1 6
+
 # La vue : le mod prend une « photo » de ce que fait un bot, et un modèle qui lit les images la regarde (il en faut un
 # parmi ceux des fiches, champ vue: oui ; Ollama 0.13.1 au moins pour ministral-3).
 amebots_vue (Les bots regardent leur travail) bool true

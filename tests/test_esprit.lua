@@ -288,7 +288,7 @@ T.describe("esprit : prompt", function()
 			.. "etudier_terrain,se_fournir,terrasser,"
 			.. "construire_plan,construire_formes,inspecter_chantier,"
 			.. "concevoir_batiment,construire_conception,creer_style,retenir_avis,"
-			.. "batir_enceinte,voyager,se_promener,donner_le_ton,tour_de_chantier,diriger")
+			.. "batir_enceinte,voyager,se_promener,donner_le_ton,tour_de_chantier,diriger,concevoir_ville")
 		T.ok(next(o.defs.creer_style.args.materiaux.champs) ~= nil, "matériaux d'un style tirés du catalogue")
 		local lignes = {}
 		for _, nom in ipairs(o.liste) do lignes[#lignes + 1] = o.defs[nom].ligne end

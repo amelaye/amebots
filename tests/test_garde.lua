@@ -37,7 +37,7 @@ T.describe("zones (logique pure)", function()
 			table.sort(t)
 			return table.concat(t, ",")
 		end
-		T.eq(types("AmeBot-Builder1"), "aeroport,base,bois,chantier,route")
+		T.eq(types("AmeBot-Builder1"), "aeroport,base,bois,chantier,route,ville")
 		T.eq(types("AmeBot-Inge1"), "atelier,base,bois")
 		T.eq(types("AmeBot-Miner1"), "base,bois,mine")
 		T.eq(types("AmeBot-Fermier1"), "base,bois,cueillette,ferme")

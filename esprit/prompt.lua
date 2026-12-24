@@ -13,9 +13,9 @@ local M = {}
 -- relevé de 1 800 à 2 200 au J7b (Sillon a 11 outils de ferme, et `coffre` est commun), puis à 2 800 au J8 (six outils
 -- de collaboration ; grand : 3 000), et à 2 950 au J9b (`equiper`, `utiliser` ; Sillon et Inge dépassaient, tous mods
 -- présents ; grand : 3 150), et à 3 560 pour les grands le 2026-12-24 (routes, aéroport, cheffe de chantier : le test
--- ne comptait pas tous les outils d'Archi, les derniers étaient coupés) ; c'est du préfixe, gardé en cache par Ollama
--- d'un appel à l'autre.
-local BUDGET = { persona = 1400, outils = 3020, outils_grand = 3560, metier = 1600, etat = 1000, consignes = 2200,
+-- ne comptait pas tous les outils d'Archi, les derniers étaient coupés), à 3 100 et 3 700 au J10b (la ville) ; c'est
+-- du préfixe, gardé en cache par Ollama d'un appel à l'autre. etat : 1 200 depuis le J10b (la ligne de la ville).
+local BUDGET = { persona = 1400, outils = 3100, outils_grand = 3700, metier = 1600, etat = 1200, consignes = 2200,
 	souvenirs = 900, lecons = 480, commandes = 900, projets = 600, envies = 500, conversation = 1500,
 	evenement = 400, resultat = 1100 }
 M.BUDGET = BUDGET

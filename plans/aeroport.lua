@@ -103,7 +103,7 @@ end
 local function mats(c, xs, z)
 	for _, x in ipairs(xs) do
 		for y = 0, 5 do c.poser(x, y, z, "poteau", 0) end
-		c.poser(x, 6, z, "lampe@dalle", 0)
+		c.poser(x, 6, z, "lanterne", 0)
 	end
 end
 local function suite(de, a, pas) local t = {} for x = de, a, pas do t[#t + 1] = x end return t end

@@ -33,8 +33,9 @@ autorité, langue, secret), J6 (Archi : plans, construction, conception généra
 unified_inventory, recettes, fabriquer, savoir des blocs, jeter), J7 (mineurs : mine, fonte, Digtron), J7b (Sillon :
 champs, bêtes, garde-manger, soins), J8 (commandes entre bots, livraisons, projets, rêverie et leçons, dons), J9
 (Inge : machines, installations, ascenseur), J9c (techage : vapeur, électricité, tubes, hydrogène), J9b (Treuil :
-télésièges, objets portés et utilisés), J10 (le Chef : lignes de train) et J10a (Archi : coupes de moreblocks,
-intérieurs, vue, voyages, usines, routes, aéroport, cheffe de chantier) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
+télésièges, objets portés et utilisés), J10 (le Chef : lignes de train), J10a (Archi : coupes de moreblocks,
+intérieurs, vue, voyages, usines, routes, aéroport, cheffe de chantier) et J10b (la ville : programme urbain, rues,
+place, parcelles par métier) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,
@@ -179,9 +180,9 @@ amebots/                   -- le dépôt EST le mod
   relations.lua            -- ce que chaque bot ressent pour chaque autre : amitié, amour, chamaillerie… (SPEC §7.8)
   sante.lua                -- points de vie des bots, dégâts, soins par la nourriture, malaise (SPEC §7.6)
   outils/                  -- implémentation des outils de docs/OUTILS.md (communs, savoir, collab, bois, construction,
-                           --   conception, machines, rail, mine, ferme, télésièges)
+                           --   conception, ville, machines, rail, mine, ferme, télésièges)
   plans/                   -- compilateurs (conceptions : coupes de moreblocks, façades, toits, ornements, intérieurs ; usines, routes,
-                           --   aéroport ; plan de ville), générateurs paramétriques (maison, tour…), formes,
+                           --   aéroport ; ville.lua : rues, place, parcelles), générateurs paramétriques (maison, tour…), formes,
                            --   mine, tunnelier, ferme (champs, clôtures, plafonds du troupeau), machines (catalogue,
                            --   familles de nœuds, techage), réseaux (tracé des câbles, fils et tubes)
   lignes.lua               -- compilateur des lignes de train : tracé, profil, ouvrages, gares, commandes ATC ; pur

@@ -540,7 +540,7 @@ M.defs = {
 			local pv = amebots.sante.pv(qui.nom)
 			if pv >= 20 then return refus(("%s n'est pas blessé"):format(qui.surnom)) end
 			if not amebots.sante.repas(bot) then return refus("tu n'as rien à manger dans ton sac") end
-			if not amebots.zones.dans_ses_zones_xz(bot, cible) then
+			if not amebots.zones.circule(bot, cible) then
 				return refus(("%s (%d/20) est hors de tes zones : garnis le garde-manger, il y mangera en rentrant"):format(
 					qui.surnom, pv))
 			end

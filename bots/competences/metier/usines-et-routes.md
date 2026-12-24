@@ -10,7 +10,8 @@ source: plans/usines.lua, plans/routes.lua, plans/aeroport.lua ; streets_poles e
   hangar, ou « invention » : ton dessin. Jamais deux fois le même. Ses machines ne bougent pas ; un panneau solaire
   reste dehors.
 - Routes (mod streets) : tracer_route, droite, 96 blocs au plus ; pour tourner, repars du bout. Rue entre des maisons,
-  avenue pour une ville, chemin dans la campagne. Deux routes qui se croisent font un carrefour : ses feux sont
+  avenue pour une ville, chemin dans la campagne. Des véhicules y roulent : les côtes se font toutes seules en dalles, sans
+  marche ni pente. Deux routes qui se croisent font un carrefour : ses feux sont
   commandés à Inge.
 - Aéroport : amenager_aeroport(proposer) cherche le terrain, la Reine décide, puis batir : d'abord toute l'équipe à la
   pelle (les autres viennent avec pelleter), ensuite étape après étape, jusqu'au bout. L'international a deux pistes et trois terminaux ; les PA-28 et les Super Cub logent dans ses petits hangars, le

@@ -84,7 +84,7 @@ function M.lire_png(data, gonfler)
 				r, g, b = (pal or ""):byte(n * 3 + 1, n * 3 + 3)
 				a = trns and trns:byte(n + 1) or 255
 			end
-			t.r[k], t.v[k], t.b[k], t.a[k] = r or 0, g or 0, b or 0, a
+			t.r[k], t.v[k], t.b[k], t.a[k] = r or 0, g or 0, b or 0, a or 255 -- gris sans alpha
 		end
 	end
 	if h > l then t.h = l end -- animée : la première image

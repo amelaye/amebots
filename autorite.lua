@@ -28,6 +28,7 @@ M.DROITS = {
 	annuler_chantier = "admin", journal = "admin", ordre = "admin_confiance", rappel = "admin_confiance",
 	consigne = "admin", consignes = "admin", oublie = "admin", liens = "admin", validations = "admin", valider = "admin",
 	refuser = "admin", carnet = "admin_confiance", commandes = "admin_confiance", charte = "admin_confiance",
+	ville = "admin_confiance",
 }
 
 function M.permis(statut, action)

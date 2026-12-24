@@ -97,11 +97,17 @@ local function noter_trajets()
 	end
 end
 
--- « carte<TAB>rayon » : vue de dessus autour de la base -> <monde>/amebots_carte.json (sol de chaque colonne, zones,
--- blocs de protection, repères, bots et trajets). La région est d'abord générée (emerge), puis lue d'un bloc.
+-- « carte<TAB>rayon » : vue de dessus autour de la base (ou de la ville, s'il y en a une : J10b) ->
+-- <monde>/amebots_carte.json (sol de chaque colonne, zones, blocs de protection, repères, bots et trajets). La région
+-- est d'abord générée (emerge), puis lue d'un bloc.
 local function exporter_carte(rayon)
 	rayon = math.max(8, math.min(tonumber(rayon) or 40, 96))
 	local c = amebots.cfg.base or amebots.presence.centre()
+	local v = amebots.ville.toutes()[#amebots.ville.toutes()]
+	if v then -- la ville entière, plutôt que la base
+		rayon = math.floor(v.cote / 2) + 6
+		c = { x = v.x0 + math.floor(v.cote / 2), y = v.bas, z = v.z0 + math.floor(v.cote / 2) }
+	end
 	local x1, x2, z1, z2, y1, y2 = c.x - rayon, c.x + rayon, c.z - rayon, c.z + rayon, c.y - 32, c.y + 48
 	local p1, p2 = { x = x1, y = y1, z = z1 }, { x = x2, y = y2, z = z2 }
 	core.emerge_area(p1, p2, function(_, _, restant)
@@ -164,7 +170,7 @@ local function exporter_carte(rayon)
 		local fh = io.open(world .. "/amebots_carte.json", "w")
 		if fh then
 			fh:write(core.write_json({ x1 = x1, z1 = z1, x2 = x2, z2 = z2, noeuds = noeuds, sol = sol, zones = zones,
-				protecteurs = protecteurs, reperes = amebots.zones.reperes(), bots = bots }))
+				protecteurs = protecteurs, reperes = amebots.zones.reperes(), bots = bots, ville = v }))
 			fh:close()
 		end
 		core.log("action", ("[amebots_dev] carte écrite (%d × %d colonnes)"):format(x2 - x1 + 1, z2 - z1 + 1))
@@ -238,6 +244,72 @@ local function photo(sujet, cadrage)
 	joueur:set_look_vertical(-math.atan2(d.y, math.sqrt(d.x * d.x + d.z * d.z)))
 	joueur:set_fov(large and 60 or (#points > 1 and 30 or 22), false)
 	repondre(("ok %s %s"):format(core.pos_to_string(vector.round(oeil)), large and "large" or "proche"))
+end
+
+-- « ville » : ce que les bots ont changé dans la ville depuis qu'elle est fondée ; tout doit être dans une parcelle à
+-- eux, ou sous la ville pour les mineurs (scénario `ville`). Bilan au journal du serveur.
+local function controler_ville()
+	local v = amebots.ville.toutes()[#amebots.ville.toutes()]
+	if not v then return core.log("action", "[amebots_dev] ville : aucune") end
+	local n, dehors, metiers = 0, 0, {}
+	for bot, j in pairs(amebots.annulation.entrees) do
+		for i = j.debut, j.fin do
+			local e = j[i]
+			local p = e and not e.annulee and e.t >= v.t and e.pos
+			if p and p.x >= v.x0 and p.x < v.x0 + v.cote and p.z >= v.z0 and p.z < v.z0 + v.cote then
+				n = n + 1
+				local bon = p.y <= (amebots.ville.plans.dessous(v, p.x - v.x0, p.z - v.z0) or -31000)
+				for _, q in ipairs(v.parcelles) do
+					bon = bon or q.bot == bot and p.x >= q.x0 and p.x <= q.x1 and p.z >= q.z0 and p.z <= q.z1
+				end
+				if not bon then dehors = dehors + 1 end
+			end
+		end
+	end
+	local finies, k = 0, 0
+	for _, p in ipairs(v.parcelles) do
+		if p.etat == "finie" then finies = finies + 1; metiers[p.bot] = true end
+	end
+	for _ in pairs(metiers) do k = k + 1 end
+	core.log("action", ("[amebots_dev] ville « %s » : %d blocs changés, %d hors des parcelles ; %d finies par %d métiers")
+		:format(v.nom, n, dehors, finies, k))
+end
+
+-- « vue » : la ville bâtie, pour tools/render_build.py -> <monde>/amebots_ville.json. Seulement ce qui se voit :
+-- un bloc enfoui ne ferait que ralentir le dessin.
+local function exporter_ville()
+	local v = amebots.ville.toutes()[#amebots.ville.toutes()]
+	if not v then return core.log("action", "[amebots_dev] vue : aucune ville") end
+	local p1 = { x = v.x0, y = v.bas - 1, z = v.z0 }
+	local p2 = { x = v.x0 + v.cote - 1, y = v.haut + 26, z = v.z0 + v.cote - 1 }
+	local vm = VoxelManip()
+	local e1, e2 = vm:read_from_map(vector.subtract(p1, 1), vector.add(p2, 1))
+	local za, data, p2data = VoxelArea:new({ MinEdge = e1, MaxEdge = e2 }), vm:get_data(), vm:get_param2_data()
+	local jour, noms, noeuds = {}, {}, {}
+	local function clair(id) -- voit-on au travers ?
+		if jour[id] == nil then
+			noms[id] = core.get_name_from_content_id(id)
+			local d = core.registered_nodes[noms[id]] or {}
+			jour[id] = not (d.drawtype == nil or d.drawtype == "normal")
+		end
+		return jour[id]
+	end
+	local pas = { 1, -1, za.ystride, -za.ystride, za.zstride, -za.zstride }
+	for x = p1.x, p2.x do for y = p1.y, p2.y do for z = p1.z, p2.z do
+		local i = za:index(x, y, z)
+		clair(data[i])
+		local nom, vu = noms[data[i]], false
+		if nom ~= "air" and nom ~= "ignore" then
+			for _, d in ipairs(pas) do vu = vu or clair(data[i + d]) end
+		end
+		if vu then noeuds[#noeuds + 1] = { x, y, z, nom, p2data[i] } end
+	end end end
+	local fh = io.open(world .. "/amebots_ville.json", "w")
+	if fh then
+		fh:write(core.write_json({ noeuds = noeuds }))
+		fh:close()
+	end
+	core.log("action", ("[amebots_dev] vue de la ville écrite : %d blocs"):format(#noeuds))
 end
 
 -- Mise en place d'un scénario (tools/scenario.py, étape « monde »). Chaque ordre répond dans le journal du serveur.
@@ -427,6 +499,10 @@ local function run_line(line)
 		chat("dev", "/amebots " .. a)
 	elseif kind == "carte" then
 		exporter_carte(a)
+	elseif kind == "ville" then
+		controler_ville()
+	elseif kind == "vue" then
+		exporter_ville()
 	elseif kind == "photo" and a ~= "" then
 		photo(a, b)
 	elseif kind == "objet" and a ~= "" and b ~= "" then
@@ -646,6 +722,50 @@ core.register_chatcommand("dev_colonne", {
 			t[#t + 1] = yy .. " " .. core.get_node({ x = tonumber(x), y = yy, z = tonumber(z) }).name
 		end
 		return true, table.concat(t, ", ")
+	end,
+})
+
+-- « /dev_ville <cote> » : où une ville tiendrait-elle sur cette carte ? Le vrai compilateur, à blanc, tous les 16 blocs
+-- du territoire, avec le programme d'essai ville_essai.json de ce dossier ; les meilleurs lieux au journal du serveur.
+core.register_chatcommand("dev_ville", {
+	params = "<cote>",
+	description = "dev : lieux où fonder une ville",
+	privs = { server = true },
+	func = function(_, param)
+		local cote = tonumber(param)
+		local f = io.open(core.get_modpath("amebots_dev") .. "/ville_essai.json")
+		local prog = f and core.parse_json(f:read("*a"))
+		if f then f:close() end
+		if not prog or not cote or cote < 48 or cote > 128 then return false, "usage : /dev_ville <cote 48 à 128>" end
+		local t, base = amebots.cfg.territoire, amebots.cfg.base or amebots.presence.centre()
+		local lieux, trouves = {}, {}
+		for x = t.x1 + 1, t.x2 - cote, 16 do for z = t.z1 + 1, t.z2 - cote, 16 do lieux[#lieux + 1] = { x, z } end end
+		local function suivant(i)
+			local l = lieux[i]
+			if not l then
+				table.sort(trouves, function(a, b) return a.n > b.n end)
+				for k = 1, math.min(8, #trouves) do core.log("action", "[amebots_dev] ville : " .. trouves[k].dit) end
+				return core.log("action", ("[amebots_dev] ville : %d lieux essayés, %d possibles"):format(#lieux, #trouves))
+			end
+			amebots.esprit.ville.relever(l[1], l[2], cote, base.y, function(r)
+				local plan = amebots.ville.plans.compiler(table.copy(prog), { cote = cote,
+					sol = function(x, z) return r.y[z * cote + x] end, eau = function(x, z) return r.eau[z * cote + x] end,
+					pris = amebots.esprit.ville.deja_pris(l[1], l[2]) })
+				local c = { x = l[1] + math.floor(cote / 2), y = base.y, z = l[2] + math.floor(cote / 2) }
+				local non = amebots.zones.refus_ouverture(amebots.fiches.liste[1], "ville", amebots.ville.boite(l[1], l[2], cote,
+					base.y - 20, base.y + 20))
+				if plan and not non then
+					local quoi = {}
+					for k, p in ipairs(plan.parcelles) do quoi[k] = p.fonction end
+					trouves[#trouves + 1] = { n = #plan.parcelles, dit = ("%s : %d parcelles, %d retirées, relief %d : %s"):format(
+						core.pos_to_string(c), #plan.parcelles, #plan.retirees, plan.haut - plan.bas, table.concat(quoi, ", ")) }
+				end
+				core.after(0, suivant, i + 1)
+			end)
+		end
+		core.emerge_area({ x = t.x1, y = base.y - 40, z = t.z1 }, { x = t.x2, y = base.y + 40, z = t.z2 },
+			function(_, _, reste) if reste == 0 then suivant(1) end end)
+		return true, ("%d lieux à essayer : réponse au journal"):format(#lieux)
 	end,
 })
 

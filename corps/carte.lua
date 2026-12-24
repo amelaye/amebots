@@ -5,8 +5,12 @@
 -- plus), dans un budget global (amebots_max_blocs_forces). Libérés à la pause.
 local M = { tenus = {} } -- [bot] = { [clé] = coin du bloc }
 
+-- Bloc de carte d'une position : celui de son nœud, comme le moteur. Un corps debout en y = -0,49 est dans le nœud 0,
+-- pas dans le bloc d'en dessous (constaté au J10b : Pioche, au fond de son puits, s'éteignait et reprenait son poste
+-- toutes les 32 secondes).
 local function bloc(pos)
-	return { x = math.floor(pos.x / 16) * 16, y = math.floor(pos.y / 16) * 16, z = math.floor(pos.z / 16) * 16 }
+	local function coin(v) return math.floor(math.floor(v + 0.5) / 16) * 16 end
+	return { x = coin(pos.x), y = coin(pos.y), z = coin(pos.z) }
 end
 
 local function cle(b) return b.x .. "," .. b.y .. "," .. b.z end

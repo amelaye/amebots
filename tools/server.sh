@@ -78,6 +78,7 @@ prepare() {
 	[ "${AMEBOTS_ATELIER:-0}" = 1 ] && "$ROOT/tools/mods_inge.sh" "$WORLD/worldmods"
 	[ "${AMEBOTS_TELESIEGE:-0}" = 1 ] && "$ROOT/tools/mods_treuil.sh" "$WORLD/worldmods"
 	[ "${AMEBOTS_RAIL:-0}" = 1 ] && "$ROOT/tools/mods_rail.sh" "$WORLD/worldmods"
+	[ "${AMEBOTS_RUES:-0}" = 1 ] && "$ROOT/tools/mods_rues.sh" "$WORLD/worldmods"
 	[ -f "$WORLD/world.mt" ] || cat > "$WORLD/world.mt" <<EOF
 gameid = minetest
 backend = sqlite3
@@ -103,7 +104,10 @@ bind_address = $bind
 server_announce = false
 server_name = AmeBots (dev)
 name = dev
-mg_name = v7
+mg_name = ${AMEBOTS_CARTE:-v7}
+$([ "${AMEBOTS_CARTE:-v7}" = flat ] && echo "mg_flags = light, biomes, nodecorations")
+mgflat_spflags = hills, nolakes, nocaverns
+mgflat_hill_steepness = 8
 fixed_map_seed = 20261215
 creative_mode = false
 enable_damage = true
@@ -123,6 +127,7 @@ farming_stage_length = ${AMEBOTS_STADE:-200}
 max_forceloaded_blocks = 32
 amebots_max_machines_zone = ${AMEBOTS_MACHINES:-12}
 amebots_lag_max = ${AMEBOTS_LAG_MAX:-0.5}
+amebots_blocs_par_seconde = ${AMEBOTS_BLOCS:-8}
 amebots_territoire = -96,-96,96,96
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)
 amebots_base = ${AMEBOTS_BASE:-8,7,0}

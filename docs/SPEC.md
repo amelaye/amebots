@@ -217,7 +217,7 @@ modèles) ne sont qu'un point de départ et un repli. Ce qui est génératif :
 | **Carnet d'Archi** | Archi | conceptions et styles réussis gardés, réutilisés, déclinés : son répertoire grandit avec le temps | taille bornée |
 | **Installations** | Inge | `concevoir_installation` : il compose une installation (sources, liaisons, machines, réglages) à partir du catalogue des machines réelles | compilateur, énergie, plafond de machines |
 | **Lignes** | le Chef | il invente ses lignes, ses gares et leurs noms, ses horaires (ATC générés puis validés par la grammaire) | territoire, grammaire ATC |
-| **Ville** | Archi (conception), tous (parcelles) | `concevoir_ville` : un appel long où le modèle écrit un **programme urbain** (nom, caractère, tracé, quartiers, parcelles avec fonction et style, place, gare, entrée de mine) ; le Corps le compile en plan de ville ; chaque bot y prend ensuite les parcelles de son métier (§7.5) | emprise ≤ `amebots_ville_cote_max`, une ville à la fois, parcelles ≤ 32, garde-fous inchangés ; sans validation dans le territoire (Q20) |
+| **Ville** | Archi (conception), tous (parcelles) | `concevoir_ville` : un appel long où le modèle écrit un **programme urbain** (nom, caractère, tracé, quartiers, parcelles avec fonction et style, place, gare, entrée de mine) ; le Corps le compile en plan de ville ; chaque bot y prend ensuite les parcelles de son métier (§7.5) | emprise ≤ `amebots_ville_cote_max`, une ville à la fois, parcelles ≤ 40, garde-fous inchangés ; sans validation dans le territoire (Q20) |
 | **Télésièges** | Treuil | il choisit ce qu'il relie (ville, mine, sommets) et nomme ses lignes ; le tracé est compilé à partir de stations modèles relues | territoire, couloir, garde-fous, boucle essayée à vide |
 | **Leçons apprises** | tous | « bilan » après un travail d'une minute au moins, ou raté, au plus un par `amebots_bilan` (1 800 s) : le modèle tire une leçon (« à -200 dans la mine est, beaucoup de lave ») ; carnet de 30 leçons par bot, injectées quand elles sont pertinentes, lisibles par l'admin (`/amebots carnet <bot>`) | bornées, effaçables |
 
@@ -506,25 +506,33 @@ il lit la parcelle suivante.
   dans le territoire (Q20) : l'administratrice l'essaie d'abord sur son serveur de test.
 - **Compilation** (`plans/ville.lua`, déterministe : même programme et même terrain, même plan) : le tracé est
   choisi dans une énumération (grille, rue principale, place centrale, rive) ; le compilateur place les rues
-  (largeur 3 à 5) et les parcelles (8 à 32 de côté) d'après le relief et l'eau, réserve la place, la gare (le long
-  d'un futur couloir du Chef) et l'entrée de mine, garde la marge de 12 avec toute zone d'humain, n'empiète sur
-  aucune zone de bot, et retire ce qui ne tient pas (les grandes parcelles d'abord). Plan en mod storage :
-  `{ id, nom, emprise, trace, rues, parcelles = { { id, quartier, rect, fonction, style, metier, responsable,
-  etat } }, etat }`.
+  (cinq blocs d'asphalte, un trottoir de chaque côté ; `docs/OUTILS.md` §5.8) et les parcelles (13 à 28 de côté), façade sur rue, d'après le relief et
+  l'eau, réserve la place, la gare (au bord, ses voies vers le dehors) et l'entrée de mine, n'empiète sur
+  aucune zone de bot, et retire ce qui ne tient pas (les grandes parcelles d'abord). La ville entière garde la marge de 12
+  avec toute zone d'humain. Plan en mod storage (`ville.lua`) :
+  `{ id, nom, x0, z0, cote, trace, rues, parcelles = { { id, quartier, x0, z0, x1, z1, niveau, facade, fonction, style,
+  bot, zone, etat } }, sol, etat }`.
 - **Zone `ville`** (§12.2) : une zone areas au nom d'Archi sur l'emprise, du sol −16 à +48, avec une sous-zone
-  pour chacun des six autres ; elle protège la ville des joueurs. Dedans, un bot ne modifie **que** les
-  parcelles qu'il tient (au plus `amebots_ville_parcelles_bot`, 2) ou celles où une commande de travaux l'invite.
+  pour chacun des six autres ; elle protège la ville des joueurs. Elle ne donne **aucun droit** : chacun y circule, et
+  c'est tout. Prendre une parcelle (au plus `amebots_ville_parcelles_bot`, 2) ouvre dessus une zone ordinaire du type de son
+  métier (`chantier`, `atelier`, `ferme`, `mine`, `couloir`, `telesiege`) : tous ses outils y marchent comme ailleurs, sous
+  les mêmes garde-fous. La finir referme la zone, sauf ce qui vit encore (ferme, atelier, mine, gare, station). Aucune autre
+  zone ne s'ouvre dans la ville, sauf par l'administratrice ; une ligne, un câble ou une route y passe où il n'y a ni rue ni
+  parcelle d'un autre.
 - **Parcelles par métier** : maisons, halles, tours, marché, entrepôt, jardins, place et rues → Archi ; ateliers à
   machines, éclairage des rues, ascenseurs → Inge ; gare et voies → le Chef (le bâtiment de gare par commande à
   Archi) ; entrée de mine → Pioche ou Galène (la cabane par commande à Archi) ; fermes, champs et enclos, en bordure → Sillon ; stations de télésiège → Treuil.
 - **Avancement** : une ligne d'état dans chaque prompt (« Ville de Bourg-Galène : 7/31 parcelles finies ; pour
   toi : parcelle 12, gare ») ; le bot choisit (outil `ville`), construit avec ses outils habituels, puis marque la
-  parcelle finie (mesurée par `inspecter_chantier` pour Archi). Un quartier se remplit avant qu'on en ouvre un
-  autre. Une parcelle finie n'est plus touchée, sauf `decorer` par Archi.
-- **Sous la ville** : galeries et Digtron passent dessous, jamais à moins de 8 blocs d'une parcelle construite
-  (contrôle 3, §10.1).
+  parcelle finie (vérifiée selon le métier, `docs/OUTILS.md` §5.4). Un quartier se remplit avant qu'on en ouvre un
+  autre, métier par métier : personne n'attend un collègue absent. Une parcelle finie n'est plus touchée, sauf `decorer`
+  par Archi. Sans nouvelle pendant trois jours, une parcelle retourne à la ville.
+- **Sous la ville** : galeries et Digtron passent dessous, jamais à moins de 8 blocs sous le sol le plus bas des environs
+  (relevé du terrain par carrés de 8), qu'il y ait déjà une parcelle au-dessus ou non ; seule la parcelle de l'entrée de
+  mine descend librement (contrôle 3, §10.1). La zone de cette mine s'étend sous la ville, jusqu'à 48 × 48.
 - **Admin** : `/amebots ville [voir|suspendre|reprendre|abandonner]` (§9.2) ; rendu vu de dessus (§13). Une seule
-  ville à la fois ; la suivante quand la première est finie ou abandonnée.
+  ville à la fois ; la suivante quand la première est finie ou abandonnée, ailleurs : la zone de l'ancienne reste, personne
+  ne bâtit dessus. Fermer la zone de la ville (`/amebots zone fermer`) l'abandonne aussi.
 
 ### 7.6 Sillon et la santé des bots (Q21, Q22)
 Demande de l'administratrice : un fermier qui cherche des graines, fait des champs et des élevages « pour donner à
@@ -741,7 +749,7 @@ Dans cet ordre, le premier refus gagne, la raison est renvoyée au bot et journa
 2. Position chargée (pas `ignore`) et dans les limites du monde.
 3. Position **dans le territoire des AmeBots** (§12), puis **dans une zone de travail du bot** pour ce type
    d'opération (`chantier`, `atelier`, `mine`, `couloir`, `base`) ou, dans la ville, dans une parcelle qu'il
-   tient ou où il est invité (§7.5) ; jamais à moins de 8 blocs sous une parcelle construite.
+   tient ou où il est invité (§7.5) ; une mine, jamais à moins de 8 blocs sous le sol de la ville.
 4. Hors du rayon du spawn (`amebots_rayon_spawn`, défaut 200, autour de `static_spawnpoint`) — redondant si le
    territoire est loin du spawn, gardé par prudence.
 5. `core.is_protected(pos, bot) == false` (chaîne areas → protector → protection des voies d'advtrains).

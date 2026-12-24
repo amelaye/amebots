@@ -63,7 +63,7 @@ local function place_a_la_base(i)
 				if math.max(math.abs(dx), math.abs(dz)) == r then
 					local p = sol(x + dx, z + dz)
 					-- dans une de ses zones, s'il en a : posé juste dehors, il y serait ramené sans fin
-					if p and (not amebots.zones.a_des_zones(nom) or amebots.zones.dans_ses_zones_xz(nom, p)) then return p end
+					if p and (not amebots.zones.a_des_zones(nom) or amebots.zones.circule(nom, p)) then return p end
 					dehors = dehors or p
 				end
 			end
@@ -129,7 +129,7 @@ local function dedans(nom, p, en_route)
 	if amebots.voyage.visite(nom) then return amebots.voyage.en_visite(nom, p), "promenade" end -- Archi en voyage
 	if not dans_territoire(p) then return false, "territoire" end
 	if en_route or not amebots.zones.a_des_zones(nom) then return true end
-	return amebots.zones.dans_ses_zones_xz(nom, p), "zone de travail"
+	return amebots.zones.circule(nom, p), "zone de travail"
 end
 local REGARD = 0.6 -- secondes d'élan regardées devant
 local RAMENER = 5   -- secondes entre deux retours, si le premier n'a pas suffi

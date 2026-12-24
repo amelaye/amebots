@@ -27,6 +27,8 @@ function M.lieu(bot, cible)
 		local p = amebots.presence.place_base(bot)
 		if p then return p end
 	end
+	local en_ville = amebots.ville.lieu(c)
+	if en_ville then return en_ville end
 	local reperes = amebots.zones.reperes()
 	for nom, p in pairs(reperes) do
 		if amebots.normaliser(nom) == c then return p end
@@ -54,7 +56,10 @@ function M.hors_des_autres(bot, p, dir, place)
 		local b = { x = math.max(x1, x2) + lx, y = p.y + 16, z = math.max(z1, z2) + lz }
 		local libre = true
 		for _, z in pairs(amebots.zones.zones()) do
-			if (z.bot ~= bot or z.type == "base") and z.type ~= "bois" and amebots.zones.chevauche(a, b, z.p1, z.p2) then
+			if z.type == "ville" then -- on passe par sa propre parcelle, et là où il n'y a rien
+				if amebots.ville.gene(z, bot, a, b) then libre = false end
+			elseif (z.bot ~= bot or z.type == "base") and z.type ~= "bois" and not z.parcelle
+					and amebots.zones.chevauche(a, b, z.p1, z.p2) then
 				libre = false
 			end
 		end
@@ -76,7 +81,8 @@ M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "ob
 -- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
 local function types_ouvrables()
 	local t = {}
-	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" and n ~= "telesiege" and n ~= "couloir" then
+	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" and n ~= "telesiege" and n ~= "couloir"
+			and n ~= "ville" then
 		t[#t + 1] = n
 	end end
 	table.sort(t)
@@ -389,6 +395,10 @@ M.defs = {
 			end
 			if amebots.taches.en_cours[bot] then
 				return { ok = false, resume = "finis d'abord ta tâche en cours", duree = "instant" }
+			end
+			if z.type == "ville" then return refus("une ville ne se ferme pas : c'est à la Reine d'en décider") end
+			if z.parcelle then
+				return refus(("c'est la parcelle %d de la ville : ville(terminer) ou ville(rendre)"):format(z.parcelle))
 			end
 			if z.type == "telesiege" then -- la ligne entière, si rien n'est bâti
 				local ok, raison = amebots.esprit.telesieges.abandonner(bot, z.id)

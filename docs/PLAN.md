@@ -27,7 +27,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 | J9b | Treuil : objets portés et utilisés (`equiper`, `utiliser`, effet de l'anneau céleste reproduit sans privilège, SPEC §3.8), portée et hauteur ; savoir tiré du code et mesuré, `etudier_trace`, `tracer_telesiege` (compilateur `telesieges.lua`), pose du câble par le vrai `on_place` (cases prédites et contrôlées, sentinelle), moteur électrique raccordé par Inge, sièges, entretien, inspection, veille | itest avec le vrai chair_lift : boucle fermée, siège d'essai qui fait le tour sans tomber ; câble jamais posé dans la marge d'une zone d'humain ; télésiège d'alice jamais touché ; scénario `telesiege` — ✅ 2026-12-23 : scénario `telesiege` réussi (faux Ollama, 21 contrôles, sans joueur dans les parages) : Pioche s'assoit et fait le tour ; 415 tests simulés ; intégration : partie 9 avec les vrais mods, 212 contrôles, 0 échec ; parties 1, 3, 4 et 5 après les corrections, 0 échec ; partie 7 avant les dernières, 0 échec ; relecture `security-reviewer` faite, tous ses points corrigés. Pas rejouées : 2, 6, 8 ; `make itest` au J12. `minerland_fix_powerg` vu : des recettes seulement. Reste : aucun vrai client humain assis |
 | J10 | Le Chef : tracés libres dans le territoire (`tracer_ligne`), pose de voies, éléments, train, ATC, LuaATC par modèles | scénario `ligne_entre_bases` sur un monde de test ; aucun couloir hors territoire ni près d'un humain — ✅ 2026-12-24 : scénario réussi en entier (faux Ollama) ; partie 10 de l'intégration, vrais advtrains et basic_trains : 203 contrôles, 0 échec ; 434 tests simulés. Jamais essayés dans le moteur : gares en route, tunnels, un vrai joueur à bord, une bête sur la voie ; aiguillages ajoutés le 2026-12-24 : voie de croisement, deux trains (partie 11 : 0 échec ; 437 tests simulés) |
 | J10a | **Archi, bâtisseuse d'exception** (demandes de l'administratrice, 2026-12-24) : coupes de moreblocks et sculpteur, façades, toits, ouvrages, intérieurs meublés ; ambiances libres et carnet ; tous les mods ; la vue pour tous ; voyages à Beauvallon ; terrassement à plusieurs ; Archi cheffe de chantier (chartes de quartier) ; usines autour des machines d'Inge ; routes et feux ; aéroport | tests simulés, partie 12 de l'intégration, planches relues ; avec le vrai modèle : à la fin du projet |
-| J10b | La ville : `concevoir_ville` (programme urbain, compilateur `plans/ville.lua`, rendu vu de dessus), zone `ville`, outil `ville` (parcelles par métier), ligne d'état dans les prompts, contrôle « sous la ville », `/amebots ville` | `test_ville` ; scénario `ville` (faux Ollama) : Archi fonde une ville sans instruction, ≥ 6 parcelles finies par au moins trois métiers, aucune modification hors des parcelles tenues ; rendu vu de dessus ≥ 14/20 (`build-architect`) |
+| J10b | La ville : `concevoir_ville` (programme urbain, compilateur `plans/ville.lua`, rendu vu de dessus), zone `ville`, outil `ville` (parcelles par métier), ligne d'état dans les prompts, contrôle « sous la ville », `/amebots ville` | `test_ville` ; scénario `ville` (faux Ollama) : Archi fonde une ville sans instruction, ≥ 6 parcelles finies par au moins trois métiers, aucune modification hors des parcelles tenues ; rendu vu de dessus ≥ 14/20 (`build-architect`) — ✅ 2026-12-24 : scénario `ville` réussi (faux Ollama, personne de connecté) : six parcelles sur neuf finies par trois métiers, 2 643 blocs changés, aucun hors des parcelles ; partie 13 de l'intégration, avec le vrai streets, jouée étape par étape : 0 échec (rue en côte sans une pente, un véhicule d'essai la monte ; place, maison, champ, mine sous la ville, décisions hostiles) ; routes et feux du J10a rejoués, 0 échec ; 519 tests simulés. Reste : la note du rendu par `build-architect` et la relecture `security-reviewer`, pas demandées ; jamais essayés dans le moteur : gare et station de télésiège sur leur parcelle, atelier bâti en ville, un quartier entier, une ville de 128 blocs jusqu'au bout |
 | J11 | Vrai Ollama (à la demande de l'utilisatrice) : mesure des sept modèles des fiches (un par bot, SPEC §5.4), remplacement de ceux qui déçoivent (toujours par un modèle qu'aucun autre bot n'a), mesures sur la machine du serveur ou équivalente (français, voix, décisions valides, latence médiane et p95, lag de Luanti pendant l'inférence), réglage des budgets | rapport `sim-analyst` ; réglages par défaut fixés |
 | J12 | Livraison : le grand test `make itest` sur un seul monde (gardé pour ici, consigne de l'administratrice ; d'ici là, `make itest-parties` et les tests simulés), revue `security-reviewer`, archive, notes, procédure d'installation ; essai par l'administratrice sur son serveur de test, puis production (Q20) | skill `release-deploy` |
 
@@ -646,6 +646,34 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   figeaient un pas du serveur (1,1 s et 0,4 s, mesurés dans le moteur).
 - 2026-12-24 — **Gardés pour la fin du projet** (administratrice) : bâtir l'aéroport entier dans le moteur, rejouer
   l'étape « regard » de la partie 12, essayer le vrai modèle.
+
+- 2026-12-24 — **J10b, la zone de la ville ne donne aucun droit** : prendre une parcelle ouvre dessus une zone ordinaire du
+  métier. Tous les outils des sept y marchent sans changement, sous les mêmes garde-fous, et `annuler_chantier` défait une
+  parcelle comme une autre zone. Au passage, là où deux zones d'un bot se recouvrent, c'est toujours la plus récente qui
+  compte (avant : au hasard de la table).
+- 2026-12-24 — **J10b, un quartier avant l'autre, métier par métier** : Inge n'attend pas qu'Archi ait fini le sien, ni
+  personne un collègue absent.
+- 2026-12-24 — **J10b, le modèle oublie, le Lua complète** : à partir de 88 blocs de côté, une parcelle pour chaque métier
+  présent, même si le programme n'en dit rien. Un village plus petit garde ses maisons.
+- 2026-12-24 — **J10b, `paver`** : un outil de plus, pour Archi seule. Une rue ou une place se bâtit d'un seul appel,
+  sans que le modèle ait à décrire un sol ; il choisit les matériaux et l'édifice du milieu.
+- 2026-12-24 — **J10b, « sous la ville »** se mesure sous le terrain (relevé par carrés de 8), pas sous les seules parcelles
+  bâties : une galerie creusée avant la maison d'au-dessus serait sinon trop près d'elle.
+- 2026-12-24 — **J10b, taille des parcelles** : 13 à 28 blocs, abords compris (8 à 32 prévus). Sur moins de 13, les
+  conceptions d'Archi ne tenaient pas, et chacune coûte plusieurs minutes au modèle.
+- 2026-12-24 — **J10b, on va en ville à pied** : Archi ne fonde que là où l'on arrive en marchant depuis la base. Cinq bots
+  sur sept ne volent pas ; dans le scénario, Sillon restait en bas d'une ville perchée quarante blocs plus haut.
+- 2026-12-24 — **J10b, la mine s'élargit sous la ville autant que permis** : trop grande, sa zone entrait dans la marge d'un
+  humain et l'entrée se voyait refusée.
+- 2026-12-24 — **Une route ne se croise pas dans une côte** : le carrefour et ses passages piétons sont à plat sur les deux.
+- 2026-12-24 — **Défaut du J10a trouvé au J10b**, corrigé parce qu'il arrêtait la fondation : une texture en gris sans
+  transparence faisait planter le serveur dès qu'un catalogue nommait sa couleur (`rendu.lua`). Et le faux modèle du test de
+  conception (J6) attendait encore l'ancienne phrase du prompt.
+- 2026-12-24 — **Rues et routes, règles de l'administratrice** (« ça va pas pour les rues ») : asphalte et marquages de
+  streets, toujours ; ses lampadaires ; et jamais de pente de moreblocks, mais des dalles de 1 à 15 seizièmes, de plus en
+  plus épaisses, pour adoucir la montée aux véhicules. Aucune marche ne dépasse un quart de bloc ; le niveau change au plus
+  d'un bloc tous les quatre (trois avant), sept dalles quand il y a la place. Vaut pour `tracer_route` comme pour la ville.
+  Le modèle ne choisit plus que le pavage de la place.
 
 ## Questions
 

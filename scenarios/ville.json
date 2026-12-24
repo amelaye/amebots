@@ -1,0 +1,475 @@
+{
+ "description": "Personne n'est connecté et personne ne demande rien : Archi fonde une ville, l'annonce, pave la Grand-Rue et la place, bâtit ; Sillon clôture son pré, Pioche creuse l'entrée de la mine, chacun sur sa parcelle. Rien n'est touché ailleurs dans la ville (jalon J10b).",
+ "exigences": "R10, SPEC §7.5 ; PLAN J10b",
+ "bots": [
+  "Archi",
+  "Sillon",
+  "Pioche"
+ ],
+ "reflexion": 3600,
+ "appels_minute": 60,
+ "calme": false,
+ "rues": true,
+ "relief": "doux",
+ "blocs": 50,
+ "carte": 40,
+ "base": "0,9,0",
+ "faux_ollama": [
+  {
+   "bot": "CONCEVOIR votre ville",
+   "max": 1,
+   "attente": 12,
+   "contenu": "{\"nom\": \"Bourg-Galène\", \"caractere\": \"un bourg de mineurs, pierre grise et bois sombre\", \"trace\": \"rue_principale\", \"materiaux_place\": {\"pavage\": \"default:cobble\"}, \"quartiers\": [{\"nom\": \"Le Carreau\", \"ambiance\": \"maisons de mineurs serrées\", \"style\": \"medieval\", \"parcelles\": [{\"fonction\": \"maison\", \"nombre\": 4, \"taille\": \"petite\"}]}, {\"nom\": \"Les Prés\", \"ambiance\": \"un enclos, des jardins\", \"parcelles\": [{\"fonction\": \"ferme\", \"taille\": \"moyenne\"}, {\"fonction\": \"maison\", \"nombre\": 2, \"taille\": \"petite\"}]}], \"place\": {\"taille\": \"petite\", \"centre\": \"fontaine\"}, \"gare\": false, \"entree_mine\": true}"
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\n(PRISE DE POSTE|Rien de prévu)",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) concevoir_ville",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "concevoir_ville",
+     "args": {
+      "brief": "un bourg de mineurs à flanc de colline, pierre grise et bois sombre",
+      "lieu": {
+       "x": -35,
+       "y": 9,
+       "z": 45
+      },
+      "cote": 57
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\n[^\\n]*à toi : [\\s\\S]*?paver\\((\\d+)\\)",
+   "decision": {
+    "pensee": "(scénario) paver",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "paver",
+     "args": {
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\n[^\\n]*à toi : parcelle (\\d+), une maison",
+   "decision": {
+    "pensee": "(scénario) construire_plan",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_plan",
+     "args": {
+      "plan": "maison",
+      "style": "medieval",
+      "largeur": 7,
+      "profondeur": 5,
+      "etages": 1,
+      "lieu": "parcelle:$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "tu tiens : parcelle (\\d+)[\\s\\S]*# Événement\\ntâche terminée : construire_plan",
+   "decision": {
+    "pensee": "(scénario) ville",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "ville",
+     "args": {
+      "operation": "terminer",
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\ntâche terminée : concevoir_ville[\\s\\S]*?ville\\(prendre, (\\d+)\\)",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ville",
+    "dire": "Notre ville est tracée ! Bourg-Galène, à flanc de colline. Je commence par la Grand-Rue.",
+    "a": "",
+    "action": {
+     "outil": "ville",
+     "args": {
+      "operation": "prendre",
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Archi ",
+   "motif": "# Événement\\n[^\\n]*ville\\(prendre, (\\d+)\\)",
+   "max": 6,
+   "decision": {
+    "pensee": "(scénario) ville",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "ville",
+     "args": {
+      "operation": "prendre",
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n[^\\n]*ville\\(prendre, (\\d+)\\)",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ville",
+    "dire": "Une ferme en ville ? Va pour les Prés, mes bêtes auront de quoi voir passer du monde.",
+    "a": "",
+    "action": {
+     "outil": "ville",
+     "args": {
+      "operation": "prendre",
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n[^\\n]*à toi : parcelle (\\d+)[^\\n]*abattre d'abord",
+   "decision": {
+    "pensee": "(scénario) abattre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "abattre",
+     "args": {
+      "lieu": "parcelle:$1",
+      "arbres": 4
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "tu tiens : parcelle (\\d+)[\\s\\S]*# Événement\\ntâche terminée : abattre",
+   "max": 3,
+   "decision": {
+    "pensee": "(scénario) construire_enclos",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_enclos",
+     "args": {
+      "lieu": "parcelle:$1",
+      "largeur": 6,
+      "profondeur": 6,
+      "espece": "mouton"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "# Événement\\n[^\\n]*(?:à toi : parcelle|t'attend à [^\\n]*?: parcelle) (\\d+)",
+   "decision": {
+    "pensee": "(scénario) construire_enclos",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "construire_enclos",
+     "args": {
+      "lieu": "parcelle:$1",
+      "largeur": 6,
+      "profondeur": 6,
+      "espece": "mouton"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Sillon ",
+   "motif": "tu tiens : parcelle (\\d+)[\\s\\S]*# Événement\\ntâche terminée : construire_enclos",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ville",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "ville",
+     "args": {
+      "operation": "terminer",
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n[^\\n]*ville\\(prendre, (\\d+)\\)",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ville",
+    "dire": "L'entrée de la mine, c'est pour moi. Personne ne tombera dedans, promis.",
+    "a": "",
+    "action": {
+     "outil": "ville",
+     "args": {
+      "operation": "prendre",
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\n[^\\n]*à toi : parcelle (\\d+)",
+   "decision": {
+    "pensee": "(scénario) aller",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "aller",
+     "args": {
+      "cible": "parcelle:$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "# Événement\\ntâche terminée : aller",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) descendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "descendre",
+     "args": {
+      "profondeur": 0,
+      "type": "colimacon"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es Pioche ",
+   "motif": "tu tiens : parcelle (\\d+)[\\s\\S]*# Événement\\ntâche terminée : descendre",
+   "max": 1,
+   "decision": {
+    "pensee": "(scénario) ville",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "ville",
+     "args": {
+      "operation": "terminer",
+      "parcelle": "$1"
+     }
+    },
+    "memoire": ""
+   }
+  },
+  {
+   "bot": "Tu es ",
+   "decision": {
+    "pensee": "(scénario) attendre",
+    "dire": "",
+    "a": "",
+    "action": {
+     "outil": "attendre",
+     "args": {
+      "secondes": 600,
+      "raison": "(scénario) rien d'autre"
+     }
+    },
+    "memoire": ""
+   }
+  }
+ ],
+ "etapes": [
+  {
+   "monde": [
+    "objet\tSillon\tdefault:fence_wood 40",
+    "objet\tSillon\tdoors:gate_wood_closed 1",
+    "objet\tSillon\tdefault:axe_steel 1",
+    "objet\tPioche\tdefault:pick_steel 1",
+    "objet\tPioche\tdefault:shovel_steel 1",
+    "objet\tPioche\tdefault:torch 40",
+    "objet\tPioche\tdefault:cobble 99"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "ville 1 « Bourg-Galène » fondée par AmeBot-Builder1"
+    }
+   },
+   "delai": 90,
+   "nom": "sans aucune instruction, Archi fonde une ville"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "de": "Archi",
+     "motif": "Notre ville est tracée",
+     "depuis": "debut"
+    }
+   },
+   "delai": 10,
+   "nom": "elle l'annonce"
+  },
+  {
+   "attendre": {
+    "prompt": {
+     "bot": "Sillon",
+     "motif": "VILLE : Archi fonde « Bourg-Galène »[\\s\\S]*une ferme",
+     "depuis": "debut"
+    }
+   },
+   "delai": 30,
+   "nom": "Sillon apprend qu'une parcelle l'attend"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "AmeBot-Miner1 a fini la parcelle \\d+ \\(entree_mine\\)"
+    }
+   },
+   "delai": 150,
+   "nom": "Pioche a creusé l'entrée de la mine"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "AmeBot-Fermier1 a fini la parcelle \\d+ \\(ferme\\)"
+    }
+   },
+   "delai": 120,
+   "nom": "Sillon a clôturé son pré"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "AmeBot-Builder1 a fini la parcelle \\d+ \\(place\\)"
+    }
+   },
+   "delai": 360,
+   "nom": "la Grand-Rue puis la place sont pavées"
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "a fini la parcelle \\d+ \\(\\w+\\), 6/"
+    }
+   },
+   "delai": 420,
+   "nom": "six parcelles finies"
+  },
+  {
+   "admin": "ville"
+  },
+  {
+   "attendre": {
+    "chat": {
+     "a": "dev",
+     "motif": "Bourg-Galène, en cours : [6-9]/\\d+ parcelles finies"
+    }
+   },
+   "delai": 10,
+   "nom": "/amebots ville : où elle en est"
+  },
+  {
+   "monde": [
+    "ville\t"
+   ]
+  },
+  {
+   "attendre": {
+    "log": {
+     "motif": "« Bourg-Galène » : \\d+ blocs changés, 0 hors des parcelles ; ([6-9]|\\d\\d) finies par [3-7] métiers"
+    }
+   },
+   "delai": 10,
+   "nom": "au moins trois métiers, et pas un bloc hors des parcelles tenues"
+  },
+  {
+   "verifier": {
+    "decision": {
+     "bot": "*",
+     "outil": "^ville$",
+     "resultat": "refus",
+     "aucune": true,
+     "depuis": "debut"
+    }
+   },
+   "nom": "aucune parcelle refusée",
+   "mode": "mesure"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Archi",
+     "pause": false
+    }
+   },
+   "nom": "Archi : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Sillon",
+     "pause": false
+    }
+   },
+   "nom": "Sillon : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "etat": {
+     "bot": "Pioche",
+     "pause": false
+    }
+   },
+   "nom": "Pioche : ni pause ni quarantaine",
+   "mode": "toujours"
+  },
+  {
+   "verifier": {
+    "longueur": {
+     "max": 240
+    }
+   },
+   "nom": "aucun message de bot de plus de 240 caractères",
+   "mode": "toujours"
+  }
+ ]
+}

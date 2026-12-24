@@ -103,7 +103,7 @@ une cible de déplacement (pas de filature).
 | `equiper` | `objet`, `retirer` (oui/non) | porte un objet de son inventaire (ou l'enlève) ; un seul par place (tête, doigt…), l'ancien revient au sac | seulement ce qui se porte (armures, bijoux) ; effets limités à ceux que le Corps sait reproduire sans risque (SPEC §3.8) | instant |
 | `utiliser` | `objet` | utilise un objet de son inventaire (manger, activer…) | effets vérifiés et sûrs seulement (SPEC §3.8), sinon « cet objet ne te fait rien » ; jamais de changement de privilège | instant |
 | `projet` | `operation` (voir, ajouter, avancer, abandonner), `nom`, `but` ≤ 160 car., `etapes` (≤ 6 lignes de 80 car.) | gère ses projets personnels (SPEC §4.4, §7.4) ; ils naissent aussi de la rêverie ; `avancer` : l'étape en cours est faite, refusé si le bot n'a rien réussi depuis la précédente ; ≤ 3 projets en cours ; plus de 32 blocs de côté (rêverie) → validation ; sans nouvelle trois jours : laissé de côté | instant |
-| `ville` | `operation` (voir, prendre, terminer, rendre), `parcelle` (id, sauf pour voir) | voir : plan, avancement, parcelles libres de ton métier ; prendre : la parcelle devient ta zone de travail ; terminer : vérifiée (chantier ou installation fini) ; rendre : la libère (SPEC §7.5) | ≤ `amebots_ville_parcelles_bot` (2) tenues ; fonction de la parcelle = ton métier |
+| `ville` (proposé tant qu'une ville est en cours) | `operation` (voir, prendre, terminer, rendre), `parcelle` (id, sauf pour voir) | voir : plan, avancement, parcelles libres de ton métier, qui travaille où ; prendre : ouvre une zone de ton métier à la mesure de la parcelle, et dit comment la bâtir ; terminer : vérifiée (§5.4) ; rendre : la libère ; commencée, elle attend celui qui l'a commencée (SPEC §7.5) | ≤ `amebots_ville_parcelles_bot` (2) tenues ; fonction de la parcelle = ton métier ; un quartier avant l'autre ; instant |
 
 ### 4.1 Selon le caractère (hors « communs »)
 | Outil | Arguments | Effet | Garde-fous |
@@ -118,7 +118,8 @@ une cible de déplacement (pas de filature).
 | `se_fournir` | `objet` (identifiant, ou nom en jeu résolu comme `chercher_recette`), `quantite` 1–999 | ajoute l'objet à ses **fournitures** (privilège `give` vérifié à l'usage) | **tout sauf** corium, chernobylite et lave (SPEC §10.6) et les mods cachés ; fournitures jamais livrables ; plafond horaire |
 | `concevoir_batiment` | `brief` ≤ 300 car. (intention : usage, ambiance, style ou « nouveau »), `lieu`, `largeur`, `profondeur` 7–32 | **appel génératif** dédié (plusieurs minutes, après toute décision plus urgente) : le modèle écrit un programme architectural (§5.3) avec les matériaux d'un catalogue de nœuds réels ; validé, compilé, noté sur 20 par les mesures ; gardé dans son carnet (§5.5) ; renvoie le numéro de la conception, son emprise, sa note et ses défauts | grammaire imposée ; emprise compilée ≤ 32 et ≤ demande + 4 ; matériaux du catalogue seulement ; aucun bloc touché |
 | `construire_conception` | `conception` (numéro du carnet), `lieu`, `orientation` | recompile la conception et la construit | comme `construire_plan` |
-| `concevoir_ville` | `brief` ≤ 300 car. (caractère, ambiance), `lieu`, `cote` 48–`amebots_ville_cote_max` | **appel de conception** : le modèle écrit un programme urbain (§5.4) ; compilé en plan de ville (rues, parcelles) ; fonde la ville et sa zone (SPEC §7.5) | une seule ville à la fois ; terrain étudié ; marge des humains ; sans validation dans le territoire (Q20) |
+| `concevoir_ville` | `brief` ≤ 300 car. (caractère, ambiance), `lieu`, `cote` 48–`amebots_ville_cote_max` | **appel de conception** : le modèle écrit un programme urbain (§5.4) ; compilé sur le vrai relief en plan de ville (rues, place, parcelles) ; fonde la ville et sa zone, donne le ton de ses quartiers, prévient chacun (SPEC §7.5) | une seule ville à la fois ; aucun bloc posé ; marge des humains ; sans validation dans le territoire (Q20) ; `amebots_ville = false` : seulement si la Reine le demande |
+| `paver` | `parcelle` (id d'une rue ou de la place, tenue) | bâtit la rue (asphalte, marquages, trottoirs et lampadaires de streets, en dalles dans les côtes : §5.8) ou la place (pavage, lanternes, massifs, son édifice au milieu), puis termine la parcelle | dans la zone de la parcelle ; ne reprend que ce qu'elle a posé elle-même ; plus de 5 % d'étapes sautées : à recommencer |
 | `creer_style` | `nom` ≤ 24 car., `inspiration` (une ambiance connue), `materiaux` (rôle → n'importe quel bloc du serveur) | compose une ambiance à elle, gardée dans son carnet ; les conceptions la prennent par son nom, `construire_plan` et `construire_formes` par `style_carnet` | chaque bloc doit convenir à son rôle (plein, façonné, ses pentes pour un toit) ; liste noire et mods cachés exclus ; 24 ambiances, la moins aimée part |
 | `retenir_avis` | `conception`, `aime` (oui/non), `pourquoi` ≤ 80 car. | note ce que la Reine ou un ami dit d'un bâtiment : sa note et celle de son ambiance montent ou descendent, et l'avis est relu à la conception suivante | son carnet seulement |
 | `batir_enceinte` | `lieu` (`installation:N`), `modele`, `ambiance`, `portail` (façade), `brief` | bâtit une usine autour des machines d'un collègue (§5.7) | dans une zone où elle est invitée ; aucune case d'une machine ni d'un câble n'est prise ; mêmes garde-fous qu'un chantier |
@@ -225,7 +226,7 @@ dans le carnet (« fais autre chose »). Exemple :
 { "nom": "Bourg-Galène",
   "caractere": "bourg de mineurs à flanc de colline, pierre grise et bois sombre",
   "trace": "rue_principale",
-  "materiaux_rues": { "chaussee": "<nœud>", "bordure": "<nœud>", "lumiere": "<nœud>" },
+  "materiaux_place": { "pavage": "<nœud>", "bordure": "<nœud>" },
   "quartiers": [
     { "nom": "Le Carreau", "ambiance": "maisons de mineurs serrées, jardins à l'arrière",
       "parcelles": [ { "fonction": "maison", "nombre": 6, "taille": "petite", "style": "nouveau" },
@@ -233,14 +234,25 @@ dans le carnet (« fais autre chose »). Exemple :
   "place": { "taille": "moyenne", "centre": "fontaine" },
   "gare": true, "entree_mine": true }
 ```
-- `trace` : grille | rue_principale | place_centrale | rive. `fonction` : maison, halle, tour, marche, entrepot,
-  jardin, atelier, gare, entree_mine, ferme, station_telesiege (le métier en est déduit). `taille` : petite (8–12), moyenne (13–20),
-  grande (21–32). `style` : un style du carnet d'Archi ou « nouveau » (conçu à la construction).
-- Bornes : ≤ 4 quartiers, ≤ 40 parcelles ; `materiaux_rues` pris dans le catalogue, comme au §5.3 ; ce qui ne
-  tient pas dans l'emprise est retiré (les grandes parcelles d'abord) et signalé à Archi.
+- `trace` : grille | rue_principale | place_centrale | rive (sans eau : une rue principale, et c'est dit). `fonction` : maison, halle, tour, marche, entrepot,
+  jardin, atelier, gare, entree_mine, ferme, station_telesiege (le métier en est déduit). `taille` : petite (13–15), moyenne (17–22),
+  grande (23–28), abords compris. `style` : un style du carnet d'Archi ou « nouveau » (conçu à la construction).
+- `style` d'un quartier (facultatif) : une ambiance qu'elle connaît ; elle fait sa charte (§5.10) : clôtures, lumières, pied
+  des murs ; les chemins sont ceux des rues.
+- Bornes : ≤ 4 quartiers, ≤ 40 parcelles ; `materiaux_place` pris dans le catalogue ; les rues, elles,
+  sont toujours celles de streets (§5.8), le modèle n'en décide pas ; ce qui
+  ne tient pas dans l'emprise est retiré et signalé à Archi : une grande parcelle s'en va dès que trois petites restent
+  dehors ; pour une ou deux, elle reste, c'est elle qu'on voit de loin.
+- Le compilateur ajoute ce que le modèle oublie, à partir de 88 blocs de côté : une parcelle pour chaque métier présent
+  (atelier, ferme, gare, entrée de mine, station). Une gare, une entrée de mine, une station : une seule par ville, au bord,
+  le grand côté vers le dehors.
+- `ville(terminer)` vérifie : maison, halle… : un chantier fini dans la parcelle ; atelier : une machine posée ; ferme : un
+  champ ou un enclos ; entrée de mine : un escalier de 8 blocs au moins ; gare : une ligne entière qui en part ; station :
+  un câble bouclé. Rues et place se terminent en se pavant.
 - Les bâtiments ne sont **pas** dans le programme urbain : chacun est conçu plus tard, parcelle par parcelle
   (`concevoir_batiment` avec `lieu = "parcelle:<id>"`), pour garder des appels courts.
-- Compilé par `plans/ville.lua` ; rendu vu de dessus (parcelles, rues, état).
+- Compilé par `plans/ville.lua` ; carnet des parcelles : `ville.lua` ; rendu vu de dessus (parcelles, rues, état) :
+  `tools/ville.lua` hors du jeu, vue de dessus des scénarios en jeu (`docs/TOOLING.md`).
 
 ### 5.5 Carnet d'Archi
 Gardé en mod storage (`carnet:<bot>`), lu par `outils/conception.lua` : **20 conceptions** au plus (programme validé,
@@ -264,8 +276,11 @@ machines, trois au-dessus, portail de plain-pied. Un câble qui sort traverse le
 détecteur de jour ou une flamme se trouve au milieu. La commande est finie avec les murs.
 
 ### 5.8 Routes et feux (`plans/routes.lua`, `outils/routes.lua` ; mod streets)
-Chaussée d'asphalte, axe et rives peints, trottoirs, lampadaires ; le niveau suit le terrain, une marche de deux
-demi-pentes tous les trois blocs au plus. Une route qui en croise une autre s'y raccorde à sa hauteur : carrefour nu,
+Aussi les rues de la ville. Des véhicules y roulent (règles de l'administratrice, 2026-12-24) : asphalte et marquages de
+streets, axe et rives, jusque sur les dalles ; ses lampadaires à crosse, qui s'allument seuls la nuit ; **jamais de pente**.
+Le niveau suit le terrain, d'un bloc tous les quatre au plus, par des dalles de plus en plus épaisses (1, 2, 4, 8, 12, 14,
+15 seizièmes ; 4, 8, 12 quand la côte est raide) : aucune marche de plus d'un quart de bloc, trottoir compris. À plat autour
+d'un carrefour, passages piétons compris. Une route qui en croise une autre s'y raccorde à sa hauteur : carrefour nu,
 passages piétons, un poteau par angle, boîtiers digilines sous la chaussée, repère `carrefour:N`, et les feux sont
 commandés à Inge (`poser_feux`, §6).
 
@@ -497,7 +512,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | Outil | Archi | Inge | Chef | Pioche | Galène | Sillon | Treuil |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | communs (§4) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `etudier_terrain`, `terrasser`, `construire_plan`, `construire_formes`, `concevoir_batiment`, `construire_conception`, `creer_style`, `decorer`, `inspecter_chantier`, `demolir_chantier`, `concevoir_ville` | ✓ | | | | | | |
+| `etudier_terrain`, `terrasser`, `construire_plan`, `construire_formes`, `concevoir_batiment`, `construire_conception`, `creer_style`, `decorer`, `inspecter_chantier`, `demolir_chantier`, `concevoir_ville`, `paver` | ✓ | | | | | | |
 | `pelleter` (terrain commun ouvert) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `retenir_avis`, `batir_enceinte`, `tracer_route`, `amenager_aeroport`, `voyager`, `se_promener`, `donner_le_ton`, `tour_de_chantier`, `diriger` | ✓ | | | | | | |
 | `poser_feux` | | ✓ | | | | | |
@@ -524,8 +539,8 @@ Une ligne par outil, ~60 caractères, exemple :
 aller(cible) — te déplacer vers un repère, un bot ou « ici »
 creuser_galerie(direction, longueur≤32, section) — galerie éclairée
 commander(a, type, objet, quantite | travaux, lieu, raison) — demander à un autre bot
-ville(operation, parcelle) — voir la ville, prendre ou finir une parcelle de ton métier
+ville(operation voir|prendre|terminer|rendre, parcelle) — tes parcelles en ville
 donner(joueur, objet, quantite) — offrir, selon ton caractère, un petit cadeau gagné par toi à un joueur proche
 ```
-Généré depuis ce document (une seule source) ; taille vérifiée par les tests (2 950 octets au plus pour
-un petit modèle, 3 150 pour un grand, depuis le J9b).
+Généré depuis ce document (une seule source) ; taille vérifiée par les tests (3 100 octets au plus pour
+un petit modèle, 3 700 pour un grand, depuis le J10b).

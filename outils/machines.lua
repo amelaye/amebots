@@ -447,7 +447,7 @@ local function etapes_ascenseur(bot, plan, monde_de, mur, etages, hauteur)
 	local function depuis(postes) -- le premier poste libre, là où il a le droit d'aller
 		for _, c in ipairs(postes) do
 			local p = monde_de(c)
-			if amebots.zones.dans_ses_zones_xz(bot, p) and amebots.deplacement.libre(p) then return p end
+			if amebots.zones.circule(bot, p) and amebots.deplacement.libre(p) then return p end
 		end
 	end
 	local function poser(p)

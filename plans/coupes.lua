@@ -41,6 +41,9 @@ M.FORMES = {
 	escalier_angle = { "stair_", "_outer", function(x, y, z) return y <= 0 or (z >= 0 and x <= 0) end, 3, true },
 	escalier_noue = { "stair_", "_inner", function(x, y, z) return y <= 0 or z >= 0 or x <= 0 end, 3, true },
 }
+-- Dalles que le sculpteur n'emploie pas (trop fines pour sa grille) : celles des rampes d'une route (plans/routes.lua).
+local DALLES = { seizieme = { "slab_", "_1", nil, 0, "lame" }, quatorze = { "slab_", "_14", nil, 0, "trois_quarts" },
+	quinze = { "slab_", "_15", nil, 0, true } }
 local NOMS = {}
 for nom in pairs(M.FORMES) do NOMS[#NOMS + 1] = nom end
 table.sort(NOMS)
@@ -292,7 +295,7 @@ M.EPS = EPS
 -- pour rien. existe(nom) -> nom réel ou nil ; scie(nom) -> mod, fin de nom sous lesquels la scie circulaire de
 -- moreblocks range ses formes (facultatif : un bloc de darkage ou de bakedclay a les siennes sous le nom de son mod).
 function M.noeud(materiau, forme, existe, scie)
-	local f = M.FORMES[forme]
+	local f = M.FORMES[forme] or DALLES[forme]
 	if not f or not materiau then return false end
 	local mod, fin
 	if scie then mod, fin = scie(materiau) end

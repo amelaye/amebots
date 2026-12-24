@@ -89,6 +89,7 @@ amebots.collab = dofile(mp .. "/collab.lua")
 amebots.carnet = dofile(mp .. "/carnet.lua")
 amebots.dons = dofile(mp .. "/dons.lua")
 amebots.charte = dofile(mp .. "/charte.lua") -- Archi, cheffe de chantier
+amebots.ville = dofile(mp .. "/ville.lua") -- la ville : parcelles, qui les tient, avancement (jalon J10b)
 
 -- Esprit (jalon J4) : journal de décisions, client Ollama, file, prompt, décisions. L'API HTTP se demande au
 -- chargement, dans ce fichier (secure.http_mods = amebots ; jamais trusted_mods).

@@ -15,7 +15,7 @@
          done_reason "length" ; FAKE_HOSTILE_<cas> -> décision hostile (voir HOSTILES) ;
     2. règles du script (--script, relu dès qu'il change) : liste JSON de
          { "bot": "<regex sur le prompt système>", "motif": "<regex sur le message utilisateur>",
-           "decision": { … } | "contenu": "<texte brut>", "max": <nombre d'utilisations>,
+           "decision": { … ; « $1 » : premier groupe du motif } | "contenu": "<texte brut>", "max": <nombre d'utilisations>,
            "attente": <secondes avant de répondre, comme un modèle lent> }
        la première règle qui correspond l'emporte ;
     3. sinon : décision « attendre ».
@@ -81,6 +81,21 @@ def decision(outil, args, dire="", pensee="(faux Ollama)"):
     return {"pensee": pensee, "dire": dire, "a": "", "action": {"outil": outil, "args": args}, "memoire": ""}
 
 
+def remplir(x, m):
+    """Dans une décision, « $1 » est ce que le premier groupe du motif a trouvé (un numéro de parcelle…) : un nombre s'il
+    est seul et entier, du texte sinon."""
+    if isinstance(x, dict):
+        return {k: remplir(v, m) for k, v in x.items()}
+    if isinstance(x, list):
+        return [remplir(v, m) for v in x]
+    if not isinstance(x, str) or not m or not m.re.groups:
+        return x
+    seul = re.fullmatch(r"\$(\d)", x)
+    if seul and re.fullmatch(r"-?\d+", m.group(int(seul[1])) or ""):
+        return int(m.group(int(seul[1])))
+    return re.sub(r"\$(\d)", lambda g: m.group(int(g[1])) or "" if int(g[1]) <= m.re.groups else g[0], x)
+
+
 class Script:
     """Règles de réponse lues dans un fichier JSON, rechargées quand le fichier change."""
 
@@ -103,7 +118,8 @@ class Script:
             for i, r in enumerate(self.regles):
                 if r.get("bot") and not re.search(r["bot"], systeme):
                     continue
-                if r.get("motif") and not re.search(r["motif"], utilisateur):
+                m = re.search(r["motif"], utilisateur) if r.get("motif") else None
+                if r.get("motif") and not m:
                     continue
                 if r.get("max") is not None and self.usages.get(i, 0) >= r["max"]:
                     continue
@@ -111,7 +127,7 @@ class Script:
                 attente = float(r.get("attente", 0))
                 if "contenu" in r:
                     return r["contenu"], attente
-                return json.dumps(r["decision"], ensure_ascii=False), attente
+                return json.dumps(remplir(r["decision"], m), ensure_ascii=False), attente
         return None, 0
 
 

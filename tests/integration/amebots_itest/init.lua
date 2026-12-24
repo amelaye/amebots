@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 12
+local PARTIES = 13
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -321,7 +321,7 @@ step("territoire au nom des bots", function(next_step)
 	check(not core.is_protected(libre, PIOCHE) and not core.is_protected(libre, ARCHI), "les bots, si")
 	check(not areas:canInteractInArea({ x = -45, y = 0, z = 35 }, { x = -35, y = 20, z = 45 }, "itest_joueur"),
 		"un humain ne peut pas y créer de zone (chevauchement)")
-	local hors = { x = 90, y = 9, z = 0 } -- (la partie 11 va jusqu'à 80)
+	local hors = { x = 240, y = 9, z = 0 } -- (la partie 13 va jusqu'à 170)
 	check(not core.is_protected(hors, "itest_joueur"), "hors du territoire, rien ne change pour les humains")
 	next_step()
 end)
@@ -334,7 +334,7 @@ step("zones de travail", function(next_step)
 		"refus : à moins de 12 blocs de la zone d'alice")
 	check(ouvrir("Pioche mine -40,0,15 -25,10,25"):find("bob", 1, true) ~= nil,
 		"refus : près du bloc de protection de bob")
-	check(ouvrir("Archi chantier 40,5,40 60,20,60"):find("territoire", 1, true) ~= nil, "refus : hors du territoire")
+	check(ouvrir("Archi chantier 40,5,40 60,20,70"):find("territoire", 1, true) ~= nil, "refus : hors du territoire")
 	check(ouvrir("Archi chantier -45,5,-45 -5,10,-5"):find("trop grande", 1, true) ~= nil, "refus : trop grande")
 	check(ouvrir("Pioche mine -40,0,-40 -25,15,-25"):find("ouverte", 1, true) ~= nil, "mine de Pioche ouverte (forêt)")
 	check(ouvrir("Inge atelier 30,0,-45 45,15,-30"):find("ouverte", 1, true) ~= nil, "atelier d'Inge ouvert (forêt)")
@@ -664,8 +664,11 @@ local function exporter(nom, p1, p2)
 		for y = p1.y, p2.y do
 			for z = p1.z, p2.z do
 				local n = core.get_node({ x = x, y = y, z = z })
-				local g = (core.registered_nodes[n.name] or {}).groups or {}
-				if n.name ~= "air" and n.name ~= "ignore" and (g.flora or 0) + (g.grass or 0) + (g.snowy or 0) == 0 then
+				local dn = core.registered_nodes[n.name] or {}
+				local g = dn.groups or {}
+				-- la couche de neige gêne la vue ; la terre enneigée, elle, est le sol
+				if n.name ~= "air" and n.name ~= "ignore" and (g.flora or 0) + (g.grass or 0) == 0
+						and not ((g.snowy or 0) > 0 and dn.buildable_to) then
 					noeuds[#noeuds + 1] = { x, y, z, n.name, n.param2 }
 					local d = core.registered_nodes[n.name]
 					if d and not defs[n.name] then -- de quoi les dessiner sans le registre du monde de dev
@@ -1246,7 +1249,10 @@ step("conception générative (J6)", function(next_step)
 		local id = tonumber(tostring(pourquoi):match("conception n° (%d+)"))
 		check(fin == true and id ~= nil,
 			"programme reçu, validé, compilé, noté, au carnet (" .. plain(tostring(pourquoi)) .. ")")
-		local entree = amebots.journal.derniers(ARCHI, 5)[1] or {}
+		local entree = {}
+		for _, e in ipairs(amebots.journal.derniers(ARCHI, 5)) do -- (son regard sur le dessin vient après)
+			if e.sorte == "conception" then entree = e end
+		end
 		check(entree.sorte == "conception" and entree.brut ~= nil, "appel de conception au journal de décisions")
 		local fin2, pourquoi2
 		local r2 = defs.construire_conception.executer(ARCHI, { conception = id or 0, lieu = lieu, orientation = "sud" },
@@ -4372,6 +4378,13 @@ if PARTIE == 12 then -- « make itest » (un seul monde) la saute : ses mods cha
 		tape = tape, plain = plain, faire = faire, outils_de = outils_de, pos_de = pos_de, poser_corps = poser_corps,
 		exporter = exporter, ARCHI = ARCHI, INGE = INGE, PIOCHE = PIOCHE,
 		SILLON = SILLON })
+end
+
+partie(13)
+if PARTIE == 13 then -- « make itest » la saute aussi : son territoire est plus grand
+	assert(loadfile(core.get_modpath("amebots_itest") .. "/ville.lua"))({ check = check, step = step, wait_for = wait_for,
+		tape = tape, plain = plain, faire = faire, outils_de = outils_de, pos_de = pos_de, poser_corps = poser_corps,
+		exporter = exporter, ARCHI = ARCHI, INGE = INGE, PIOCHE = PIOCHE, SILLON = SILLON })
 end
 
 partie(nil)

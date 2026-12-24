@@ -229,7 +229,7 @@ function M.aller(bot, cible, voulu, rappel)
 	local en_visite = amebots.voyage.visite(bot) ~= nil
 	local mode = en_visite and "marche" or M.mode(bot, voulu) -- en ville, on marche
 	-- Destination dans ses zones de travail (demande de l'administratrice) ; sans zone, le territoire.
-	if not en_visite and amebots.zones.a_des_zones(bot) and not amebots.zones.dans_ses_zones_xz(bot, cible) then
+	if not en_visite and amebots.zones.a_des_zones(bot) and not amebots.zones.circule(bot, cible) then
 		local raison = S("hors de tes zones de travail")
 		amebots.disjoncteur.refus(bot, "leger", raison)
 		return false, raison

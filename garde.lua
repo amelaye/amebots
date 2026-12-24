@@ -147,6 +147,8 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 	if not amebots.presence.dans_territoire(pos) then return S("hors du territoire des AmeBots"), "grave" end
 	local zone = zones.zone_de_travail(bot, pos)
 	if not zone then return S("hors de tes zones de travail"), "leger" end
+	local dessous = zone.type == "mine" and amebots.ville and amebots.ville.refus_mine(pos, zone)
+	if dessous then return dessous, "leger" end
 	-- 4. spawn
 	if cfg.spawn and cfg.rayon_spawn > 0 then
 		local dx, dz = pos.x - cfg.spawn.x, pos.z - cfg.spawn.z

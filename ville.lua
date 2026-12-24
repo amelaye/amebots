@@ -1,0 +1,473 @@
+-- La ville des AmeBots (docs/SPEC.md §7.5 ; jalon J10b) : son plan en mod storage, qui tient quelle parcelle, ce qui
+-- est fini. C'est la mémoire à long terme que les modèles n'ont pas : un bot lit sa parcelle, il ne se souvient pas
+-- de la ville. Une ville n'ouvre de droit à personne : prendre une parcelle ouvre une zone ordinaire du type de son
+-- métier (zones.lua), où tous ses outils marchent comme ailleurs, sous garde.lua ; la finir la referme, sauf ce qui
+-- vit (ferme, atelier, mine, gare, télésiège). Le plan est calculé par plans/ville.lua ; les outils sont dans
+-- outils/ville.lua.
+local mp = amebots.modpath
+local plans = dofile(mp .. "/plans/ville.lua")
+local terrain = dofile(mp .. "/plans/terrain.lua")
+local M = { plans = plans }
+local S = core.get_translator("amebots")
+
+local CLE = "villes"
+local SANS_NOUVELLE = 3 * 86400   -- une parcelle où il ne se passe rien pendant trois jours retourne à la ville
+local ANCIENNES_MAX = 4
+local FOND = -31000
+-- Zones qui restent ouvertes une fois la parcelle finie : on y travaille encore, on y soigne, on y entretient.
+local VIVANTE = { ferme = true, atelier = true, mine = true, couloir = true, telesiege = true }
+
+local d
+local function donnees()
+	if not d then
+		local lu = amebots.stockage:get_string(CLE)
+		d = lu ~= "" and core.parse_json(lu) or {}
+		d.suivant, d.liste = d.suivant or 1, d.liste or {}
+		for _, v in ipairs(d.liste) do -- le moteur écrit une liste vide en null
+			v.materiaux = v.materiaux or {}
+			for _, r in ipairs(v.rues) do r.croix = r.croix or {} end
+		end
+	end
+	return d
+end
+local function sauver() amebots.stockage:set_string(CLE, core.write_json(donnees())) end
+M.sauver = sauver
+
+local function surnom(bot) return (amebots.fiches.par_nom[bot] or { surnom = bot }).surnom end
+local function zone_ouverte(id) return id and amebots.zones.zones()[tostring(id)] or nil end
+local function type_de(p) return plans.FONCTIONS[p.fonction].zone end
+M.type_de = type_de
+
+function M.toutes() return donnees().liste end
+
+-- La ville en cours (active ou suspendue), ou nil. L'administratrice a fermé sa zone : c'est qu'elle n'en veut plus.
+function M.courante()
+	for _, v in ipairs(donnees().liste) do
+		if v.etat == "active" or v.etat == "suspendue" then
+			if zone_ouverte(v.zone) then return v end
+			v.etat = "abandonnee"
+			sauver()
+			core.log("action", ("[amebots] ville %d « %s » : sa zone a été fermée, elle est abandonnée"):format(v.id, v.nom))
+		end
+	end
+end
+
+function M.parcelle(id, v)
+	v = v or M.courante()
+	return v and v.parcelles[math.floor(tonumber(id) or 0)] or nil, v
+end
+
+-- « parcelle:12 » (ou « parcelle 12 ») -> la parcelle, la ville ; ou nil.
+function M.parcelle_de(lieu)
+	if type(lieu) ~= "string" then return nil end
+	local id = amebots.normaliser(lieu):match("^parcelle%D*(%d+)$")
+	if id then return M.parcelle(id) end
+end
+
+function M.dire(p)
+	if p.fonction == "rue" then return p.nom or "une rue" end
+	return plans.FONCTIONS[p.fonction].nom
+end
+
+function M.mesures(p) -- façade × profondeur
+	local lx, lz = p.x1 - p.x0 + 1, p.z1 - p.z0 + 1
+	if p.facade == "est" or p.facade == "ouest" then return lz, lx end
+	return lx, lz
+end
+
+-- Milieu d'une parcelle, sur son sol : là où l'on va, et où l'on bâtit.
+function M.centre(p)
+	local x, z = math.floor((p.x0 + p.x1) / 2), math.floor((p.z0 + p.z1) / 2)
+	local y = terrain.surface(function(i, j, k)
+		local n = core.get_node_or_nil({ x = i, y = j, z = k })
+		return n and n.name
+	end, function(n) return core.registered_nodes[n] end, x, z, p.niveau + 14, p.niveau - 14)
+	return { x = x, y = (y or p.niveau) + 1, z = z }
+end
+
+-- Lieu nommé par un bot : « parcelle:12 », ou « ville » (sa place). nil sinon.
+function M.lieu(texte)
+	local v = M.courante()
+	if not v then return nil end
+	if texte == "ville" then
+		for _, p in ipairs(v.parcelles) do if p.fonction == "place" then return M.centre(p) end end
+	end
+	local p = M.parcelle_de(texte)
+	return p and M.centre(p) or nil
+end
+
+-- Métiers -------------------------------------------------------------------------------------------------------------
+function M.peut(fiche, p) return amebots.zones.types_du_bot(fiche)[type_de(p)] == true end
+
+function M.tenues(v, bot)
+	local t = {}
+	for _, p in ipairs(v.parcelles) do if p.etat == "prise" and p.bot == bot then t[#t + 1] = p end end
+	return t
+end
+
+-- Ce qu'il peut prendre : les parcelles libres de son métier, dans le premier quartier où il en reste. Un quartier se
+-- remplit avant qu'on en ouvre un autre ; mais personne n'attend un collègue absent.
+function M.libres(v, fiche)
+	local t, q = {}, nil
+	for _, p in ipairs(v.parcelles) do
+		if p.etat == "libre" and (not p.entame or p.entame == fiche.nom) and M.peut(fiche, p) then
+			q = q or p.quartier
+			if p.quartier == q then t[#t + 1] = p end
+		end
+	end
+	return t
+end
+
+function M.compter(v)
+	local n, faites = 0, 0
+	for _, p in ipairs(v.parcelles) do
+		n = n + 1
+		if p.etat == "finie" then faites = faites + 1 end
+	end
+	return faites, n
+end
+
+-- Fonctions dont la ville a besoin pour que chaque métier présent y ait sa part (plans/ville.lua, dues).
+local PART = { ferme = "ferme", atelier = "atelier", telesiege = "station_telesiege", couloir = "gare",
+	mine = "entree_mine" }
+function M.dues()
+	local vus, t = {}, {}
+	for _, f in ipairs(amebots.fiches.liste) do
+		if amebots.presence.entite.objet(f.nom) then
+			for type in pairs(amebots.zones.types_du_bot(f)) do if PART[type] then vus[PART[type]] = true end end
+		end
+	end
+	for f in pairs(vus) do t[#t + 1] = f end
+	table.sort(t)
+	return t
+end
+
+-- Garde-fous (garde.lua, zones.lua) ----------------------------------------------------------------------------------
+local function de_la_zone(z)
+	for _, v in ipairs(donnees().liste) do if v.zone == z.id then return v end end
+end
+
+-- Ce rectangle touche-t-il une rue, la place, ou une parcelle qui n'est pas à ce bot ? Sa description, ou nil.
+local function occupe(v, bot, p1, p2)
+	local r = { x0 = p1.x, z0 = p1.z, x1 = p2.x, z1 = p2.z }
+	for _, p in ipairs(v.parcelles) do
+		if plans.touche(r, p) and not (p.bot == bot and p.etat ~= "libre") then
+			return ("parcelle %d, %s"):format(p.id, M.dire(p))
+		end
+	end
+end
+function M.gene(z, bot, p1, p2)
+	local v = de_la_zone(z)
+	return v and occupe(v, bot, p1, p2) or nil
+end
+
+-- Une zone ordinaire qui toucherait la ville : seulement ce qui ne fait que passer (une voie, un câble, une route) là
+-- où il n'y a ni rue ni parcelle d'un autre, et une mine dont l'entrée est dehors (elle passera dessous). nil si ça
+-- va.
+local PASSE = { couloir = true, telesiege = true, route = true }
+function M.refus_zone(z, bot, type, p1, p2)
+	local v = de_la_zone(z)
+	if not v then return S("c'est une ancienne ville : va ailleurs") end
+	if type == "mine" then
+		local x, x2 = (p1.x + p2.x) / 2, (p1.z + p2.z) / 2
+		if x < z.p1.x or x > z.p2.x or x2 < z.p1.z or x2 > z.p2.z then return nil end
+	elseif PASSE[type] then
+		local quoi = occupe(v, bot, p1, p2)
+		return quoi and S("ça passerait dans la ville (@1)", quoi) or nil
+	end
+	return S("c'est la ville : prends une parcelle (ville)")
+end
+
+-- Contrôle 3, « sous la ville » : le travail d'une mine y reste à 8 blocs au moins sous le sol, sauf sur la parcelle de
+-- son entrée. Une mine plus ancienne que la ville ne la touche pas (ses parcelles l'ont contournée).
+function M.refus_mine(pos, zone)
+	for _, v in ipairs(donnees().liste) do
+		if zone.id > v.zone then
+			local p = zone.parcelle and zone.ville == v.id and v.parcelles[zone.parcelle]
+			if not (p and pos.x >= p.x0 and pos.x <= p.x1 and pos.z >= p.z0 and pos.z <= p.z1) then
+				local y = plans.dessous(v, pos.x - v.x0, pos.z - v.z0)
+				if y and pos.y > y then return S("sous la ville : reste à y = @1 ou plus bas", y) end
+			end
+		end
+	end
+end
+
+-- Fonder --------------------------------------------------------------------------------------------------------------
+function M.boite(x0, z0, cote, bas, haut)
+	return { x = x0, y = bas - 16, z = z0 }, { x = x0 + cote - 1, y = math.min(haut + 48, bas + 143), z = z0 + cote - 1 }
+end
+
+-- Le plan est accepté : la zone s'ouvre au nom de sa fondatrice, les autres y circulent. Renvoie la ville, ou nil,
+-- raison.
+function M.fonder(bot, plan, materiaux)
+	local fiche = amebots.fiches.par_nom[bot]
+	local p1, p2 = M.boite(plan.x0, plan.z0, plan.cote, plan.bas, plan.haut)
+	local non = amebots.zones.refus_ouverture(fiche, "ville", p1, p2)
+	if non then return nil, non end
+	local autres = {}
+	for _, f in ipairs(amebots.fiches.liste) do if f.nom ~= bot then autres[#autres + 1] = f.nom end end
+	local base = donnees()
+	local v = plan
+	v.id, base.suivant = base.suivant, base.suivant + 1
+	v.zone = amebots.zones.ouvrir(fiche, "ville", p1, p2, autres, bot).id
+	v.bot, v.etat, v.t, v.materiaux, v.retirees, v.remarques = bot, "active", os.time(), materiaux, nil, nil
+	for _, p in ipairs(v.parcelles) do p.etat = "libre" end
+	base.liste[#base.liste + 1] = v
+	while #base.liste > ANCIENNES_MAX and base.liste[1] ~= v do table.remove(base.liste, 1) end
+	sauver()
+	core.log("action", ("[amebots] ville %d « %s » fondée par %s en (%d, %d), %d × %d, %d parcelles"):format(v.id, v.nom,
+		bot, v.x0, v.z0, v.cote, v.cote, #v.parcelles))
+	return v
+end
+
+-- Parcelles ----------------------------------------------------------------------------------------------------------
+-- Une mine passe sous la ville : aussi large que permis, tant qu'elle n'approche de personne ; au pire, sa parcelle.
+local function large_mine(p, fiche)
+	local t = amebots.cfg.territoire
+	for marge = 16, 0, -4 do
+		local a = { x = math.max(t.x1, p.x0 - marge), y = FOND, z = math.max(t.z1, p.z0 - marge) }
+		local b = { x = math.min(t.x2, p.x1 + marge), y = p.haut + 8, z = math.min(t.z2, p.z1 + marge) }
+		if marge == 0 or not amebots.zones.refus_ouverture(fiche, "mine", a, b, false, p) then return a, b end
+	end
+end
+
+local function boite_parcelle(p, fiche)
+	local type = type_de(p)
+	if type == "mine" then return large_mine(p, fiche) end
+	local bas = math.min(p.bas or p.niveau, p.niveau) - 5
+	local haut = type == "route" and math.min(bas + 47, p.haut + 10) or bas + amebots.zones.TYPES[type].hauteur - 1
+	return { x = p.x0, y = bas, z = p.z0 }, { x = p.x1, y = haut, z = p.z1 }
+end
+
+local function liberer(p)
+	p.entame = p.entame or next(amebots.annulation.poses_dans({ x = p.x0, y = p.niveau - 20, z = p.z0 },
+		{ x = p.x1, y = p.niveau + 60, z = p.z1 })) and p.bot or nil
+	if zone_ouverte(p.zone) then amebots.zones.fermer(p.zone) end
+	p.etat, p.bot, p.zone, p.t = "libre", nil, nil, nil
+end
+
+-- Parcelles dont la zone a été fermée par l'administratrice, ou laissées sans nouvelle : elles redeviennent libres.
+function M.menage()
+	local v = M.courante()
+	if not v then return end
+	local change = false
+	for _, p in ipairs(v.parcelles) do
+		if p.etat == "prise" then
+			local dort = os.time() - (p.t or 0) > SANS_NOUVELLE
+			if dort and amebots.annulation.a_travaille(p.bot, M.centre(p), 24, os.time() - SANS_NOUVELLE) then
+				p.t, dort, change = os.time(), false, true
+			end
+			if dort and amebots.taches.en_cours[p.bot] then dort = false end
+			if dort or not zone_ouverte(p.zone) then
+				core.log("action", ("[amebots] ville : parcelle %d rendue (%s, %s)"):format(p.id, p.bot, dort
+					and "sans nouvelle" or "zone fermée"))
+				liberer(p)
+				change = true
+			end
+		end
+	end
+	if change then sauver() end
+end
+
+-- Renvoie la parcelle, ou nil, raison.
+function M.prendre(bot, id)
+	M.menage()
+	local p, v = M.parcelle(id)
+	if not v then return nil, S("il n'y a pas de ville") end
+	if v.etat == "suspendue" then
+		return nil, S("la Reine a suspendu la ville : finis ce que tu tiens, sans rien prendre")
+	end
+	if not p then return nil, S("pas de parcelle n° @1", tostring(id)) end
+	local fiche = amebots.fiches.par_nom[bot]
+	if p.etat == "prise" then
+		return nil, p.bot == bot and S("tu la tiens déjà : au travail") or S("@1 la tient déjà", surnom(p.bot))
+	end
+	if p.etat == "finie" then return nil, S("elle est finie : on n'y touche plus") end
+	if not M.peut(fiche, p) then return nil, S("ce n'est pas ton métier (@1)", M.dire(p)) end
+	if p.entame and p.entame ~= bot then
+		return nil, S("@1 l'a commencée : c'est à lui de la reprendre", surnom(p.entame))
+	end
+	local miennes = M.tenues(v, bot)
+	if #miennes >= amebots.cfg.ville_parcelles_bot then
+		return nil, S("tu en tiens déjà @1 : finis la parcelle @2 d'abord", #miennes, miennes[1].id)
+	end
+	local ouvertes = M.libres(v, fiche)
+	if ouvertes[1] and ouvertes[1].quartier ~= p.quartier then
+		return nil, S("d'abord le quartier « @1 » : parcelle @2", v.quartiers[ouvertes[1].quartier].nom, ouvertes[1].id)
+	end
+	local type = type_de(p)
+	local p1, p2 = boite_parcelle(p, fiche)
+	local non = amebots.zones.refus_ouverture(fiche, type, p1, p2, false, p)
+	if non then return nil, non end
+	local z = amebots.zones.ouvrir(fiche, type, p1, p2, {}, bot, p.id)
+	z.ville = v.id
+	p.etat, p.bot, p.zone, p.t = "prise", bot, z.id, os.time()
+	amebots.zones.sauver()
+	sauver()
+	core.log("action", ("[amebots] ville : %s prend la parcelle %d (%s)"):format(bot, p.id, p.fonction))
+	return p
+end
+
+function M.rendre(bot, id)
+	local p = M.parcelle(id)
+	if not p or p.etat ~= "prise" or p.bot ~= bot then return nil, S("tu ne tiens pas cette parcelle") end
+	if amebots.taches.en_cours[bot] then return nil, S("finis d'abord ta tâche en cours") end
+	liberer(p)
+	sauver()
+	core.log("action", ("[amebots] ville : %s rend la parcelle %d"):format(bot, p.id))
+	return p
+end
+
+-- Vérifications d'un travail fini, par type de zone : fonction(bot, p, centre) -> vrai, ou nil, ce qui manque. Le
+-- métier de chaque outil les donne (outils/ville.lua) ; la voirie se coche elle-même quand elle est pavée.
+M.VERIFIER = {}
+
+function M.verifier(p)
+	if plans.FONCTIONS[p.fonction].voirie then
+		if p.pave then return true end
+		return nil, S("elle n'est pas encore pavée (paver)")
+	end
+	return M.VERIFIER[type_de(p)](p.bot, p)
+end
+
+function M.terminer(bot, id)
+	local p, v = M.parcelle(id)
+	if not p or p.etat ~= "prise" or p.bot ~= bot then return nil, S("tu ne tiens pas cette parcelle") end
+	local ok, manque = M.verifier(p)
+	if not ok then return nil, manque end
+	p.etat, p.t, p.entame = "finie", os.time(), nil
+	if not VIVANTE[type_de(p)] then
+		if zone_ouverte(p.zone) then amebots.zones.fermer(p.zone) end
+		p.zone = nil
+	end
+	local faites, n = M.compter(v)
+	core.log("action", ("[amebots] ville : %s a fini la parcelle %d (%s), %d/%d"):format(bot, p.id, p.fonction, faites, n))
+	if faites == n then
+		v.etat = "finie"
+		core.log("action", ("[amebots] ville %d « %s » : finie"):format(v.id, v.nom))
+		amebots.esprit.declencher(v.bot, 3, ("TA VILLE « %s » est finie, jusqu'à la dernière parcelle. Dis-le à tous !")
+			:format(v.nom))
+	end
+	sauver()
+	return p, v
+end
+
+-- Dans les prompts ----------------------------------------------------------------------------------------------------
+local VERS = { sud = "au sud", nord = "au nord", est = "à l'est", ouest = "à l'ouest" }
+function M.decrire(p, v)
+	local w, prof = M.mesures(p)
+	local t = { ("parcelle %d, %s"):format(p.id, M.dire(p)) }
+	if p.fonction ~= "rue" then
+		t[#t + 1] = p.facade and ("façade de %d %s, %d de profondeur"):format(w, VERS[p.facade], prof)
+			or ("%d × %d"):format(w, prof)
+	end
+	local q = v.quartiers[p.quartier]
+	return table.concat(t, ", ") .. (" (quartier %s)"):format(q.nom)
+end
+
+-- Ligne d'état : où en est la ville, ce qu'il y tient, ou ce qui l'y attend. nil s'il n'y a pas de ville.
+function M.etat(bot)
+	local v = M.courante()
+	if not v then return nil end
+	local faites, n = M.compter(v)
+	local dit = ("Ville de %s : %d/%d parcelles finies"):format(v.nom, faites, n)
+	local miennes = M.tenues(v, bot)
+	if miennes[1] then
+		local t = {}
+		for i, p in ipairs(miennes) do t[i] = M.decrire(p, v) end
+		return dit .. " ; tu tiens : " .. table.concat(t, " ; ") .. "."
+	end
+	if v.etat == "suspendue" then return dit .. " ; suspendue par la Reine." end
+	local l = M.libres(v, amebots.fiches.par_nom[bot])
+	if not l[1] then return dit .. "." end
+	return ("%s ; pour toi : %s (ville prendre)."):format(dit, M.decrire(l[1], v))
+end
+
+-- Ce qui l'attend en ville quand il n'a rien de prévu, ou nil.
+local COMMENT = {
+	chantier = "concevoir_batiment puis construire_conception, lieu « parcelle:%d »", route = "paver(%d)",
+	atelier = "concevoir_installation, lieu « parcelle:%d »",
+	ferme = "amenager_champ ou construire_enclos, lieu « parcelle:%d »",
+	mine = "aller à « parcelle:%d », puis descendre en colimaçon : tes galeries passeront sous la ville",
+	couloir = "tracer_ligne au départ de « parcelle:%d »", telesiege = "tracer_telesiege au départ de « parcelle:%d »" }
+function M.comment(p)
+	if p.fonction == "place" then return ("paver(%d)"):format(p.id) end
+	local s = COMMENT[type_de(p)]:format(p.id)
+	return p.sortie and (type_de(p) == "couloir" or type_de(p) == "telesiege") and s .. (", vers le dehors, %s"):format(
+		VERS[p.sortie]) or s
+end
+
+function M.invitation(bot)
+	local v = M.courante()
+	if not v then return nil end
+	local p = M.tenues(v, bot)[1]
+	if p then
+		return ("Ta parcelle t'attend à %s : %s. Travaille-la (%s) ; quand elle est finie : ville(terminer, %d)."):format(
+			v.nom, M.decrire(p, v), M.comment(p), p.id)
+	end
+	p = v.etat == "active" and M.libres(v, amebots.fiches.par_nom[bot])[1]
+	return p and ("La ville de %s a une place pour toi : %s. Prends-la : ville(prendre, %d)."):format(v.nom,
+		M.decrire(p, v), p.id) or nil
+end
+
+-- Lieux qu'il peut nommer : ses parcelles, et la première qui l'attend.
+function M.lieux(bot)
+	local v, t = M.courante(), {}
+	if not v then return t end
+	t[1] = "ville"
+	for _, p in ipairs(v.parcelles) do
+		if p.bot == bot and p.etat ~= "libre" then t[#t + 1] = "parcelle:" .. p.id end
+	end
+	local l = M.libres(v, amebots.fiches.par_nom[bot])
+	if l[1] then t[#t + 1] = "parcelle:" .. l[1].id end
+	while #t > 9 do table.remove(t, 2) end -- les plus anciennes finies d'abord
+	return t
+end
+
+-- Administratrice (admin.lua) -----------------------------------------------------------------------------------------
+function M.registre()
+	local v = M.courante() or donnees().liste[#donnees().liste]
+	if not v then return {} end
+	local faites, n = M.compter(v)
+	local t = { ("%s, %s : %d/%d parcelles finies, en (%d, %d), %d × %d"):format(v.nom, ({ active = "en cours",
+		suspendue = "suspendue", finie = "finie", abandonnee = "abandonnée" })[v.etat], faites, n, v.x0, v.z0, v.cote,
+		v.cote) }
+	for q, quartier in ipairs(v.quartiers) do
+		local l = {}
+		for _, p in ipairs(v.parcelles) do
+			if p.quartier == q then
+				l[#l + 1] = ("%d %s %s"):format(p.id, p.fonction:gsub("_", " "), p.etat == "libre" and "libre"
+					or p.etat == "prise" and ("(%s y travaille)"):format(surnom(p.bot)) or ("finie (%s)"):format(surnom(p.bot)))
+			end
+		end
+		t[#t + 1] = ("%s : %s"):format(quartier.nom, table.concat(l, ", "))
+	end
+	return t
+end
+
+function M.suspendre(oui)
+	local v = M.courante()
+	if not v then return nil end
+	v.etat = oui and "suspendue" or "active"
+	sauver()
+	return v
+end
+
+-- La ville est figée, rien n'est démoli : les chantiers en cours s'arrêtent, ce qui vit continue. Sa zone reste :
+-- personne ne bâtira dessus.
+function M.abandonner()
+	local v = M.courante()
+	if not v then return nil end
+	v.etat = "abandonnee"
+	for _, p in ipairs(v.parcelles) do
+		if p.etat == "prise" and not VIVANTE[type_de(p)] then
+			if amebots.taches.en_cours[p.bot] then amebots.taches.annuler(p.bot, S("la ville est abandonnée")) end
+			if zone_ouverte(p.zone) then amebots.zones.fermer(p.zone) end
+			p.zone = nil
+		end
+	end
+	sauver()
+	return v
+end
+
+return M

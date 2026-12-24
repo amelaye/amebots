@@ -104,7 +104,7 @@ function M.a_cote(bot, centre)
 	local ici, libre = pieds(bot), amebots.deplacement.libre
 	for _, p in ipairs(ici and M.autour(centre, ici, 2) or {}) do
 		if libre(p) and not libre({ x = p.x, y = p.y - 1, z = p.z }) and not prise(bot, p)
-				and amebots.zones.dans_ses_zones_xz(bot, p) then
+				and amebots.zones.circule(bot, p) then
 			return p
 		end
 	end
@@ -117,7 +117,7 @@ local function partir(bot, centre, r, rdv, arrive, lui)
 	local zones, essais = amebots.zones, 0
 	for _, p in ipairs(M.autour(centre, ici, r)) do
 		if essais >= ESSAIS then return false end
-		if (not zones.a_des_zones(bot) or zones.dans_ses_zones_xz(bot, p)) and not prise(bot, p)
+		if (not zones.a_des_zones(bot) or zones.circule(bot, p)) and not prise(bot, p)
 				and (not lui or vector.distance(p, lui) <= PRES) then
 			essais = essais + 1
 			if amebots.deplacement.chemin(bot, ici, p, "marche") then

@@ -13,7 +13,7 @@ local function index(noeuds)
 end
 
 T.describe("routes : profil", function()
-	T.it("terrain plat : route plate ; souche et trou ignorés ; butte montée d'un bloc tous les trois au plus", function()
+	T.it("terrain plat : route plate ; souche et trou ignorés ; butte montée d'un bloc tous les quatre au plus", function()
 		local sol = plat(40, 8)
 		sol[10], sol[20] = 11, 5
 		for _, y in ipairs(routes.niveaux(sol)) do T.eq(y, 8) end
@@ -22,7 +22,7 @@ T.describe("routes : profil", function()
 		T.eq(L[1] .. "," .. L[40], "8,12")
 		for s = 2, 40 do
 			T.ok(math.abs(L[s] - L[s - 1]) <= 1)
-			if L[s] ~= L[s - 1] then T.ok(s - dernier >= 3, "deux marches trop proches"); dernier = s end
+			if L[s] ~= L[s - 1] then T.ok(s - dernier >= 4, "deux marches trop proches"); dernier = s end
 		end
 	end)
 
@@ -42,19 +42,59 @@ T.describe("routes : chaussée et carrefour", function()
 		T.eq(c["0,8,5"][4], "axe")
 		T.eq(c["-2,8,5"][4] .. c["-2,8,5"][5] .. c["2,8,5"][5], "rive02", "la ligne de rive est du côté du trottoir")
 		T.eq(c["3,8,5"][4] .. "," .. c["3,9,5"][4], "trottoir,trottoir@quart")
-		T.ok(c["-4,13,7"] and c["-4,13,7"][4] == "lampe@dalle" or c["4,13,7"] and c["4,13,7"][4] == "lampe@dalle")
+		-- lampadaire de streets : poteau au bord du trottoir, coude tourné vers la rue, bras, lampe au-dessus de la rive
+		T.eq(c["4,12,7"][4] .. "," .. c["4,13,7"][4] .. c["4,13,7"][5], "poteau,coude1")
+		T.eq(c["3,13,7"][4] .. c["3,13,7"][5] .. "," .. c["2,13,7"][4] .. c["2,13,7"][5], "bras12,lampe1")
 	end)
 
-	T.it("montée : une demi-pente basse puis une haute, tournées vers le haut ; descente : l'inverse", function()
+	T.it("montée : des dalles de plus en plus épaisses, marquées comme la chaussée ; descente : l'inverse", function()
 		local L = plat(20, 8)
 		for i = 10, 20 do L[i] = 9 end
+		T.eq(table.concat(routes.dalles(L, function() return true end), " "),
+			"0 0 1 2 4 8 12 14 15 0 0 0 0 0 0 0 0 0 0 0")
 		local c = index(routes.compiler(L, "rue").noeuds)
-		T.eq(c["1,9,8"][4] .. c["1,9,8"][5], "chaussee@pente_demi0")
-		T.eq(c["1,9,9"][4] .. c["1,9,9"][5], "chaussee@pente_haute0")
+		T.eq(c["1,8,9"][4] .. " " .. c["1,9,9"][4], "chaussee chaussee@quinze")
+		T.eq(c["0,9,7"][4] .. " " .. c["2,9,7"][4] .. c["2,9,7"][5], "axe@trois_quarts rive@trois_quarts2")
+		T.eq(c["3,9,5"][4] .. " " .. c["3,9,8"][4], "trottoir@dalle trottoir", "le trottoir monte avec elle")
 		for i = 1, 20 do L[i] = i < 10 and 9 or 8 end
-		c = index(routes.compiler(L, "rue").noeuds)
-		T.eq(c["1,9,10"][4] .. c["1,9,10"][5], "chaussee@pente_haute2")
-		T.eq(c["1,9,11"][4] .. c["1,9,11"][5], "chaussee@pente_demi2")
+		T.eq(table.concat(routes.dalles(L, function() return true end), " "),
+			"0 0 0 0 0 0 0 0 0 15 14 12 8 4 2 1 0 0 0 0")
+	end)
+
+	T.it("sur n'importe quel relief : jamais une pente, jamais une marche de plus d'un quart de bloc", function()
+		local function hauteurs(L, croix) -- le dessus de la chaussée, pas à pas, en seizièmes
+			local dessus, p = {}, routes.compiler(L, "rue", croix)
+			for _, n in ipairs(p.noeuds) do
+				T.ok(not n[4]:find("pente", 1, true) and not n[4]:find("angle", 1, true), n[4])
+				if n[1] == 1 and n[2] <= L[n[3]] + 1 then
+					local forme, e = n[4]:match("@(.+)$"), 16
+					for k, nom in pairs(routes.DALLES) do if nom == forme then e = k end end
+					dessus[n[3]] = math.max(dessus[n[3]] or 0, (n[2] - 1) * 16 + e)
+				end
+			end
+			return dessus
+		end
+		local tracees, marches = 0, 0
+		for graine = 1, 40 do
+			local sol = {}
+			for s = 1, 90 do
+				sol[s] = math.floor(12 + 4 * math.sin(s / 13 + graine) + 2 * math.sin(s / 7 - graine * 2) + 0.5)
+			end
+			local croix = graine % 2 == 0 and { { s = 45, demi = 2 } } or {}
+			local fixes = {}
+			if croix[1] then for s = 45 - 8, 45 + 8 do fixes[s] = sol[45] end end
+			local L = routes.niveaux(sol, fixes)
+			if L then
+				tracees = tracees + 1
+				for s = 2, 90 do if L[s] ~= L[s - 1] then marches = marches + 1 end end
+				local h = hauteurs(L, croix)
+				for s = 2, 90 do
+					T.ok(math.abs(h[s] - h[s - 1]) <= 4, ("graine %d, pas %d : %d seizièmes"):format(graine, s, h[s] - h[s - 1]))
+				end
+				if croix[1] then for s = 40, 50 do T.eq(h[s], L[45] * 16, "carrefour et passages piétons à plat") end end
+			end
+		end
+		T.ok(tracees >= 15 and marches >= 100, ("%d routes tracées, %d changements de niveau"):format(tracees, marches))
 	end)
 
 	T.it("carrefour : chaussée nue, passages piétons ; les quatre feux et le contrôleur reliés par les boîtiers",
@@ -108,6 +148,42 @@ T.describe("routes : chaussée et carrefour", function()
 			T.eq(x .. "," .. s, "3,7")
 		end
 		T.eq(routes.monde({ axe = "x", c = 5, u0 = 0 }, 2, 0, 1).z, 3, "vers l'est, la droite est au sud")
+	end)
+end)
+
+T.describe("routes : étapes", function()
+	T.it("au-dessus d'un creux herbu : remblayé, sans erreur ; une lampe allumée est la même lampe", function()
+		T.env({})
+		local function n(nom, d) core.registered_nodes[nom], core.registered_items[nom] = d, d end
+		n("default:dirt", { walkable = true, groups = { crumbly = 3 } })
+		n("default:grass_1", { walkable = false, buildable_to = true, groups = { flora = 1 } })
+		n("default:fern_1", { walkable = false, groups = { flora = 1 } }) -- une plante qui gêne la pose
+		n("air", { walkable = false, buildable_to = true, groups = {} })
+		local monde = { ["1,6,2"] = "default:fern_1", ["4,13,7"] = nil }
+		core.get_node_or_nil = function(p)
+			return { name = monde[p.x .. "," .. p.y .. "," .. p.z] or (p.y <= 5 and "default:dirt" or "air") }
+		end
+		local outil = dofile(T.Mock.ROOT .. "/outils/routes.lua").init(amebots.esprit.construction)
+		amebots.garde.posable = function() return true end
+		local r = { axe = "z", c = 0, u0 = 0, demi = 2, niveaux = plat(12, 8) }
+		local plan, sol = routes.compiler(r.niveaux, "rue"), plat(12, 5)
+		local function noeud(role)
+			return role:find("lampe", 1, true) and "streets:light_horizontal_off" or "test:" .. role
+		end
+		local function poses(etapes)
+			local t = {}
+			for _, e in ipairs(etapes) do
+				if e.op == "placer" then t[e.pos.x .. "," .. e.pos.y .. "," .. e.pos.z] = e.nom end
+			end
+			return t
+		end
+		local t = poses(T.ok(outil.etapes_de(r, plan, sol, {}, noeud)))
+		T.eq(t["1,6,2"], "test:remblai", "sous la chaussée, jusqu'au sol")
+		T.eq(t["1,7,2"], "test:remblai")
+		T.eq(t["2,13,7"], "streets:light_horizontal_off")
+		monde["2,13,7"] = "streets:light_horizontal_on" -- il fait nuit : elle est posée, et allumée
+		n("streets:light_horizontal_on", { walkable = true, groups = { cracky = 1, streets_light = 1 } })
+		T.eq(poses(outil.etapes_de(r, plan, sol, {}, noeud))["2,13,7"], nil, "on n'y revient pas")
 	end)
 end)
 
