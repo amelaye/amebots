@@ -493,7 +493,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | `etudier_trace` | `depart`, `arrivee` (lieux ; ≤ `amebots_telesiege_longueur_max`) | calcule la ligne : droite, ou tournant une fois à angle droit ; pylônes, dénivelé, hauteur du câble, arbres à couper, matériel et ce qui manque ; une station qui tomberait à la base ou chez un collègue se met au bord de la zone | aucun bloc touché |
 | `tracer_telesiege` | `depart`, `arrivee`, `nom` | la même étude, puis ouvre les zones de la ligne et garde le plan ; repères `telesiege:<n>` (on y monte) et `telesiege:<n>:arrivee` | chaque zone passe tous les contrôles ; ≤ `amebots_max_telesieges` ; sans validation dans le territoire (Q24) |
 | `construire_telesiege` | `telesiege` | coupe ce qui gêne, dresse les pylônes, raccorde roue et bouts de bras, tend le câble segment par segment par le vrai `on_place` du mod ; reprend où il s'était arrêté | tout le matériel d'abord ; chaque segment prédit et contrôlé avant, vérifié après ; ligne arrêtée et sans siège ; hors de portée : la tâche s'arrête et le dit |
-| `motoriser` | `telesiege` | moteur électrique au sol derrière la roue (400 EU, ou 800 pour une longue ligne), renvois d'angle et arbre vertical ; **commande** le courant au bot qui sait relier (Inge) ; repère `telesiege:<n>:moteur` | machines plafonnées ; il ne se raccorde jamais lui-même |
+| `motoriser` | `telesiege` | moteur électrique au sol derrière la roue (400 EU, ou 800 pour une longue ligne), renvois d'angle et arbre vertical ; **commande** le courant au bot qui sait relier (Inge) ; repère `telesiege:<n>:moteur` | machines plafonnées ; il ne se raccorde pas lui-même, sauf à la station d'une ville (§10.2) : rien n'est alors commandé à Inge |
 | `piloter_telesiege` | `telesiege`, `operation` (marche, arret) | coup de poing sur le moteur ; attend que le câble file, ou qu'il s'arrête | marche : boucle fermée, courant suffisant, sinon le moteur est recoupé ; arrêt : attend que les passagers descendent |
 | `poser_sieges` | `telesiege`, `nombre` 1–8 | le premier est un siège d'essai qui fait un tour complet, suivi case par case ; les autres suivent, répartis sur le tour ; puis il demande à un collègue d'y faire un tour : `commander(a, aide, travaux, lieu telesiege:<n>)`, que l'autre accepte et `livre` en s'asseyant | ligne en marche ; personne ne peut monter pendant l'essai ; essai interrompu : moteur coupé ; huit sièges au plus |
 | `retirer_sieges` | `telesiege` | reprend ses sièges **vides** (coup de poing sur l'entité, seule exception) | ligne arrêtée ; seulement ceux qu'il a posés, reconnus un par un : celui d'un joueur reste |
@@ -514,6 +514,27 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 - Démonter une ligne bâtie : par l'administratrice (`/amebots annuler_chantier Treuil <zone>`), sièges rendus à Treuil. Un
   simple tracé s'abandonne avec `fermer_zone`.
 
+### 10.2 Les équipements de la ville (décision de l'administratrice, 2026-12-24)
+
+| Outil | Arguments | Effet | Garde-fous particuliers |
+|---|---|---|---|
+| `equiper_ville` | `equipement` (numéro ; sans lui : la liste) | proposé tant qu'une ville est en cours ou finie ; pose un équipement de la ville, de bout en bout, réglages et programme compris | tout le matériel d'abord ; parcelles concernées finies ; zone `equipement` ouverte le temps du travail, qui ne permet que les cases du plan et n'y creuse que du terrain naturel ; ville suspendue : refusé ; trois travaux manqués : l'équipement est laissé |
+
+| Équipement | Où | Ce qui est posé | Mods |
+|---|---|---|---|
+| tableau | bord de la place, côté rue | borne de deux blocs, écran, contrôleur au sommet, horloge derrière ; modèle `accueil_ville` : « Bienvenue », le nom de la ville, l'heure | digilines, mesecons |
+| feux | chaque vrai croisement (pas les T) | quatre feux et un contrôleur LTC-4000E en minuterie, sur les poteaux et boîtiers qu'Archi pose en pavant | streets, ltc4000e |
+| portes | chaque marché, halle, entrepôt, tour, maison | une plaque de pression de chaque côté de chaque porte du rez-de-chaussée (4 au plus) | mesecons |
+| tubes | de l'entrepôt au marché | coffre, injecteur, interrupteur au bord de la rue ; tubes dans la terre sous la chaussée (160 au plus) ; coffre au marché, servi par le dessous | pipeworks, mesecons |
+| courant | autour du moteur, dans la zone de sa ligne | grands panneaux solaires, une ou deux batteries, poste de commutation, câbles (compilateur d'Inge, §6) | technic |
+
+- La liste se déduit du plan de la ville (`plans/equipements.lua`), toujours dans le même ordre ; carnet : `v.equipements`.
+  Un travail interrompu reprend aux mêmes cases. Une ville fondée avant le 2026-12-24 n'a pas les poteaux : pas de feux.
+- **La nuit**, une batterie LV (40 000 EU) tient un moteur de 400 EU une centaine de secondes : le télésiège s'arrête peu
+  après le coucher du soleil.
+- Le nom de la ville entre dans le programme réduit à des lettres, chiffres, espaces et tirets, et cité ; `accueil_ville`
+  n'est pas proposé au modèle.
+
 ## 11. Matrice des outils
 
 | Outil | Archi | Inge | Chef | Pioche | Galène | Sillon | Treuil |
@@ -530,7 +551,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | `descendre`, `creuser_galerie`, `prospecter`, `extraire_filon`, `eclairer`, `securiser`, `remonter` | | | | ✓ | ✓ | | |
 | `assembler_digtron`, `forer_digtron`, `ranger_digtron` | | | | ✓ | ✓ | | |
 | `cueillir`, `amenager_champ`, `semer`, `recolter`, `soigner`, `construire_enclos`, `apprivoiser`, `conduire`, `nourrir_betes`, `recolter_betes`, `inspecter_ferme` | | | | | | ✓ | |
-| `etudier_trace`, `tracer_telesiege`, `construire_telesiege`, `motoriser`, `piloter_telesiege`, `poser_sieges`, `retirer_sieges`, `entretenir`, `inspecter_telesiege` | | | | | | | ✓ |
+| `etudier_trace`, `tracer_telesiege`, `construire_telesiege`, `motoriser`, `piloter_telesiege`, `poser_sieges`, `retirer_sieges`, `entretenir`, `inspecter_telesiege`, `equiper_ville` | | | | | | | ✓ |
 
 `ouvrir_zone` est commun, mais le **type** dépend du métier : chantier (Archi), atelier (Inge), mine (Pioche,
 Galène), ferme et cueillette (Sillon) ; le Chef n'ouvre pas de zone avec cet outil (ses zones `couloir` naissent de `tracer_ligne`). La zone `telesiege` naît de

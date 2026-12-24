@@ -82,7 +82,7 @@ M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "ob
 local function types_ouvrables()
 	local t = {}
 	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" and n ~= "telesiege" and n ~= "couloir"
-			and n ~= "ville" then
+			and n ~= "ville" and n ~= "equipement" then
 		t[#t + 1] = n
 	end end
 	table.sort(t)

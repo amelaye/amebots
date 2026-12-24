@@ -13,64 +13,19 @@ local ECHECS_MAX = 3   -- parcelles manquées par un bot avant d'arrêter là po
 local FIN = 1300       -- secondes : au-delà, on dit où elle en est
 local inv = amebots.actions.inventaire
 local tenues = {}      -- [bot .. parcelle] = vrai : ce que chacun a pris
-local sauts = 0        -- trajets d'Archi pressés
 local depuis = {}      -- [bot] = première entrée du journal d'annulation à regarder
 
 local function secondes() return core.get_us_time() / 1e6 end
 
-step("ville : presser le temps", function(next_step)
-	amebots.cfg.blocs_par_seconde = 1000
-	local vraie, t0 = os.time, os.time()
-	os.time = function(...) -- luacheck: ignore
-		if select("#", ...) > 0 then return vraie(...) end
-		return t0 + (vraie() - t0) * 10
-	end
-	local d = amebots.deplacement
-	local aller = d.aller
-	d.aller = function(bot, cible, voulu, rappel)
-		local ok, raison = aller(bot, cible, voulu, rappel)
-		local e = d.en_cours[bot]
-		local but, obj = e and e.chemin[#e.chemin], amebots.presence.entite.objet(bot)
-		local function sauter() -- dès que le bloc de carte du but est éveillé
-			if d.en_cours[bot] ~= e then return end
-			if not core.compare_block_status(but, "active") then return core.after(0.05, sauter) end
-			obj:set_pos(but)
-			e.i, sauts = #e.chemin, sauts + 1
-		end
-		if ok and e and e.mode == "noclip" and but and obj then sauter() end
-		return ok, raison
-	end
-	next_step()
-end)
+local aides = assert(loadfile(core.get_modpath("amebots_itest") .. "/ville_aides.lua"))(h)
 
 -- La gare, la station et l'atelier : comme en partie 14, dans une ville plus grande.
 assert(loadfile(core.get_modpath("amebots_itest") .. "/ville_metiers.lua"))(h, o)
 
 -- Un métier au travail sur sa parcelle : TRAVAUX[fonction](bot, p, suite(ok, texte)).
 local TRAVAUX = {}
-local function paver(bot, p, suite) faire(bot, "paver", { parcelle = p.id }, 400, suite) end
+local paver, batir = aides.paver, aides.batir
 TRAVAUX.rue, TRAVAUX.place = paver, paver
-
-local function batir(bot, p, suite)
-	local lieu = "parcelle:" .. p.id
-	local brief = ("%s pour la ville"):format(amebots.ville.dire(p))
-	faire(bot, "concevoir_batiment", { brief = brief, lieu = lieu, largeur = 32, profondeur = 32 }, 60, function(ok, dit)
-		if not ok then return suite(false, "conception : " .. dit) end
-		local n = tonumber(dit:match("n° (%d+)"))
-		local function construire(encore)
-			faire(bot, "construire_conception", { conception = n, lieu = lieu }, 400, function(ok2, dit2)
-				if ok2 or not encore or not dit2:find("terrasser", 1, true) then return suite(ok2, dit2) end
-				-- ce que dit le refus : aplanir d'abord, toute la parcelle (les mesures données en la prenant)
-				local a = { lieu = lieu, largeur = p.x1 - p.x0 + 1, profondeur = p.z1 - p.z0 + 1 }
-				faire(bot, "terrasser", a, 200, function(ok3, dit3)
-					if not ok3 then return suite(false, "terrassement : " .. dit3) end
-					construire(false)
-				end)
-			end)
-		end
-		construire(true)
-	end)
-end
 for _, f in ipairs({ "maison", "halle", "tour", "marche", "entrepot", "jardin" }) do TRAVAUX[f] = batir end
 
 -- À pied depuis la base, comme en vrai ; s'il n'y arrive pas, c'est un échec, et on l'y pose pour voir la suite.
@@ -238,7 +193,7 @@ step("ville : jusqu'au bout", function(next_step)
 					if bot == ARCHI and not pile:is_empty() then case_max = math.max(case_max, i) end
 				end
 				check(bien and p.etat == "finie", ("%s : parcelle %d, %s, en %d s (%s) [%d sauts]"):format(bot,
-					p.id, amebots.ville.dire(p), secondes() - t1, quoi, sauts))
+					p.id, amebots.ville.dire(p), secondes() - t1, quoi, aides.sauts))
 				if p.etat ~= "finie" then
 					p.itest_manquee = true
 					amebots.ville.rendre(bot, p.id)

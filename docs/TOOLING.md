@@ -152,6 +152,11 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   `ville_entiere.lua`), les garde-fous non. Longue (une demi-heure au plus) : ni dans `make itest`, ni dans
   `make itest-parties` ; `AMEBOTS_ITEST_PARTIE=15 tests/integration/run.sh`. Bâtiments du faux modèle :
   `tests/integration/fake_ville.json`. Rendus : `ville_quartier.png`, `ville_entiere.png`.
+- **Partie 16** : les équipements de Treuil dans la même ville (`ville_equipements.lua`), avec les vrais streets, ltc4000e,
+  digilines, mesecons, pipeworks et technic. Archi pave les rues et bâtit trois bâtiments ; puis chaque équipement doit
+  marcher : l'écran accueille, les feux changent, la porte s'ouvre et se referme, l'objet arrive au marché, le télésiège
+  tourne au soleil. Hors de `make itest` et de `make itest-parties`, comme la 15. Rendus : `ville_tableau.png`,
+  `ville_carrefour.png`, `ville_guichet.png`, `ville_solaire.png`.
 - **Mise au point** : `AMEBOTS_ITEST_COPIE=1` à `4` joue plusieurs fois la même partie en même temps, chacune avec d'autres
   étapes (`AMEBOTS_ITEST_SEUL`), son dossier (`_c1`…) et ses ports.
 - **Autotest du faux Ollama** (`tests/fake_ollama_check.py`, J1) : requêtes conformes et non conformes, mots

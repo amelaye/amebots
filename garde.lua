@@ -178,6 +178,10 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 		end
 	end
 	if op == "creuser" then
+		-- un équipement de la ville ne se fait de place que dans la terre : jamais dans l'ouvrage d'un autre
+		if zone.type == "equipement" and not a_lui and not terrain.naturel(def) then
+			return S("pas du terrain naturel (@1)", node.name), "leger"
+		end
 		if node.name == "air" then return S("rien à creuser ici"), "leger" end
 		if not a_lui and (def.diggable == false or (def.groups or {}).unbreakable
 				or correspond(node.name, JAMAIS_CREUSER)) then
@@ -196,7 +200,8 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 		if correspond(objet, AUTONOMES) then
 			return S("interdit de poser ça (@1) : elle change le monde toute seule", objet), "leger"
 		end
-		if amebots.machines.est_lourde(objet) and amebots.machines.compter(zone) >= cfg.max_machines_zone then
+		if zone.type ~= "equipement" and amebots.machines.est_lourde(objet)
+				and amebots.machines.compter(zone) >= cfg.max_machines_zone then
 			return S("trop de machines dans cette zone (@1 au plus)", cfg.max_machines_zone), "leger"
 		end
 		-- un rail (J10) : par qui en a le privilège, et dans le couloir d'une de ses lignes ; LuaATC a le sien

@@ -226,6 +226,12 @@ M.defs = {
 				ts.sauver()
 				amebots.zones.repere(ts.repere(l, ":moteur"), plan.moteur_pos)
 				local eu = ts.etat(l).demande
+				-- la station d'une ville : c'est lui qui la raccorde (outils/equipements.lua)
+				local soi = M.a_lui_le_courant and M.a_lui_le_courant(bot, l)
+				if soi then
+					return ("moteur posé en %s ; il lui faut %d EU basse tension : à toi de les amener, equiper_ville(%d)"):format(
+						en_clair(plan.moteur_pos), eu, soi)
+				end
 				local qui = electricien(bot)
 				local c = qui and amebots.collab.commander({ de = bot, pour = qui.nom, type = "travaux",
 					travaux = ("amener %d EU basse tension au moteur du télésiège « %s »"):format(eu, l.nom),

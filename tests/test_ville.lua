@@ -491,6 +491,21 @@ T.describe("ville : le carnet des parcelles", function()
 		T.eq(amebots.ville.lieu("parcelle:" .. f.id).x, amebots.ville.centre(f).x, "dans son champ, il y travaille")
 	end)
 
+	T.it("dans une ville finie, « ville » et ses parcelles restent des lieux ; abandonnée, non", function()
+		local v = banc()
+		local m = trouver(v, "maison")
+		for _, p in ipairs(v.parcelles) do p.etat, p.bot = "finie", ARCHI end
+		v.etat = "finie"
+		T.eq(amebots.ville.courante(), nil, "une autre peut naître")
+		T.eq(amebots.ville.habitee(), v)
+		T.ok(amebots.ville.lieu("ville"), "on va encore à la ville")
+		T.ok(amebots.ville.lieu("parcelle:" .. m.id), "et devant ses maisons")
+		T.contains(table.concat(amebots.ville.lieux(ARCHI), ","), "ville,parcelle:")
+		T.eq(select(2, amebots.ville.prendre(ARCHI, m.id)) ~= nil, true, "on n'y bâtit plus")
+		v.etat = "abandonnee"
+		T.eq(amebots.ville.lieu("ville"), nil)
+	end)
+
 	T.it("relue depuis le stockage, la ville est la même", function()
 		local v = banc()
 		T.ok(amebots.ville.prendre(ARCHI, 1))

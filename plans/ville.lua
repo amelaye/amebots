@@ -282,6 +282,43 @@ local function carrefours(rues, i)
 end
 M.carrefours = carrefours
 
+-- Les vrais croisements, où quatre rues se rencontrent (pas les T) et où des feux tiennent : { { rue, avec, s, demi,
+-- y } }. rues : avec leurs croix (compiler).
+function M.grands_carrefours(rues)
+	local t = {}
+	for i, r in ipairs(rues) do
+		for _, c in ipairs(r.croix or {}) do
+			local a = rues[c.avec]
+			if c.avec > i and not c.cote then
+				local w, retour = M.RUES[r.type].demi, nil
+				for _, x in ipairs(a.croix or {}) do if x.avec == i and not x.cote then retour = x end end
+				if retour and c.s - c.demi - 2 >= 1 and c.s + c.demi + 2 <= r.n and retour.s - w - 2 >= 1
+						and retour.s + w + 2 <= a.n then
+					t[#t + 1] = { rue = i, avec = c.avec, s = c.s, demi = c.demi, y = r.niveaux[c.s] }
+				end
+			end
+		end
+	end
+	return t
+end
+
+-- Poteaux et boîtiers des carrefours de la rue i, dans son repère : les deux rues les mettent aux mêmes endroits, la
+-- seconde pavée ne défait pas la première. Archi les pose en pavant ; les feux viennent après (Treuil).
+function M.poteaux(rues, i)
+	local t = {}
+	for _, g in ipairs(M.grands_carrefours(rues)) do
+		if g.rue == i or g.avec == i then
+			local r = rues[g.rue]
+			for _, n in ipairs(routes.carrefour(g.s, g.y, M.RUES[r.type].demi, g.demi).noeuds) do
+				local p = routes.monde(r, n[1], n[2], n[3])
+				local x, s = routes.local_(rues[i], p)
+				t[#t + 1] = { x, n[2], s, n[4], 0 }
+			end
+		end
+	end
+	return t
+end
+
 -- Niveaux d'une rue : le relief en douceur, à la hauteur des rues déjà faites et de la place ; et à plat là où une
 -- autre la croisera plus tard, trottoirs compris (constaté au J10b : en montant dès le bord du carrefour, elle y était
 -- creusée d'un bloc par la suivante). Trop de relief : elle est raccourcie du bout le plus loin de son attache. rues :

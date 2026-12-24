@@ -52,6 +52,15 @@ function M.courante()
 	end
 end
 
+-- La ville où l'on va : celle en cours, sinon la dernière finie. On n'y bâtit plus, on y habite : « ville » et
+-- « parcelle:12 » y restent des lieux.
+function M.habitee()
+	local v = M.courante()
+	if v then return v end
+	local l = donnees().liste
+	for i = #l, 1, -1 do if l[i].etat == "finie" and zone_ouverte(l[i].zone) then return l[i] end end
+end
+
 function M.parcelle(id, v)
 	v = v or M.courante()
 	return v and v.parcelles[math.floor(tonumber(id) or 0)] or nil, v
@@ -61,7 +70,7 @@ end
 function M.parcelle_de(lieu)
 	if type(lieu) ~= "string" then return nil end
 	local id = amebots.normaliser(lieu):match("^parcelle%D*(%d+)$")
-	if id then return M.parcelle(id) end
+	if id then return M.parcelle(id, M.habitee()) end
 end
 
 function M.dire(p)
@@ -119,7 +128,7 @@ end
 
 -- Lieu nommé par un bot : « parcelle:12 », ou « ville » (sa place). nil sinon.
 function M.lieu(texte)
-	local v = M.courante()
+	local v = M.habitee()
 	if not v then return nil end
 	local p = M.parcelle_de(texte)
 	if texte == "ville" then
@@ -286,6 +295,7 @@ function M.fonder(bot, plan, materiaux)
 	v.zone = amebots.zones.ouvrir(fiche, "ville", p1, p2, autres, bot).id
 	v.bot, v.etat, v.t, v.materiaux, v.retirees, v.remarques = bot, "active", os.time(), materiaux, nil, nil
 	for _, p in ipairs(v.parcelles) do p.etat = "libre" end
+	v.feux = true -- ses carrefours sont pavés avec leurs poteaux (plans/ville.lua, poteaux)
 	base.liste[#base.liste + 1] = v
 	-- une ancienne ville dont la zone est encore là garde son plan : c'est lui qui la protège des mines (refus_mine)
 	for i = #base.liste - 1, 1, -1 do
@@ -363,6 +373,12 @@ end
 
 -- Parcelles laissées sans nouvelle (ou dont la zone a disparu) : elles redeviennent libres.
 function M.menage()
+	local restes = {} -- une zone d'équipement ne dure que le temps du travail (le serveur a pu s'arrêter au milieu)
+	for _, z in pairs(amebots.zones.zones()) do
+		if z.type == "equipement" and not amebots.taches.en_cours[z.bot] then restes[#restes + 1] = z.id end
+	end
+	table.sort(restes)
+	for _, id in ipairs(restes) do amebots.zones.fermer(id) end
 	local v = M.courante()
 	if not v then return end
 	local change = false
@@ -473,10 +489,14 @@ function M.decrire(p, v)
 	return table.concat(t, ", ") .. (" (quartier %s)"):format(q.nom)
 end
 
+-- Équipements de la ville (outils/equipements.lua) : fonction(bot) -> ce qui l'attend, en clair, la ville ; ou nil.
+function M.A_EQUIPER() return nil end
+
 -- Ligne d'état : où en est la ville, ce qu'il y tient, ou ce qui l'y attend. nil s'il n'y a pas de ville.
 function M.etat(bot)
 	local v = M.courante()
-	if not v then return nil end
+	local poser, ou = M.A_EQUIPER(bot)
+	if not v then return poser and ("Ville de %s, finie ; à équiper par toi : %s."):format(ou.nom, poser) or nil end
 	local faites, n = M.compter(v)
 	local dit = ("Ville de %s : %d/%d parcelles finies"):format(v.nom, faites, n)
 	local miennes = M.tenues(v, bot)
@@ -487,7 +507,7 @@ function M.etat(bot)
 	end
 	if v.etat == "suspendue" then return dit .. " ; suspendue par la Reine." end
 	local l = M.libres(v, amebots.fiches.par_nom[bot])
-	if not l[1] then return dit .. "." end
+	if not l[1] then return dit .. (poser and " ; à équiper par toi : " .. poser or "") .. "." end
 	return ("%s ; pour toi : %s (ville prendre)."):format(dit, M.decrire(l[1], v))
 end
 
@@ -507,7 +527,9 @@ end
 
 function M.invitation(bot)
 	local v = M.courante()
-	if not v then return nil end
+	local poser, ou = M.A_EQUIPER(bot)
+	local equiper = poser and ("La ville de %s attend ses équipements, et c'est ton affaire : %s."):format(ou.nom, poser)
+	if not v then return equiper or nil end
 	local p = M.tenues(v, bot)[1]
 	if p then
 		return ("Ta parcelle t'attend à %s : %s. Travaille-la (%s) ; quand elle est finie : ville(terminer, %d)."):format(
@@ -515,12 +537,12 @@ function M.invitation(bot)
 	end
 	p = v.etat == "active" and M.libres(v, amebots.fiches.par_nom[bot])[1]
 	return p and ("La ville de %s a une place pour toi : %s. Prends-la : ville(prendre, %d)."):format(v.nom,
-		M.decrire(p, v), p.id) or nil
+		M.decrire(p, v), p.id) or equiper or nil
 end
 
--- Lieux qu'il peut nommer : ses parcelles, et la première qui l'attend.
+-- Lieux qu'il peut nommer : ses parcelles, et la première qui l'attend ; dans une ville finie aussi.
 function M.lieux(bot)
-	local v, t = M.courante(), {}
+	local v, t = M.habitee(), {}
 	if not v then return t end
 	t[1] = "ville"
 	for _, p in ipairs(v.parcelles) do

@@ -701,6 +701,15 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   d'écart jusque-là). (4) « Aller à la ville », ou à une parcelle finie, mène **devant** : au bord de la place, au pas de
   la porte ; plus sur la fontaine ni sur un toit. (5) L'édifice de la place s'inspecte. (6) Télésiège : le bout d'où part
   un câble est relu quand il est dans un bloc de carte endormi.
+- 2026-12-24 — **Ville finie, encore habitée** : « ville » et « parcelle:12 » n'étaient plus des lieux une fois la dernière
+  parcelle finie (la partie 15 s'arrêtait dessus). `ville.habitee()` : la ville en cours, sinon la dernière finie.
+- 2026-12-24 — **Treuil équipe la ville** (choix de l'administratrice, cinq équipements acceptés) : un seul outil,
+  `equiper_ville(numéro)`, parce que son modèle est petit ; les cases sont calculées. Une zone `equipement`, le temps du
+  travail, ne permet que les cases du plan : plus étroit que rouvrir la parcelle d'un autre. Le tube passe sous les rues, à
+  un ou deux blocs, pour rester à portée de la rue. Archi plante les poteaux des feux en pavant : les percer après
+  coup aurait abîmé la chaussée. Le code d'Inge (réglages, programmes, câbles) est réutilisé, pas refait.
+- 2026-12-24 — **Trottoirs de streets** : aucun bloc de ce mod ne se déclare « ouvrage » ; les trottoirs passaient pour du
+  terrain naturel, qu'un terrassement ou un déblai pouvait creuser. `terrain.naturel` exclut tout streets, pour tous.
 
 ## Questions
 

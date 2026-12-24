@@ -322,6 +322,10 @@ local function etapes_voirie(bot, v, p)
 		local rue = v.rues[p.rue]
 		r = { axe = rue.axe, c = rue.c, u0 = rue.u0, demi = amebots.ville.plans.RUES[rue.type].demi, niveaux = rue.niveaux }
 		plan = routes.plans.compiler(rue.niveaux, amebots.ville.plans.RUES[rue.type], rue.croix, rue.bouts)
+		-- les poteaux des feux et leurs boîtiers, sous la chaussée ; Treuil montera les feux (outils/equipements.lua)
+		if v.feux and routes.feux.disponible() then
+			for _, n in ipairs(amebots.ville.plans.poteaux(v.rues, p.rue)) do plan.noeuds[#plan.noeuds + 1] = n end
+		end
 	else
 		local demi = (p.x1 - p.x0) / 2
 		r = { axe = "z", c = p.x0 + demi, u0 = p.z0 - 1, demi = demi, niveaux = {} }

@@ -6,7 +6,7 @@ genre: masculin
 metier: ingenieur
 privileges: interact, shout
 deplacement: marche, escalade
-outils: communs, donner, etudier_trace, tracer_telesiege, construire_telesiege, motoriser, piloter_telesiege, poser_sieges, retirer_sieges, entretenir, inspecter_telesiege
+outils: communs, donner, etudier_trace, tracer_telesiege, construire_telesiege, motoriser, piloter_telesiege, poser_sieges, retirer_sieges, entretenir, inspecter_telesiege, equiper_ville
 competences: commun/*, metier/telesiege, metier/power-generators
 modele: petit
 ollama: qwen3:4b-instruct-2507-q4_K_M

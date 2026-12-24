@@ -34,13 +34,14 @@ local aeroport = dofile(mp .. "/outils/aeroport.lua").init(construction, concept
 local voyages = dofile(mp .. "/outils/voyage.lua").init(conception)
 local cheffe = dofile(mp .. "/outils/cheffe.lua").init(conception)
 local ville = dofile(mp .. "/outils/ville.lua").init(construction, conception, routes, { ferme = ferme, mine = mine })
+local equipements = dofile(mp .. "/outils/equipements.lua").init(ateliers, routes, telesieges)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
 local M = { enceinte = enceinte, aeroport = aeroport, terrassement = terrassement, ollama = ollama,
 	prompt = prompt, memoire = memoire,
 	decision = decision, generatif = generatif,
 	vie = vie, construction = construction, conception = conception, ville = ville, bois = bois, ateliers = ateliers,
-	telesieges = telesieges, rail = rail }
+	telesieges = telesieges, rail = rail, equipements = equipements }
 vie.init(M)
 local f = file_mod.nouvelle()
 M.file = f
@@ -127,7 +128,7 @@ function M.outils(fiche)
 	-- de métier
 	for _, famille in ipairs({ construction, conception, enceinte, routes, routes.feux, aeroport, voyages, cheffe,
 		ville.fonder, ville.voirie,
-		ateliers, mine, digtron, ferme, elevage, telesieges, rail,
+		ateliers, mine, digtron, ferme, elevage, telesieges, rail, equipements,
 			collab.dons }) do
 		for _, nom in ipairs(famille.liste) do
 			if voulus[nom] and (not famille.disponible or famille.disponible()) then

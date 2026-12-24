@@ -302,11 +302,9 @@ M.defs = {
 							plan.noeuds[#plan.noeuds + 1] = { cote * (ty.demi + 3), c.y, c.s + x, "bande", 0 }
 						end
 					end
-					local function monde(q) local p, p2_ = routes.monde(r, q[1], q[2], q[3], q[4]) return { pos = p, param2 = p2_,
-						canal = q[5] } end
-					local f = {}
-					for i, x in ipairs(eq.feux) do f[i] = monde(x) end
-					neufs[#neufs + 1] = { feux = f, controleur = monde(eq.controleur), autre = c.autre.id }
+					local places = M.places_des_feux(r, eq)
+					places.autre = c.autre.id
+					neufs[#neufs + 1] = places
 				end
 			end
 			local etapes, gene = etapes_de(r, plan, sol, lampadaires(bot, r, croix))
@@ -344,6 +342,42 @@ M.defs = {
 
 -- Feux (Inge) --------------------------------------------------------------------------------------------------------
 local FEU, CONTROLEUR = "streets:trafficlight_top_off", "ltc4000e:polemount"
+-- Les quatre feux et le contrôleur d'un carrefour (plans/routes.lua, carrefour) dans le monde.
+function M.places_des_feux(r, eq)
+	local function monde(q)
+		local p, p2 = routes.monde(r, q[1], q[2], q[3], q[4])
+		return { pos = p, param2 = p2, canal = q[5] }
+	end
+	local f = {}
+	for i, x in ipairs(eq.feux) do f[i] = monde(x) end
+	return { feux = f, controleur = monde(eq.controleur) }
+end
+
+-- Étapes : monter les feux, les régler, puis le contrôleur en minuterie. c : { feux, controleur }.
+function M.etapes_feux(c)
+	local etapes = {}
+	local function regler(pos, suite)
+		etapes[#etapes + 1] = { op = "regler", pos = pos, faire = function(b, _, e)
+			local moi = amebots.presence.entite.objet(b):get_pos()
+			if vector.distance({ x = moi.x, y = moi.y + 1.5, z = moi.z }, e.pos) > 4 then return "approcher" end
+			for _, champs in ipairs(suite) do
+				local ok, raison = amebots.machines.saisir(b, e.pos, champs)
+				if not ok then return "echec", raison end
+			end
+			return "suivante"
+		end }
+	end
+	for _, f in ipairs(c.feux) do
+		etapes[#etapes + 1] = { op = "placer", pos = f.pos, nom = FEU, param2 = f.param2 }
+		regler(f.pos, { { channel = f.canal } })
+	end
+	etapes[#etapes + 1] = { op = "placer", pos = c.controleur.pos, nom = CONTROLEUR, param2 = c.controleur.param2 }
+	-- le menu du contrôleur (fw.lua) : menu principal, mode, cycle à minuterie
+	regler(c.controleur.pos, { { menu = "Menu" }, { mode = "Mode" }, { normalmode = "Timer", schedmode = "Phase Lock",
+		schedstart = "0", schedend = "0", save = "Save" }, { exit = "Exit" } })
+	return etapes
+end
+
 M.feux = { liste = { "poser_feux" } }
 M.feux.defs = {
 	poser_feux = {
@@ -356,33 +390,14 @@ M.feux.defs = {
 				return refus("ce carrefour n'est pas dans tes zones : accepte d'abord la commande d'Archi")
 			end
 			core.load_area(vector.subtract(c.controleur.pos, 20), vector.add(c.controleur.pos, 20))
-			local etapes, manque = {}, {}
+			local manque = {}
 			local inv = amebots.actions.inventaire
 			if inv.porte(bot, FEU) < #c.feux then manque[#manque + 1] = ("%d × %s"):format(#c.feux - inv.porte(bot, FEU),
 				construction.lisible(FEU)) end
 			if inv.porte(bot, CONTROLEUR) < 1 then manque[#manque + 1] = "1 × " .. construction.lisible(CONTROLEUR) end
 			if #manque > 0 then return refus("il te manque " .. table.concat(manque, " et ")
 				.. " : fabrique-les (chercher_recette), ou commande-les") end
-			local function regler(pos, suite)
-				etapes[#etapes + 1] = { op = "regler", pos = pos, faire = function(b, t, e)
-					local moi = amebots.presence.entite.objet(b):get_pos()
-					if vector.distance({ x = moi.x, y = moi.y + 1.5, z = moi.z }, e.pos) > 4 then return "approcher" end
-					for _, champs in ipairs(suite) do
-						local ok, raison = amebots.machines.saisir(b, e.pos, champs)
-						if not ok then return "echec", raison end
-					end
-					return "suivante"
-				end }
-			end
-			for _, f in ipairs(c.feux) do
-				etapes[#etapes + 1] = { op = "placer", pos = f.pos, nom = FEU, param2 = f.param2 }
-				regler(f.pos, { { channel = f.canal } })
-			end
-			etapes[#etapes + 1] = { op = "placer", pos = c.controleur.pos, nom = CONTROLEUR, param2 = c.controleur.param2 }
-			-- le menu du contrôleur (fw.lua) : menu principal, mode, cycle à minuterie
-			regler(c.controleur.pos, { { menu = "Menu" }, { mode = "Mode" }, { normalmode = "Timer", schedmode = "Phase Lock",
-				schedstart = "0", schedend = "0", save = "Save" }, { exit = "Exit" } })
-			amebots.taches.lancer(bot, "poser_feux", etapes, function(ok, raison, t)
+			amebots.taches.lancer(bot, "poser_feux", M.etapes_feux(c), function(ok, raison, t)
 				if ok and t.sautees > 0 then ok, raison = false, t.derniere end
 				if ok then
 					for _, x in ipairs(amebots.collab.tableau().liste) do

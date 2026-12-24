@@ -1,6 +1,7 @@
 -- Programmes de contrôleurs Lua (mesecons) : modèles RELUS et paramétrés (docs/SPEC.md §10.6, CLAUDE.md §3.8). Le
 -- modèle de langue choisit un nom et des paramètres typés ; aucun texte venant de lui n'entre ici comme code : les
--- canaux sont réduits à des lettres, chiffres et tirets puis cités (%q), les autres paramètres sont des nombres bornés.
+-- canaux et le titre sont réduits à des lettres, chiffres et tirets puis cités (%q), les autres paramètres sont des
+-- nombres bornés.
 -- Faits du mod (mesecons_luacontroller/init.lua) : bornes a (ouest), b (nord), c (est), d (sud) ; `interrupt` relance
 -- le programme ; plus de 20 réveils par seconde le font griller : ici, jamais plus d'un toutes les deux secondes, hors
 -- signaux reçus.
@@ -68,17 +69,34 @@ elseif event.type == "digiline" and event.channel == %q and type(event.msg) == "
 	digiline_send(%q, "Il est | " .. string.format("%%02d h %%02d", math.floor(m / 60), m %% 60))
 end]]):format(p.canal, p.canal, p.canal_ecran)
 		end },
+	-- le tableau de la place (outils/equipements.lua) ; interne : le modèle de langue ne peut pas le choisir
+	accueil_ville = { ligne = "accueille sur l'écran, et donne l'heure", sorties = {}, entrees = {}, interne = true,
+		args = { canal = "horloge", canal_ecran = "ecran", titre = "la ville" }, code = function(p)
+			return ([[
+if event.type == "program" or event.type == "interrupt" then
+	digiline_send(%q, "GET")
+	interrupt(20)
+elseif event.type == "digiline" and event.channel == %q and type(event.msg) == "number" then
+	local m = math.floor(event.msg * 1440)
+	digiline_send(%q, "Bienvenue | " .. %q .. " | " .. string.format("%%02d h %%02d", math.floor(m / 60), m %% 60))
+end]]):format(p.canal, p.canal, p.canal_ecran, p.titre)
+		end },
 }
 
 function M.noms()
 	local t = {}
-	for n in pairs(M.MODELES) do t[#t + 1] = n end
+	for n, m in pairs(M.MODELES) do if not m.interne then t[#t + 1] = n end end
 	table.sort(t)
 	return t
 end
 
 -- Canal : lettres, chiffres et tirets, 24 au plus ; "" s'il n'en reste rien.
 function M.canal(texte) return (tostring(texte or ""):gsub("[^%w_%-]", ""):sub(1, 24)) end
+
+-- Un nom à écrire : lettres sans accent, chiffres, espaces et tirets, 24 au plus.
+function M.titre(texte)
+	return (tostring(texte or ""):gsub("[^%w %-]", " "):gsub("%s+", " "):gsub("^ ", ""):sub(1, 24):gsub(" $", ""))
+end
 
 local BORNES = { seuil = { 1, 14 }, secondes = { 2, 600 } }
 
@@ -94,7 +112,7 @@ function M.programme(nom, args)
 			if v ~= v then v = defaut end
 			p[cle] = math.floor(math.max(BORNES[cle][1], math.min(BORNES[cle][2], v)))
 		else
-			v = M.canal(v)
+			v = cle == "titre" and M.titre(v) or cle ~= "titre" and M.canal(v) or ""
 			p[cle] = v ~= "" and v or defaut
 		end
 	end

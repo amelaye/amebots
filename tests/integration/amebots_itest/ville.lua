@@ -132,9 +132,10 @@ step("ville : fonder", function(next_step)
 end)
 
 -- Partie 14 : la gare, la station de télésiège et l'atelier, avec leurs vrais mods. Partie 15 : les mêmes, puis tout
--- le reste de la ville.
+-- le reste de la ville. Partie 16 : les équipements de Treuil.
 if h.metiers then
-	local fichier = h.entiere and "/ville_entiere.lua" or "/ville_metiers.lua"
+	local fichier = h.equipements and "/ville_equipements.lua" or h.entiere and "/ville_entiere.lua"
+		or "/ville_metiers.lua"
 	assert(loadfile(core.get_modpath("amebots_itest") .. fichier))(h, { trouver = trouver, sain = sain,
 		journal = journal, ville = function() return v end })
 	return

@@ -520,8 +520,12 @@ il lit la parcelle suivante.
   zone ne s'ouvre dans la ville, sauf par l'administratrice ; une ligne, un câble ou une route y passe où il n'y a ni rue ni
   parcelle d'un autre.
 - **Parcelles par métier** : maisons, halles, tours, marché, entrepôt, jardins, place et rues → Archi ; ateliers à
-  machines, éclairage des rues, ascenseurs → Inge ; gare et voies → le Chef (le bâtiment de gare par commande à
+  machines, ascenseurs → Inge ; gare et voies → le Chef (le bâtiment de gare par commande à
   Archi) ; entrée de mine → Pioche ou Galène (la cabane par commande à Archi) ; fermes, champs et enclos, en bordure → Sillon ; stations de télésiège → Treuil.
+- **Équipements** (décision de l'administratrice, 2026-12-24) : tableau de la place, feux des carrefours, portes
+  automatiques, tube de l'entrepôt au marché, courant du télésiège → **Treuil**, avec `equiper_ville` (`docs/OUTILS.md`
+  §10.2), une fois les parcelles concernées finies. Les lampadaires de streets s'allument seuls. Dans une ville finie,
+  « ville » et « parcelle:12 » restent des lieux, et les équipements qui manquent se posent encore.
 - **Avancement** : une ligne d'état dans chaque prompt (« Ville de Bourg-Galène : 7/31 parcelles finies ; pour
   toi : parcelle 12, gare ») ; le bot choisit (outil `ville`), construit avec ses outils habituels, puis marque la
   parcelle finie (vérifiée selon le métier, `docs/OUTILS.md` §5.4). Un quartier se remplit avant qu'on en ouvre un
@@ -1056,6 +1060,7 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 | `couloir` | le Chef | largeur 7, du pied des ouvrages à 6 blocs au-dessus des rails, en plusieurs zones le long du tracé ; hors du plafond de zones du bot | créé par `tracer_ligne` si tout le couloir passe les contrôles (Q14 : sans validation dans le territoire) |
 | `bois` | tous, par l'outil `abattre` | ≤ 32 × 32 au sol, hauteur ≤ 40 | une par bot, hors du plafond ; troncs, feuilles, pousses, et de quoi grimper (§7.9) |
 | `ville` | Archi (`concevoir_ville`) | emprise ≤ `amebots_ville_cote_max` (128) de côté, du sol −16 à +48 | une seule ; sans validation dans le territoire (Q20) ; hors du plafond de zones ; dedans, on n'agit que sur ses parcelles (§7.5) |
+| `equipement` | Treuil (`equiper_ville`) | la boîte des cases du plan, 128 × 128 × 96 au plus | le temps du travail ; **seulement les cases du plan** ; creuse dans le terrain naturel, rien d'autre ; hors du plafond de zones (§7.5) |
 | `base` | admin (ou première invocation, au repère `base`) | ≤ 32 × 32 | entrepôt, four, coffres communs ; partagée par les sept ; le garde-manger y est |
 - À l'ouverture : entièrement dans le territoire ; aucune zone areas ni bloc de protection d'un humain dans la zone
   **et** la marge ; pas de chevauchement avec la zone d'un autre bot (sauf invitation) ; hors spawn ; au plus

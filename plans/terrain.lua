@@ -10,12 +10,14 @@ local function groupes(d) return d and d.groups or {} end
 -- Terrain naturel, qu'un chantier peut creuser : sol, pierre, sable, arbres, feuilles, plantes, neige. Les blocs
 -- façonnés (pavés, briques, planches, coffres…) ont is_ground_content = false : jamais du terrain.
 -- Une machine, un câble, un tube ne sont jamais du terrain, même quand leur mod oublie « is_ground_content = false »
--- (technic, constaté le 2026-12-24 : le déblai d'un chantier aurait creusé les générateurs d'Inge).
+-- (technic, constaté le 2026-12-24 : le déblai d'un chantier aurait creusé les générateurs d'Inge). Rien de streets non
+-- plus : aucun de ses blocs ne le dit, et ses trottoirs passaient pour de la terre.
 local OUVRAGES = { "technic_machine", "technic_lv_cable", "technic_mv_cable", "technic_hv_cable", "tube", "tubedevice",
 	"mesecon", "digiline_receiver", "asphalt", "door" }
 function M.naturel(d)
 	if not d then return false end
 	local g = d.groups or {}
+	if (d.name or ""):find("^streets:") then return false end
 	if d.on_receive_fields or d.on_rightclick or d.on_metadata_inventory_put then return false end
 	for _, nom in ipairs(OUVRAGES) do if g[nom] then return false end end
 	return d.is_ground_content ~= false or (g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.flora or 0) > 0

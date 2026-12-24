@@ -56,12 +56,15 @@ end
 -- o = { depuis = { positions où poser le premier tronçon, ou tronçons déjà là }, deja = { [clé] = true : tronçons déjà
 --   là, gratuits }, but = function(p) -> vrai si un tronçon en p touche l'arrivée, libre = function(p) -> la case peut
 --   recevoir un tronçon de ce réseau, sol = function(p) -> quelque chose porte cette case, voisins = { … },
---   vers = position de l'arrivée (pour chercher dans la bonne direction), virage = ce que coûte un coude (moins de 2) }
+--   vers = position de l'arrivée (pour chercher dans la bonne direction), virage = ce que coûte un coude (moins de 2),
+--   longueur, cases, marge, marge_y : au lieu des limites ordinaires (un tube sous toute une ville) }
 -- Renvoie la liste des NOUVEAUX tronçons, du départ à l'arrivée (vide si un tronçon déjà là touche l'arrivée), ou nil,
 -- raison.
 function M.chemin(o)
 	local file, cout, avant, long, deja = tas(), {}, {}, {}, o.deja or {}
 	local vers = o.vers or o.depuis[1]
+	local longueur, cases = o.longueur or M.LONGUEUR_MAX, o.cases or CASES_MAX
+	local marge, marge_y = o.marge or MARGE, o.marge_y or MARGE_Y
 	local x0, x1, y0, y1, z0, z1 = vers.x, vers.x, vers.y, vers.y, vers.z, vers.z
 	for _, p in ipairs(o.depuis) do
 		x0, x1 = math.min(x0, p.x), math.max(x1, p.x)
@@ -71,8 +74,8 @@ function M.chemin(o)
 	local prix = {} -- ce que coûte un tronçon dans cette case, ou faux : examinée une fois
 	local function prix_de(p, k)
 		if prix[k] == nil then
-			local dedans = p.x >= x0 - MARGE and p.x <= x1 + MARGE and p.z >= z0 - MARGE and p.z <= z1 + MARGE
-				and p.y >= y0 - MARGE_Y and p.y <= y1 + MARGE_Y
+			local dedans = p.x >= x0 - marge and p.x <= x1 + marge and p.z >= z0 - marge and p.z <= z1 + marge
+				and p.y >= y0 - marge_y and p.y <= y1 + marge_y
 			prix[k] = dedans and o.libre(p) and (o.sol(p) and 1 or EN_L_AIR)
 		end
 		return prix[k]
@@ -106,8 +109,8 @@ function M.chemin(o)
 				end
 				return t
 			end
-			if vues > CASES_MAX then return nil, "aucun passage trouvé" end
-			if long[k] < M.LONGUEUR_MAX then
+			if vues > cases then return nil, "aucun passage trouvé" end
+			if long[k] < longueur then
 				for _, v in ipairs(o.voisins) do
 					local q = plus(p, v)
 					local kq = cle(q)

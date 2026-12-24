@@ -133,6 +133,8 @@ local function manque(bot, besoins)
 	return #t > 0 and table.concat(t, ", ") or nil
 end
 
+M.monde, M.manque = monde, manque
+
 local function orientable(nom)
 	local p = (core.registered_nodes[nom] or {}).paramtype2
 	return p == "facedir" or p == "4dir" or p == "wallmounted"
@@ -196,6 +198,8 @@ local function etapes_de(r)
 	end
 	return t
 end
+
+M.etapes_de = etapes_de
 
 -- Ce qui n'a pas voulu démarrer, pour la phrase de fin.
 local function a_lancer(t)

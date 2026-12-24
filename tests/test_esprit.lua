@@ -224,7 +224,8 @@ T.describe("esprit : prompt", function()
 			T.ok(#s < 12000, f.surnom .. " : prompt système de " .. #s .. " caractères")
 			-- Treuil doit découvrir l'anneau de vol seul (PLAN Q25) : rien ne l'évoque, pour personne.
 			local n = amebots.normaliser(s)
-			for _, mot in ipairs({ "anneau", "ring", "goops", "celeste" }) do T.not_contains(n, mot, f.surnom) end
+			for _, mot in ipairs({ "ring", "goops", "celeste" }) do T.not_contains(n, mot, f.surnom) end
+			T.eq(n:find("%f[%a]anneau"), nil, f.surnom .. " : l'anneau (mais un panneau solaire, oui)")
 		end
 	end)
 

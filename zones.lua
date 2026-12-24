@@ -21,14 +21,18 @@ M.TYPES = {
 	-- dans la zone de sa parcelle
 	ville = { cote = 128, hauteur = 160 },
 	base = { cote = 32, hauteur = 32 },
+	-- ouverte par `equiper_ville` le temps du travail (outils/equipements.lua) : elle ne permet que les cases de son
+	-- plan (z.cases), dans la ville finie autour d'elle
+	equipement = { cote = 128, hauteur = 96 },
 }
 -- Le type d'une zone découle des outils du bot (docs/OUTILS.md §10) ; la base commune est à tous.
 local OUTIL_DU_TYPE = { chantier = "terrasser", atelier = "poser_machine", mine = "creuser_galerie",
 	ferme = "amenager_champ", cueillette = "cueillir", telesiege = "tracer_telesiege",
-	couloir = "tracer_ligne", route = "tracer_route", aeroport = "amenager_aeroport", ville = "concevoir_ville" }
+	couloir = "tracer_ligne", route = "tracer_route", aeroport = "amenager_aeroport", ville = "concevoir_ville",
+	equipement = "equiper_ville" }
 -- Ne comptent pas dans le plafond de zones d'un bot : elles ont leurs propres limites.
 local HORS_COMPTE = { base = true, bois = true, telesiege = true, couloir = true, route = true, aeroport = true,
-	ville = true }
+	ville = true, equipement = true }
 M.PROTECTEURS = { "protector:protect", "protector:protect2", "protector:protect_hidden" }
 local FOND_DU_MONDE = -31000
 
@@ -91,6 +95,8 @@ M.sauver = sauver
 
 local function est_bot(nom) return amebots.fiches.par_nom[nom] ~= nil end
 
+function M.cle(p) return p.x .. "," .. p.y .. "," .. p.z end
+
 function M.zones() return M.donnees.zones end
 
 -- Zones (ouvertes) où ce bot peut travailler à cette position : la sienne, une où il est invité, la base.
@@ -98,11 +104,13 @@ function M.zones() return M.donnees.zones end
 -- Là où plusieurs se recouvrent (la gare d'une ville et le couloir de sa ligne, une mine sous des parcelles) : la plus
 -- récente, toujours la même. Une ville n'en est jamais une (SPEC §7.5).
 local RANG = { bois = 1, cueillette = 1, mine = 2, base = 3 }
+-- Une zone d'équipement n'existe qu'aux cases de son plan.
+local function au_plan(z, pos) return z.type ~= "equipement" or (z.cases or {})[M.cle(vector.round(pos))] == true end
 local function a_lui(z, bot) return z.bot == bot or z.type == "base" or (z.invites or {})[bot] == true end
 function M.zone_de_travail(bot, pos)
 	local choix
 	for _, z in pairs(M.donnees.zones) do
-		if z.type ~= "ville" and M.dedans(pos, z.p1, z.p2) and a_lui(z, bot) then
+		if z.type ~= "ville" and M.dedans(pos, z.p1, z.p2) and a_lui(z, bot) and au_plan(z, pos) then
 			local a, b = RANG[z.type] or 4, choix and (RANG[choix.type] or 4)
 			if not choix or a > b or a == b and z.id > choix.id then choix = z end
 		end
@@ -114,7 +122,7 @@ end
 -- n'en fait pas sortir ; les actions, elles, sont vérifiées en 3D par garde.lua).
 function M.dans_ses_zones_xz(bot, pos)
 	for _, z in pairs(M.donnees.zones) do
-		if z.type ~= "ville" and a_lui(z, bot) and pos.x >= z.p1.x and pos.x <= z.p2.x
+		if z.type ~= "ville" and z.type ~= "equipement" and a_lui(z, bot) and pos.x >= z.p1.x and pos.x <= z.p2.x
 				and pos.z >= z.p1.z and pos.z <= z.p2.z then
 			return true
 		end
@@ -138,7 +146,8 @@ end
 -- une : elle ne donne aucun droit, et y être invité ne doit pas enfermer un bot sans zone dans ses rues.
 function M.a_des_zones(bot)
 	for _, z in pairs(M.donnees.zones) do
-		if z.type ~= "ville" and (z.bot == bot or z.type == "base" or (z.invites or {})[bot]) then return true end
+		if z.type ~= "ville" and z.type ~= "equipement"
+				and (z.bot == bot or z.type == "base" or (z.invites or {})[bot]) then return true end
 	end
 	return false
 end
@@ -202,6 +211,9 @@ end
 -- Une zone déjà ouverte à cet endroit gêne-t-elle ? parcelle : la zone est celle d'une parcelle, dont le plan de la
 -- ville garantit la place (plans/ville.lua) ; seule une zone venue d'ailleurs peut encore la gêner.
 local function gene(bot, type, p1, p2, z, parcelle, par_admin)
+	if z.type == "equipement" then return nil end -- quelques cases, le temps d'un travail
+	-- dans la ville, et par-dessus une mine qui passe dessous ; le plan a vérifié chaque case
+	if type == "equipement" and (z.type == "ville" or z.parcelle or z.type == "mine") then return nil end
 	if type == "ville" then -- ses parcelles contourneront ce qui est déjà ouvert
 		return z.type == "ville" and S("il y a déjà une ville ici") or nil
 	end
