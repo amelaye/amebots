@@ -120,4 +120,20 @@ T.describe("journal d'annulation (docs/SPEC.md §10.4)", function()
 		contenu = { main = { pile(""), pile("") } }
 		T.eq(amebots.annulation.noter("AmeBot-Miner1", { x = 1, y = 2, z = 3 }, 1, "cycle").meta, nil)
 	end)
+
+	T.it("là où la carte dort, un bloc du bot reste le sien ; remplacé par un autre, il ne l'est plus (J10)", function()
+		T.env({ settings = REGLAGES })
+		local P, la, chargee = { x = 1, y = 2, z = 3 }, "default:dirt", true
+		core.get_node = function() return { name = chargee and la or "ignore", param2 = 0 } end
+		core.get_node_or_nil = function(pos) return chargee and core.get_node(pos) or nil end
+		core.load_area = function() chargee = true end
+		core.get_meta = function() return { to_table = function() return { fields = {}, inventory = {} } end } end
+		local e = amebots.annulation.noter("AmeBot-Miner1", P, 1, "placer")
+		la = "default:cobble"
+		amebots.annulation.completer("AmeBot-Miner1", e)
+		chargee = false
+		T.eq(amebots.annulation.pose_par("AmeBot-Miner1", P), e, "relu avant de juger")
+		la, chargee = "default:wood", false
+		T.eq(amebots.annulation.pose_par("AmeBot-Miner1", P), nil, "quelqu'un l'a changé")
+	end)
 end)

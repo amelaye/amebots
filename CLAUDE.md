@@ -26,13 +26,13 @@ pas) ; un bot n'en sort jamais (demi-tour à la frontière) (`docs/SPEC.md` §12
 remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
 test avant la production.
 
-État au 2026-12-23 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
+État au 2026-12-24 : **jalons J1 (outillage), J2 (comptes, corps, commandes, peaux), J3 (garde-fous, zones,
 actions, soupapes, déplacement, santé), J4 (Esprit : Ollama, file, décisions, prompt, journal), J5 (dialogue,
 autorité, langue, secret), J6 (Archi : plans, construction, conception générative), J6b (savoir et objets :
 unified_inventory, recettes, fabriquer, savoir des blocs, jeter), J7 (mineurs : mine, fonte, Digtron), J7b (Sillon :
 champs, bêtes, garde-manger, soins), J8 (commandes entre bots, livraisons, projets, rêverie et leçons, dons), J9
-(Inge : machines, installations, ascenseur), J9c (techage : vapeur, électricité, tubes, hydrogène) et J9b (Treuil :
-télésièges, objets portés et utilisés) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
+(Inge : machines, installations, ascenseur), J9c (techage : vapeur, électricité, tubes, hydrogène), J9b (Treuil :
+télésièges, objets portés et utilisés) et J10 (le Chef : lignes de train) faits**, ainsi que les émotions, les causeries et les relations entre bots (SPEC §6.7, §7.7, §7.8) ; le reste arrive jalon par jalon
 (`docs/PLAN.md`). Spécification : `docs/SPEC.md`. Contrat des outils des
 bots (ce que le modèle peut demander) : `docs/OUTILS.md`. Étapes, décisions, questions ouvertes : `docs/PLAN.md`.
 Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots : `bots/personas/`,

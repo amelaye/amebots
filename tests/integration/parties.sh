@@ -1,5 +1,5 @@
 #!/bin/sh
-# Test d'intégration en 10 parties, trois serveurs à la fois (chacun son monde et son faux Ollama) : les mêmes étapes que
+# Test d'intégration en 11 parties, trois serveurs à la fois (chacun son monde et son faux Ollama) : les mêmes étapes que
 # run.sh, bien plus vite. À préférer pendant le développement ; avant une livraison, `make itest` rejoue tout à la suite
 # sur un seul monde (enchaînement des chantiers, sac d'Archi au 4e chantier). Trois et pas dix : neuf serveurs d'un
 # coup ralentissaient le moteur au point de dépasser les délais des étapes (constaté le 2026-12-23).
@@ -9,7 +9,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT="$ROOT/tests/_tmp"
 mkdir -p "$OUT"
 echecs=0
-for vague in "1 2 3" "4 5 6" "7 8 9" "10"; do
+for vague in "1 2 3" "4 5 6" "7 8 9" "10 11"; do
 	pids=""
 	for n in $vague; do
 		AMEBOTS_ITEST_PARTIE=$n "$ROOT/tests/integration/run.sh" > "$OUT/itest_p$n.out" 2>&1 &
@@ -23,5 +23,5 @@ for vague in "1 2 3" "4 5 6" "7 8 9" "10"; do
 		cat "$OUT/itest_p$n.out"
 	done
 done
-if [ "$echecs" -eq 0 ]; then echo "PARTIES : OK (9/9)"; else echo "PARTIES : ÉCHEC ($echecs sur 9)"; fi
+if [ "$echecs" -eq 0 ]; then echo "PARTIES : OK (11/11)"; else echo "PARTIES : ÉCHEC ($echecs sur 11)"; fi
 exit "$echecs"

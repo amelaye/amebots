@@ -101,7 +101,10 @@ local function pousse(nom)
 	if (g.plant or 0) == 0 and (g.seed or 0) == 0 and (g.growing or 0) == 0 then return nil end
 	return (nom:gsub(":seed_", ":"):gsub("_%d+$", ""))
 end
+-- Là où la carte dort, on la relit d'abord : « ignore » passerait pour le bloc d'un autre (constaté le 2026-12-24 : le
+-- bout du quai endormi, le Chef se voyait refuser d'amener un train sur sa propre voie).
 local function encore(pos, nouveau)
+	if not core.get_node_or_nil(pos) then core.load_area(pos) end
 	local nom = core.get_node(pos).name
 	if machines.meme(nom, nouveau) then return true end
 	local terre = (core.registered_nodes[nouveau] or {}).soil

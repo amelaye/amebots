@@ -15,6 +15,8 @@ M.PONT_MAX = 8       -- du sol au ballast : plus haut, il ne pourrait pas monter
 M.EAU = 4            -- du dessus de l'eau au rail : deux cases libres pour les bateaux, le tablier, le rail
 M.PILE = 8           -- rails entre deux piles d'un pont
 M.VITESSES = { 4, 10 }
+M.CROISEMENT = 26    -- rails droits de la voie de croisement : le plus long train, et de quoi freiner
+M.ECART = 4          -- blocs entre elle et la voie principale
 local INFINI = math.huge
 
 -- Matériaux des ouvrages, par style.
@@ -140,6 +142,80 @@ function M.candidats(A, B, longueur_max)
 	return t, trop_long and "trop long" or "trop court"
 end
 
+-- Voie de croisement ------------------------------------------------------------------------------
+-- Une seconde voie, à gauche, sur un morceau droit de la ligne : deux trains s'y croisent. Ses deux aiguillages ne
+-- bougent jamais : un train qui arrive par le talon passe toujours (advtrains, conn_map), et par la pointe chaque sens
+-- a sa voie, tout droit à l'aller, par la voie de croisement au retour.
+local SAUT = 2 * M.ECART            -- rails de la voie principale le long d'une branche oblique
+local LONG = 2 * SAUT + M.CROISEMENT + 1
+
+local function voie_de_croisement(rails, de)
+	local r, cap = rails[de], (rails[de].a + 15) % 16
+	return parcourir(r.x + M.DIRS[cap][1], r.z + M.DIRS[cap][2], cap, { { droit = M.ECART - 1 }, { vers = 1, pas = 1 },
+		{ droit = M.CROISEMENT }, { vers = 1, pas = 1 }, { droit = M.ECART - 1 } })
+end
+
+-- Où la mettre : droit, à peu près plat, ni eau ni construction, au plus près du milieu. Renvoie { de, a (rangs des
+-- deux aiguillages), rails }, ou nil.
+function M.croisement(rails, monde)
+	local n, mieux = #rails, nil
+	for de = M.GARE + 4, n - M.GARE - 3 - LONG do
+		local ok = true
+		for i = de - 1, de + LONG + 1 do
+			ok = ok and rails[i].a == rails[i].b and rails[i].a == rails[de].a and rails[de].a % 4 == 0
+		end
+		local autre = ok and voie_de_croisement(rails, de)
+		local bas, haut = INFINI, -INFINI
+		local function voir(r)
+			local g, eau, bati = monde.sol(r.x, r.z)
+			if not g or eau or bati then ok = false else bas, haut = math.min(bas, g), math.max(haut, g) end
+		end
+		for i = de, ok and de + LONG or 0 do voir(rails[i]) end
+		for _, r in ipairs(ok and autre or {}) do voir(r) end
+		if ok and haut - bas <= 2 then
+			local note = math.abs(de + LONG / 2 - n / 2) + 12 * (haut - bas)
+			if not mieux or note < mieux.note then mieux = { note = note, de = de, a = de + LONG, rails = autre } end
+		end
+	end
+	return mieux
+end
+
+-- Les deux aiguillages : { i, nom, param2, etat }. L'état est celui qu'ils gardent.
+function M.aiguillages(plan)
+	local c = plan.evitement
+	if not c then return {} end
+	local cap = plan.rails[c.de].a
+	return { { i = c.de, nom = "advtrains:dtrack_swlst", param2 = (cap + 8) % 16 / 4, etat = "st" },
+		{ i = c.a, nom = "advtrains:dtrack_swrcr", param2 = cap / 4, etat = "cr" } }
+end
+
+-- Les tronçons où un seul train passe à la fois : { ["x,y,z"] = "depart" | "droite" | "evitement" | "arrivee" }. Près
+-- des aiguillages, les deux voies sont trop proches pour deux trains : ces rails-là comptent avec le bout de la ligne.
+function M.troncons(plan)
+	local t, c = {}, plan.evitement
+	local marge = 2 * (M.ECART - 1)
+	for i, r in ipairs(plan.rails) do
+		t[M.cle(r)] = i <= c.de + marge and "depart" or i >= c.a - marge and "arrivee" or "droite"
+	end
+	for i, r in ipairs(c.rails) do
+		t[M.cle(r)] = i < M.ECART - 1 and "depart" or i > #c.rails - M.ECART + 2 and "arrivee" or "evitement"
+	end
+	return t
+end
+
+-- Qui doit attendre ? trains : { { touche = { [tronçon] = vrai }, vers = tronçon où il va entrer, ou nil } }, dans un
+-- ordre fixe. Renvoie { [rang] = vrai } pour ceux qui attendent : le tronçon d'après est pris.
+function M.attentes(trains)
+	local pris, attend = {}, {}
+	for k, x in ipairs(trains) do for b in pairs(x.touche) do pris[b] = pris[b] or k end end
+	for k, x in ipairs(trains) do
+		if x.vers and not x.touche[x.vers] then
+			if pris[x.vers] and pris[x.vers] ~= k then attend[k] = true else pris[x.vers] = k end
+		end
+	end
+	return attend
+end
+
 -- Profil : à quelle hauteur passe chaque rail -----------------------------------------------------
 local function cout(s, y) -- s : { g (sol ou eau), eau }
 	if s.eau then
@@ -156,7 +232,8 @@ local PENTE = 1.5 -- une pente coûte un peu : la ligne ne tremble pas à chaque
 
 -- Donne à chaque rail son niveau y et sa pente (1 monte, -1 descend, rang 1 à 3). Le moins cher, de proche en proche.
 -- Renvoie le coût, ou nil, raison.
-function M.profil(rails, monde)
+-- croisement (facultatif) : aucune pente le long de cette voie, qui prend le niveau de la principale.
+function M.profil(rails, monde, croisement)
 	local n, sols = #rails, {}
 	local bas, haut = INFINI, -INFINI
 	for i, r in ipairs(rails) do
@@ -167,6 +244,7 @@ function M.profil(rails, monde)
 		bas, haut = math.min(bas, g + 1), math.max(haut, g + (eau and M.EAU or 1))
 	end
 	local function en_pente(i)
+		if croisement and i >= croisement.de - 1 and i <= croisement.a + 1 then return false end
 		return i > M.GARE and i <= n - M.GARE and rails[i].a == rails[i].b and rails[i].a % 4 == 0
 	end
 	local F, D = {}, {}
@@ -206,6 +284,9 @@ function M.profil(rails, monde)
 		end
 	end
 	for k, r in ipairs(rails) do r.g, r.eau = sols[k].g, sols[k].eau end
+	for _, r in ipairs(croisement and croisement.rails or {}) do
+		r.y, r.g, r.eau = rails[croisement.de].y, monde.sol(r.x, r.z)
+	end
 	return total + 0.05 * n
 end
 
@@ -254,11 +335,17 @@ local function genre(r)
 end
 
 -- Renvoie creuser { { i, x, z, y0, y1 } } et poser { { i, x, y, z, matériau } } ; ou nil, raison, { x, y, z, nom }.
-function M.ouvrages(rails, monde)
-	local creuser, poser = {}, {}
+-- Les rails du croisement comptent à la suite de ceux de la voie.
+function M.ouvrages(rails, monde, croisement)
+	local creuser, poser, tous = {}, {}, {}
 	for i, r in ipairs(rails) do
-		r.genre = genre(r)
+		tous[i], r.genre = r, genre(r)
 		if r.genre == "pont" and (i <= M.GARE or i > #rails - M.GARE) then return nil, "gare" end
+		if croisement and i >= croisement.de and i <= croisement.a and r.genre ~= "terre" then return nil, "croisement" end
+	end
+	for _, r in ipairs(croisement and croisement.rails or {}) do
+		tous[#tous + 1], r.genre = r, genre(r)
+		if r.genre ~= "terre" then return nil, "croisement" end
 	end
 	-- un bloc à poser ; un tronc ou une souche y est peut-être (le sol se lit sous les arbres) : il se creuse d'abord
 	local function porter(c, h, quoi)
@@ -270,9 +357,9 @@ function M.ouvrages(rails, monde)
 		end
 		poser[#poser + 1] = { c.i, c.x, h, c.z, quoi }
 	end
-	for _, c in ipairs(colonnes(rails)) do
+	for _, c in ipairs(colonnes(tous)) do
 		local non
-		local r = rails[c.i]
+		local r = tous[c.i]
 		local y, g, eau, bati = r.y, monde.sol(c.x, c.z)
 		if not g then return nil, "carte" end
 		if bati and g >= y - 2 then return nil, "bati", { x = c.x, y = g, z = c.z, nom = monde.lire(c.x, g, c.z) } end
@@ -307,6 +394,23 @@ function M.ouvrages(rails, monde)
 			for h = g + 1, y - 1 do non = non or porter(c, h, "remblai") end
 		end
 		if non then return nil, non, { x = c.x, y = y, z = c.z } end
+	end
+	-- aux deux bouts, le remblai descend en marches : sans elles, une gare perchée de deux blocs n'a aucun accès, ni pour
+	-- les voyageurs ni pour lui (constaté le 2026-12-24 : descendu poser son quai, il ne pouvait plus remonter)
+	for _, bout in ipairs({ 1, #rails }) do
+		local r = rails[bout]
+		local d, s = M.DIRS[r.a], bout == 1 and -1 or 1
+		for cote = -1, 1 do
+			for k = 2, M.COULOIR do
+				local c = { i = bout, x = r.x + s * k * d[1] + cote * d[2], z = r.z + s * k * d[2] + cote * d[1] }
+				local g, eau, bati = monde.sol(c.x, c.z)
+				if not g or eau or bati or g >= r.y - k or g < r.y - k - 2 then break end
+				for h = g + 1, r.y - k do
+					local non = porter(c, h, "remblai")
+					if non then return nil, non, { x = c.x, y = h, z = c.z } end
+				end
+			end
+		end
 	end
 	-- les piles : une tous les huit rails, du tablier au sol ; dans l'eau, jusqu'à sa surface
 	local depuis = 0
@@ -377,8 +481,9 @@ end
 
 -- Les gares, dans l'ordre : { nom, de, a (rails du quai), arrets = { { i, cap } } } ; un arrêt est le rail où un train
 -- qui arrive dans la direction cap commence à freiner. Le quai est toujours à droite de la ligne.
-function M.gares(rails, vitesse, passages)
+function M.gares(rails, vitesse, passages, croisement)
 	local n, f, t, prises = #rails, M.freinage(vitesse), {}, {}
+	for i = croisement and croisement.de or 1, croisement and croisement.a or 0 do prises[i] = true end
 	t[1] = { nom = "depart", de = M.QUAI[1], a = M.QUAI[2], arrets = { { i = 4 + f, cap = (rails[1].a + 8) % 16 } } }
 	for k = 1, passages or 0 do
 		local s = gare_de_passage(rails, k * n / (passages + 1), prises)
@@ -428,23 +533,47 @@ function M.quai(rails, gare, monde)
 end
 
 -- Plan complet d'un tracé dont le profil est fait. options : { vitesse, passages, style, nom(objet) -> son vrai nom sur
--- ce serveur (moreblocks renomme les dalles de minetest_game) }. Tout ce qui sera gardé.
+-- ce serveur (moreblocks renomme les dalles de minetest_game), croisement }. Tout ce qui sera gardé.
+-- plan.evitement : la voie de croisement, faite comme un plan ({ de, a, rails, creuser, poser }).
 function M.plan(rails, monde, options)
-	local creuser, poser, ou = M.ouvrages(rails, monde)
+	local croisement = options.croisement
+	local creuser, poser, ou = M.ouvrages(rails, monde, croisement)
 	if not creuser then return nil, poser, ou end
 	local style = M.STYLES[options.style] or M.STYLES.pierre
-	local plan = { rails = {}, creuser = creuser, poser = poser, vitesse = options.vitesse, style = options.style,
+	local plan = { rails = {}, creuser = {}, poser = {}, vitesse = options.vitesse, style = options.style,
 		ponts = 0, tunnels = 0, rampes = 0, besoins = {} }
-	plan.zones = M.zones(rails, creuser, poser)
-	plan.gares = M.gares(rails, options.vitesse, options.passages)
+	local autre = croisement and { de = croisement.de, a = croisement.a, rails = {}, creuser = {}, poser = {} }
 	local function besoin(nom) plan.besoins[nom] = (plan.besoins[nom] or 0) + 1 end
-	for i, r in ipairs(rails) do
+	-- à chacune des deux voies ses ouvrages, rangés d'après ses rails à elle
+	local function partager(liste, quoi)
+		for _, x in ipairs(liste) do
+			local a = x[1] > #rails and autre
+			if a then x[1] = x[1] - #rails end
+			table.insert((a or plan)[quoi], x)
+		end
+	end
+	partager(creuser, "creuser")
+	partager(poser, "poser")
+	plan.zones = M.zones(rails, plan.creuser, plan.poser)
+	for _, z in ipairs(autre and M.zones(croisement.rails, autre.creuser, autre.poser) or {}) do
+		plan.zones[#plan.zones + 1] = z
+	end
+	plan.gares = M.gares(rails, options.vitesse, options.passages, croisement)
+	local function garder(i, r, ici)
 		local nom, param2 = M.noeud(r)
-		plan.rails[i] = { x = r.x, y = r.y, z = r.z, a = r.a, b = r.b, nom = nom, param2 = param2, pente = r.pente }
+		ici[i] = { x = r.x, y = r.y, z = r.z, a = r.a, b = r.b, nom = nom, param2 = param2, pente = r.pente }
 		besoin(r.pente and M.POSEUR_PENTE or M.POSEUR)
+	end
+	for i, r in ipairs(rails) do
+		garder(i, r, plan.rails)
 		if r.genre == "pont" then plan.ponts = plan.ponts + 1 elseif r.genre == "tunnel" then
 			plan.tunnels = plan.tunnels + 1 end
 		if r.rang == 1 then plan.rampes = plan.rampes + 1 end
+	end
+	if autre then
+		for i, r in ipairs(croisement.rails) do garder(i, r, autre.rails) end
+		besoin(M.POSEUR) -- d'avance, pour changer un rail en aiguillage : l'ancien revient au sac
+		plan.evitement = autre
 	end
 	for _, p in ipairs(poser) do
 		p[5] = options.nom and options.nom(style[p[5]]) or style[p[5]]

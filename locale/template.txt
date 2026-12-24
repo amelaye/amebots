@@ -289,6 +289,7 @@ un train reste sur ce rail=
 le signal reste au rouge=
 ce rail ne se programme pas=
 le rail n'a pas gardé sa commande=
+l'autre train n'a pas quitté la gare de départ=
 la voie est coupée à la gare de départ=
 le train ne tient pas sur la voie=
 il y a des marchandises dans un wagon=

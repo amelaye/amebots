@@ -289,6 +289,7 @@ un train reste sur ce rail=a train is staying on that rail
 le signal reste au rouge=the signal stays red
 ce rail ne se programme pas=this rail cannot be programmed
 le rail n'a pas gardé sa commande=the rail did not keep its command
+l'autre train n'a pas quitté la gare de départ=the other train has not left the departure station
 la voie est coupée à la gare de départ=the track is broken at the departure station
 le train ne tient pas sur la voie=the train does not fit on the track
 il y a des marchandises dans un wagon=there is cargo in a wagon

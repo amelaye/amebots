@@ -101,6 +101,7 @@ local FAMILLES = {
 	{ "^(chair_lift:wheel_powered_rope)_active$", "%1" },
 	{ "^(advtrains:[%l_]*signal[%l_]*)_o[nf]+$", "%1" }, -- un signal au rouge ou au vert, une croix qui clignote (J10)
 	{ "^(advtrains:across)_o[nf]+$", "%1" },
+	{ "^(advtrains:dtrack_sw[lr])[sc][tr]$", "%1" }, -- un aiguillage, dans ses deux positions
 	{ "^(default:chest[%l_]*)_open$", "%1" },
 	{ "^(default:furnace)_active$", "%1" },
 }

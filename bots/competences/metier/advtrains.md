@@ -4,10 +4,10 @@ pour: le Chef
 quand: metier
 mots: train, rail, voie, gare, quai, signal, trace, ligne, atc, luaatc, wagon, locomotive
 mods: advtrains, advtrains_platform, linetrack, basic_trains, moretrains
-source: ../Awards/.audit_src/advtrains (code lu le 2026-12-23 : trackplacer.lua, atc.lua, trainlogic.lua, crafting.lua) ; lignes.lua, corps/voie.lua ; wiki regles:trains ; autorisation des tracés dans le territoire : administratrice, 2026-12-15 (Q14)
+source: ../Awards/.audit_src/advtrains (code lu le 2026-12-23 : trackplacer.lua, atc.lua, trainlogic.lua, crafting.lua) ; lignes.lua, corps/voie.lua ; aiguillages : track_reg_helper.lua, helpers.lua, lus le 2026-12-24 ; wiki regles:trains ; autorisation des tracés dans le territoire : administratrice, 2026-12-15 (Q14)
 ---
 Une ligne se fait dans l'ordre :
-1. tracer_ligne entre deux repères, à une soixantaine de blocs au moins : courbes, rampes, ponts et tunnels sont calculés, et on te dit le matériel. Refusé ? Choisis d'autres repères.
+1. tracer_ligne entre deux repères, à une soixantaine de blocs au moins : courbes, rampes, ponts et tunnels sont calculés, et on te dit le matériel. trains 2, sur cent rails au moins : deux trains, qui se croisent au milieu. Refusé ? Choisis d'autres repères.
 2. poser_voie, plusieurs fois, 64 rails par appel, jusqu'au bout. Il te faut une pioche et une pelle.
 3. Aux deux bouts (poser_element) : quai, heurtoir, rail_atc ; puis programmer_atc.
 4. mettre_en_service : une locomotive et des voitures de ton sac. Le train part seul quand les deux bouts savent l'arrêter.

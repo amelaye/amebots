@@ -132,6 +132,125 @@ T.describe("lignes de train : tracé (J10)", function()
 		T.ok(plan.besoins["stairs:slab_stonebrick"] > 40)
 	end)
 
+	T.it("une gare perchée : des marches derrière la voie, on y monte du sol, un bloc à la fois", function()
+		for _, sens in ipairs({ 1, -1 }) do
+			-- un étang juste après la gare : la voie est déjà haute au départ (scénario ligne_entre_bases)
+			local m = monde(function(x) x = x * sens; if x >= 28 and x <= 31 then return 8, true end return 8 end)
+			local plan = meilleur({ x = 0, z = 0 }, { x = 80 * sens, z = 0 }, m)
+			roule(plan)
+			dans_les_zones(plan)
+			local r, haut = plan.rails[1], {}
+			T.ok(r.y - 1 - 8 == 2, "la gare est à deux blocs du sol : " .. r.y)
+			for _, p in ipairs(plan.poser) do haut[p[2] .. "," .. p[4]] = math.max(haut[p[2] .. "," .. p[4]] or 8, p[3]) end
+			for cote = -1, 1 do
+				local avant = r.y - 1
+				for k = 1, 4 do
+					local ici = haut[-k * sens .. "," .. cote] or 8
+					T.ok(avant - ici <= 1, ("marche %d, côté %d : de %d à %d"):format(k, cote, avant, ici))
+					avant = ici
+				end
+				T.eq(avant, 8, "jusqu'au sol")
+			end
+		end
+	end)
+
+	local function a_deux(a, b, m)
+		for _, rails in ipairs(L.candidats(a, b, 240)) do
+			local c = L.croisement(rails, m)
+			if c and L.profil(rails, m, c) then
+				return T.ok(L.plan(rails, m, { vitesse = 8, passages = 0, style = "pierre", croisement = c }))
+			end
+		end
+	end
+
+	T.it("voie de croisement : raccordée aux deux bouts, dans les quatre directions, sans toucher l'autre voie", function()
+		local relief = function(x, z) return (x + z) % 97 == 0 and 9 or 8 end
+		for _, b in ipairs({ { 120, 0 }, { -120, 0 }, { 0, 120 }, { 3, -130 } }) do
+			local plan = T.ok(a_deux({ x = 0, z = 0 }, { x = b[1], z = b[2] }, monde(relief)))
+			local c, voie, trois = plan.evitement, {}, { swlst = { 0, 8, 7 }, swrcr = { 0, 8, 9 } }
+			roule(plan)
+			roule(c)
+			dans_les_zones(plan)
+			dans_les_zones({ rails = c.rails, poser = c.poser, creuser = c.creuser, zones = plan.zones })
+			for _, r in ipairs(plan.rails) do voie[r.x .. "," .. r.z] = true end
+			for i, r in ipairs(c.rails) do
+				T.eq(r.y, plan.rails[c.de].y, "même niveau")
+				T.ok(not voie[r.x .. "," .. r.z], "rail " .. i .. " sur l'autre voie")
+			end
+			-- la branche de chaque aiguillage donne sur le bout de la voie de croisement
+			for k, a in ipairs(L.aiguillages(plan)) do
+				local r, x = plan.rails[a.i], c.rails[k == 1 and 1 or #c.rails]
+				local la = trois[a.nom:match("sw%w+$")]
+				local d = L.DIRS[(la[3] + 4 * a.param2) % 16]
+				T.eq(r.x + d[1], x.x)
+				T.eq(r.z + d[2], x.z)
+				local face = false
+				for _, q in ipairs(connexions(x.nom, x.param2)) do
+					face = face or q.c == (la[3] + 4 * a.param2 + 8) % 16
+				end
+				T.ok(face, "aiguillage " .. k .. " raccordé")
+				-- la pointe est tournée vers le bout de la ligne
+				local dehors = L.DIRS[4 * a.param2 % 16]
+				local bout = plan.rails[a.i + (k == 1 and -1 or 1)]
+				T.eq(r.x + dehors[1], bout.x)
+				T.eq(r.z + dehors[2], bout.z)
+			end
+		end
+	end)
+
+	T.it("voie de croisement : ni en courbe, ni sur l'eau, ni sur une ligne trop courte", function()
+		T.eq(a_deux({ x = 0, z = 0 }, { x = 80, z = 0 }, monde()), nil)
+		T.eq(a_deux({ x = 0, z = 0 }, { x = 120, z = 0 }, monde(function(x) return 8, x > 40 and x < 80 end)), nil)
+		T.ok(a_deux({ x = 0, z = 0 }, { x = 160, z = 0 }, monde(function(x) return 8, x > 30 and x < 50 end)))
+	end)
+
+	T.it("deux trains : jamais deux sur un tronçon, et ils finissent toujours par passer", function()
+		-- un petit train de papier : tronçons dans l'ordre de sa route, long de deux cases, une case par tour
+		local plan = T.ok(a_deux({ x = 0, z = 0 }, { x = 120, z = 0 }, monde()))
+		local ou, c = L.troncons(plan), plan.evitement
+		local aller, retour = {}, {}
+		for i, r in ipairs(plan.rails) do aller[i] = L.cle(r) end
+		for i = #plan.rails, c.a, -1 do retour[#retour + 1] = L.cle(plan.rails[i]) end
+		for i = #c.rails, 1, -1 do retour[#retour + 1] = L.cle(c.rails[i]) end
+		for i = c.de, 1, -1 do retour[#retour + 1] = L.cle(plan.rails[i]) end
+		for _, avance in ipairs({ 0, 7, 25, 40, 70, 100, 125, 160 }) do
+			local LONGUEUR = 20
+			local trains = { { route = aller, i = LONGUEUR + 1, voyages = 0 } }
+			for tour = 1, 1500 do
+				if tour > avance and not trains[2] then
+					local libre = true
+					for k = trains[1].i - LONGUEUR, trains[1].i + 6 do
+						local b = ou[trains[1].route[k]]
+						if b == "depart" or b == "droite" then libre = false end
+					end
+					if libre then trains[2] = { route = aller, i = LONGUEUR + 1, voyages = 0 } end
+				end
+				local vus, liste = {}, {}
+				for k, t in ipairs(trains) do
+					local x = { touche = {} }
+					for j = t.i - LONGUEUR, t.i do x.touche[ou[t.route[j]]] = true end
+					for b in pairs(x.touche) do
+						T.ok(not vus[b], ("avance %d, tour %d : deux trains sur « %s »"):format(avance, tour, b))
+						vus[b] = true
+					end
+					for j = t.i + 1, math.min(#t.route, t.i + 6) do
+						if ou[t.route[j]] ~= ou[t.route[t.i]] then x.vers = ou[t.route[j]] break end
+					end
+					liste[k] = x
+				end
+				local attend = L.attentes(liste)
+				for k, t in ipairs(trains) do
+					if t.i == #t.route then
+						t.route, t.i, t.voyages = t.route == aller and retour or aller, LONGUEUR + 1, t.voyages + 1
+					elseif not attend[k] then t.i = t.i + 1 end
+				end
+			end
+			T.ok(trains[2], "le second train est parti")
+			T.ok(trains[1].voyages >= 6 and trains[2].voyages >= 6, "les deux avancent : " .. trains[1].voyages .. " et "
+				.. trains[2].voyages)
+		end
+	end)
+
 	T.it("une montagne : un tunnel de trois de large, le toit reste en place", function()
 		local m = monde(function(x) return x >= 45 and x <= 75 and 40 or 8 end)
 		local plan = meilleur({ x = 0, z = 0 }, { x = 120, z = 0 }, m)
@@ -301,6 +420,40 @@ T.describe("garde-fous des rails et des trains (J10)", function()
 		T.eq(poser(INGE, "advtrains:dtrack_placer", rail), false)
 	end)
 
+	T.it("où se tenir : un court chemin d'abord, le plus petit détour sinon ; un bloc facultatif n'en vaut pas la peine",
+			function()
+		env_rails()
+		zone(CHEF, "couloir")
+		local rails = {}
+		for x = 1, 20 do rails[x] = { x = x, y = 9, z = 5, a = 4, b = 4 } end
+		local l = amebots.voie.noter(CHEF, "Essai", { rails = rails, gares = {} }, {})
+		amebots.presence.entite.objet = function() return { get_pos = function() return { x = 10, y = 9, z = 8 } end } end
+		amebots.deplacement.libre = function(p) return p.y >= 9 end
+		local pas
+		amebots.deplacement.chemin = function(_, _, but)
+			local n, t = pas(but), {}
+			for i = 1, n or 0 do t[i] = but end
+			return n and t or nil
+		end
+		local function chercher(facultatif)
+			local e = amebots.voie.sur_la_voie(l, 14, { pos = { x = 14, y = 9, z = 3 }, facultatif = facultatif })
+			for _ = 1, 10 do
+				local p, _, encore = e.poste(CHEF, e)
+				if p or not encore or e.saute then return p, e end
+			end
+		end
+		pas = function() return 5 end
+		T.ok(chercher(), "tout près")
+		local n = 70
+		pas = function() n = n - 1; return n end
+		T.ok(chercher(), "que des détours : il en prend un")
+		T.eq(n, 64, "le plus court des six essayés")
+		local p, e = chercher(true)
+		T.ok(not p and e.saute, "une pile de pont : il s'en passe")
+		pas = function() return nil end
+		T.eq(chercher(), nil, "aucun chemin : aucune place")
+	end)
+
 	T.it("un train : le sien, sur sa voie ; jamais celui d'un humain, même avec train_admin", function()
 		local env = env_rails()
 		env.privs_test[CHEF].train_admin = true
@@ -309,6 +462,8 @@ T.describe("garde-fous des rails et des trains (J10)", function()
 			seatp = { "alice" } } }, get_train_at_pos = function() return occupe end }
 		zone(CHEF, "couloir")
 		amebots.annulation.pose_par = function() return {} end
+		local plan = {}
+		amebots.voie.plan = function() return plan end
 		local l = { bot = CHEF, trains = {} }
 		local function essai(bot, op, t) return amebots.garde.verifier_train(bot, op, t) end
 		T.eq(essai(CHEF, "creer", { ligne = l, cases = { P } }), true)
@@ -327,6 +482,13 @@ T.describe("garde-fous des rails et des trains (J10)", function()
 		occupe = "123456"
 		T.eq(essai(CHEF, "creer", { ligne = l, cases = { P } }), false, "un train est déjà là")
 		occupe = nil
+		l.trains = { { wagons = {} } }
+		T.eq(essai(CHEF, "creer", { ligne = l, cases = { P } }), false, "un seul train sans voie de croisement")
+		plan.evitement = {}
+		T.eq(essai(CHEF, "creer", { ligne = l, cases = { P } }), true, "deux avec")
+		l.trains[2] = { wagons = {} }
+		T.eq(essai(CHEF, "creer", { ligne = l, cases = { P } }), false, "jamais trois")
+		l.trains = {}
 		amebots.annulation.pose_par = function() return nil end
 		T.eq(essai(CHEF, "creer", { ligne = l, cases = { P } }), false, "la voie d'un autre")
 		env.privs_test[CHEF].train_operator = nil

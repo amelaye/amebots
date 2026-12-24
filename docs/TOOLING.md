@@ -133,6 +133,9 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   ATC et LuaATC, train qui va et revient, freinage devant quelqu'un, arrêt avec le Chef, annulation complète. Le débit de
   blocs y est relevé (40 par seconde) pour que la voie ne prenne pas toute la partie. Rendu :
   `tests/_tmp/itest_p10/ligne_j10.png`.
+- **Partie 11** (J10) : une ligne de 141 rails à deux trains (territoire allongé) : voie de croisement et ses aiguillages,
+  deux vrais trains surveillés à chaque pas du serveur (jamais deux sur un tronçon), aiguillage basculé par un passant,
+  annulation. Rendu : `tests/_tmp/itest_p11/croisement_j10.png`.
 - **Mise au point** : `AMEBOTS_ITEST_COPIE=1` à `4` joue plusieurs fois la même partie en même temps, chacune avec d'autres
   étapes (`AMEBOTS_ITEST_SEUL`), son dossier (`_c1`…) et ses ports.
 - **Autotest du faux Ollama** (`tests/fake_ollama_check.py`, J1) : requêtes conformes et non conformes, mots
@@ -151,7 +154,7 @@ lecture de `../chester` et `../Awards` ; confirmation pour `ssh`/`scp`/`rsync`, 
   connecté pendant une heure simulée : travail, soupapes, incidents en attente), `vapeur` (J9c, écrit : Luffy0805 demande du gravier, Inge conçoit, monte et fait tourner un broyeur à vapeur), `eclairage_auto` (J9, écrit : Luffy0805 demande à Inge d'éclairer son atelier la nuit ;
   il conçoit, voit ce qui lui manque, le fabrique, monte ; lampes allumées la nuit, éteintes le jour ; troisième générateur
   refusé par le plafond de la zone ; champs `atelier` et `machines` du scénario),
-  `ligne_entre_bases` (J10, écrit : Luffy0805 demande au Chef de relier deux gares à quatre-vingts blocs, un étang et un
+  `ligne_entre_bases` (J10, réussi le 2026-12-24, environ 6 min : Luffy0805 demande au Chef de relier deux gares à quatre-vingts blocs, un étang et un
   plateau entre elles ; tracé, voie, quais, heurtoirs, rails ATC, train à vapeur qui va et revient tout seul ; champ `rail`
   du scénario), `ferme` (J7b, écrit : graines → champ → pain au garde-manger ; deux brebis sauvages apprivoisées, clôturées, ramenées →
   un agneau ; la vache d'alice jamais touchée. Des brebis, pas des vaches : sans vrai joueur, mobs_redo ne fait naître

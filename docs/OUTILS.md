@@ -307,11 +307,11 @@ seulement si advtrains est là. `endroit` : `depart`, `arrivee`, `gare1`, `gare2
 
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `tracer_ligne` | `depart`, `arrivee` (lieux), `nom`, `vitesse` 4–10 (défaut 8), `gares` 0–2 en route, `style` des ouvrages (pierre, bois) | essaie tous les tracés simples (droit, en S, en angle, en zigzag), garde le moins coûteux au vu du relief, avec ses rampes, ponts et tunnels ; ouvre son **couloir** (largeur 7) ; dit le matériel et ce qui manque ; repères `ligne:<n>:depart`, `ligne:<n>:arrivee`… ; une gare qui tomberait à la base ou chez un collègue se met au bord de la zone | aucun bloc touché ; chaque zone passe tous les contrôles ; ≤ `amebots_max_lignes` et `amebots_ligne_longueur_max` rails ; sans validation dans le territoire (Q14) |
+| `tracer_ligne` | `depart`, `arrivee` (lieux), `nom`, `vitesse` 4–10 (défaut 8), `gares` 0–2 en route, `trains` 1–2 (2 : avec une voie de croisement), `style` des ouvrages (pierre, bois) | essaie tous les tracés simples (droit, en S, en angle, en zigzag), garde le moins coûteux au vu du relief, avec ses rampes, ponts et tunnels ; ouvre son **couloir** (largeur 7) ; dit le matériel et ce qui manque ; repères `ligne:<n>:depart`, `ligne:<n>:arrivee`… ; une gare qui tomberait à la base ou chez un collègue se met au bord de la zone | aucun bloc touché ; chaque zone passe tous les contrôles ; ≤ `amebots_max_lignes` et `amebots_ligne_longueur_max` rails ; sans validation dans le territoire (Q14) |
 | `poser_voie` | `ligne`, `de_pk`, `a_pk` (facultatifs : sinon la suite) | creuse, remblaie, pose tabliers, ballast, rails et piles, debout sur la voie déjà posée ; reprend où il s'était arrêté | dans le couloir ; ≤ 64 rails par appel ; tout le matériel d'abord ; jamais plus loin que la voie déjà posée ; vrai outil, vrai temps pour creuser |
 | `poser_element` | `ligne`, `type` (heurtoir, quai, rail_atc, rail_luaatc, signal, passage_niveau), `endroit` ou `pk` | équipe une gare : l'emplacement et le sens sont calculés ; un rail ATC remplace le rail ordinaire ; un signal passe au vert ; une croix de passage à niveau, au pk voulu | voie d'un seul tenant ; aucun train n'arrive sur le rail remplacé |
 | `retirer_element` | `ligne`, `type` (les mêmes, sauf quai ; ou `train`), `endroit`, `pk` | reprend **son** élément, et referme la voie ; `train` : le train au sac | à lui seulement ; pas un rail sous un train en service ; train vide de voyageurs et de marchandises |
-| `mettre_en_service` | `ligne`, `locomotive`, `voiture` (objets de son sac), `voitures` 0–6 | un train à quai, au départ, à son nom ; il part dès que les deux bouts de la ligne savent l'arrêter | un train par ligne, `amebots_max_trains` en tout ; voie à lui et libre ; pas plus long que le quai |
+| `mettre_en_service` | `ligne`, `locomotive`, `voiture` (objets de son sac), `voitures` 0–6 | un train à quai, au départ, à son nom ; il part dès que les deux bouts de la ligne savent l'arrêter | un train par ligne, deux avec une voie de croisement (le second attend que la gare soit libre), `amebots_max_trains` en tout ; voie à lui et libre ; pas plus long que le quai |
 | `programmer_atc` | `ligne`, `endroit`, `commande` (≤ 60 car. ; vide : celle d'une gare ordinaire) | ce que fait le train qui **arrive** ; le train en attente part si tout est prêt | commande lue mot à mot : S, B, W, D (≤ 120), OL, OR, OC, R ; ni condition, ni couplage, ni expulsion ; au bout de la ligne, arrêt et demi-tour obligatoires ; portes à l'arrêt seulement, du côté du quai ; vitesse de la ligne au plus |
 | `programmer_luaatc` | `ligne`, `endroit`, `modele` (terminus, passage), `annonce` ≤ 40 car., `attente` 3–120 s | programme un rail LuaATC **depuis `modeles/luaatc.lua`** : arrêt, annonce aux voyageurs, portes, départ | jamais de code libre ; annonce réduite à du texte et passée au filtre « jamais humain » ; privilège `atlatc` vérifié à l'usage |
 | `inspecter_ligne` | `ligne` | voie d'un seul tenant ou pk où elle s'arrête, quais, arrêts, train (pk, vitesse, retenu), arrivées en gare | aucun bloc touché |
@@ -327,7 +327,15 @@ seulement si advtrains est là. `endroit` : `depart`, `arrivee`, `gare1`, `gare2
   en pause, arrêté ou en quarantaine : ses trains s'arrêtent aussi. Rien de tout cela ne passe par le modèle.
 - Démonter une ligne posée : par l'administratrice (`/amebots annuler_chantier` sur ses zones, ou `/amebots annuler`) ; le
   train rentre au sac, advtrains oublie les rails. Un simple tracé s'abandonne avec `fermer_zone`.
-- Pas d'aiguillage au J10 : une ligne porte un seul train, qui fait la navette ; rien ne s'en servirait encore.
+- **Gare perchée** : une gare peut se trouver jusqu'à deux blocs au-dessus du sol (la voie s'élève avant un pont). Le remblai
+  descend alors en marches derrière chaque bout de la ligne, pour les voyageurs et pour le Chef ; elles comptent dans le
+  matériel de `poser_voie`. Une gare **en route** perchée n'a pas de marches.
+- **Deux trains** (`trains: 2`) : une voie de croisement au milieu de la ligne, entre deux aiguillages (sur un morceau droit
+  et à peu près plat : la ligne fait une centaine de rails au moins). `poser_voie` la pose après la voie principale. Les
+  aiguillages ne bougent jamais : à l'aller tout droit, au retour par la voie de croisement ; par le talon, un train
+  d'advtrains passe toujours. Un tronçon (départ, chacune des deux voies, arrivée) ne porte qu'un train : la veille retient
+  l'autre jusqu'à ce que la place soit libre, sans le modèle. Un aiguillage basculé par un passant est remis en place.
+- Pas d'embranchement entre deux lignes : chaque ligne reste indépendante.
 
 ## 8. Pioche et Galène — AmeBot-Miner1, AmeBot-Miner2 (mineurs)
 

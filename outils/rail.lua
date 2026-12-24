@@ -62,6 +62,8 @@ end
 -- Tracer ------------------------------------------------------------------------------------------
 local RAISONS = { relief = "le relief ne laisse passer aucun rail", carte = "la carte n'est pas prête là-bas",
 	bati = "il y a déjà une construction ou une voie sur le passage", eau = "de l'eau borde la voie de trop près",
+	croisement = "pas la place d'une voie de croisement : il lui faut une cinquantaine de rails droits, sur un sol à peu "
+		.. "près plat, entre les deux gares ; ou trace pour un seul train",
 	gare = "une gare tomberait au-dessus de l'eau ou d'un ravin",
 	["trop court"] = "trop court : il faut une soixantaine de blocs entre deux gares, ou plus d'écart",
 	["trop long"] = "trop long pour une seule ligne" }
@@ -101,15 +103,19 @@ local function etape_tracer(bot, t, e)
 		local r = rails[e.k]
 		if r then -- la carte d'abord, le long du tracé
 			local y = math.floor((e.a.y + e.b.y) / 2)
-			local quoi = amebots.presence.carte.generer(t, { x = r.x - 4, y = y - 24, z = r.z - 4 },
-				{ x = r.x + 4, y = y + 24, z = r.z + 4 })
+			local large = e.deux and plans.ECART + 4 or 4
+			local quoi = amebots.presence.carte.generer(t, { x = r.x - large, y = y - 24, z = r.z - large },
+				{ x = r.x + large, y = y + 24, z = r.z + large })
 			if quoi == "attendre" then return "patienter" end
 			if quoi == "absente" then return "arret", RAISONS.carte end
 			e.k = e.k < #rails and math.min(#rails, e.k + 8) or #rails + 1
 			return "patienter"
 		end
-		local prix, raison = plans.profil(rails, e.monde)
-		if prix then e.bons[#e.bons + 1] = { rails = rails, prix = prix, rang = e.i }
+		local croisement = e.deux and plans.croisement(rails, e.monde)
+		local prix, raison
+		if e.deux and not croisement then raison = "croisement"
+		else prix, raison = plans.profil(rails, e.monde, croisement or nil) end
+		if prix then e.bons[#e.bons + 1] = { rails = rails, prix = prix, rang = e.i, croisement = croisement or nil }
 		else e.raison = RAISONS[raison] or raison end
 		e.i, e.k = e.i + 1, 1
 		if not e.candidats[e.i] then
@@ -122,6 +128,7 @@ local function etape_tracer(bot, t, e)
 	end
 	local choix = table.remove(e.bons, 1)
 	if not choix then return "arret", RAISONS[e.raison] or e.raison end
+	e.options.croisement = choix.croisement
 	local plan, raison = plans.plan(choix.rails, e.monde, e.options)
 	if not plan then
 		e.raison = RAISONS[raison] or raison
@@ -145,6 +152,9 @@ local function resume(bot, l, remarques)
 	local plan = voie.plan(l)
 	local t = { ("ligne n° %d « %s » tracée : %d rails, %d rampe(s)"):format(l.id, l.nom, #plan.rails, plan.rampes) }
 	if plan.ponts > 0 then t[#t + 1] = ("%d rails sur un pont"):format(plan.ponts) end
+	if plan.evitement then
+		t[#t + 1] = ("voie de croisement du pk %d au pk %d, pour deux trains"):format(plan.evitement.de, plan.evitement.a)
+	end
 	if plan.tunnels > 0 then t[#t + 1] = ("%d en tunnel"):format(plan.tunnels) end
 	local gares = {}
 	for i, g in ipairs(plan.gares) do gares[i] = voie.repere(l, ":" .. g.nom) end
@@ -209,8 +219,10 @@ M.defs = {
 	tracer_ligne = {
 		args = { depart = LIEU, arrivee = LIEU, nom = { type = "string", max = 40, requis = true },
 			vitesse = { type = "number", min = plans.VITESSES[1], max = plans.VITESSES[2] },
-			gares = { type = "number", min = 0, max = 2 }, style = { type = "enum", valeurs = { "pierre", "bois" } } },
-		ligne = "tracer_ligne(depart, arrivee, nom, vitesse 4–10, gares 0–2 en route, style) — étudier, ouvrir le couloir",
+			gares = { type = "number", min = 0, max = 2 }, trains = { type = "number", min = 1, max = 2 },
+			style = { type = "enum", valeurs = { "pierre", "bois" } } },
+		ligne = "tracer_ligne(depart, arrivee, nom, vitesse 4–10, gares 0–2 en route, trains 1–2 (2 : ils se croisent), "
+			.. "style) — étudier, ouvrir le couloir",
 		executer = function(bot, args, fini)
 			local n = #voie.lignes(bot)
 			if n >= amebots.cfg.max_lignes then return refus(("déjà %d ligne(s) à toi : c'est le maximum"):format(n)) end
@@ -219,6 +231,7 @@ M.defs = {
 			local p, raison = preparer(bot, args)
 			if not p then return refus(raison) end
 			lancer(bot, "tracer_ligne", { { op = "tracer", pos = p.a, a = p.a, b = p.b, nom = nom, faire = etape_tracer,
+				deux = (args.trains or 1) >= 2,
 				options = { vitesse = math.floor(args.vitesse or 8), passages = math.floor(args.gares or 0),
 					style = args.style or "pierre", nom = function(o) return core.registered_aliases[o] or o end } } }, fini,
 				function(t) return resume(bot, t.ligne, p.remarques) end)
@@ -237,8 +250,17 @@ M.defs = {
 			local posee = voie.suivre(l)
 			local de = math.floor(args.de_pk or posee + 1)
 			if not args.de_pk and posee >= n then
-				voie.verifier(l)
-				return fait("la voie est posée d'un bout à l'autre")
+				local _, trou = voie.verifier(l)
+				if not trou then return fait("la voie est posée d'un bout à l'autre") end
+				local etapes, besoins = voie.etapes_croisement(l)
+				local absent = manque(bot, besoins)
+				if absent then return refus("pour la voie de croisement, il te manque " .. absent) end
+				lancer(bot, "poser_voie", etapes, fini, function()
+					local _, reste = voie.verifier(l)
+					return reste and "la voie de croisement n'est pas finie : poser_voie encore"
+						or "voie de croisement et aiguillages en place ; restent les gares (poser_element)"
+				end)
+				return tache("tu poses la voie de croisement et ses deux aiguillages")
 			end
 			local a = math.min(n, math.floor(args.a_pk or de + RAILS_MAX - 1), de + RAILS_MAX - 1)
 			if de > n or a < de then return refus(("cette ligne va du pk 1 au pk %d"):format(n)) end
@@ -251,6 +273,10 @@ M.defs = {
 			lancer(bot, "poser_voie", etapes, fini, function(t)
 				local fin, manquant = voie.verifier(l)
 				local reste = t.manques and " ; des piles de pont restent hors de ta portée" or ""
+				if fin >= n and manquant then
+					return ("la voie est posée d'un bout à l'autre, %d rails%s ; reste la voie de croisement (poser_voie)")
+						:format(n, reste)
+				end
 				if not manquant then
 					amebots.esprit.memoire.ajouter(bot, ("J'ai posé toute la voie de la ligne « %s »."):format(l.nom))
 					return ("la voie est posée d'un bout à l'autre, %d rails%s ; restent les gares (poser_element)"):format(n,
@@ -360,7 +386,10 @@ M.defs = {
 			if not l then return refus(raison) end
 			local ok, non = voie_posee(l)
 			if not ok then return refus(non) end
-			if #l.trains > 0 then return refus("cette ligne a déjà son train") end
+			local croisement = voie.plan(l).evitement
+			if #l.trains >= (croisement and 2 or 1) then
+				return refus(croisement and "cette ligne a déjà ses deux trains" or "cette ligne a déjà son train")
+			end
 			local sac = amebots.actions.inventaire.get(bot):get_list("main")
 			local loco, r = communs.dans_le_sac(sac, args.locomotive)
 			if not loco then return refus(r) end
@@ -462,10 +491,14 @@ M.defs = {
 			local l, raison = voie.ligne(bot, args.ligne)
 			if not l then return refus(raison) end
 			local plan = voie.plan(l)
-			local n, manquant = voie.verifier(l)
+			local n = voie.verifier(l)
 			local t = { ("ligne n° %d « %s »"):format(l.id, l.nom) }
-			t[2] = manquant and ("voie posée jusqu'au pk %d sur %d"):format(n, #plan.rails)
+			t[2] = n < #plan.rails and ("voie posée jusqu'au pk %d sur %d"):format(n, #plan.rails)
 				or ("voie d'un seul tenant, %d rails"):format(n)
+			if plan.evitement then
+				t[#t + 1] = voie.manque_croisement(l) and "voie de croisement à finir (poser_voie)"
+					or "voie de croisement en place, pour deux trains"
+			end
 			for _, g in ipairs(plan.gares) do
 				local quai = plans.a_cote(plan.rails[g.de], 2)
 				t[#t + 1] = ("%s : %s, %s"):format(g.nom, voie.en_place(quai, plans.BORDURE) and "quai" or "pas de quai",
@@ -478,7 +511,8 @@ M.defs = {
 				else
 					local i = voie.rang_du_train(l, train)
 					t[#t + 1] = ("train de %d véhicule(s), pk %s, %s"):format(#f.wagons, i or "?", f.retenu
-						and (f.retenu.pourquoi == "voie" and "arrêté : quelqu'un sur la voie" or "arrêté")
+						and (f.retenu.pourquoi == "voie" and "arrêté : quelqu'un sur la voie"
+							or f.retenu.pourquoi == "croisement" and "attend l'autre train" or "arrêté")
 						or train.velocity > 0 and ("%.1f blocs/s"):format(train.velocity)
 						or f.parti and "à l'arrêt en gare" or "attend son premier départ")
 				end

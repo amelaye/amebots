@@ -468,6 +468,33 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		T.eq(#recus, 5, "quatre travaux courts, puis la décision d'attendre")
 	end)
 
+	T.it("équiper une gare : cinq poser_element différents ne sont pas une boucle, le même répété si (J10)", function()
+		local function element(genre, endroit) return decision("poser_element", { type = genre, endroit = endroit }) end
+		local function poser_court(env)
+			local vraies = amebots.esprit.outils
+			amebots.esprit.outils = function(f)
+				local o = vraies(f)
+				o.defs.poser_element = { ligne = "poser_element", args = { type = { type = "string", max = 20 },
+					endroit = { type = "string", max = 20 } }, executer = function(_, _, fini)
+					core.after(0.5, function() fini(true) end)
+					return { ok = true, resume = "commencé", duree = "tache" }
+				end }
+				return o
+			end
+			amebots.esprit.declencher(PIOCHE, 3, "x")
+			env:step(20)
+			return #env:logs_matching("tâches trop courtes de suite", "action")
+		end
+		local env, recus = pret({ element("quai", "depart"), element("quai", "arrivee"), element("heurtoir", "arrivee"),
+			element("heurtoir", "depart"), element("rail_atc", "depart"), decision("attendre", { secondes = 60 }) },
+			{ amebots_max_appels_minute = "60" })
+		T.eq(poser_court(env), 0, "aucun répit")
+		T.eq(#recus, 6, "cinq éléments, puis la décision d'attendre")
+		local env2, recus2 = pret({ element("quai", "depart") }, { amebots_max_appels_minute = "60" })
+		T.eq(poser_court(env2), 1, "le même quai sans fin : répit")
+		T.eq(#recus2, 4, "la première fois, puis trois répétitions")
+	end)
+
 	T.it("tâches finies aussitôt : 3 de suite, puis plus de relance avant la prochaine réflexion", function()
 		local env, recus = pret({ decision("aller", { cible = { x = 30, y = 9, z = 30 } }) },
 			{ amebots_max_appels_minute = "60" })

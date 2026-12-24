@@ -319,7 +319,9 @@ function M.verifier_train(bot, op, t)
 	end
 	if op == "creer" then
 		if #(t.cases or {}) == 0 then return refuser(S("opération inconnue"), "grave") end
-		if #t.ligne.trains >= 1 or amebots.voie.compter_trains(bot) >= amebots.cfg.max_trains then
+		-- deux trains seulement là où ils peuvent se croiser
+		local max = amebots.voie.plan(t.ligne).evitement and 2 or 1
+		if #t.ligne.trains >= max or amebots.voie.compter_trains(bot) >= amebots.cfg.max_trains then
 			return refuser(S("assez de trains en service"), "leger")
 		end
 		for _, r in ipairs(t.cases) do

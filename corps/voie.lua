@@ -195,6 +195,18 @@ local function connexions(nom, param2)
 end
 function M.suivre(l) return plans.suivre(M.plan(l), noeud, connexions) end
 
+-- Ce qui manque à la voie de croisement (une position), ou nil : elle est entière, ou il n'y en a pas de prévue. Un
+-- aiguillage compte quel que soit son état.
+function M.manque_croisement(l)
+	local plan = M.plan(l)
+	for _, r in ipairs(plan.evitement and plan.evitement.rails or {}) do
+		if not en_place(r, r.nom, r.param2) then return r end
+	end
+	for _, a in ipairs(plans.aiguillages(plan)) do
+		if not en_place(plan.rails[a.i], a.nom, a.param2) then return plan.rails[a.i] end
+	end
+end
+
 -- Où se tenir -------------------------------------------------------------------------------------
 local AUTOUR = {}
 for dx = -3, 3 do for dz = -3, 3 do if dx ~= 0 or dz ~= 0 then AUTOUR[#AUTOUR + 1] = { dx, dz } end end end
@@ -276,6 +288,13 @@ local function poste(plan, i, e)
 				x.saute = true
 				return nil, nil, true
 			end
+			-- que des détours : le plus court, plutôt que d'abandonner (constaté le 2026-12-24 : au pied du remblai, à deux
+			-- blocs de la voie, la seule montée était au bout de la gare)
+			local detour = x.detour
+			if detour then
+				x.detour, x.essayes[plans.cle(detour.p)] = nil, true
+				return detour.p
+			end
 			return nil, S("pas de place pour s'approcher de @1", plans.cle(x.pos))
 		end
 		if x.essayes[plans.cle(lieu.p)] then return nil, nil, true end
@@ -283,9 +302,10 @@ local function poste(plan, i, e)
 		local chemin = amebots.deplacement.chemin(bot, ici, lieu.p, "marche")
 		if chemin and #chemin <= 3 * vector.distance(ici, lieu.p) + 12 then -- pas le tour du lac pour un bloc
 			x.endroits, x.rang = nil, nil
-			x.essayes[plans.cle(lieu.p)] = true
+			x.essayes[plans.cle(lieu.p)], x.detour = true, nil
 			return lieu.p
 		end
+		if chemin and (not x.detour or #chemin < x.detour.pas) then x.detour = { p = lieu.p, pas = #chemin } end
 		return nil, nil, true
 	end
 	return e
@@ -364,10 +384,13 @@ end
 -- Ce qu'il reste à faire des rails `de` à `a` : étapes, et objets qu'elles demandent. Rail par rail, debout sur la voie
 -- déjà posée : dégager de haut en bas, porter (deux niveaux), le rail, puis d'en haut ce qui descend plus bas (piles,
 -- pied d'un pont). Par paquets, il partait travailler sur l'autre rive de l'étang (constaté le 2026-12-23).
-function M.etapes_voie(l, de, a)
-	local plan, etapes, besoins = M.plan(l), {}, {}
+-- plan : celui de la ligne, ou sa voie de croisement ; autre : le second, dont on ne creuse pas les ouvrages.
+local function etapes_de(plan, autre, de, a)
+	local etapes, besoins = {}, {}
 	local prevu, creuser, porter, dessous = {}, {}, {}, {}
-	for _, p in ipairs(plan.poser) do prevu[p[2] .. "," .. p[3] .. "," .. p[4]] = p[5] end
+	for _, x in ipairs({ plan, autre }) do
+		for _, p in ipairs(x.poser) do prevu[p[2] .. "," .. p[3] .. "," .. p[4]] = p[5] end
+	end
 	for i = de, a do creuser[i], porter[i], dessous[i] = {}, {}, {} end
 	for _, c in ipairs(plan.creuser) do
 		for y = c[5], creuser[c[1]] and c[4] or c[5] + 1, -1 do
@@ -409,6 +432,28 @@ function M.etapes_voie(l, de, a)
 		end
 		ranger(dessous[i], -1)
 	end
+	return etapes, besoins
+end
+
+function M.etapes_voie(l, de, a)
+	local plan = M.plan(l)
+	return etapes_de(plan, plan.evitement, de, a)
+end
+
+-- La voie de croisement, puis ses deux aiguillages : ils remplacent un rail de la ligne, une fois l'autre voie prête.
+function M.etapes_croisement(l)
+	local plan = M.plan(l)
+	local etapes, besoins = etapes_de(plan.evitement, plan, 1, #plan.evitement.rails)
+	local reserve = 0 -- un seul rail d'avance : celui qu'un aiguillage remplace revient au sac
+	for _, a in ipairs(plans.aiguillages(plan)) do
+		local r = plan.rails[a.i]
+		if not en_place(r, a.nom, a.param2) then
+			reserve = 1
+			etapes[#etapes + 1] = poste(plan, a.i, { op = "remplacer", pos = { x = r.x, y = r.y, z = r.z }, nom = a.nom,
+				param2 = a.param2, objet = plans.POSEUR, faire = etape_remplacer })
+		end
+	end
+	if reserve > 0 then besoins[plans.POSEUR] = (besoins[plans.POSEUR] or 0) + reserve end
 	return etapes, besoins
 end
 
@@ -556,6 +601,16 @@ local function rang(l, pos)
 	return rangs[l.id][plans.cle(pos)]
 end
 
+-- Ce rail est-il de cette ligne (sa voie, ou sa voie de croisement) ?
+local function sur_la_ligne(l, pos)
+	if rang(l, pos) then return true end
+	local autre = M.plan(l).evitement
+	for _, r in ipairs(autre and autre.rails or {}) do
+		if r.x == pos.x and r.y == pos.y and r.z == pos.z then return true end
+	end
+	return false
+end
+
 function M.compter_trains(bot)
 	local n = 0
 	for _, l in ipairs(M.lignes(bot)) do n = n + #l.trains end
@@ -599,11 +654,18 @@ function M.donner_le_depart(l)
 	return n
 end
 
+local depart_libre -- (plus bas, avec la voie de croisement)
+
 -- Étape : le train, à quai au départ, tourné vers la ligne. e.wagons : objets, la locomotive en tête.
 function M.etape_train(bot, t, e)
 	local quoi, raison = trop_loin(bot, t, e.pos, e)
 	if quoi then return quoi, raison end
 	local l, plan, sac = e.ligne, M.plan(e.ligne), amebots.actions.inventaire
+	if #l.trains > 0 and not depart_libre(l) then -- le second : une fois le premier passé de l'autre côté
+		e.patience = e.patience or maintenant() + 180
+		if maintenant() > e.patience then return "arret", S("l'autre train n'a pas quitté la gare de départ") end
+		return "patienter"
+	end
 	local cases = {}
 	for i = 1, e.avant do cases[i] = plan.rails[i] end
 	local ok, non = amebots.garde.verifier_train(bot, "creer", { ligne = l, cases = cases })
@@ -702,6 +764,81 @@ local function relacher(f, train)
 	M.sauver()
 end
 
+-- Voie de croisement -------------------------------------------------------------------------------
+-- Deux trains sur une ligne : un tronçon n'en porte jamais qu'un. Chacun attend, sur sa voie, que l'autre ait libéré le
+-- tronçon d'après (lignes.lua, attentes). On suit le vrai chemin du train, donc l'état réel des aiguillages.
+local troncons = {} -- [id de ligne] = { ["x,y,z"] = tronçon }
+local ATTENTE = 15  -- blocs regardés devant un train retenu : arrêté un peu avant la limite, il la voit encore
+
+local function troncon(l, train, index)
+	troncons[l.id] = troncons[l.id] or plans.troncons(M.plan(l))
+	return troncons[l.id][plans.cle(advtrains.round_vector_floor_y(advtrains.path_get(train, math.floor(index))))]
+end
+
+-- Où est ce train, et où va-t-il entrer ?
+local function occupation(l, f, train)
+	local x = { touche = {}, f = f }
+	for i = math.floor(train.end_index), math.ceil(train.index) do
+		local b = troncon(l, train, i)
+		if b then x.touche[b] = true end
+	end
+	local ici, v = troncon(l, train, train.index), train.velocity
+	local vue = v * v / (2 * URGENCE) + 0.6 * v + 2
+	if f.retenu then vue = math.max(vue, ATTENTE) end
+	for d = 1, vue do
+		local b = troncon(l, train, advtrains.path_get_index_by_offset(train, train.index, d))
+		if b and b ~= ici then
+			x.vers = b
+			break
+		end
+	end
+	return x
+end
+
+-- Les trains de la ligne qui doivent attendre : { [fiche du train] = vrai }.
+local function attendent(l)
+	local liste, t = {}, {}
+	if not M.plan(l).evitement or #l.trains < 2 then return t end
+	for _, f in ipairs(l.trains) do
+		local _, train = vivant(f)
+		if not train or not train.path or train.dirty then -- il se recalcule : personne n'avance sans savoir où il est
+			for _, g in ipairs(l.trains) do t[g] = g ~= f or nil end
+			return t
+		end
+		liste[#liste + 1] = occupation(l, f, train)
+	end
+	for k in pairs(plans.attentes(liste)) do t[liste[k].f] = true end
+	return t
+end
+
+-- La gare de départ et la voie qui en part sont-elles libres pour un second train ?
+function depart_libre(l)
+	for _, f in ipairs(l.trains) do
+		local _, train = vivant(f)
+		if train then
+			if not train.path or train.dirty then return false end
+			local x = occupation(l, f, train)
+			if x.touche.depart or x.vers == "depart" or x.touche.droite then return false end
+		end
+	end
+	return true
+end
+
+-- Un passant a basculé un aiguillage (un clic suffit), ou mesecons, dès sa pose : le remettre, sinon deux trains
+-- prendraient la même voie.
+local function redresser(l)
+	local plan = M.plan(l)
+	for _, a in ipairs(l.batie and plans.aiguillages(plan) or {}) do
+		local r = plan.rails[a.i]
+		local pos = { x = r.x, y = r.y, z = r.z }
+		local etat = advtrains.getstate(pos)
+		if etat and etat ~= a.etat and est_rail(noeud(pos).name) and amebots.garde.verifier(l.bot, "regler", pos)
+				and advtrains.setstate(pos, a.etat) then
+			core.log("action", ("[amebots] ligne %d : aiguillage remis en place en %s"):format(l.id, plans.cle(r)))
+		end
+	end
+end
+
 -- Vivant, et qu'un train blesserait : un joueur, une bête, un bot.
 local function fragile(o)
 	if o:is_player() then return o:get_attach() == nil end
@@ -745,6 +882,8 @@ function M.veiller()
 	if not M.disponible() then return end
 	for _, l in ipairs(M.lignes()) do
 		local pret = amebots.etat.actif(amebots.e, l.bot) and zones_ouvertes(l)
+		if pret then redresser(l) end
+		local attend = pret and attendent(l) or {}
 		for _, f in ipairs(l.trains) do
 			local _, train = vivant(f)
 			if train and train.path and not train.dirty then
@@ -757,6 +896,9 @@ function M.veiller()
 						core.log("action", ("[amebots] ligne %d : quelqu'un sur la voie, le train freine"):format(l.id))
 					end
 					retenir(f, train, "voie")
+					f.libre = nil
+				elseif attend[f] then
+					retenir(f, train, "croisement")
 					f.libre = nil
 				elseif f.retenu then
 					f.libre = f.libre or maintenant() + DEGAGE
@@ -772,18 +914,20 @@ function M.veiller()
 end
 
 -- Annulation (annulation.lua) ---------------------------------------------------------------------
--- Un rail sous un train : le train d'abord, au sac ; faux si quelqu'un y est assis, si le sac est plein, ou si c'est le
--- train d'un autre (le rail reste, et reste annulable).
+-- Un rail d'une ligne : tous ses trains d'abord, au sac, où qu'ils soient. Dès le premier rail ôté, advtrains ne sait
+-- plus où ils sont (invalidate_path), et ils resteraient sans voie (constaté le 2026-12-24, avec deux trains). Faux si
+-- quelqu'un y est assis, si le sac est plein, ou si le train d'un autre est là (le rail reste, et reste annulable).
 function M.avant_annulation(pos)
 	if not M.disponible() or not est_rail(core.get_node(pos).name) then return true end
-	for id in pairs(advtrains.occ.get_trains_at(pos)) do
-		local trouve
-		for _, l in ipairs(M.lignes()) do
-			for _, f in ipairs(l.trains) do if vivant(f) == id then trouve = { l, f } end end
+	for _, l in ipairs(M.lignes()) do
+		if #l.trains > 0 and sur_la_ligne(l, pos) then
+			for k = #l.trains, 1, -1 do
+				if not M.retirer_train(l, l.trains[k], true) then return false end
+			end
 		end
-		if not trouve or not M.retirer_train(trouve[1], trouve[2], true) then return false end
 	end
-	return true
+	local autres = advtrains.occ.get_trains_at(pos) -- (deux valeurs : la première seule)
+	return next(autres) == nil
 end
 
 -- Le nœud a été remis sans passer par la pioche : advtrains doit oublier ce qu'il savait du rail, du heurtoir ou du
@@ -804,6 +948,7 @@ end
 -- Du travail refait : une ligne dont un rail a disparu n'est plus bâtie.
 function M.verifier(l)
 	local n, manque = M.suivre(l)
+	manque = manque or M.manque_croisement(l)
 	if (manque == nil) ~= (l.batie == true) then
 		l.batie = manque == nil or nil
 		M.sauver()
