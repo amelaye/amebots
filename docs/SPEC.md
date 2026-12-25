@@ -321,8 +321,8 @@ choix :
 | Bot | Gabarit | Modèle (fiche) | Taille | Pourquoi |
 |---|---|---|---|---|
 | Archi | grand (7–8 B) | `ministral-3:8b` (Mistral AI) | 6,0 Go | conception générative (plans, styles, formes) ; français natif, accords au féminin |
-| Inge | grand (7–8 B) | `granite3.3:8b` (IBM) | 4,9 Go | conçu pour l'appel d'outils et les sorties structurées : chaînes de machines aux paramètres nombreux |
-| le Chef | petit (3–4 B) | `phi4-mini:3.8b` (Microsoft) | 2,5 Go | raisonnement par étapes (tracé → pose → signaux) ; deux phrases au plus |
+| Inge | grand (7–8 B) | `qwen2.5:7b` (Alibaba) | 4,7 Go | retenu à l'essai (J11) : sobre, cohérent ; remplace `granite3.3:8b`, 0 bon choix sur 3 |
+| le Chef | petit (3–4 B) | `qwen2.5:3b` (Alibaba) | 1,9 Go | retenu à l'essai (J11) faute de mieux : répond, mais choisit mal ses actions ; remplace `phi4-mini:3.8b` |
 | Pioche | petit (3–4 B) | `llama3.2:3b` (Meta) | 2,0 Go | le plus léger : phrases très courtes, souvent silencieux |
 | Galène | petit (3–4 B) | `gemma3:4b` (Google) | 3,3 Go | meilleur français des petits ; répond souvent à Inge et au Chef |
 | Sillon | petit (3–4 B) | `ministral-3:3b` (Mistral AI) | 3,0 Go | français naturel ; le plus en contact avec les joueurs débutants (dons) |

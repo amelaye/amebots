@@ -724,6 +724,9 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-25 — **Moins faire relire à Ollama** (mesures du J11 : 7 mots lus et 2 écrits par seconde pour un 8 B) : état rangé
   du stable au changeant, savoir-faire gardés d'un appel à l'autre, longueurs dans la grammaire, délais 360 et 1 200 s. Pas
   de préchauffage : la prise de poste en tient déjà lieu.
+- 2026-12-25 — **Modèles d'Inge et du Chef** (J11, serveur de test, une réponse par situation) : `qwen2.5:7b` et `qwen2.5:3b`
+  remplacent `granite3.3:8b` et `phi4-mini:3.8b` ; `llama3.1:8b` écarté. Les cinq autres restent. Les types de zones
+  proposés ne sont pas limités au métier (choix de l'administratrice) : les garde-fous refusent déjà ceux d'un autre.
 
 ## Questions
 

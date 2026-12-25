@@ -46,8 +46,8 @@ Machine : Xeon E3-1270 v6 (4c/8t), 64 Go, HDD, sans GPU ; Ollama partage le proc
    `ministral-3`) :
    ```
    ollama pull ministral-3:8b                  # Archi
-   ollama pull granite3.3:8b                   # Inge
-   ollama pull phi4-mini:3.8b                  # le Chef
+   ollama pull qwen2.5:7b                      # Inge
+   ollama pull qwen2.5:3b                      # le Chef
    ollama pull llama3.2:3b                     # Pioche
    ollama pull gemma3:4b                       # Galène
    ollama pull ministral-3:3b                  # Sillon

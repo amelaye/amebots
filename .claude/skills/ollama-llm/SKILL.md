@@ -93,8 +93,8 @@ Xeon E3-1270 v6 4c/8t, 64 Go DDR4-2400, HDD, **sans GPU**, processeur partagé a
 - Soupape de charge : pas de nouvel appel si `core.get_server_max_lag()` > `amebots_lag_max`.
 
 ## Choisir les modèles (jalon J11, avec l'utilisatrice)
-Choix actuel, un par bot (SPEC §5.4, fiches) — Archi `ministral-3:8b`, Inge `granite3.3:8b`, le Chef
-`phi4-mini:3.8b`, Pioche `llama3.2:3b`, Galène `gemma3:4b`, Sillon `ministral-3:3b`, Treuil
+Choix actuel, un par bot (SPEC §5.4, fiches) — Archi `ministral-3:8b`, Inge `qwen2.5:7b`, le Chef
+`qwen2.5:3b`, Pioche `llama3.2:3b`, Galène `gemma3:4b`, Sillon `ministral-3:3b`, Treuil
 `qwen3:4b-instruct-2507-q4_K_M`. Modèles **sans réflexion** seulement (le mod n'envoie pas `think`). Remplacer un
 modèle qui déçoit dans la fiche, par un modèle de la même classe de taille qu'aucun autre bot n'a ; nom vérifié dans
 la bibliothèque Ollama, avec son étiquette.

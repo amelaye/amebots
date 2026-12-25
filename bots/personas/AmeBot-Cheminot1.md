@@ -9,7 +9,7 @@ deplacement: marche, train
 outils: communs, donner, tracer_ligne, poser_voie, poser_element, retirer_element, mettre_en_service, programmer_atc, programmer_luaatc, inspecter_ligne
 competences: commun/*, metier/advtrains
 modele: petit
-ollama: phi4-mini:3.8b
+ollama: qwen2.5:3b
 temperament: fierte 1.5, tristesse 1.2, colere 1.1
 debrouillardise: 2
 liens: Archi amitie 35, Treuil rivalite 35, Sillon chamaille 30

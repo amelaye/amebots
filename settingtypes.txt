@@ -116,9 +116,9 @@ amebots_ollama_modele_petit (Modèle imposé au gabarit petit) string
 # Réglé dans minetest.conf (ex. mistral:7b), il passe avant tout le reste. Chaque modèle différent reste chargé dans
 # Ollama (OLLAMA_MAX_LOADED_MODELS = nombre de modèles distincts).
 amebots_ollama_modele_archi (Modèle d'Archi) string ministral-3:8b
-amebots_ollama_modele_inge (Modèle d'Inge) string granite3.3:8b
+amebots_ollama_modele_inge (Modèle d'Inge) string qwen2.5:7b
 amebots_ollama_modele_treuil (Modèle de Treuil) string qwen3:4b-instruct-2507-q4_K_M
-amebots_ollama_modele_le_chef (Modèle du Chef) string phi4-mini:3.8b
+amebots_ollama_modele_le_chef (Modèle du Chef) string qwen2.5:3b
 amebots_ollama_modele_pioche (Modèle de Pioche) string llama3.2:3b
 amebots_ollama_modele_galene (Modèle de Galène) string gemma3:4b
 amebots_ollama_modele_sillon (Modèle de Sillon) string ministral-3:3b
