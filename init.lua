@@ -77,6 +77,7 @@ amebots.telesiege.init(amebots.stockage)
 amebots.voie = dofile(mp .. "/corps/voie.lua")
 amebots.voie.init(amebots.stockage)
 amebots.deplacement = dofile(mp .. "/corps/deplacement.lua")
+amebots.charge = dofile(mp .. "/charge.lua") -- le lag : le travail des bots ralentit, puis s'arrête
 amebots.taches = dofile(mp .. "/corps/taches.lua")
 amebots.approche = dofile(mp .. "/corps/approche.lua")
 amebots.betes = dofile(mp .. "/corps/betes.lua")

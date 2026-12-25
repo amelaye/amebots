@@ -102,13 +102,16 @@ end
 function M.schema(outils, repondre, defs, lieux, emotions)
 	local requis = repondre and { "pensee", "dire", "action" } or { "pensee", "action" }
 	if emotions then requis[#requis + 1] = "emotion" end
+	-- Bornés dans la grammaire aussi : un 8 B écrit deux mots par seconde, ce que Lua coupe ensuite est du temps perdu.
+	local L = M.LIMITES
 	return {
 		type = "object",
 		required = requis,
 		properties = {
-			pensee = { type = "string" }, dire = repondre and { type = "string", minLength = 2 } or { type = "string" },
-			a = { type = "string" },
-			memoire = { type = "string" },
+			pensee = { type = "string", maxLength = L.pensee },
+			dire = { type = "string", minLength = repondre and 2 or nil, maxLength = L.dire },
+			a = { type = "string", maxLength = L.a },
+			memoire = { type = "string", maxLength = L.memoire },
 			emotion = emotions and { type = "string", enum = emotions } or nil,
 			action = schema_action(outils, defs, lieux),
 		},

@@ -38,7 +38,7 @@ local function prochaine()
 end
 
 -- Un regard n'attend pas sans fin (serveur qui peine, file toujours pleine) : l'outil qui l'a demandé ne finirait pas.
-local REGARD_MAX = 180
+local REGARD_MAX = 1800 -- (180 jusqu'au 2026-12-25 : Ollama se repose maintenant plusieurs minutes entre deux appels)
 function M.perimer(t)
 	for k, a in pairs(M.attente) do
 		if a.sorte == "regard" and t - a.t > REGARD_MAX then return retirer(k, "trop d'attente") end
@@ -46,12 +46,13 @@ function M.perimer(t)
 end
 
 -- Appelé par la boucle de l'Esprit quand la file des décisions est vide. f : file (en_vol) ; ollama, modele(bot),
--- terminee() : fournis par l'Esprit.
+-- terminee() : fournis par l'Esprit. Après PATIENCE secondes, une demande n'attend plus que la file soit vide.
+local PATIENCE = 600
 function M.pas(f, ollama, modele, terminee)
 	local cfg = amebots.cfg
-	if f.en_vol >= cfg.ollama_paralleles or next(f.attente) then return end
+	if f.en_vol >= cfg.ollama_paralleles or ollama.au_repos() then return end
 	local c = prochaine()
-	if not c then return end
+	if not c or next(f.attente) and core.get_us_time() / 1e6 - c.a.t < PATIENCE then return end
 	local bot, a = c.a.bot, c.a
 	local m = a.options.modele or modele(bot)
 	M.attente[c.cle] = nil

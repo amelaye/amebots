@@ -30,6 +30,7 @@ end
 
 core.register_globalstep(function(dtime)
 	if not amebots.cfg.actif then return end
+	amebots.charge.pas(dtime) -- le débit de tous, selon la charge du serveur
 	amebots.deplacement.pas(dtime) -- seulement les bots en route
 	amebots.taches.pas(dtime) -- seulement les bots en tâche (construction…)
 	amebots.oeil.pas() -- une tranche de la photo en cours, s'il y en a une

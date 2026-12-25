@@ -128,6 +128,10 @@ max_forceloaded_blocks = 32
 amebots_max_machines_zone = ${AMEBOTS_MACHINES:-12}
 amebots_lag_max = ${AMEBOTS_LAG_MAX:-0.5}
 amebots_blocs_par_seconde = ${AMEBOTS_BLOCS:-8}
+amebots_blocs_total = ${AMEBOTS_BLOCS_TOTAL:-4}
+amebots_blocs_total_joueurs = ${AMEBOTS_BLOCS_JOUEURS:-2}
+amebots_lag_frein = ${AMEBOTS_LAG_FREIN:-0.2}
+amebots_ollama_part = ${AMEBOTS_OLLAMA_PART:-25}
 amebots_territoire = -96,-96,96,96
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)
 amebots_base = ${AMEBOTS_BASE:-8,7,0}

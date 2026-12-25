@@ -55,7 +55,7 @@ def main():
     check(0 < taille < 12000, f"prompt système le plus long : {taille} caractères (< 12000)")
     check(any("ERREUR dans ta réponse précédente" in u for u in usrd), "réparation envoyée après une décision invalide")
     # J6 : conception générative — prompt dédié, catalogue de matériaux réels, schéma du programme, réponse longue
-    check(any("On te demande de CONCEVOIR" in systeme(r) and "# Catalogue" in systeme(r)
+    check(any("On te demande d'en\nCONCEVOIR un" in systeme(r) and "# Catalogue" in systeme(r)
               and "volumes" in r["format"].get("properties", {})
               and (r.get("options") or {}).get("num_predict") == 1500 for r in generatifs),
           f"appel de conception : prompt, catalogue, schéma du programme, réponse longue ({len(generatifs)} appel(s))")
@@ -68,13 +68,14 @@ def main():
     # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in decisions}
-    communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "ouvrir_zone", "fermer_zone", "equiper", "utiliser",
+    communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "regarder", "ouvrir_zone", "fermer_zone", "equiper", "utiliser",
                "noter_consigne", "demander_validation",
                "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire",  # J6b : savoir et objets ; J7 : fonte
                "commander", "repondre_commande", "livrer", "voir_commandes", "partager", "envie", "projet",
                "abattre")  # J8 : collaboration
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
-             "concevoir_batiment", "construire_conception", "creer_style")
+             "concevoir_batiment", "construire_conception", "creer_style", "retenir_avis", "batir_enceinte", "voyager",
+             "se_promener", "donner_le_ton", "tour_de_chantier", "diriger", "concevoir_ville")  # J10a, J10b
     mine = ("descendre", "creuser_galerie", "prospecter", "extraire_filon", "eclairer", "securiser", "remonter",
             "assembler_digtron", "forer_digtron", "ranger_digtron")  # J7
     ferme = ("cueillir", "amenager_champ", "semer", "recolter", "soigner", "inspecter_ferme", "construire_enclos",

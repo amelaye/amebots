@@ -178,6 +178,31 @@ end
 
 M.se_regarder = se_regarder
 
+-- `bot` vient manger près de `centre` (esprit/pause.lua), d'aussi loin que la ville. La carte est lue en tâche de fond,
+-- le chemin vérifié avant de partir : un repas impossible n'est pas une faute. arrive() : une fois là, ou s'il renonce
+-- en route. Renvoie vrai s'il vient.
+function M.a_table(bot, centre, arrive)
+	local ici = pieds(bot)
+	if not ici or occupe(bot) then return false end
+	if vector.distance(ici, centre) <= PRES then
+		core.after(0, arrive)
+		return true
+	end
+	amebots.deplacement.eveiller(ici, centre, "marche", function()
+		local essais = 0
+		for _, p in ipairs(not occupe(bot) and M.autour(centre, ici, PAS) or {}) do
+			if essais >= ESSAIS then break end
+			if (not amebots.zones.a_des_zones(bot) or amebots.zones.circule(bot, p)) and not prise(bot, p) then
+				essais = essais + 1
+				if amebots.deplacement.chemin(bot, ici, p, "marche")
+						and amebots.deplacement.aller(bot, p, "marche", arrive) then return end
+			end
+		end
+		arrive()
+	end)
+	return true
+end
+
 -- Celui à qui il parle, et ceux qui sont autour de lui : il rejoint leur cercle.
 function M.entourage(bot, cible)
 	local ici, t = pieds(cible), { cible }

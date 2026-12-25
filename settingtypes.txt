@@ -76,6 +76,15 @@ amebots_oeil (Modèle qui regarde pour les autres) string
 # Blocs posés ou creusés par seconde, par bot.
 amebots_blocs_par_seconde (Blocs par seconde) int 8 1 50
 
+# Contre le lag (docs/SPEC.md §10.8) : blocs posés ou creusés par seconde par TOUS les bots ensemble, quand aucun joueur
+# n'est connecté, puis dès qu'il y en a un. Baisser ces nombres soulage le serveur ; les travaux durent plus longtemps.
+amebots_blocs_total (Blocs par seconde, tous les bots, sans joueur) int 4 1 350
+amebots_blocs_total_joueurs (Blocs par seconde, tous les bots, avec des joueurs) int 2 1 350
+
+# Durée moyenne d'un pas du serveur (secondes ; 0.09 quand tout va bien) à partir de laquelle les bots travaillent moins
+# vite. À partir de amebots_lag_max, ils s'arrêtent, et reprennent où ils en étaient quand le serveur va mieux.
+amebots_lag_frein (Lag à partir duquel les bots ralentissent) float 0.2 0.1 5
+
 # Disjoncteur : refus graves en 30 minutes, ou refus légers en 10 minutes, avant la quarantaine.
 amebots_disjoncteur_graves (Refus graves avant quarantaine) int 3 1 20
 amebots_disjoncteur_legers (Refus légers avant quarantaine) int 10 2 100
@@ -115,12 +124,12 @@ amebots_ollama_modele_galene (Modèle de Galène) string gemma3:4b
 amebots_ollama_modele_sillon (Modèle de Sillon) string ministral-3:3b
 
 # Délai maximal d'une réponse d'Ollama (secondes ; un modèle de 8 B sur processeur peut dépasser la minute).
-amebots_ollama_timeout (Délai d'Ollama) int 180 3 600
+amebots_ollama_timeout (Délai d'Ollama) int 360 3 900
 
 # Délai du premier appel à chaque modèle depuis le démarrage (secondes) : Ollama doit lire tout le prompt une
 # première fois (cache froid) ; un modèle de 8 B sur ce processeur dépasse les 180 s. C'est d'ordinaire la prise de
 # poste du bot, que personne n'attend.
-amebots_ollama_timeout_premier (Délai du premier appel d'un modèle) int 600 60 1800
+amebots_ollama_timeout_premier (Délai du premier appel d'un modèle) int 1200 60 1800
 
 # Mods cachés : jamais nommés, jamais proposés aux bots (catalogue des conceptions, savoir, fournitures), séparés
 # par des virgules.
@@ -144,24 +153,29 @@ amebots_troupeau_max (Bêtes en tout) int 24 0 100
 
 # Appels génératifs (conception d'un bâtiment par Archi) : délai maximal (secondes ; plusieurs minutes sur le
 # grand modèle sans GPU) et longueur maximale de la réponse (tokens). Ils passent après tout appel plus urgent.
-amebots_ollama_timeout_generatif (Délai d'un appel génératif) int 900 60 3600
+amebots_ollama_timeout_generatif (Délai d'un appel génératif) int 1800 60 3600
 amebots_ollama_num_predict_generatif (Longueur d'un appel génératif) int 1500 200 4000
 
 # Contexte, longueur maximale d'une décision (tokens), cœurs laissés à Ollama, créativité.
 amebots_ollama_num_ctx (Contexte) int 8192 2048 32768
 amebots_ollama_num_predict (Longueur d'une décision) int 300 50 2000
-amebots_ollama_threads (Cœurs pour Ollama) int 3 1 16
+amebots_ollama_threads (Cœurs pour Ollama) int 2 1 16
 amebots_ollama_temperature (Créativité) float 0.6 0 1.5
+
+# Part du temps, en %, où Ollama peut calculer : à 25, il se repose trois fois plus longtemps qu'il n'a réfléchi. Les
+# réponses à l'administratrice, aux joueurs de confiance et entre bots passent quand même. 100 : jamais de repos.
+amebots_ollama_part (Part du temps d'Ollama) int 25 5 100
 
 # Requêtes envoyées en même temps (1 sur un serveur sans GPU) et plafond d'appels par minute.
 amebots_ollama_paralleles (Requêtes en même temps) int 1 1 4
 amebots_max_appels_minute (Appels par minute) int 3 1 60
 
-# Soupape de charge : au-delà de ce lag du serveur (secondes), plus d'appel sauf ordre de l'administratrice.
+# Soupape de charge : au-delà de ce lag du serveur (secondes), plus d'appel sauf ordre de l'administratrice, et les bots
+# s'arrêtent de travailler.
 amebots_lag_max (Lag maximal) float 0.5 0.1 5
 
 # Secondes entre deux réflexions d'un bot qui n'a rien à faire.
-amebots_reflexion_inactif (Réflexion d'un bot inactif) int 300 30 3600
+amebots_reflexion_inactif (Réflexion d'un bot inactif) int 900 30 3600
 
 # Les bots travaillent aussi quand aucun joueur n'est connecté.
 amebots_actif_sans_joueur (Actifs sans joueur) bool true
@@ -176,6 +190,18 @@ amebots_max_messages_bots_minute (Phrases des bots par minute) int 6 1 60
 # Causeries (docs/SPEC.md §6.7) : secondes entre deux conversations que les bots engagent d'eux-mêmes, pour tout le
 # serveur (0 : jamais). Une causerie coûte jusqu'à 5 appels au modèle ; elle passe après tout le reste.
 amebots_causerie (Secondes entre deux causeries) int 900 0 86400
+
+# Suites automatiques (docs/SPEC.md §4.6) : ce qui n'a qu'une suite sensée (paver la rue qu'on vient de prendre, passer à
+# l'équipement suivant) se fait sans demander au modèle. Nombre d'ouvrages enchaînés avant une vraie pause, où le bot
+# choisit : 1, plus de liberté ; 10, plus de régularité ; 0, aucune suite automatique, le modèle décide de tout.
+amebots_suites (Ouvrages enchaînés avant une pause) int 1 0 10
+
+# Durée d'une pause (secondes) : le bot souffle, mange ou bavarde, puis décide de la suite (0 : il décide aussitôt).
+amebots_pause (Durée d'une pause) int 120 0 1800
+
+# Secondes entre deux repas pris ensemble au garde-manger, pendant une pause (0 : jamais). Une portion par convive ; il en
+# reste toujours sept pour soigner.
+amebots_repas (Secondes entre deux repas) int 2400 0 86400
 
 # Rêverie (docs/SPEC.md §4.4) : un bot sans projet s'en invente un à trois, au plus une fois par ce délai (secondes ;
 # 1200 = un jour de jeu ; 0 : jamais). Un appel long, qui passe après tout le reste.

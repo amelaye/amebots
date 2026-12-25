@@ -103,7 +103,7 @@ end
 -- Pour les prompts (ville.lua, invitation et état).
 function amebots.ville.A_EQUIPER(bot)
 	local e, v = prochain(bot)
-	return e and ("%s : equiper_ville(%d)"):format(dire(v, e), e.id), v
+	return e and ("%s : equiper_ville(%d)"):format(dire(v, e), e.id), v, e and e.id
 end
 
 -- Le courant de cette ligne est-il pour lui ? (motoriser ne le commande alors pas à Inge)

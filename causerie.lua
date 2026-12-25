@@ -51,6 +51,23 @@ function M.sujet(n, moi, autre, lien)
 	return t[(n - 1) % #t + 1]
 end
 
+-- Cancaner pendant une pause (SPEC §4.6) : un absent de la conversation, d'après des faits (son humeur, son travail).
+-- Chacun son tour d'être le sujet. nil si personne n'a rien fait de notable.
+function M.cancan(c, candidats, moi, autre)
+	local t = {}
+	for _, x in ipairs(candidats) do
+		if x.nom ~= moi.nom and x.nom ~= autre.nom and (x.humeur or x.travail) then t[#t + 1] = x end
+	end
+	if #t == 0 then return nil end
+	c.cancans = (c.cancans or 0) + 1
+	local x = t[(c.cancans - 1) % #t + 1]
+	local faits = {}
+	if x.travail then faits[#faits + 1] = "son dernier travail : " .. x.travail:gsub("_", " ") end
+	if x.humeur then faits[#faits + 1] = "il paraît " .. x.humeur end
+	return ("cancaner un peu sur %s (%s) : un petit potin amical et drôle, jamais méchant, sans rien inventer de grave")
+		:format(x.surnom, (table.concat(faits, " ; "):gsub("@", "")))
+end
+
 -- Envie de parler : ce qu'il ressent, ce dont il a besoin, ce qu'il a sur le cœur.
 function M.envie(x)
 	return (x.humeur and x.force or 0) + (x.besoin and x.besoin.force or 0) + (x.sur_le_coeur and M.SUR_LE_COEUR or 0)
@@ -64,13 +81,18 @@ end
 -- suivant de la liste à égalité) ; un lien fort, ami ou rival, vaut jusqu'à 50 minutes d'avance.
 -- seuil (facultatif) : seulement si son envie l'atteint. Renvoie { de, a, evenement, taquin, sur } ou nil
 -- (sur : de qui parle la confidence).
-function M.lancer(c, candidats, t, seuil)
+-- o (facultatif), une pause : { qui = celui qui parle, a_table = ils mangent ensemble, parmi = à qui il peut parler }.
+function M.lancer(c, candidats, t, seuil, o)
+	o = o or {}
+	local parmi = {}
+	for _, nom in ipairs(o.parmi or {}) do parmi[nom] = true end
 	local rang, fort
 	for i, x in ipairs(candidats) do
 		c.vus[x.nom] = c.vus[x.nom] or t - 60 -- jamais parlé : une minute d'avance sur qui vient de le faire
 		local envie = M.envie(x)
 		local score = envie + (t - (c.initie[x.nom] or c.vus[x.nom])) / 60
-		if x.libre and envie >= (seuil or 0) and (not rang or score > fort) then rang, fort = i, score end
+		local peut = x.libre and envie >= (seuil or 0) and (not o.qui or o.qui == x.nom)
+		if peut and (not rang or score > fort) then rang, fort = i, score end
 	end
 	if not rang or #candidats < 2 then return nil end
 	local moi, autre, mieux = candidats[rang], nil, nil
@@ -82,19 +104,22 @@ function M.lancer(c, candidats, t, seuil)
 			- (moi.besoin and moi.besoin.vers == x.nom and 2 * math.abs(JAMAIS) or 0)
 			- (lien_avec(x) or { force = 0 }).force * 30
 			- (confidence(x) and PEINE * 4 or 0)
-		if not mieux or quand < mieux then autre, mieux = x, quand end
+		if (not o.parmi or parmi[x.nom]) and (not mieux or quand < mieux) then autre, mieux = x, quand end
 	end
+	if not autre then return nil end
 	c.n = c.n + 1
 	c.initie[moi.nom], c.paires[cle(moi.nom, autre.nom)] = t, t
 	local lien = lien_avec(autre)
 	local secret = not moi.besoin and confidence(autre) or nil -- un ami, une nouvelle : il la lui confie
-	local brut = secret and secret.texte or M.sujet(c.n, moi, autre, lien)
+	local potin = o.qui and not secret and not moi.besoin and M.cancan(c, candidats, moi, autre)
+	local brut = secret and secret.texte or potin or M.sujet(c.n, moi, autre, lien)
 	local s = autre.surnom:gsub("%%", "%%%%")
 	local sujet = brut:gsub("@", s)
 	if s:find("^le ") then sujet = sujet:gsub("à " .. s, "au " .. s:sub(4)):gsub("de " .. s, "du " .. s:sub(4)) end
 	local taquin = lien ~= nil and brut == lien.texte and lien.taquin == true
 	return { de = moi.nom, a = autre.nom, taquin = taquin, sur = secret and secret.sur,
-		evenement = ("CAUSERIE : tu as envie de parler un moment avec %s. Sujet : %s. "
+		evenement = ("CAUSERIE : " .. (o.a_table and "c'est la pause, vous mangez ensemble au garde-manger ; "
+			or o.qui and "c'est ta pause ; " or "") .. "tu as envie de parler un moment avec %s. Sujet : %s. "
 		.. "Pose-lui une vraie question, courte, avec ta voix ; reste dans ce que tu sais. Seul « dire » compte "
 		.. "(action : attendre)."):format(autre.surnom, sujet) }
 end

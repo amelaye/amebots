@@ -19,6 +19,9 @@ Référence : `docs/SPEC.md` §4–5 et `docs/OUTILS.md` §1–2. Ce skill dit *
   décimal dans un champ entier. Construire le corps comme chester construit celui de Groq (`llm.body()`) : nombres à
   la main, textes par `core.write_json`, jamais de `gsub` sur le JSON.
 - `format` = schéma JSON (sortie contrainte par grammaire). L'`enum` de `action.outil` est **propre au bot**.
+- **Ordre du schéma** = ordre d'écriture du modèle : `core.write_json` trie les clés, donc le schéma est écrit par
+  `schema_json` (champs de `required` d'abord, dans leur ordre).
+  Ollama retrie parfois malgré tout (qwen3) : détecté à la première réponse, champs numérotés (`M.trieurs`).
 - Modèles à réflexion : `think: false` seulement s'il est pris en charge par la version d'Ollama et le modèle
   (sinon erreur 400) — à détecter au démarrage, pas à deviner.
 - Pas d'historique côté Ollama : chaque appel porte tout son contexte (SPEC §4.3).
@@ -58,7 +61,7 @@ lancer de conception quand un échange avec l'admin ou un joueur de confiance es
 | 200 + décision valide | exécuter |
 | 200 + JSON invalide / hors schéma / outil interdit | **une** réparation (même prompt + « ERREUR : … ; réponds à nouveau ») ; second échec → `attendre` |
 | 404 / modèle absent | journal `error`, Esprit désactivé, admin prévenue au `status` |
-| 5xx, délai (`amebots_ollama_timeout`, 180 s), connexion refusée | pas de nouvelle tentative immédiate ; attente croissante 30 s → 5 min ; tâches en cours continuent |
+| 5xx, délai (`amebots_ollama_timeout`, 360 s), connexion refusée | pas de nouvelle tentative immédiate ; attente croissante 30 s → 5 min ; tâches en cours continuent |
 | Ollama lent (> délai) | même chose ; mesurer et ajuster `num_ctx`, taille des blocs, plafonds |
 
 ## Performance (modèle local)

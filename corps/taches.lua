@@ -291,15 +291,22 @@ local function sauter(bot, t, e, raison)
 	t.i, t.sautees, t.refus, t.derniere, t.approches = t.i + 1, t.sautees + 1, t.refus + 1, raison, 0
 end
 
--- Chaque pas (boucle.lua) : les bots en tâche, dans l'ordre des fiches.
+-- Chaque pas (boucle.lua) : les bots en tâche. Le débit commun (charge.lua) se partage : le tour commence par celui qui
+-- suit le dernier servi, dans l'ordre des fiches.
+local dernier = 0
 function M.pas(dtime)
 	if not next(M.en_cours) then return end
-	local debit = amebots.cfg.blocs_par_seconde * 0.8
-	for _, f in ipairs(amebots.fiches.liste) do
+	local debit, charge, liste = amebots.cfg.blocs_par_seconde * 0.8, amebots.charge, amebots.fiches.liste
+	charge.crediter(dtime)
+	local avant = dernier
+	for k = 1, #liste do
+		local rang = (avant + k - 1) % #liste + 1
+		local f = liste[rang]
 		local t = M.en_cours[f.nom]
 		if t and not t.en_route then
 			t.budget = math.min(2, t.budget + dtime * debit)
-			while t.budget >= 1 and M.en_cours[f.nom] == t and not t.en_route do
+			while t.budget >= 1 and M.en_cours[f.nom] == t and not t.en_route and charge.permis() do
+				dernier = rang
 				local e = t.etapes[t.i]
 				if not e then
 					finir(f.nom, true, nil)
@@ -309,8 +316,10 @@ function M.pas(dtime)
 				if quoi == "suivante" then
 					t.i, t.faites, t.approches = t.i + 1, t.faites + 1, 0
 					t.budget = t.budget - 1
+					charge.compter(e.op)
 				elseif quoi == "attendre" then
 					t.budget = t.budget - 1
+					charge.compter(e.op)
 				elseif quoi == "patienter" then
 					break
 				elseif quoi == "facultatif" then -- une torche qui manque : notée, pas un refus
@@ -346,6 +355,7 @@ function M.pas(dtime)
 				else
 					sauter(f.nom, t, e, raison)
 					t.budget = t.budget - 1
+					charge.compter(e.op)
 				end
 				if t.refus > REFUS_MAX then
 					finir(f.nom, false, S("trop de refus (dernier : @1)", tostring(t.derniere)))

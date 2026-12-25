@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test d'intégration RÉEL : amebots dans un serveur Luanti headless, monde jetable, faux Ollama local.
-# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 16 : une partie seulement, avec
+# Usage : tests/integration/run.sh  (tout, sur un seul monde) ; AMEBOTS_ITEST_PARTIE=1 à 17 : une partie seulement, avec
 # son dossier et ses ports (lancées ensemble par parties.sh).  (moteur : tools/luanti_bin.sh ; dépendances : .deps/, cf. make deps)
 # Tout se passe dans tests/_tmp/itest/ : aucun monde ni réglage existant n'est touché, aucun appel réseau sortant.
 # Ports propres à amebots (chester utilise 30998 et 8098) : serveur 30997, faux Ollama 11498.
@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PARTIE=${AMEBOTS_ITEST_PARTIE:-}
 case "$PARTIE" in
 	"") WORK="$ROOT/tests/_tmp/itest"; PORT=30997; OLLAMA_PORT=${AMEBOTS_ITEST_OLLAMA_PORT:-11498} ;;
-	1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
-	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 16"; exit 1 ;;
+	1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17) WORK="$ROOT/tests/_tmp/itest_p$PARTIE"; PORT=$((30980 + PARTIE)); OLLAMA_PORT=$((11480 + PARTIE)) ;;
+	*) echo "AMEBOTS_ITEST_PARTIE : 1 à 17"; exit 1 ;;
 esac
 # Mise au point : plusieurs essais de la même partie en même temps (étapes différentes, AMEBOTS_ITEST_SEUL), chacun avec
 # son dossier et ses ports : AMEBOTS_ITEST_COPIE=1 à 4.
@@ -108,13 +108,18 @@ amebots_mods_caches = friandises,paleocave,unified_inventory
 # ferme (J7b) : cultures rapides (un stade toutes les 3 s environ) ; aucune bête que celles du test
 farming_stage_length = 3
 mobs_spawn = false
+# débit commun : pas de frein, les parties se suivent sans attendre (le frein a son étape : partie 1)
+amebots_blocs_total = 350
+amebots_blocs_total_joueurs = 350
+amebots_suites = 0
+amebots_ollama_part = 100
 # conseillé en production : 32 (SPEC §3.6) ; le test de la ferme en garde 6 de plus
 max_forceloaded_blocks = 40
 EOF
 
 # Par parties, trois serveurs démarrent ensemble : le lag de leur démarrage met des minutes à s'effacer de la mesure du
 # moteur, et la soupape de charge (amebots_lag_max, 0,5 s) coupait le modèle pendant toute la partie 3.
-[ -n "$PARTIE" ] && printf 'amebots_itest_partie = %s\namebots_lag_max = 5\n' "$PARTIE" >> "$WORK/luanti.conf"
+[ -n "$PARTIE" ] && printf 'amebots_itest_partie = %s\namebots_lag_max = 5\namebots_lag_frein = 5\n' "$PARTIE" >> "$WORK/luanti.conf"
 
 # Partie 10 : une voie de 84 rails, son ballast, son pont ; le débit de blocs monte pour ne pas y passer la partie.
 case "$PARTIE" in 10|11) printf 'amebots_blocs_par_seconde = 40\n' >> "$WORK/luanti.conf" ;; esac
@@ -128,6 +133,9 @@ case "$PARTIE" in 10|11) printf 'amebots_blocs_par_seconde = 40\n' >> "$WORK/lua
 # Partie 13 : une ville de 96 blocs de côté, à l'est, loin d'alice et de bob ; pavée vite
 [ "$PARTIE" = 13 ] && printf 'amebots_blocs_par_seconde = 50\namebots_territoire = -48,-60,170,60\namebots_vue = false\n' \
 	>> "$WORK/luanti.conf"
+
+# Partie 17 : de la place à l'est pour sept chantiers
+[ "$PARTIE" = 17 ] && printf 'amebots_territoire = -48,-60,170,60\n' >> "$WORK/luanti.conf"
 
 # Partie 14 : de la place autour de la ville, pour la voie et le câble qui en sortent
 [ "$PARTIE" = 14 ] && printf 'amebots_blocs_par_seconde = 50\namebots_territoire = -48,-150,235,60\namebots_base = 0,9,0\namebots_vue = false\n' \

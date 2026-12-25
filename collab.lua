@@ -319,8 +319,11 @@ function M.livree(id, n, depose)
 			NOMS.objet(c.objet)) or ("t'a aidé (%s)"):format(c.travaux))
 		or (("t'a livré %d × %s"):format(n, NOMS.objet(c.objet)) .. (depose
 			and " à l'entrepôt : va les prendre (coffre prendre)" or ""))
-	evenement(c.de, ("LIVRAISON : %s %s, commande n° %d%s."):format(NOMS.surnom(c.pour), quoi, id,
-		reste > 0 and (", %d encore à venir"):format(reste) or ""))
+	-- c'est fait POUR lui : sans le dire, tous les modèles essayés voulaient « livrer » à leur tour (vrai Ollama, J11)
+	local apres = c.type == "travaux" and " C'est fait pour toi : rien à livrer ni à répondre. "
+		.. (amebots.ville.invitation(c.de) or "Reprends ton travail là où tu en étais.") or ""
+	evenement(c.de, ("LIVRAISON : %s %s, commande n° %d%s.%s"):format(NOMS.surnom(c.pour), quoi, id,
+		reste > 0 and (", %d encore à venir"):format(reste) or "", apres))
 	return c, reste
 end
 

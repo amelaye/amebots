@@ -57,6 +57,13 @@ function T.ok(v, msg)
 	return v
 end
 
+-- À `ecart` près.
+function T.near(actual, expected, ecart, msg)
+	if math.abs(actual - expected) > ecart then
+		error((msg and (msg .. " : ") or "") .. ("attendu %s à %s près, obtenu %s"):format(expected, ecart, actual), 2)
+	end
+end
+
 function T.contains(haystack, needle, msg)
 	if type(haystack) ~= "string" or not haystack:find(needle, 1, true) then
 		error((msg and (msg .. " : ") or "") .. fmt(needle) .. " absent de " .. fmt(haystack), 2)
@@ -77,6 +84,10 @@ function T.env(opts)
 	-- la rêverie appelle le modèle d'elle-même (J8) : éteinte, sauf dans les tests qui la demandent
 	opts.settings = opts.settings or {}
 	opts.settings.amebots_reverie = opts.settings.amebots_reverie or "0"
+	-- pas de repos d'Ollama non plus (SPEC §10.8), sauf dans les tests qui le demandent
+	opts.settings.amebots_ollama_part = opts.settings.amebots_ollama_part or "100"
+	-- suites automatiques (SPEC §4.6) : de même, elles ont leurs tests (tests/test_suites.lua)
+	opts.settings.amebots_suites = opts.settings.amebots_suites or "0"
 	local env = Mock.new({ settings = opts.settings, http = opts.http, mods = opts.mods })
 	env.http_handler = function(req)
 		if req.url:match("/api/tags$") then -- modèles présents : ceux des réglages et des fiches (sauf opts.tags)

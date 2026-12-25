@@ -5,7 +5,7 @@ local step, faire = h.step, h.faire
 local A = { sauts = 0 }
 
 step("ville : presser le temps", function(next_step)
-	amebots.cfg.blocs_par_seconde = 1000
+	amebots.cfg.blocs_par_seconde, amebots.cfg.blocs_total = 1000, 10000
 	local vraie, t0 = os.time, os.time()
 	os.time = function(...) -- luacheck: ignore
 		if select("#", ...) > 0 then return vraie(...) end

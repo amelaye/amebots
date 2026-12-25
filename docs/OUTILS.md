@@ -42,6 +42,8 @@ outil alourdit la grammaire et ralentit les petits modèles) :
       "properties": { "outil": { "enum": ["attendre", "aller", "…outils du bot…"] },
                       "args": { "type": "object" } } } } }
 ```
+L'ordre de `required` est celui dans lequel le modèle écrit : penser, (parler,) agir ; l'outil, puis ses arguments. Les
+champs facultatifs viennent après (`esprit/ollama.lua`, `schema_json`).
 Les longueurs ne sont pas garanties par la grammaire : **Lua tronque et revalide toujours**.
 
 ## 2. Le résultat

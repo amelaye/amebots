@@ -229,6 +229,44 @@ step("ville : une rue qui grimpe", function(next_step)
 	end)
 end)
 
+-- Suites automatiques (SPEC §4.6) : elle prend une rue ; le reste se fait sans une seule question au modèle.
+step("ville : suites automatiques", function(next_step)
+	tape("itest_admin", "/amebots reprendre Archi")
+	local cfg, p = amebots.cfg, nil
+	for _, q in ipairs(v.parcelles) do
+		if q.fonction == "rue" and q.etat == "libre" and (not p or v.rues[q.rue].n < v.rues[p.rue].n) then p = q end
+	end
+	cfg.suites, cfg.pause = 1, 5
+	local vues, declencher = {}, amebots.esprit.declencher
+	amebots.esprit.declencher = function(bot, prio, texte, meta)
+		if bot == ARCHI then vues[#vues + 1] = texte end
+		return declencher(bot, prio, texte, meta)
+	end
+	local c = amebots.ville.centre(p)
+	h.poser_corps(ARCHI, { x = c.x, y = c.y + 4, z = c.z })
+	local d = { pensee = "ITEST", dire = "", a = "", memoire = "", action = { outil = "ville", args = {
+		operation = "prendre", parcelle = p.id } } }
+	core.after(2, function()
+		amebots.esprit.executer(ARCHI, d, amebots.journal.noter(ARCHI, { t = os.time(), evenements = { "ITEST" } }), {})
+		wait_for(function() return p.etat == "finie" end, 240, function()
+			check(p.etat == "finie", ("une rue prise, pavée et finie d'une traite (%s)"):format(amebots.ville.dire(p)))
+			check(#vues == 0, "sans rien demander au modèle " .. (vues[1] or ""))
+			local f = amebots.esprit.file
+			local n = #f.appels
+			wait_for(function() return f.attente[ARCHI] ~= nil or #f.appels > n end, 20, function(vrai)
+				check(vrai, "sa pause finie, la question lui revient")
+				local e = amebots.journal.derniers(ARCHI, 3)
+				local suite
+				for _, x in ipairs(e) do suite = suite or x.suite and x.decision.action.outil end
+				check(suite == "paver", "la suite est au journal de décisions")
+				amebots.esprit.declencher = declencher
+				cfg.suites = 0
+				next_step()
+			end)
+		end)
+	end)
+end)
+
 step("ville : la place", function(next_step)
 	tape("itest_admin", "/amebots reprendre Archi")
 	local p = trouver("place")

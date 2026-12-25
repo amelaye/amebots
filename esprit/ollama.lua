@@ -28,6 +28,17 @@ end
 
 local function reussite() suspension, suspendu_jusqua = 0, 0 end
 
+-- Ollama n'occupe qu'une part du temps (amebots_ollama_part, en %) : après un appel de 90 s, à 25 %, 270 s de repos, où
+-- seuls passent les humains et les réponses entre bots, dont le temps s'ajoute à la dette. Il s'adapte donc tout seul à
+-- la machine et aux modèles.
+local REPOS_MAX = 1800
+local repos = 0
+local function se_reposer(duree)
+	local t = core.get_us_time() / 1e6
+	repos = math.min(t + REPOS_MAX, math.max(t, repos) + duree * (100 / amebots.cfg.ollama_part - 1))
+end
+function M.au_repos() return core.get_us_time() / 1e6 < repos end
+
 -- Pour les tests et l'admin : lever la suspension.
 function M.reinitialiser() reussite() end
 
@@ -106,16 +117,110 @@ function M.verifier_modeles()
 	end)
 end
 
--- Schéma en JSON : ses bornes entières (minLength…) remises en entiers, pour la même raison (HTTP 400 constaté le
--- 2026-12-17 avec « minLength »: 2.0).
-local function schema_json(schema)
-	return (core.write_json(schema):gsub('("m[ai][nx]%a+"):%s*(%-?%d+)%.0+([,}%]])', "%1:%2%3"))
+-- Schéma en JSON, écrit à la main pour deux raisons :
+-- * ses bornes entières (minLength…) restent des entiers (HTTP 400 constaté le 2026-12-17 avec « minLength »: 2.0) ;
+-- * l'ordre des propriétés est celui dans lequel le modèle les écrit. core.write_json les trie par ordre alphabétique :
+--   le bot donnait les arguments avant l'outil, et agissait avant de penser (vrai Ollama, 2026-12-24). Ici : les
+--   propriétés exigées d'abord, dans l'ordre de « required », puis les autres par ordre alphabétique.
+local function schema_json(s)
+	if type(s) == "number" and s % 1 == 0 then return ("%d"):format(s) end
+	if type(s) ~= "table" then return core.write_json(s) end
+	local morceaux = {}
+	if #s > 0 then
+		for i, v in ipairs(s) do morceaux[i] = schema_json(v) end
+		return "[" .. table.concat(morceaux, ",") .. "]"
+	end
+	local function membre(cle, valeur) morceaux[#morceaux + 1] = core.write_json(cle) .. ":" .. valeur end
+	local function cles(t)
+		local noms = {}
+		for n in pairs(t) do noms[#noms + 1] = n end
+		table.sort(noms)
+		return noms
+	end
+	for _, cle in ipairs(cles(s)) do
+		if cle == "properties" then
+			local props, vues, ecrites = s.properties, {}, {}
+			local function propriete(n)
+				if props[n] == nil or vues[n] then return end
+				vues[n] = true
+				ecrites[#ecrites + 1] = core.write_json(n) .. ":" .. schema_json(props[n])
+			end
+			for _, n in ipairs(s.required or {}) do propriete(n) end
+			for _, n in ipairs(cles(props)) do propriete(n) end
+			membre(cle, "{" .. table.concat(ecrites, ",") .. "}")
+		else
+			membre(cle, schema_json(s[cle]))
+		end
+	end
+	return "{" .. table.concat(morceaux, ",") .. "}"
+end
+
+-- Pour certains modèles, Ollama retrie les champs par ordre alphabétique quel que soit le schéma reçu (qwen3:4b, Ollama
+-- 0.40.22, 2026-12-24) : le bot agirait avant de penser. Sa première réponse, qui commence par « action », le montre ;
+-- les champs de la décision portent ensuite un numéro pour ce modèle (schéma, consigne), retiré à la réception.
+M.trieurs = {} -- modèle -> true
+local NUMEROS = { pensee = "1_pensee", dire = "2_dire", action = "3_action", emotion = "4_emotion" }
+local NUMEROS_ACTION = { outil = "1_outil", args = "2_args" }
+
+local function est_decision(schema)
+	return schema.properties ~= nil and schema.properties.pensee ~= nil and schema.properties.action ~= nil
+end
+
+-- Copie d'un objet du schéma, ses champs renommés (les siens seulement : un outil peut avoir un argument « action »).
+local function renommer(objet, noms)
+	local o = {}
+	for k, v in pairs(objet) do o[k] = v end
+	o.properties, o.required = {}, {}
+	for n, v in pairs(objet.properties) do o.properties[noms[n] or n] = v end
+	for i, n in ipairs(objet.required) do o.required[i] = noms[n] or n end
+	return o
+end
+
+local function numeroter(schema, messages)
+	local s = renommer(schema, NUMEROS)
+	local action = schema.properties.action
+	if action.anyOf then
+		local variantes = {}
+		for i, v in ipairs(action.anyOf) do variantes[i] = renommer(v, NUMEROS_ACTION) end
+		s.properties[NUMEROS.action] = { anyOf = variantes }
+	else
+		s.properties[NUMEROS.action] = renommer(action, NUMEROS_ACTION)
+	end
+	local textes = {}
+	for i, m in ipairs(messages) do
+		local texte = m.content
+		for _, noms in ipairs({ NUMEROS, NUMEROS_ACTION }) do
+			for n, numerote in pairs(noms) do
+				texte = texte:gsub('"' .. n .. '":', '"' .. numerote .. '":')
+			end
+		end
+		textes[i] = { role = m.role, content = texte, images = m.images }
+	end
+	return s, textes
+end
+
+-- Réponse d'un modèle : numéros retirés ; un modèle dont les champs sont triés est reconnu ici.
+local function relire(modele, schema, contenu)
+	if not est_decision(schema) then return contenu end
+	if M.trieurs[modele] then
+		for _, noms in ipairs({ NUMEROS, NUMEROS_ACTION }) do
+			for n, numerote in pairs(noms) do
+				contenu = contenu:gsub('"' .. numerote .. '"(%s*:)', '"' .. n .. '"%1')
+			end
+		end
+	elseif contenu:find('^%s*{%s*"action"%s*:') then
+		M.trieurs[modele] = true
+		core.log("action", ("[amebots] Ollama trie les champs de %s : ils seront numérotés (penser avant d'agir)")
+			:format(modele))
+	end
+	return contenu
 end
 
 -- Corps JSON : nombres entiers écrits à la main (core.write_json écrit 8192 en 8192.0, vérifié dans le moteur au J1 ;
 -- Ollama refuse un décimal dans un champ entier) ; textes par core.write_json.
 function M.corps(modele, messages, schema, num_predict)
 	local cfg = amebots.cfg
+	if M.trieurs[modele] and est_decision(schema) then schema, messages = numeroter(schema, messages) end
 	return table.concat({
 		'{"model":', core.write_json(modele),
 		',"stream":false,"keep_alive":-1,"format":', schema_json(schema),
@@ -162,6 +267,7 @@ function M.appeler(modele, systeme, utilisateur, schema, rappel, options)
 		extra_headers = { "Content-Type: application/json" },
 	}, function(res)
 		local meta = { duree = (core.get_us_time() - debut) / 1e6, code = res.code, delai = res.timeout }
+		se_reposer(meta.duree)
 		if not res.succeeded or res.code ~= 200 then
 			if res.timeout then M.chauds[modele] = nil end
 			echec()
@@ -175,7 +281,7 @@ function M.appeler(modele, systeme, utilisateur, schema, rappel, options)
 		local contenu = ok and type(data) == "table" and type(data.message) == "table" and data.message.content
 		if type(contenu) ~= "string" then return rappel(false, "réponse illisible", meta) end
 		meta.fin, meta.tokens_prompt, meta.tokens_sortie = data.done_reason, data.prompt_eval_count, data.eval_count
-		rappel(true, contenu, meta)
+		rappel(true, relire(modele, schema, contenu), meta)
 	end)
 end
 

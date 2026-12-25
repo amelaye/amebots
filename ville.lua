@@ -73,6 +73,9 @@ function M.parcelle_de(lieu)
 	if id then return M.parcelle(id, M.habitee()) end
 end
 
+-- Une rue ou la place : elle se pave, et rien d'autre.
+function M.voirie(p) return plans.FONCTIONS[p.fonction].voirie == true end
+
 function M.dire(p)
 	if p.fonction == "rue" then return p.nom or "une rue" end
 	return plans.FONCTIONS[p.fonction].nom
@@ -455,7 +458,7 @@ end
 M.VERIFIER = {}
 
 function M.verifier(p)
-	if plans.FONCTIONS[p.fonction].voirie then
+	if M.voirie(p) then
 		if p.pave then return true end
 		return nil, S("elle n'est pas encore pavée (paver)")
 	end
@@ -489,7 +492,8 @@ function M.decrire(p, v)
 	return table.concat(t, ", ") .. (" (quartier %s)"):format(q.nom)
 end
 
--- Équipements de la ville (outils/equipements.lua) : fonction(bot) -> ce qui l'attend, en clair, la ville ; ou nil.
+-- Équipements de la ville (outils/equipements.lua) : fonction(bot) -> ce qui l'attend, en clair, la ville,
+-- son numéro ; ou nil.
 function M.A_EQUIPER() return nil end
 
 -- Ligne d'état : où en est la ville, ce qu'il y tient, ou ce qui l'y attend. nil s'il n'y a pas de ville.
@@ -531,6 +535,10 @@ function M.invitation(bot)
 	local equiper = poser and ("La ville de %s attend ses équipements, et c'est ton affaire : %s."):format(ou.nom, poser)
 	if not v then return equiper or nil end
 	local p = M.tenues(v, bot)[1]
+	if p and M.verifier(p) then
+		return ("Ta parcelle est prête à %s : %s. Déclare-la finie : ville(terminer, %d)."):format(v.nom, M.decrire(p, v),
+			p.id)
+	end
 	if p then
 		return ("Ta parcelle t'attend à %s : %s. Travaille-la (%s) ; quand elle est finie : ville(terminer, %d)."):format(
 			v.nom, M.decrire(p, v), M.comment(p), p.id)

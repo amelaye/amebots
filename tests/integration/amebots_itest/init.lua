@@ -48,7 +48,7 @@ end
 -- Parties (tests/integration/parties.sh) : les étapes longues se répartissent entre plusieurs serveurs lancés en même
 -- temps. Une étape sans partie est jouée partout (mise en place, contrôles de base) ; réglage amebots_itest_partie
 -- absent : toutes les étapes, dans l'ordre, sur un seul monde (make itest).
-local PARTIES = 16
+local PARTIES = 17
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
 local steps, partie_courante = {}, nil
@@ -4390,6 +4390,12 @@ if PARTIE == n then -- « make itest » la saute aussi : son territoire est plus
 		metiers = n >= 14, entiere = n >= 15, equipements = n == 16, cote = n >= 15 and 128 or nil,
 		lieu = n == 14 and { x = 110, y = 9, z = -45 } or n >= 15 and { x = 126, y = 9, z = -61 } or nil })
 end end
+
+partie(17)
+if PARTIE == 17 then -- « make itest » la saute aussi : elle ralentit le serveur exprès
+	assert(loadfile(core.get_modpath("amebots_itest") .. "/pauses.lua"))({ check = check, step = step, wait_for = wait_for,
+		tape = tape, poser_corps = poser_corps })
+end
 
 partie(nil)
 -- 8. Renvoi et persistance

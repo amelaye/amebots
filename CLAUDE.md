@@ -44,7 +44,7 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
 ## 2. Environnement et compatibilité
 
 - Production : **Luanti 5.15.1**, serveur Linux, `/home/minetest/luanti5_15_1/mods/` (non accessible depuis le poste).
-  **Ollama** tourne sur la même machine (`http://127.0.0.1:11434`) : Xeon E3-1270 v6 4c/8t, 64 Go, HDD, **sans GPU**,
+  **Ollama** tournera sur la même machine, à installer par elle avant la mise en service (`http://127.0.0.1:11434`) : Xeon E3-1270 v6 4c/8t, 64 Go, HDD, **sans GPU**,
   processeur partagé avec Luanti. **Un modèle différent par bot (exigence)** : champ `ollama:` de la fiche, dans
   son gabarit (grand 7–8 B, petit 3–4 B) ; deux fiches n'ont jamais le même modèle (`make check`). Les réglages
   `amebots_ollama_modele_<surnom>` puis `_grand` / `_petit` de l'administratrice passent avant ; qualité mesurée au
@@ -128,6 +128,7 @@ amebots/                   -- le dépôt EST le mod
   fiches.lua               -- fiches des bots (bots/personas) : lecture, validation, nom/surnom -> bot
   autorite.lua             -- statuts ADMIN / CONFIANCE / BOT / JOUEUR, noms réservés, droits des commandes
   etat.lua                 -- présence, pauses, arrêt d'urgence, règles de reprise ; persistance
+  charge.lua               -- le lag : durée des pas du serveur, frein du travail, débit commun à tous les bots (SPEC §10.8)
   boucle.lua               -- le seul globalstep (accumulateur) : entretien des corps, sauvegarde, tâches
   comptes.lua              -- comptes des bots : création, privilèges déclarés, noms réservés (prejoin)
   corps/                   -- le « Corps » (déterministe)
@@ -165,6 +166,8 @@ amebots/                   -- le dépôt EST le mod
     memoire.lua            --   conversation entendue, souvenirs, consignes
     generatif.lua          --   appels longs, un à la fois, après toute décision : conception, rêverie, bilan
     oeil.lua               --   la vue : photo, modèle qui regarde, recul après un ouvrage (SPEC §4.5)
+    suites.lua             --   suites automatiques : la routine de la ville sans appel au modèle (SPEC §4.6)
+    pause.lua              --   pauses entre deux ouvrages : repas au garde-manger, cancans (SPEC §4.6)
     vie.lua                --   vie propre : rêverie (projets), bilan (leçons) (SPEC §4.4)
   dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique
   causerie.lua             -- causeries entre bots : qui en a envie, à qui, de quoi (SPEC §6.7) ; parole seule

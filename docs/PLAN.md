@@ -710,6 +710,20 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   coup aurait abîmé la chaussée. Le code d'Inge (réglages, programmes, câbles) est réutilisé, pas refait.
 - 2026-12-24 — **Trottoirs de streets** : aucun bloc de ce mod ne se déclare « ouvrage » ; les trottoirs passaient pour du
   terrain naturel, qu'un terrassement ou un déblai pouvait creuser. `terrain.naturel` exclut tout streets, pour tous.
+- 2026-12-24 — **Penser avant d'agir** (J11, vrai Ollama) : la grammaire d'Ollama fait écrire les champs dans l'ordre du
+  schéma reçu, et `core.write_json` les triait par ordre alphabétique : l'action avant la pensée, les arguments avant
+  l'outil (16 réponses sur 16). `ollama.lua` écrit le schéma lui-même : champs exigés d'abord, dans l'ordre de `required`.
+  Pour qwen3 (Treuil), Ollama retrie quand même : le mod le voit à la première réponse et numérote les champs de ce modèle
+  (`1_pensee`, `3_action`…). Même série rejouée : Treuil choisit le bon outil 2 fois sur 2 (0 avant), une réponse par cas.
+- 2026-12-25 — **Le lag d'abord** (administratrice) : seuls les appels au modèle ralentissaient avec le serveur, pas le
+  travail. `charge.lua` : durée réelle des pas, frein, puis arrêt ; un débit commun à tous les bots, réglable, plus bas quand
+  un joueur est là (SPEC §10.8). « Efficace et peu prenant niveau puissance ; si la ville doit prendre 2 ou 3 mois, je m'en
+  fiche » : valeurs par défaut basses (4 et 2 blocs par seconde pour tous) et Ollama au repos les trois quarts du temps.
+- 2026-12-25 — **Suites automatiques et pauses** (administratrice, trois règles acceptées ; « des pauses repas, discuter,
+  cancaner ») : SPEC §4.6. Un bâtiment fini n'est pas déclaré aussitôt : Archi le regarde d'abord, et sa zone se fermerait.
+- 2026-12-25 — **Moins faire relire à Ollama** (mesures du J11 : 7 mots lus et 2 écrits par seconde pour un 8 B) : état rangé
+  du stable au changeant, savoir-faire gardés d'un appel à l'autre, longueurs dans la grammaire, délais 360 et 1 200 s. Pas
+  de préchauffage : la prise de poste en tient déjà lieu.
 
 ## Questions
 

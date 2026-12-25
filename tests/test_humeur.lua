@@ -244,7 +244,7 @@ T.describe("humeur : la sécurité n'en dépend pas", function()
 		local permis = { ["init.lua"] = true, ["humeur.lua"] = true, ["sante.lua"] = true, ["dialogue.lua"] = true,
 			["admin.lua"] = true, ["esprit/esprit.lua"] = true, ["relations.lua"] = true }
 		-- J8 : une livraison ou un projet fini donne une émotion ; ces modules l'annoncent, ils ne lisent rien
-		local annoncent = { ["collab.lua"] = true, ["carnet.lua"] = true }
+		local annoncent = { ["collab.lua"] = true, ["carnet.lua"] = true, ["esprit/pause.lua"] = true }
 		local p = io.popen('cd "' .. ROOT .. '" && grep -l "humeur" *.lua corps/*.lua esprit/*.lua outils/*.lua plans/*.lua')
 		local vus = 0
 		for f in p:lines() do

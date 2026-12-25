@@ -74,6 +74,7 @@ function sous.status(_, _, args)
 			amebots.esprit.modele_texte(f.nom), humeur and (" — " .. humeur) or "")
 	end
 	lignes[#lignes + 1] = amebots.esprit.etat()
+	lignes[#lignes + 1] = amebots.charge.etat()
 	return true, table.concat(lignes, "\n")
 end
 

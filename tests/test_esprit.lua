@@ -362,6 +362,97 @@ T.describe("esprit : mémoire et client", function()
 		T.ok(env.core.parse_json(plein).format.properties.action.anyOf, "JSON valide")
 	end)
 
+	T.it("schéma : le modèle pense, parle, puis agit ; il nomme l'outil avant ses arguments", function()
+		T.env({ settings = REGLAGES })
+		local defs = { attendre = { args = { secondes = { type = "number", requis = true },
+			raison = { type = "string", max = 120 } } },
+			poser = { args = { formes = { type = "objets", max = 3, cle = "forme",
+				variantes = { boite = { cote = { type = "number", requis = true } } } } } } }
+		local function dans_l_ordre(texte, noms)
+			local pos = 0
+			for _, n in ipairs(noms) do
+				local ici = texte:find('"' .. n .. '":{', pos + 1, true)
+				T.ok(ici, n .. " : absent, ou écrit trop tôt")
+				pos = ici or pos
+			end
+		end
+		local function corps(repondre)
+			return amebots.esprit.ollama.corps("petit:fake", {}, amebots.esprit.decision.schema({ "attendre", "poser" },
+				repondre, defs, { "base" }, { "neutre", "joie" }))
+		end
+		dans_l_ordre(corps(true), { "pensee", "dire", "action", "outil", "args", "secondes", "raison", "outil", "args",
+			"forme", "cote", "emotion", "a", "memoire" })
+		dans_l_ordre(corps(false), { "pensee", "action", "outil", "args", "emotion", "a", "dire", "memoire" })
+		T.eq(corps(true), corps(true), "déterministe")
+	end)
+
+	T.it("modèle dont Ollama trie les champs : reconnu à sa réponse, puis champs numérotés, relus sans numéro", function()
+		local env = T.env({ settings = REGLAGES })
+		local ollama = amebots.esprit.ollama
+		local defs = { ville = { args = { action = { type = "enum", valeurs = { "voir" }, requis = true } } } }
+		local schema = amebots.esprit.decision.schema({ "ville" }, true, defs, { "base" }, { "neutre" })
+		local reponse, corps, recu
+		ollama.init({ fetch = function(req, rappel)
+			corps = req.post_data
+			rappel({ succeeded = true, code = 200, data = env.core.write_json({ message = { content = reponse } }) })
+		end })
+		local function appeler(modele, sch)
+			ollama.appeler(modele, "sys", 'Réponds : {"pensee": …, "action": {"outil": …, "args": …}}', sch or schema,
+				function(_, contenu) recu = contenu end)
+		end
+		reponse = '{"pensee": "je pense", "action": {"outil": "ville", "args": {"action": "voir"}}}'
+		appeler("droit:fake")
+		T.eq(ollama.trieurs["droit:fake"], nil, "bon ordre : rien à numéroter")
+		reponse = '{ "action": {"args": {"action": "voir"}, "outil": "ville"}, "pensee": "trop tard"}'
+		appeler("trieur:fake", { type = "object", properties = { nom = { type = "string" } } })
+		T.eq(ollama.trieurs["trieur:fake"], nil, "un appel génératif ne dit rien de l'ordre")
+		appeler("trieur:fake")
+		T.eq(recu, reponse, "cette première réponse sert telle quelle")
+		T.not_contains(corps, "1_pensee")
+		reponse = '{"1_pensee": "dis \\"1_pensee\\" : non", "3_action": {"1_outil": "ville", "2_args": {"action": "voir"}}}'
+		appeler("trieur:fake")
+		local f = env.core.parse_json(corps)
+		T.eq(table.concat(f.format.required, ","), "1_pensee,2_dire,3_action,4_emotion")
+		local v = f.format.properties["3_action"].anyOf[1]
+		T.eq(table.concat(v.required, ","), "1_outil,2_args")
+		T.ok(v.properties["2_args"].properties.action, "l'argument « action » d'un outil garde son nom")
+		T.contains(f.messages[2].content, '{"1_pensee": …, "3_action": {"1_outil": …, "2_args": …}}')
+		local d = env.core.parse_json(recu)
+		T.eq(d.action.outil .. "," .. d.action.args.action, "ville,voir")
+		T.eq(d.pensee, 'dis "1_pensee" : non', "les textes ne changent pas")
+		T.eq(schema.required[1], "pensee", "le schéma d'origine n'est pas modifié")
+		appeler("droit:fake")
+		T.not_contains(corps, "1_pensee", "les autres modèles gardent leurs champs")
+	end)
+
+	T.it("Ollama au repos : une part du temps seulement ; les humains et les réponses passent, rien ne se perd", function()
+		local env = T.env({ settings = { amebots_ollama_part = "25" } })
+		local ollama, F = amebots.esprit.ollama, dofile(ROOT .. "/esprit/file.lua")
+		ollama.init({ fetch = function(_, rappel) core.after(90, rappel, { succeeded = true, code = 200, data = "{}" }) end })
+		ollama.appeler("petit:fake", "s", "u", { type = "object" }, function() end)
+		T.eq(ollama.au_repos(), false)
+		env:step(91)
+		T.ok(ollama.au_repos())
+		env:step(260)
+		T.ok(ollama.au_repos(), "90 s de calcul, 270 s de repos")
+		env:step(15)
+		T.eq(ollama.au_repos(), false)
+		local f, repos = F.nouvelle(), { paralleles = 9, max_appels_minute = 60, repos = true, perime = 3600 }
+		F.ajouter(f, "A", 3, "x", 0)
+		F.ajouter(f, "B", 4, "x", 0)
+		F.ajouter(f, "C", 2, "x", 0)
+		F.ajouter(f, "D", 0, "x", 0)
+		T.eq(F.pressant(f), true)
+		T.eq(F.prochaine(f, 1, repos, false).bot, "D")
+		T.eq(F.prochaine(f, 1, repos, false).bot, "C")
+		T.eq(F.prochaine(f, 700, repos, false), nil)
+		T.eq(F.pressant(f), false)
+		repos.repos = false
+		F.ajouter(f, "A", 3, "y", 650)
+		T.eq(F.prochaine(f, 700, repos, false).bot, "B", "il attend depuis dix minutes : à lui")
+		T.eq(F.prochaine(f, 700, repos, false).bot, "A")
+	end)
+
 	T.it("modèle absent d'Ollama : Esprit éteint, erreur claire, aucune décision", function()
 		local env = T.env({ settings = REGLAGES, tags = { "autre:7b" } })
 		env:step(1)
@@ -580,7 +671,7 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		env:step(3)
 		T.eq(#recus, 1, "une décision tout de suite, sans attendre la réflexion d'inactivité (3600 s)")
 		T.contains(recus[1].body.messages[2].content, "PRISE DE POSTE")
-		T.eq(recus[1].req.timeout, 600, "premier appel du modèle (cache froid) : délai long")
+		T.eq(recus[1].req.timeout, 1200, "premier appel du modèle (cache froid) : délai long")
 		T.eq(amebots.journal.derniers(PIOCHE, 1)[1].priorite, 3, "priorité 3 : jamais abandonnée comme une réflexion")
 		cmd(env, "amelaye", "/amebots pause Pioche")
 		env:step(2)
@@ -588,7 +679,7 @@ T.describe("esprit : boucle complète (faux modèle dans le mock)", function()
 		env:step(3)
 		T.eq(#recus, 2, "de retour de pause : il reprend son poste")
 		T.contains(recus[2].body.messages[2].content, "PRISE DE POSTE")
-		T.eq(recus[2].req.timeout, 180, "modèle chaud : délai ordinaire")
+		T.eq(recus[2].req.timeout, 360, "modèle chaud : délai ordinaire")
 	end)
 
 	T.it("réflexion d'inactivité : un bot sans rien à faire finit par réfléchir", function()
