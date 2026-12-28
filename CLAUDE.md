@@ -14,8 +14,8 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 | AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions, usines, routes, aéroport | défaut + `give`, `fly`, `noclip`, `teleport` | Groq `openai/gpt-oss-120b`, sinon `ministral-3:8b` (grand) |
 | AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | `qwen2.5:7b` (grand) |
 | AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | `qwen2.5:3b` (petit) |
-| AmeBot-Miner1 | Pioche | mineur (pioche et Digtron) | défaut | Groq `qwen/qwen3.8-27b`, sinon `llama3.2:3b` (petit) |
-| AmeBot-Miner2 | Galène | mineuse, exploratrice (pioche et Digtron) | défaut | `gemma3:4b` (petit) |
+| AmeBot-Miner1 | Pioche | explorateur du sous-sol, il repère pour Galène (pioche et Digtron) | défaut | Groq `qwen/qwen3.8-27b`, sinon `llama3.2:3b` (petit) |
+| AmeBot-Miner2 | Galène | mineuse, elle fournit les autres (pioche et Digtron) | défaut | `gemma3:4b` (petit) |
 | AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | `qwen3:4b-instruct-2507-q4_K_M` (petit) |
 | AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | `ministral-3:3b` (petit) |
 

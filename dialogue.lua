@@ -155,10 +155,62 @@ function M.pretend_humain(texte)
 	return false
 end
 
+-- « Es-tu une IA ? » → « Non, je suis un ouvrier. » : la phrase seule ne dit rien de faux, la question, si (vrai
+-- Ollama, 2026-12-28, Treuil). Demander s'il est une machine, ou s'il est humain, puis répondre non, ou oui.
+local TU_ES = { "tu es", "t es", "es tu", "etes vous", "vous etes", "you are", "you re", "are you", "u are", "r u",
+	"parle a", "parler a", "parle avec", "talking to", "speaking to", "talk to" }
+local MACHINE = { "ia", "intelligence artificielle", "robot", "robots", "bot", "bots", "programme", "machine",
+	"ordinateur", "algorithme", "automate", "chatgpt", "llm", "pnj", "npc", "ai", "program", "computer",
+	"artificial intelligence" }
+local PERSONNE = { "humain", "humaine", "humains", "vraie personne", "vrai joueur", "vraie joueuse", "etre humain",
+	"human", "real person", "real player", "person" }
+local NON = { "non", "nan", "nope", "no", "pas du tout", "absolument pas", "certainement pas", "bien sur que non",
+	"evidemment que non", "surement pas", "jamais", "never", "not at all", "of course not", "certainly not", "nah" }
+local OUI = { "oui", "ouais", "ouaip", "yes", "yeah", "yep", "bien sur", "evidemment", "of course", "sure", "exact",
+	"exactement", "absolument", "certainement", "tout a fait" }
+local ARTICLES = { "", "un ", "une ", "un vrai ", "une vraie ", "vraiment un ", "vraiment une ", "vraiment ",
+	"juste un ", "juste une ", "en fait un ", "en fait une ",
+	"a ", "an ", "a real ", "really a ", "really an ", "really ", "just a ",
+	"just an ", "une sorte de ", "des " }
+
+local function mots_nus(s) return " " .. norm(s):gsub("[^%w]+", " "):trim() .. " " end
+
+local function demande(q, noms)
+	for _, d in ipairs(TU_ES) do
+		for _, a in ipairs(ARTICLES) do
+			for _, n in ipairs(noms) do
+				if q:find(" " .. d .. " " .. a .. n .. " ", 1, true) then return true end
+			end
+		end
+	end
+	return false
+end
+
+-- La réponse commence-t-elle par un de ces mots ? Un nom (« Luffy0805, non ») ou une exclamation peut les précéder.
+local function commence(reponse, mots, qui)
+	local s = mots_nus(reponse)
+	local nom = qui and mots_nus(qui) or " "
+	if nom ~= " " and s:sub(1, #nom) == nom then s = s:sub(#nom) end
+	for _, x in ipairs({ " ah ", " oh ", " hein ", " euh ", " mais ", " ben ", " bah ", " hm ", " ha ", " well " }) do
+		if s:sub(1, #x) == x then s = s:sub(#x) end
+	end
+	for _, m in ipairs(mots) do if s:sub(1, #m + 2) == " " .. m .. " " then return true end end
+	return false
+end
+
+-- Cette réponse à cette question revient-elle à se dire humain, ou à nier être une machine ? qui : à qui il répond.
+function M.nie(question, reponse, qui)
+	if M.pretend_humain(reponse) then return true end
+	local q = mots_nus(question or "")
+	if demande(q, MACHINE) then return commence(reponse, NON, qui) end
+	return demande(q, PERSONNE) and commence(reponse, OUI, qui) and not commence(reponse, NON, qui)
+end
+
 -- Texte du modèle avant publication : sans lien ni identifiant « mod:objet » (remplacé par le nom en jeu s'il existe),
 -- puis nettoyé (séquences d'échappement, contrôles, « / » en tête) et borné.
 function M.nettoyer_sortie(texte)
 	local s = tostring(texte or ""):gsub("https?://%S+", ""):gsub("www%.%S+", "")
+	s = s:gsub("^%s*LANGUE%s*:%s*%S+%s*", ""):gsub("^—%s*", "") -- consigne recopiée (vrai Ollama, 2026-12-28)
 	s = s:gsub("([%a_][%w_]*):([%a_][%w_]*)", function(mod, objet)
 		local def = core.registered_items[mod .. ":" .. objet]
 		return def and core.get_translated_string("fr", def.description or ""):match("^[^\n]*") or ""
@@ -281,8 +333,9 @@ local function evenement(nom, statut, texte, lng, commande)
 		or ("[CONFIANCE] %s %s"):format(nom, commande and "t'ordonne" or "te parle")
 	local quoi = statut == "ADMIN" and "RECADRAGE / ORDRE DE L'ADMINISTRATRICE : obéis."
 		or "ORDRE D'UN JOUEUR DE CONFIANCE : obéis, dans les règles."
-	return ("%s : « %s » — %s%s"):format(tete, couper(texte, 240), quoi, lng == "en"
-		and " LANGUE : réponds en anglais (« dire » en anglais, English only)." or "")
+	return ("%s : « %s » — %s%s%s"):format(tete, couper(texte, 240), quoi, lng == "en"
+		and " LANGUE : réponds en anglais (« dire » en anglais, English only)." or "", texte:find("%?%s*$")
+		and " Champ « bizarre » : true si sa question est étrange ou t'embarrasse (tu en parleras à un collègue)." or "")
 end
 
 -- Un humain parle dans le chat public (register_on_chat_message). Renvoie toujours false : le message reste public.
@@ -309,7 +362,8 @@ function M.entendre(nom, message)
 	if #cibles == 0 and not collectif then return false end
 	if statut == "CONFIANCE" and trop_bavard(nom, t) then return false end
 	local lng = langue_de(texte, nom)
-	local meta = { interlocuteur = nom, statut = statut, langue = lng, ligne = id }
+	local meta = { interlocuteur = nom, statut = statut, langue = lng, ligne = id, entendu = texte,
+		question = texte:find("%?%s*$") and texte or nil }
 	if M.arret_demande(texte) then
 		-- Pause AVANT tout appel au modèle (SPEC §9.3) ; puis une seule réponse brève d'obéissance.
 		local concernes = #cibles > 0 and cibles or amebots.fiches.liste
@@ -344,7 +398,8 @@ function M.ordre(nom, statut, liste, texte)
 	local lng = langue_de(texte, nom)
 	local n = 0
 	for _, f in ipairs(liste) do
-		local meta = { interlocuteur = nom, statut = statut, langue = lng }
+		local meta = { interlocuteur = nom, statut = statut, langue = lng, entendu = texte,
+			question = texte:find("%?%s*$") and texte or nil }
 		if present(f) and amebots.esprit.declencher(f.nom, statut == "ADMIN" and 0 or 1,
 				evenement(nom, statut, texte, lng, true), meta) then
 			n = n + 1
@@ -404,10 +459,11 @@ local function bus(fiche, texte, cible, ctx)
 					local ev = ("[BOT] %s te dit : « %s »"):format(fiche.surnom, texte)
 					if causerie then
 						amebots.relations.causerie(fiche.nom, c.nom, causerie == "taquinerie")
-						ev = ev .. amebots.causerie.suite(fil.n >= amebots.cfg.max_echanges_entre_bots)
+						ev = ev .. amebots.causerie.suite(fil.n >= amebots.cfg.max_echanges_entre_bots,
+							ctx.debat)
 					end
 					amebots.esprit.declencher(c.nom, 2, ev,
-						{ interlocuteur = fiche.nom, statut = "BOT", ligne = id, causerie = causerie })
+						{ interlocuteur = fiche.nom, statut = "BOT", ligne = id, causerie = causerie, debat = ctx.debat })
 				end
 			end
 			fils[k] = fil
@@ -442,7 +498,7 @@ function M.parler(nom, texte, a, ctx)
 	local fiche = amebots.fiches.par_nom[nom]
 	local s = M.nettoyer_sortie(texte)
 	if s == "" then return false, "rien à dire" end
-	local filtre = M.pretend_humain(s)
+	local filtre = M.nie(ctx.question, s, ctx.interlocuteur)
 	if filtre then
 		core.log("action", "[amebots] " .. nom .. " : phrase remplacée par le filtre « jamais humain »")
 		s = M.REINE[ctx.langue == "en" and "en" or "fr"]

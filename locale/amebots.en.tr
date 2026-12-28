@@ -204,6 +204,7 @@ zone trop grande (@1 × @2 au sol au plus)=zone too large (@1 × @2 on the groun
 zone trop haute (@1 au plus)=zone too high (@1 at most)
 il y a déjà une ville ici=there is already a town here
 chevauche une zone de @1=overlaps a zone of @1
+tu as déjà une zone ici : @1, sers-t'en=you already have a zone here: @1, use it
 ce type de zone n'est pas pour toi=this zone type is not for you
 trop près de la zone de @1=too close to @1's zone
 trop près d'un bloc de protection de @1=too close to a protection block of @1

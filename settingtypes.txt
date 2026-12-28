@@ -135,6 +135,16 @@ amebots_ollama_modele_sillon (Modèle de Sillon) string ministral-3:3b
 amebots_groq_cle (Clé Groq) string
 amebots_groq_url (Adresse de Groq) string https://api.groq.com/openai/v1
 
+# Minutes entre deux décisions d'Archi ou de Pioche quand personne ne leur parle : ce qui arrive entre-temps attend, et
+# compte dans la suivante. L'administratrice, les joueurs de confiance et la suite de leurs ordres passent tout de
+# suite. 0 : aucune attente.
+amebots_groq_intervalle (Minutes entre deux décisions chez Groq) int 10 0 1440
+
+# Appels à Groq par jour (de minuit à minuit) et par bot, tout compris : décisions, rêverie, bilan, page du soir.
+# Seul, le bot s'arrête à 70 % : le reste est gardé pour ses collègues et surtout les humains. Atteint, il repasse à
+# son modèle d'Ollama. 0 : pas de plafond.
+amebots_groq_appels_bot (Appels par jour et par bot) int 40 0 100000
+
 # Ce que l'offre permet par jour et par modèle (offre gratuite : 100 appels, 200 000 jetons ; un peu moins ici). La réserve
 # se remplit en continu ; vide, le bot repasse à son modèle d'Ollama.
 amebots_groq_appels_jour (Appels par jour et par modèle) int 95 1 100000

@@ -1,8 +1,10 @@
 -- File d'attente des appels à Ollama (docs/SPEC.md §5.2). Logique pure (l'heure est passée en argument).
 -- Priorités : 0 admin, 1 joueur de confiance, 2 bot, 3 événement de tâche, 4 réflexion d'inactivité. Au plus une
 -- demande en attente par bot : un nouvel événement FUSIONNE (la priorité la plus haute gagne, les autres textes
--- deviennent du contexte). Plafond d'appels par minute (au-delà, priorités 0 et 1 seulement) ; soupape de charge
--- (lag du serveur : priorité 0 seulement) ; réflexions d'inactivité de plus de 2 minutes abandonnées.
+-- deviennent du contexte). Une causerie (parole seule) attend à part, dans f.paroles : mêlée au travail, elle se
+-- perdait, ou il pensait sa réponse sans la dire (vrai Ollama, 2026-12-28, premiers débats). Plafond d'appels par
+-- minute (au-delà, priorités 0 et 1 seulement) ; soupape de charge (lag du serveur : priorité 0 seulement) ;
+-- réflexions d'inactivité de plus de 2 minutes abandonnées.
 local M = {}
 
 local MAX_EVENEMENTS = 4
@@ -10,25 +12,19 @@ local INACTIVITE_PERIMEE = 120
 local PATIENCE = 600 -- une réflexion d'inactivité qui attend depuis si longtemps passe avec les événements de tâche
 
 function M.nouvelle()
-	return { attente = {}, en_vol = 0, ailleurs = 0, appels = {} } -- en vol : chez Ollama, et hors du serveur
+	-- en vol : chez Ollama ; ailleurs : hors du serveur
+	return { attente = {}, paroles = {}, en_vol = 0, ailleurs = 0, appels = {} }
 end
 
 -- meta (facultatif) : contexte de l'événement (qui parle, statut, langue) ; celui du plus prioritaire est gardé.
 function M.ajouter(f, bot, priorite, evenement, t, meta)
-	local a = f.attente[bot]
+	local la = meta and meta.causerie and f.paroles or f.attente
+	local a = la[bot]
 	if not a then
-		f.attente[bot] = { bot = bot, priorite = priorite, evenements = { evenement }, t = t, meta = meta }
+		la[bot] = { bot = bot, priorite = priorite, evenements = { evenement }, t = t, meta = meta }
 		return
 	end
-	-- Une causerie n'agit pas (parole seule) : mêlée à autre chose, elle redevient une décision ordinaire, sinon la fin
-	-- d'une tâche ou un ordre se perdrait dans le bavardage.
-	local causerie = a.meta and a.meta.causerie and meta and meta.causerie
 	if meta and (not a.meta or priorite <= a.priorite) then a.meta = meta end
-	if a.meta and a.meta.causerie and not causerie then
-		local m = {}
-		for k, v in pairs(a.meta) do if k ~= "causerie" then m[k] = v end end
-		a.meta = m
-	end
 	-- le plus récent en tête, sauf s'il compte moins : un ordre de la Reine ne passe pas derrière un projet né pendant
 	-- qu'il attendait (vrai Ollama, J11). Pas de doublon.
 	local rang = priorite > a.priorite and 2 or 1
@@ -40,9 +36,7 @@ function M.ajouter(f, bot, priorite, evenement, t, meta)
 	if priorite < 4 then a.t = t end
 end
 
-function M.vider(f, bot) f.attente[bot] = nil end
-
-function M.vider_tout(f) f.attente = {} end
+function M.vider(f, bot) f.attente[bot], f.paroles[bot] = nil, nil end
 
 -- Prochaine demande à envoyer, ou nil. cfg : { paralleles, max_appels_minute, veille } ; lag_trop_fort : booléen.
 -- cfg.distant(bot, priorité, meta) (facultatif) : un modèle hors du serveur peut lui répondre (groq.lua) ; la demande
@@ -58,26 +52,26 @@ function M.prochaine(f, t, cfg, lag_trop_fort)
 	for _, x in ipairs(f.appels) do if t - x < 60 then recents[#recents + 1] = x end end
 	f.appels = recents
 	local plafond = #recents >= cfg.max_appels_minute
-	local choix, rang
-	for bot, a in pairs(f.attente) do
+	local choix, rang, table_choix
+	for _, la in ipairs({ f.attente, f.paroles }) do for bot, a in pairs(la) do
 		local distant = cfg.distant ~= nil and cfg.distant(bot, a.priorite, a.meta)
 		local ici = not distant and not (cfg.attend and cfg.attend(bot, a.priorite, a.meta))
 			and f.en_vol < cfg.paralleles and (not cfg.local_pret or cfg.local_pret(bot))
 			and (not plafond or a.priorite <= 1) and (not cfg.repos or a.priorite <= 2)
 		distant = distant and f.ailleurs < 1
 		if a.priorite == 4 and t - a.t > (cfg.perime or INACTIVITE_PERIMEE) then
-			f.attente[bot] = nil
+			la[bot] = nil
 		elseif (distant or ici) and (not lag_trop_fort or a.priorite == 0) and (not cfg.veille or a.priorite <= 1) then
 			local p = a.priorite == 4 and t - a.t > PATIENCE and 3 or a.priorite
 			if not choix or p < rang or (p == rang and (a.t < choix.t
 					or (a.t == choix.t and a.bot < choix.bot))) then
-				choix, rang = a, p
+				choix, rang, table_choix = a, p, la
 				a.distant = distant or nil
 			end
 		end
-	end
+	end end
 	if choix then
-		f.attente[choix.bot] = nil
+		table_choix[choix.bot] = nil
 		if choix.distant then
 			f.ailleurs = f.ailleurs + 1
 		else
@@ -90,7 +84,9 @@ end
 
 -- Quelqu'un attend-il une réponse (humain, autre bot) ?
 function M.pressant(f)
-	for _, a in pairs(f.attente) do if a.priorite <= 2 then return true end end
+	for _, la in ipairs({ f.attente, f.paroles }) do
+		for _, a in pairs(la) do if a.priorite <= 2 then return true end end
+	end
 	return false
 end
 

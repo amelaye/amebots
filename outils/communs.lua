@@ -76,14 +76,13 @@ M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "ob
 	"fermer_zone",
 	"equiper", "utiliser", "noter_consigne", "demander_validation" }
 
--- Types de zone qu'un bot peut ouvrir lui-même (la base est celle de l'administratrice).
-local function types_ouvrables()
-	local t = {}
-	for n in pairs(amebots.zones.TYPES) do if n ~= "base" and n ~= "bois" and n ~= "telesiege" and n ~= "couloir"
-			and n ~= "ville" and n ~= "equipement" then
-		t[#t + 1] = n
-	end end
-	table.sort(t)
+-- Types de zone qu'un bot ouvre avec ouvrir_zone (la base est celle de l'administratrice, les autres naissent de leur
+-- propre outil : tracer_ligne, amenager_aeroport…) ; ceux de son métier, si sa fiche est donnée.
+local OUVRABLES = { "atelier", "chantier", "cueillette", "ferme", "mine" }
+local function types_ouvrables(fiche)
+	if not fiche then return OUVRABLES end
+	local t, siens = {}, amebots.zones.types_du_bot(fiche)
+	for _, n in ipairs(OUVRABLES) do if siens[n] then t[#t + 1] = n end end
 	return t
 end
 
@@ -231,6 +230,17 @@ function M.coffre(bot, args, fini)
 		amebots.actions.inventaire.noter_commun(bot, id, fait)
 		fini(true, ("%d × %s pris à l'entrepôt"):format(fait, nom_de(id)))
 	end)
+end
+
+-- Ses zones ouvertes : « 2 (ferme de 6 × 8), 6 (cueillette de 8 × 12) ».
+function M.ses_zones(bot)
+	local l = {}
+	for _, z in pairs(amebots.zones.zones()) do if z.bot == bot and z.type ~= "base" then l[#l + 1] = z end end
+	table.sort(l, function(a, b) return a.id < b.id end)
+	for i, z in ipairs(l) do
+		l[i] = ("%d (%s de %d × %d)"):format(z.id, z.type, z.p2.x - z.p1.x + 1, z.p2.z - z.p1.z + 1)
+	end
+	return table.concat(l, ", ")
 end
 
 M.defs = {
@@ -407,7 +417,13 @@ M.defs = {
 			local p2 = { x = x0 + l - 1, y = def.hauteur and (lieu.y + def.hauteur - 5) or (lieu.y + 8), z = z0 + pr - 1 }
 			local fiche = amebots.fiches.par_nom[bot]
 			local non = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
-			if non then return { ok = false, resume = texte(non), duree = "instant" } end
+			if non then
+				local siens = types_ouvrables(fiche)
+				local autre = table.indexof(siens, args.type) < 0 and #siens > 0
+				local pleines = texte(non):find("fermes-en une", 1, true) and M.ses_zones(bot)
+				return refus(texte(non) .. (autre and " ; les tiens : " .. table.concat(siens, ", ") or "")
+					.. (pleines and " (fermer_zone) : " .. pleines or ""))
+			end
 			local z = amebots.zones.ouvrir(fiche, args.type, p1, p2, {}, bot)
 			amebots.zones.repere(("%s:%d"):format(args.type, z.id), lieu)
 			-- un fait : le toit et le chemin comptent (vrai Groq, 2026-12-28 : des chantiers de 5 × 5)
@@ -530,6 +546,20 @@ function M.lancer(bot, nom, etapes, fini, bilan)
 		if ok and t.sautees > 0 then ok, raison = false, t.derniere end
 		fini(ok, ok and bilan(t) or texte(raison))
 	end)
+end
+
+-- L'outil ouvrir_zone de ce bot : les types de son métier, écrits en clair (vrai Ollama, 2026-12-28 : Sillon demandait
+-- un « chantier » pour son champ, trois fois de suite). nil : son métier n'en ouvre aucune ainsi (le Chef, Treuil).
+local de_bot = {}
+function M.zone_de(fiche)
+	if de_bot[fiche.nom] == nil then
+		local siens, d = types_ouvrables(fiche), table.copy(M.defs.ouvrir_zone)
+		d.args.type.valeurs = siens
+		d.ligne = ("ouvrir_zone(type %s, lieu, largeur, profondeur) — ouvrir une zone de travail à toi"):format(
+			table.concat(siens, "|"))
+		de_bot[fiche.nom] = #siens > 0 and d
+	end
+	return de_bot[fiche.nom] or nil
 end
 
 return M

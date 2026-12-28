@@ -52,9 +52,10 @@ function M.perimer(t)
 end
 
 -- Appelé par la boucle de l'Esprit quand la file des décisions est vide. f : file (en_vol) ; ollama, modele(bot),
--- terminee() : fournis par l'Esprit. Après PATIENCE secondes, une demande n'attend plus que la file soit vide.
+-- terminee(), presse() (une décision attend son tour) : fournis par l'Esprit. Après PATIENCE secondes, une demande
+-- n'attend plus que la file soit vide.
 local PATIENCE = 600
-function M.pas(f, ollama, modele, terminee, groq)
+function M.pas(f, ollama, modele, terminee, groq, presse)
 	-- hors du serveur : ni repos d'Ollama, ni file à laisser passer ; jamais une image
 	local function ailleurs(a)
 		return not a.options.images and groq.disponible(a.bot, 4)
@@ -68,7 +69,7 @@ function M.pas(f, ollama, modele, terminee, groq)
 	local c = prochaine(function(a) return not ailleurs(a) and not patiente(a) end)
 	-- au lit, les récits se suivent sans repos : rien d'autre ne travaille, et le serveur redémarre bientôt
 	if ollama.au_repos() and not (c and c.a.sorte == "soir" and amebots.sommeil.dort(c.a.bot)) then return end
-	if not c or next(f.attente) and core.get_us_time() / 1e6 - c.a.t < PATIENCE then return end
+	if not c or presse() and core.get_us_time() / 1e6 - c.a.t < PATIENCE then return end
 	local m = c.a.options.modele or modele(c.a.bot)
 	if not ollama.modele_pret(m) then
 		M.attente[c.cle] = nil

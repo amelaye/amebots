@@ -81,7 +81,7 @@ une cible de déplacement (pas de filature).
 | `aller` | `cible` (lieu) | se déplacer selon ses moyens (marche, vol, noclip) ; à plus de 96 blocs, la carte du trajet est lue d'abord (256 au plus) ; « ville » : au bord de sa place ; une parcelle finie : devant sa façade ; refus si la cible est dans la zone d'un humain | tâche |
 | `rentrer` | — | retourner à sa base | tâche |
 | `faire_lit` | — | fabrique son lit (vraie recette ; ce qui manque lui est donné ; Inge le reçoit tout fait) et le pose près de sa place, à la base (SPEC §4.7) | proposé seulement à qui n'a pas de lit ; zone `base` ouverte ; garde-fous sur les deux cases | tâche |
-| `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette : refusé s'il n'est pas de son métier), `lieu`, `largeur`, `profondeur` 4–48 | ouvre une zone de travail centrée sur le lieu, protégée à son nom ; en hauteur, de 4 sous le lieu au plafond du type (une **mine** : du fond du monde à 8 au-dessus du lieu, l'entrée) ; repère « type:numéro » | tous les contrôles de `zones.refus_ouverture` : taille du type (SPEC §12.2), territoire, marge des humains, spawn, chevauchement, plafond de zones | instant |
+| `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette : l'outil ne montre à chacun que les siens), `lieu`, `largeur`, `profondeur` 4–48 | ouvre une zone de travail centrée sur le lieu, protégée à son nom ; en hauteur, de 4 sous le lieu au plafond du type (une **mine** : du fond du monde à 8 au-dessus du lieu, l'entrée) ; repère « type:numéro » | tous les contrôles de `zones.refus_ouverture` : taille du type (SPEC §12.2), territoire, marge des humains, spawn, chevauchement, plafond de zones | instant |
 | `fermer_zone` | `zone` (numéro) | ferme une de **ses** zones (jamais la base, jamais celle d'un autre), et son repère | refus pendant une tâche en cours | instant |
 | `observer` | `rayon` 4–16 | description : biome, relief, nœuds notables **visibles**, bots et joueurs proches, zones protégées proches, repères | instant |
 | `regarder` | `lieu`, `question` ≤ 120 car. | prend du recul et **voit** l'endroit : photo faite par le mod, lue par un modèle qui voit (SPEC §4.5) ; réponse : ce qui se voit, ce qui est bien, ce qui est à reprendre, note sur 10 | lecture seule ; `amebots_vue_heure` regards par heure ; dans le territoire, ou en voyage | tâche |
@@ -456,7 +456,7 @@ acier existe pour les matériaux tendres).
 
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `cueillir` | `lieu`, `rayon` 4–16 (défaut 8), `quoi` (graines, legumes, fleurs) | arrache les plantes les plus proches, 48 au plus : hautes herbes qui donnent des graines, légumes sauvages et champignons, ou fleurs ; dit ce que le sac a gagné | zone `ferme` ou `cueillette` (là, `garde.lua` n'accepte que des plantes) ; jamais le sol, un arbre, ni une plante sur une terre labourée (la culture de quelqu'un) |
+| `cueillir` | `lieu`, `rayon` 4–16 (défaut 8), `quoi` (tout, graines, legumes, fleurs) | arrache les plantes les plus proches, 48 au plus : hautes herbes qui donnent des graines, légumes sauvages et champignons, fleurs, ou tout cela ; dit ce que le sac a gagné et ce qu'il peut semer ; rien ici : dit ce qui pousse à 32 blocs autour, et où | zone `ferme` ou `cueillette` (là, `garde.lua` n'accepte que des plantes) ; jamais le sol, un arbre, ni une plante sur une terre labourée (la culture de quelqu'un) |
 | `amenager_champ` | `lieu`, `largeur`, `profondeur` 3–16 | aplanit (2 blocs d'écart au plus), creuse les rigoles (une rangée d'eau pour 3 rangées de chaque côté), y verse un seau d'eau par rigole, laboure à la houe, pose l'épouvantail et la clôture **si le sac les a** ; renvoie le numéro du champ (repère `champ:<n>`) | zone `ferme`, clôture comprise ; houe et seau exigés ; eau d'un seau plein, sinon puisée à la source à l'air libre la plus proche **de sa zone** ; source à plus de 2 blocs du bord ; refus : arbre au-dessus, eau qui s'échapperait, sol qui ne se laboure pas (la terre enneigée, par exemple) |
 | `semer` | `champ`, `culture` (graine ou légume, nom en jeu ou identifiant) | sème case par case (vraie pose), arrache les mauvaises herbes, relaboure une terre redevenue sèche | graines dans le sac ; pas les plantes à tuteur (haricot, raisin, cacao) |
 | `recolter` | `champ` | récolte ce qui est mûr, replante aussitôt | son champ |
@@ -557,7 +557,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | `etudier_trace`, `tracer_telesiege`, `construire_telesiege`, `motoriser`, `piloter_telesiege`, `poser_sieges`, `retirer_sieges`, `entretenir`, `inspecter_telesiege`, `equiper_ville` | | | | | | | ✓ |
 
 `ouvrir_zone` est commun, mais le **type** dépend du métier : chantier (Archi), atelier (Inge), mine (Pioche,
-Galène), ferme et cueillette (Sillon) ; le Chef n'ouvre pas de zone avec cet outil (ses zones `couloir` naissent de `tracer_ligne`). La zone `telesiege` naît de
+Galène), ferme et cueillette (Sillon) ; le Chef et Treuil n'ont pas cet outil (ses zones `couloir` naissent de `tracer_ligne`). La zone `telesiege` naît de
 `tracer_telesiege`. La zone `ville` naît de `concevoir_ville` ; dans la ville, chacun travaille sur les parcelles prises avec `ville`.
 
 Les privilèges (`give`, `fly`, `noclip`, advtrains) sont vérifiés **à l'usage** : un outil reste dans l'enum même si

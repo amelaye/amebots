@@ -26,6 +26,7 @@
 #   AMEBOTS_GROQ=fichier       mode real seulement : fichier qui contient la clé Groq (Archi et Pioche, SPEC §5.5)
 #   AMEBOTS_OLLAMA_SCRIPT=…    règles de réponse du faux Ollama (JSON, voir tools/fake_ollama.py)
 #   AMEBOTS_BASE=8,7,0         base des bots (scénarios : champ « base »)
+#   AMEBOTS_GROQ_INTERVALLE=10 minutes entre deux décisions chez Groq (0 : aucune attente) ; AMEBOTS_GROQ_APPELS=40 par jour et par bot
 #   AMEBOTS_REFLEXION=300      secondes entre deux réflexions d'un bot inactif
 #   AMEBOTS_INVOQUES=tous      bots invoqués au démarrage (surnoms ou comptes, séparés par des virgules)
 #   AMEBOTS_ATELIER=1          mods de métier d'Inge en plus (tools/mods_inge.sh), sur un monde neuf (reset)
@@ -119,6 +120,8 @@ amebots_ollama_url = $ollama_url
 amebots_ollama_modele_grand = $grand
 amebots_ollama_modele_petit = $petit
 $par_bot
+amebots_groq_intervalle = ${AMEBOTS_GROQ_INTERVALLE:-10}
+amebots_groq_appels_bot = ${AMEBOTS_GROQ_APPELS:-40}
 amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
 amebots_causerie = ${AMEBOTS_CAUSERIE:-900}
 amebots_reverie = ${AMEBOTS_REVERIE:-1200}

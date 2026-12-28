@@ -273,6 +273,13 @@ local function assurer(bot, suite)
 	end)
 end
 
+-- Une image pour Ollama. Le moteur n'écrit pas le remplissage « = » de la base 64, qu'Ollama exige : sept images sur
+-- huit étaient refusées (http 400, « illegal base64 data », vrai Ollama, 2026-12-28).
+function M.base64(png)
+	local s = core.encode_base64(png):gsub("=+$", "")
+	return s .. ("="):rep(-#s % 4)
+end
+
 -- Fait regarder des nœuds. quoi : ce que c'est censé être (« ta maison, en pierre claire »). rappel(regard), ou
 -- rappel(nil, raison). regard : { vois, bien, reprendre, note, accord }. d_office : un recul automatique (quota).
 -- o.quartier (facultatif) : la charte de l'endroit, en clair.
@@ -293,7 +300,7 @@ function M.regarder(bot, noeuds, o, quoi, rappel, d_office)
 					local r, err = decision.valider_args(M.DEFS, lu and brut or nil)
 					if not r then return rappel(nil, "regard illisible : " .. tostring(err)) end
 					rappel(r)
-				end, { images = { core.encode_base64(png) }, modele = modele, num_predict = 300 })
+				end, { images = { M.base64(png) }, modele = modele, num_predict = 300 })
 		end)
 	end)
 end

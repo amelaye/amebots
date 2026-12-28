@@ -272,8 +272,10 @@ function M.appeler(modele, systeme, utilisateur, schema, rappel, options)
 		if not res.succeeded or res.code ~= 200 then
 			if res.timeout then M.chauds[modele] = nil end
 			echec()
-			core.log("warning", ("[amebots] Ollama : échec (code %s%s), appels suspendus %d s"):format(tostring(res.code),
-				res.timeout and ", délai dépassé" or "", suspension))
+			local lu, data = pcall(core.parse_json, res.data ~= "" and res.data or "{}")
+			local dit = lu and type(data) == "table" and type(data.error) == "string" and data.error:sub(1, 160):gsub("%c", " ")
+			core.log("warning", ("[amebots] Ollama : échec (code %s%s, %s%s), appels suspendus %d s"):format(tostring(res.code),
+				res.timeout and ", délai dépassé" or "", modele, dit and " : " .. dit or "", suspension))
 			return rappel(false, "http " .. tostring(res.code) .. (res.timeout and " (délai)" or ""), meta)
 		end
 		reussite()

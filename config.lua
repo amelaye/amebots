@@ -197,6 +197,8 @@ function M.lire(get)
 		oeil = M.nom_de_modele(get("amebots_oeil")) or "",
 		groq_url = (get("amebots_groq_url") or "https://api.groq.com/openai/v1"):gsub("/+$", ""),
 		groq_modeles = {}, -- init.lua
+		groq_intervalle = borne(tonumber(get("amebots_groq_intervalle")) or 10, 0, 1440) * 60,
+		groq_appels_bot = math.floor(borne(tonumber(get("amebots_groq_appels_bot")) or 40, 0, 100000)),
 		groq_appels_jour = math.floor(borne(tonumber(get("amebots_groq_appels_jour")) or 95, 1, 100000)),
 		groq_jetons_minute = math.floor(borne(tonumber(get("amebots_groq_jetons_minute")) or 8000, 5000, 10000000)),
 		groq_jetons_jour = math.floor(borne(tonumber(get("amebots_groq_jetons_jour")) or 190000, 5000, 100000000)),

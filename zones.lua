@@ -224,6 +224,12 @@ local function gene(bot, type, p1, p2, z, parcelle, par_admin)
 	if parcelle and (z.parcelle or z.type == "bois" or z.type == "cueillette") then return nil end
 	if z.parcelle and type == "mine" then return nil end -- elle passe dessous (garde.lua, « sous la ville »)
 	if z.bot ~= bot and not (z.invites or {})[bot] then return S("chevauche une zone de @1", z.bot) end
+	-- la même, déjà ouverte (vrai Ollama, 2026-12-28 : Sillon, deux fois le même champ) ; plus grande : il s'étend. Les
+	-- couloirs, routes et autres (HORS_COMPTE) ont leurs propres règles.
+	if z.bot == bot and z.type == type and not HORS_COMPTE[type] and not par_admin and M.dedans(p1, z.p1, z.p2)
+			and M.dedans(p2, z.p1, z.p2) then
+		return S("tu as déjà une zone ici : @1, sers-t'en", ("%s:%d"):format(type, z.id))
+	end
 end
 
 -- Refus d'ouverture : nil si tout va bien, sinon la raison. Une mine va jusqu'au fond du monde ; pour elle, les

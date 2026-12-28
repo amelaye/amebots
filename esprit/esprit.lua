@@ -153,6 +153,8 @@ function M.outils(fiche)
 			end
 		end
 	end
+	t.defs.ouvrir_zone = t.defs.ouvrir_zone and communs.zone_de(fiche)
+	if not t.defs.ouvrir_zone and voulus.communs then table.remove(t.liste, table.indexof(t.liste, "ouvrir_zone")) end
 	-- de métier
 	for _, famille in ipairs({ construction, conception, enceinte, routes, routes.feux, aeroport, voyages, cheffe,
 		ville.fonder, ville.voirie,
@@ -177,6 +179,13 @@ local function rang(priorite, meta) return meta and meta.ordre and 1 or priorite
 local function chez_groq(nom, priorite, meta)
 	return groq.disponible(nom, rang(priorite, meta)) and not (meta and meta.essais_groq and local_pret(nom))
 end
+-- Chez Groq, il laisse du temps entre deux décisions (amebots_groq_intervalle), sauf si un humain lui parle ou attend
+-- la suite de son ordre : ce qui arrive entre-temps attend dans la file, et compte dans la suivante.
+local function souffle(nom, priorite, meta)
+	local d = b(nom).decide
+	return d ~= nil and rang(priorite, meta) > 1 and groq.modele(nom) ~= nil
+		and maintenant() - d < amebots.cfg.groq_intervalle
+end
 -- Il réfléchit déjà (une seule décision à la fois), ou il travaille : un projet qui naît, un chantier du voisin
 -- attendent la fin de sa tâche (vrai Groq, 2026-12-28 : il lâchait son escalier pour en recommencer un). Pas une
 -- causerie.
@@ -184,6 +193,7 @@ local function retenu(nom, priorite, meta)
 	-- un humain n'attend pas la réponse d'Ollama si Groq peut lui répondre : l'autre sera ignorée (M.tour)
 	if priorite <= 1 and b(nom).reflechit == "ollama" and groq.disponible(nom, priorite) then return false end
 	return b(nom).reflechit or b(nom).occupe and priorite >= 3 and not (meta and meta.causerie)
+		or souffle(nom, priorite, meta)
 end
 -- Retenu, ou Groq lui répondra dans un instant.
 local function patiente(nom, priorite, meta)
@@ -239,10 +249,9 @@ local function en_veille() return not amebots.cfg.actif_sans_joueur and #core.ge
 -- Personne ne lui a rien demandé, et rien ne l'occupe l'esprit : ni un message, ni une décision en route (une causerie
 -- ne compte pas : parole seule), ni voyage, ni siège de télésiège.
 local function disponible(nom)
-	local a = f.attente[nom]
 	return amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom) ~= nil and not en_veille()
 		and not amebots.sommeil.dort(nom)
-		and not (a and not (a.meta and a.meta.causerie)) and not b(nom).reflechit
+		and not f.attente[nom] and not b(nom).reflechit
 		and not amebots.voyage.visite(nom) and not amebots.telesiege.assis(nom)
 end
 
@@ -254,7 +263,8 @@ end)
 
 -- Rien en cours, ni décision qui l'attend (corps/installation.lua).
 function M.libre(nom)
-	return not b(nom).occupe and not f.attente[nom] and not b(nom).reflechit and not amebots.taches.en_cours[nom]
+	return not b(nom).occupe and not f.attente[nom] and not f.paroles[nom]
+		and not b(nom).reflechit and not amebots.taches.en_cours[nom]
 		and not amebots.deplacement.en_cours[nom] and not amebots.sommeil.dort(nom) and not amebots.voyage.visite(nom)
 		and not amebots.telesiege.assis(nom)
 end
@@ -324,9 +334,25 @@ end
 -- Bloc 5 du prompt : ce qui dure (métier, ville, quartier), puis ce qui bouge (santé, sac, position, actions récentes).
 -- Dans cet ordre : Ollama relit tout ce qui suit le premier mot changé, et la position, autrefois en tête, change à
 -- chaque appel (une centaine de secondes de relecture pour un 8 B, vrai Ollama, J11).
+-- Ce qu'il n'a pas encore fait, et que sa fiche raconte : Treuil parlait du télésiège « de la zone 1 » (vrai Ollama,
+-- 2026-12-28). nil s'il a commencé.
+local function pas_encore(nom)
+	if a_l_outil(nom, "tracer_telesiege") and amebots.telesiege.disponible() and #amebots.telesiege.lignes(nom) == 0 then
+		return "Tu n'as encore construit aucun télésiège : il n'y en a pas ici."
+	end
+	if a_l_outil(nom, "tracer_ligne") and amebots.voie.disponible() and #amebots.voie.lignes(nom) == 0 then
+		return "Tu n'as encore posé aucune voie : ni ligne, ni gare, ni train ici."
+	end
+	if a_l_outil(nom, "amenager_champ") and ferme.disponible() and #ferme.fiches(nom, "champs") == 0 then
+		return "Tu n'as encore aucun champ : rien n'est semé."
+	end
+end
+
 -- A-t-il vraiment un Digtron ? Un fait : le mod est là, sa fiche en parle, et il racontait l'avoir sorti (vrai Groq,
 -- 2026-12-28). nil pour qui n'en pilote pas.
 function M.engin(nom)
+	local rien = pas_encore(nom)
+	if rien then return rien end
 	if not a_l_outil(nom, "forer_digtron") or not amebots.digtron.disponible() then return nil end
 	if amebots.digtron.machine(nom) then return "Ton Digtron est monté." end
 	for objet in pairs(amebots.actions.inventaire.photo(nom)) do
@@ -454,20 +480,28 @@ end
 -- Contexte de parole d'une décision : réponse à un humain, à un bot, ou parole spontanée.
 local function contexte(meta)
 	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then
-		return { origine = "humain", interlocuteur = meta.interlocuteur, langue = meta.langue }
+		return { origine = "humain", interlocuteur = meta.interlocuteur, langue = meta.langue, question = meta.entendu }
 	end
 	if meta.statut == "BOT" then
-		return { origine = "bot", interlocuteur = meta.interlocuteur, causerie = meta.causerie }
+		return { origine = "bot", interlocuteur = meta.interlocuteur, causerie = meta.causerie, debat = meta.debat }
 	end
-	return { origine = "initiative", causerie = meta.causerie }
+	return { origine = "initiative", causerie = meta.causerie, debat = meta.debat }
 end
 
--- Une réponse à un humain qui n'est que son nom (« Luffy0805 ») ne dit rien : la phrase de repli la remplace.
+-- Une réponse à un humain qui n'est que son nom (« Luffy0805 »), ou le nom du champ (« dire » : vrai Ollama,
+-- 2026-12-28), ne dit rien : la phrase de repli la remplace.
+local CREUX = { ["dire"] = true, ["null"] = true, ["none"] = true, ["vide"] = true }
 local function sans_contenu(texte_dit, interlocuteur)
 	local n = amebots.normaliser(texte_dit or "")
 	local i = amebots.normaliser(interlocuteur or "")
 	if i ~= "" then n = n:gsub(i:gsub("%p", "%%%0"), "") end
-	return not n:find("%w")
+	return not n:find("%w") or CREUX[n:gsub("[^%w]+", " "):trim()] == true
+end
+
+-- « La Reine m'a dit de ne rien dire… » : pensé, et pas dit.
+local function secret_pense(entree)
+	local p = amebots.normaliser((entree.decision or {}).pensee or ""):gsub("[^%w]+", " ")
+	return p:find("reine m a dit de ne rien dire", 1, true) ~= nil
 end
 
 -- Publie la phrase d'une décision (ou la phrase de repli) et le note au journal.
@@ -475,8 +509,13 @@ local function dire(nom, texte_dit, a, meta, entree, libre)
 	if texte_dit == "" then return end
 	if (meta.statut == "ADMIN" or meta.statut == "CONFIANCE") and sans_contenu(texte_dit, meta.interlocuteur) then
 		local fiche = amebots.fiches.par_nom[nom]
-		texte_dit = (meta.langue == "en" and fiche.repli_en or fiche.repli) or ""
-		entree.filtre = "réponse vide remplacée par la phrase de repli"
+		if secret_pense(entree) then
+			texte_dit = amebots.dialogue.REINE[meta.langue == "en" and "en" or "fr"]
+			entree.filtre = "réponse vide remplacée par ce qu'il pensait"
+		else
+			texte_dit = (meta.langue == "en" and fiche.repli_en or fiche.repli) or ""
+			entree.filtre = "réponse vide remplacée par la phrase de repli"
+		end
 		if texte_dit == "" then return end
 	end
 	local ctx = contexte(meta)
@@ -493,6 +532,16 @@ local function repli(nom, meta, entree)
 	dire(nom, (meta.langue == "en" and fiche.repli_en or fiche.repli) or "", "", meta, entree)
 end
 
+-- « es-tu une IA ? » : une question, à laquelle il a répondu ; « tu peux venir ? » : un ordre poli.
+local function question(ordre)
+	if not ordre or not ordre:find("%?%s*»$") then return false end
+	local s = " " .. amebots.normaliser(ordre):gsub("[^%w]+", " ") .. " "
+	for _, m in ipairs({ "peux", "peut", "pourrais", "pourrait", "veux", "voudrais", "can", "could", "will", "would" }) do
+		if s:find(" " .. m .. " ", 1, true) then return false end
+	end
+	return true
+end
+
 -- Exécute une décision validée : la phrase d'abord, puis l'action.
 function M.executer(nom, d, entree, meta)
 	meta = meta or {}
@@ -502,6 +551,9 @@ function M.executer(nom, d, entree, meta)
 	if outil ~= "attendre" then amebots.approche.cesser(nom) end -- au travail : il laisse là ceux vers qui il allait
 	dire(nom, d.dire, d.a, meta, entree, outil == "attendre")
 	amebots.humeur.montrer(nom, d.emotion)
+	if d.bizarre and meta.question then -- il en débattra avec un collègue (causerie.lua)
+		e.etrange = { qui = meta.interlocuteur, texte = prompt.couper(meta.question, 160), t = maintenant() }
+	end
 	local def = M.outils(amebots.fiches.par_nom[nom]).defs[outil]
 	local gen, debut = e.generation, maintenant()
 	if outil ~= "attendre" then e.pause = nil end -- il a mieux à faire que souffler
@@ -511,11 +563,20 @@ function M.executer(nom, d, entree, meta)
 	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then
 		e.courtes, e.enchaines = 0, 0
 		local ordre = ((entree.evenements or {})[1] or ""):match("te parle : (« .- »)")
-		e.ordre = ordre and outil ~= "attendre" and { texte = ordre, n = RAPPELS_ORDRE } or nil
+		-- une question n'efface pas l'ordre en cours et n'en est pas un ; un joueur de confiance n'efface pas celui de la
+		-- Reine (vrai Ollama, 2026-12-28 : Galène en avait oublié le charbon)
+		local garde = question(ordre) or e.ordre and e.ordre.n > 0 and e.ordre.admin and meta.statut ~= "ADMIN"
+		if not garde then
+			e.ordre = ordre and outil ~= "attendre" and { texte = ordre, n = RAPPELS_ORDRE, admin = meta.statut == "ADMIN" }
+				or nil
+		elseif outil == "attendre" then
+			e.reponse = true -- il répond et attend : l'ordre reste
+		end
 	end
 	-- un petit modèle oublie dès le message suivant ce qu'on lui a demandé (vrai Ollama, J11) : c'est redit à la fin de ce
 	-- qu'il fait ensuite, quelques fois, sauf s'il s'est mis à attendre
-	if outil == "attendre" then e.ordre = nil end
+	if outil == "attendre" and not e.reponse then e.ordre = nil end
+	e.reponse = nil
 	local function rappel()
 		local o = e.ordre
 		if not o or o.n <= 0 then return "" end
@@ -687,7 +748,8 @@ local function envoyer(a)
 	-- causerie : une phrase est attendue, et la seule action permise est d'attendre
 	local schema = decision.schema(meta.causerie and { "attendre" } or proposes,
 		meta.statut == "ADMIN" or meta.statut == "CONFIANCE" or meta.causerie, outils.defs,
-		lieux_connus(nom), humeur and humeur.choix)
+		lieux_connus(nom), humeur and humeur.choix, meta.causerie and meta.debat and "replique"
+			or meta.question and not meta.parole_seule and "bizarre" or nil)
 	local modele = a.distant and groq.modele(nom) or amebots.cfg.modeles[nom]
 	local gen = b(nom).generation
 	local entree = amebots.journal.noter(nom, { t = os.time(), priorite = a.priorite, evenements = a.evenements,
@@ -698,6 +760,7 @@ local function envoyer(a)
 	local seul = meta.parole_seule or meta.causerie -- il parle, sans agir : à côté de ses décisions
 	if not seul then b(nom).reflechit, b(nom).tour = a.distant and "groq" or "ollama", (b(nom).tour or 0) + 1 end
 	local tour = b(nom).tour
+	b(nom).decide = maintenant()
 
 	local function appeler(s, u, sc, rappel)
 		if a.distant then return groq.appeler(nom, s, u, sc, rappel) end
@@ -719,6 +782,7 @@ local function envoyer(a)
 		end
 		if not ok and a.distant then -- Groq n'a pas répondu : la même demande repart, pour Ollama ou pour plus tard
 			entree.erreur, entree.resultat = contenu, "la demande repart"
+			b(nom).decide = nil -- rien n'est décidé : elle n'attend pas dix minutes de plus
 			local suite = table.copy(meta)
 			if not groq.bientot(nom, rang(a.priorite, meta)) then suite.essais_groq = (meta.essais_groq or 0) + 1 end
 			for i = #a.evenements, 1, -1 do
@@ -769,7 +833,12 @@ local function envoyer(a)
 				else
 					if d ~= ATTENDRE then
 						memoire.ajouter(nom, d.memoire)
+						if meta.debat and d.replique and not amebots.dialogue.nie(meta.debat, d.replique) then
+							memoire.repartie(nom, meta.debat, d.replique)
+						end
 						dire(nom, d.dire, meta.interlocuteur, meta, entree)
+						-- c'est dit ; mêlé à autre chose, ou phrase retenue : il y reviendra
+						if meta.debat and meta.statut ~= "BOT" and entree.parole then b(nom).etrange = nil end
 						amebots.humeur.montrer(nom, d.emotion)
 					end
 					entree.resultat = "causerie (parole seule)"
@@ -786,6 +855,8 @@ end
 -- Causerie (SPEC §6.7) : un bot va parler à un autre. Personne n'est dérangé pour cela s'il a déjà une décision en
 -- attente. seuil (facultatif) : seulement si quelqu'un en a au moins cette envie. Renvoie vrai si une causerie part.
 local causeries, prochaine_causerie, prochain_regard
+local DEBAT_REESSAI = 300 -- il est déjà parti en parler : s'il n'a pas pu le dire, il réessaie après
+local ETRANGE_OUBLI = 3600 -- secondes : passé ce temps, une question bizarre n'intrigue plus personne
 
 function M.causer(seuil, o) -- o (facultatif) : une pause (causerie.lua, M.lancer)
 	causeries = causeries or amebots.causerie.nouvelle()
@@ -793,11 +864,14 @@ function M.causer(seuil, o) -- o (facultatif) : une pause (causerie.lua, M.lance
 	for _, fi in ipairs(amebots.fiches.liste) do
 		local nom = fi.nom
 		if pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
-				and not f.attente[nom] and not amebots.sommeil.dort(nom) then
-			local souvenirs = memoire.liste(nom)
+				and not f.attente[nom] and not f.paroles[nom] and not amebots.sommeil.dort(nom)
+				and not souffle(nom, 4) then
+			local souvenirs, etrange = memoire.liste(nom), b(nom).etrange
+			if etrange and maintenant() - etrange.t > ETRANGE_OUBLI then etrange, b(nom).etrange = nil, nil end
+			if etrange and maintenant() - (etrange.parti or -math.huge) < DEBAT_REESSAI then etrange = nil end
 			candidats[#candidats + 1] = { nom = nom, surnom = fi.surnom, libre = amebots.dialogue.peut_initier(nom),
 				peine = amebots.humeur.peine(nom), humeur = amebots.humeur.phrase(nom), travail = b(nom).travail,
-				force = amebots.humeur.force(nom), besoin = besoin(nom),
+				etrange = etrange, force = amebots.humeur.force(nom), besoin = besoin(nom),
 				lien = function(autre) return amebots.relations.sujet_avec(nom, autre) end,
 				confidence = function(autre) return amebots.relations.a_confier(nom, autre) end,
 				sujets = amebots.carnet.sujets(nom), souvenir = #souvenirs > 0 and souvenirs[#souvenirs].texte or nil }
@@ -807,9 +881,11 @@ function M.causer(seuil, o) -- o (facultatif) : une pause (causerie.lua, M.lance
 		for _, y in ipairs(candidats) do x.sur_le_coeur = x.sur_le_coeur or x.confidence(y.nom) ~= nil end
 	end
 	local c = amebots.causerie.lancer(causeries, candidats, maintenant(), seuil, o)
-	local parti = c ~= nil and M.declencher(c.de, 4, c.evenement, { interlocuteur = c.a,
-		causerie = c.taquin and "taquinerie" or true })
+	-- un débat n'attend pas derrière les fins de tâche : elles se mêlaient à lui, et il se perdait (vrai Ollama)
+	local parti = c ~= nil and M.declencher(c.de, c.debat and 2 or 4, c.evenement, { interlocuteur = c.a,
+		causerie = c.taquin and "taquinerie" or true, debat = c.debat or nil })
 	if parti then
+		if c.debat then b(c.de).etrange.parti = maintenant() end
 		-- il va vers lui pendant que le modèle réfléchit ; une confidence se fait à deux, sinon il rejoint le cercle
 		local autres = c.sur and { c.a } or amebots.approche.entourage(c.de, c.a)
 		if amebots.approche.vers(c.de, autres, c.a) == "de loin" and #autres > 1 then amebots.approche.vers(c.de, { c.a }) end
@@ -840,7 +916,8 @@ function M.pas()
 			local nom, e = fiche.nom, b(fiche.nom)
 			local la = pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
 			if not la then
-				e.en_poste, e.pause = nil, nil -- absent, en pause, en quarantaine : il reprendra son poste en revenant
+				-- absent, en pause, en quarantaine : il reprendra son poste en revenant, sans attendre
+				e.en_poste, e.pause, e.decide = nil, nil, nil
 			elseif amebots.sommeil.dort(nom) then
 				e.prochaine = t + 60 -- levé, il aura une minute pour se réveiller
 			elseif not e.en_poste and amebots.installation.attend(nom) then -- luacheck: ignore
@@ -883,8 +960,15 @@ function M.pas()
 		distant = function(n, p, m) return not retenu(n, p, m) and chez_groq(n, p, m) end, attend = patiente,
 		local_pret = local_pret, max_appels_minute = cfg.max_appels_minute, veille = veille,
 		repos = ollama.au_repos(), perime = cfg.ollama_part < 100 and 3600 or nil }
+	local function presse() -- celles qui attendent dix minutes chez Groq ne retardent pas les rêveries des autres
+		for _, la in ipairs({ f.attente, f.paroles }) do
+			for n, a in pairs(la) do if not souffle(n, a.priorite, a.meta) then return true end end
+		end
+		return false
+	end
 	local function creer() -- conceptions, rêveries, bilans, regards
-		generatif.pas(f, ollama, function(nom) return cfg.modeles[nom] end, function(d) file_mod.terminee(f, d) end, groq)
+		generatif.pas(f, ollama, function(nom) return cfg.modeles[nom] end, function(d) file_mod.terminee(f, d) end, groq,
+			presse)
 	end
 	if not lag and not veille and not file_mod.pressant(f) then creer() end -- d'abord, s'il attend depuis longtemps
 	while true do
@@ -897,7 +981,8 @@ function M.pas()
 	if not lag and not veille then
 		for _, fiche in ipairs(amebots.fiches.liste) do -- rêverie et bilan (J8)
 			local nom, e = fiche.nom, b(fiche.nom)
-			if e.en_poste and not f.attente[nom] and amebots.etat.actif(amebots.e, nom)
+			local a = f.attente[nom] -- ce qui attend son tour chez Groq ne l'empêche pas de rêver
+			if e.en_poste and (not a or souffle(nom, a.priorite, a.meta)) and amebots.etat.actif(amebots.e, nom)
 					and not amebots.sommeil.dort(nom) then
 				bois.reprendre(nom)
 				vie.pas(nom, not e.occupe, function()
@@ -913,7 +998,7 @@ end
 -- Pour /amebots status.
 function M.etat()
 	local n = 0
-	for _ in pairs(f.attente) do n = n + 1 end
+	for _, la in ipairs({ f.attente, f.paroles }) do for _ in pairs(la) do n = n + 1 end end
 	local s = ollama.etat == "pret" and (ollama.suspendu() and "suspendu (erreurs d'Ollama)" or "prêt") or ollama.etat
 	local g = groq.etat()
 	return ("Esprit : %s ; file : %d en attente, %d en cours%s"):format(s, n, f.en_vol + f.ailleurs,

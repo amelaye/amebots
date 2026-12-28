@@ -221,6 +221,29 @@ local function traversable(p)
 	return d ~= nil and d.walkable == false
 end
 
+-- Ses pieds, ou là où il va retomber : il quitte souvent une marche quand la tâche suivante se calcule, et tout son
+-- escalier partait un bloc trop haut (vrai Ollama, 2026-12-28 : Galène coincée au-dessus de son charbon).
+local function au_sol(bot)
+	local p = pieds(bot)
+	for k = 1, p and 3 or 0 do
+		if not traversable({ x = p.x, y = p.y - k, z = p.z }) then return { x = p.x, y = p.y - k + 1, z = p.z } end
+	end
+	return p
+end
+
+-- « tu vois : Minerai de charbon ×3 (le plus proche à 2 blocs, en (7,-9,25)) », ou nil.
+local function en_vue(p, rayon)
+	local ores, l = minerais(), {}
+	local vus = mine.visibles({ x = p.x, y = p.y + 1, z = p.z }, rayon or 6, lire, function(n) return ores[n] end,
+		traversable)
+	for i = 1, math.min(6, #vus) do
+		local e = vus[i]
+		l[i] = ("%s ×%d (le plus proche à %d blocs, en %s)"):format(nom_de(e.nom), e.n, math.floor(e.distance + 0.5),
+			core.pos_to_string(e.plus_proche))
+	end
+	return #l > 0 and "tu vois : " .. table.concat(l, " ; ") or nil
+end
+
 -- Son escalier est coupé, ou il n'en a pas : il s'en creuse un vers le haut, jusqu'à la hauteur de l'entrée de sa mine,
 -- en tournant au bord. À chaque tronçon, la direction où il monte le plus haut sans sortir de sa mine, sans revenir sur
 -- ses pas (vrai Groq, 2026-12-28 : tout droit, il ne partait pas). Renvoie le résultat de l'outil.
@@ -279,7 +302,7 @@ end
 -- Creuse son escalier vers y = cible, d'où il est, un tronçon après l'autre (MARCHES_MAX chacun) : la fin d'un tronçon
 -- n'est pas une question à poser au modèle. Renvoie le résultat de l'outil.
 local function escalier(bot, cible, args, fini, troncon)
-	local p = pieds(bot)
+	local p = au_sol(bot)
 	if not p then return refus(S("tu n'es pas là")) end
 	-- « profondeur 20 » dit d'en haut : vingt blocs plus bas
 	if cible >= p.y and cible > 0 then cible = p.y - cible end
@@ -355,7 +378,7 @@ M.defs = {
 			section = { type = "enum", valeurs = { "1x2", "2x2", "2x3", "3x3" } } },
 		ligne = "creuser_galerie(direction, longueur 1–32, section 1x2|2x2|2x3|3x3) — galerie éclairée",
 		executer = function(bot, args, fini)
-			local p = pieds(bot)
+			local p = au_sol(bot)
 			if not p then return refus(S("tu n'es pas là")) end
 			local plan, raison = mine.galerie(p, args.direction, args.longueur, args.section or "1x2")
 			if not plan then return refus(raison) end
@@ -371,18 +394,8 @@ M.defs = {
 		executer = function(bot, args)
 			local p = pieds(bot)
 			if not p then return refus(S("tu n'es pas là")) end
-			local oeil = { x = p.x, y = p.y + 1, z = p.z }
-			local ores = minerais()
-			local vus = mine.visibles(oeil, args.rayon or 6, lire, function(n) return ores[n] end, traversable)
-			local l = {}
-			for i = 1, math.min(6, #vus) do
-				local e = vus[i]
-				l[i] = ("%s ×%d (le plus proche à %d blocs, en %s)"):format(nom_de(e.nom), e.n, math.floor(e.distance + 0.5),
-					core.pos_to_string(e.plus_proche))
-			end
 			local savoir = attendus(p.y)
-			local phrase = (#l > 0 and ("tu vois : " .. table.concat(l, " ; "))
-				or "aucun minerai visible : la roche les cache, une galerie en découvre")
+			local phrase = (en_vue(p, args.rayon) or "aucun minerai visible : la roche les cache, une galerie en découvre")
 				.. (" ; à y = %d, on trouve d'ordinaire : %s"):format(p.y, #savoir > 0 and table.concat(savoir, ", ")
 				or "rien") .. (mine_de(bot, p) and "" or " ; ici, ce n'est pas une mine : descendre t'y emmène")
 			return { ok = true, resume = phrase, duree = "instant" }
@@ -396,7 +409,11 @@ M.defs = {
 			if not lieu then return refus(S("lieu inconnu")) end
 			lieu = vector.round(lieu)
 			local nom = lire(lieu)
-			if not nom or not minerais()[nom] then return refus(S("pas de minerai à cet endroit")) end
+			if not nom or not minerais()[nom] then -- où il y en a : il visait l'entrepôt (vrai Ollama, 2026-12-28)
+				local p = pieds(bot)
+				local vu = p and en_vue(p)
+				return refus(texte(S("pas de minerai à cet endroit")) .. (vu and " ; " .. vu .. " : donne ce x, y, z" or ""))
+			end
 			if not mine.expose(lieu, traversable) then
 				return refus(S("ce minerai n'est pas visible : creuse jusqu'à lui d'abord"))
 			end

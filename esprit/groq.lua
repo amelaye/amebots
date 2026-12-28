@@ -1,7 +1,8 @@
 -- Client Groq (docs/SPEC.md §5.5 ; administratrice, 2026-12-28) : un modèle plus fort, hors du serveur, pour les bots
 -- dont la fiche a un champ « groq: ». La clé (réglage amebots_groq_cle) reste ici : jamais dans amebots.cfg, un
 -- journal ou un message. L'offre gratuite est comptée par modèle : une réserve d'appels et de jetons se remplit en
--- continu ; les humains passent toujours, le reste en laisse une part. Réserve vide, panne ou refus : la demande
+-- continu ; un plafond par bot se compte de minuit à minuit. Les humains passent toujours, le reste en laisse une part.
+-- Réserve vide, panne ou refus : la demande
 -- revient dans la file, pour Ollama. Aucun pseudo ne sort : ils sont remplacés à l'envoi, et remis dans la réponse.
 -- Aucune image ne part.
 local M = {}
@@ -63,6 +64,26 @@ local function depenser(modele, appels, jetons)
 	amebots.aides.ecrire(cle_reserve(modele), r)
 end
 
+-- Plafond du jour, par bot (amebots_groq_appels_bot ; pur) : encore un appel de cette priorité ? 0 : pas de plafond.
+function M.permis(faits, priorite, plafond)
+	return plafond == 0 or faits + 1 <= plafond * (1 - (PART[priorite] or 0.3))
+end
+
+local function cle_jour(bot) return "groq_jour:" .. bot end
+local function du_jour(bot)
+	local c = amebots.aides.lire(cle_jour(bot))
+	return c and c.jour == os.date("%Y-%m-%d") and c.n or 0
+end
+local function compter(bot)
+	amebots.aides.ecrire(cle_jour(bot), { jour = os.date("%Y-%m-%d"), n = du_jour(bot) + 1 })
+end
+
+-- Le droit d'appeler : la réserve du modèle et le plafond du bot.
+local function a_droit(bot, modele, priorite)
+	return M.permis(du_jour(bot), priorite, amebots.cfg.groq_appels_bot)
+		and M.assez(reserve(modele), priorite, amebots.cfg.groq_appels_jour, amebots.cfg.groq_jetons_jour)
+end
+
 -- L'offre compte aussi les jetons de chaque minute : encore la place d'un appel ?
 local function sature(modele)
 	local t, somme, garde = maintenant(), 0, {}
@@ -78,9 +99,7 @@ end
 -- Groq répondra à ce bot dans moins d'une minute et demie : mieux vaut l'attendre qu'aller chez Ollama.
 function M.bientot(bot, priorite)
 	local m = M.modele(bot)
-	if not m or not M.assez(reserve(m), priorite, amebots.cfg.groq_appels_jour, amebots.cfg.groq_jetons_jour) then
-		return false
-	end
+	if not m or not a_droit(bot, m, priorite) then return false end
 	local p = pannes[m]
 	if p and maintenant() < p.fin then return p.courte == true end
 	return sature(m)
@@ -90,7 +109,7 @@ end
 function M.disponible(bot, priorite)
 	local m = M.modele(bot)
 	if not m or pannes[m] and maintenant() < pannes[m].fin or sature(m) then return false end
-	return M.assez(reserve(m), priorite, amebots.cfg.groq_appels_jour, amebots.cfg.groq_jetons_jour)
+	return a_droit(bot, m, priorite)
 end
 
 -- Pseudos ------------------------------------------------------------------------------------------------------------
@@ -186,6 +205,10 @@ end
 -- options : { num_predict }.
 function M.appeler(bot, systeme, utilisateur, schema, rappel, options)
 	local modele, effort = M.modele(bot)
+	if not M.permis(du_jour(bot), 0, amebots.cfg.groq_appels_bot) then -- la réparation d'une réponse, au dernier appel
+		return rappel(false, "Groq : plafond du jour", { duree = 0, modele = modele })
+	end
+	compter(bot)
 	local debut, alias = maintenant(), alias_du_moment()
 	http.fetch({ url = amebots.cfg.groq_url .. "/chat/completions", method = "POST", timeout = 60,
 		post_data = M.corps(modele, effort, M.masquer(systeme, alias), M.masquer(utilisateur, alias), schema,
@@ -223,8 +246,9 @@ function M.etat()
 	for _, f in ipairs(amebots.fiches.liste) do
 		local m = M.modele(f.nom)
 		if m then
-			local r = reserve(m)
-			t[#t + 1] = ("%s %d appels et %d k jetons%s"):format(f.surnom, r.appels, r.jetons / 1000,
+			local r, max = reserve(m), amebots.cfg.groq_appels_bot
+			t[#t + 1] = ("%s %d appels et %d k jetons, %d%s faits aujourd'hui%s"):format(f.surnom, r.appels,
+				r.jetons / 1000, du_jour(f.nom), max > 0 and " sur " .. max or "",
 				pannes[m] and maintenant() < pannes[m].fin and " (en panne)" or "")
 		end
 	end

@@ -67,6 +67,18 @@ function M.ajouter(bot, texte)
 	amebots.aides.ecrire(cle(bot), liste)
 end
 
+-- Sa répartie à une question bizarre, trouvée en en débattant (SPEC §6.7) : rangée avec la question, dont les mots la
+-- rappelleront ; la dernière trouvée remplace la précédente.
+function M.repartie(bot, question, replique)
+	if replique == "" then return end
+	local debut, liste = ("À « %s », ma réplique : "):format(question), {}
+	for _, s in ipairs(M.liste(bot)) do
+		if s.texte:sub(1, #debut) ~= debut then liste[#liste + 1] = s end
+	end
+	amebots.aides.ecrire(cle(bot), liste)
+	M.ajouter(bot, debut .. replique)
+end
+
 function M.oublier(bot) amebots.stockage:set_string(cle(bot), "") end
 
 return M

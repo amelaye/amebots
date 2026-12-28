@@ -204,6 +204,7 @@ zone trop grande (@1 × @2 au sol au plus)=
 zone trop haute (@1 au plus)=
 il y a déjà une ville ici=
 chevauche une zone de @1=
+tu as déjà une zone ici : @1, sers-t'en=
 ce type de zone n'est pas pour toi=
 trop près de la zone de @1=
 trop près d'un bloc de protection de @1=

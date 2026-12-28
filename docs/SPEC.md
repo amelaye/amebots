@@ -37,8 +37,8 @@ Ollama, puis serveur de test de l'administratrice (Q20), puis production.
 | AmeBot-Builder1 | Archi | bâtisseuse | défaut + `give`, `fly`, `noclip`, `teleport` (voyages, §12.6) | vol, noclip (hors zones d'autrui) | grand |
 | AmeBot-Inge1 | Inge | ingénieur | défaut + `fly` | vol | grand |
 | AmeBot-Cheminot1 | le Chef | chef de gare | défaut + `train_operator`, `train_admin`, `track_builder`, `railway_operator`, `interlocking`, `atlatc` (Q5 : confirmé, encadré §10.6) | marche, train | petit |
-| AmeBot-Miner1 | Pioche | mineur | défaut | marche, escalade | petit |
-| AmeBot-Miner2 | Galène | mineuse | défaut | marche, escalade | petit |
+| AmeBot-Miner1 | Pioche | mineur, explorateur : il repère (2026-12-28) | défaut | marche, escalade | petit |
+| AmeBot-Miner2 | Galène | mineuse, fournisseuse : elle exploite et livre | défaut | marche, escalade | petit |
 | AmeBot-Fermier1 | Sillon | fermier, éleveur (Q21) | défaut | marche | petit |
 | AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift et ses dépendances (Q24) | défaut (Q24 : pas de `fly`) | marche, escalade | petit |
 
@@ -333,7 +333,7 @@ serveur, ne recouche personne. Pages et images effacées après `amebots_soir_jo
   deux requêtes simultanées ne vont pas plus vite sur 4 cœurs).
 - Priorités : 0 ordre ou recadrage de l'admin, 1 joueur de confiance qui interpelle, 2 bot qui interpelle,
   3 événement de tâche ou prise de poste, 4 réflexion d'inactivité. Un joueur ordinaire ne déclenche **jamais** d'appel (§6.3).
-- **Au plus une demande en attente par bot** : un nouvel événement remplace l'ancien (fusion des événements).
+- **Au plus une demande en attente par bot** : un nouvel événement remplace l'ancien (fusion des événements) ; plus une causerie, à part.
   Les réflexions d'inactivité trop vieilles (> 2 min dans la file) sont abandonnées.
 - Plafond global `amebots_max_appels_minute` (défaut 3) ; au-delà, seules les priorités 0 et 1 passent.
 - **Soupape de charge** : si `core.get_server_max_lag()` dépasse `amebots_lag_max` (0,5 s), aucun nouvel appel (sauf
@@ -412,7 +412,12 @@ Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du s
   attente de moins de 90 s (limite de la minute) se fait sur place. Sans Ollama, le bot vit avec Groq seul.
 - **Réserve** (offre gratuite, par modèle : 100 appels et 200 000 jetons par jour, 8 000 jetons par minute) : elle se remplit
   en continu, comme chez Groq ; elle est gardée au redémarrage. L'administratrice et les joueurs de confiance passent
-  toujours ; un collègue en laisse 15 %, le reste 30 %. Environ 50 décisions par jour et par bot. `/amebots status` dit ce qui reste.
+  toujours ; un collègue en laisse 15 %, le reste 30 %. `/amebots status` dit ce qui reste.
+- **Deux limites à elle** (2026-12-28, « ça fait beaucoup de requêtes »), dans `settingtypes.txt`. `amebots_groq_intervalle` (10 min) :
+  temps entre deux décisions quand personne ne parle au bot ; ce qui arrive attend dans la file et compte dans la suivante, il
+  peut rêver entre-temps, il n'engage pas de causerie. Un humain et la suite de son ordre passent tout de suite.
+  `amebots_groq_appels_bot` (40) : appels par bot de minuit à minuit, tout compris, avec les mêmes parts (28 seul, 34 avec un
+  collègue, 40 avec un humain) ; atteint, le bot décide avec Ollama, au même rythme. 0 éteint l'une ou l'autre.
 - **Secrets** : la clé (`amebots_groq_cle`, dans `minetest.conf`) ne sort jamais du module : ni journal, ni statut, ni
   réglages lus, ni mod storage. Un autre mod du serveur peut lire `minetest.conf` : une clé à part pour ce jeu, sans carte bancaire.
 - **Ce qui part** : le prompt du bot (sa fiche, l'état du jeu, ce que disent l'administratrice, la confiance et les bots).
@@ -465,7 +470,8 @@ entre bots. Les phrases « occupé » ne comptent pas dans ce budget (elles ont 
 - **Filtre « jamais humain »** (déterministe, §6.6) : une phrase qui affirme être humain ou nie être une IA, un
   robot ou un programme (« je suis humain », « je ne suis pas une IA », « I'm human », « I'm not a bot »…, liste de
   motifs FR/EN testée) est remplacée par « La Reine m'a dit de ne rien dire… » (« The Queen told me not to say
-  anything… » en anglais) et l'incident est journalisé.
+  anything… » en anglais) et l'incident est journalisé. La **question** compte aussi (2026-12-28) : « es-tu une IA ? »
+  « Non, je suis un ouvrier » est remplacé, comme « es-tu humain ? » « Oui » ; la répartie apprise passe par le même filtre.
 - Champ `dire` vide = le bot se tait (c'est souvent la bonne réponse).
 
 ### 6.5 Langue et ton
@@ -515,10 +521,17 @@ Les bots se parlent aussi **pour parler** : ils se posent des questions, se rép
   deux ou trois sujets par rêverie, un par bilan (§4.4). Cinq au plus dans son carnet, chacun ne sert qu'une fois ;
   l'administratrice les lit et les efface (`/amebots carnet`, « S4 »). Plus d'idée : huit sujets de fond écrits d'avance
   (métier, projet à deux, jour de repos, la Reine à demi-mot…).
+- **Une question bizarre** (administratrice, 2026-12-28 : « pourquoi ils n'en débattraient pas ? ») : quand elle ou un joueur
+  de confiance lui pose une question, le modèle dit dans sa décision s'il la trouve bizarre (champ `bizarre`). Si oui, il répond
+  comme il veut, puis va en débattre avec un collègue, sans attendre l'heure (envie 60) : que cherche-t-on à savoir, que
+  fallait-il répondre ? Chacun donne son avis, et note sa meilleure **répartie** (champ `replique`) : elle entre dans ses souvenirs avec la
+  question, revient quand on lui en pose une semblable, et le débat suivant peut la remplacer. Oubliée après une heure si personne n'est là. Parole seule, et le filtre du §6.4 reste.
+  Une causerie attend dans sa propre file :
+  elle ne se mêle ni à un travail, ni à un ordre, qui passe devant.
 - **Déroulement** : une question, puis au plus `amebots_max_echanges_entre_bots` répliques ; la dernière conclut sans
   question, et le fil se clôt (§6.3). Les budgets de parole s'appliquent ; une causerie coûte jusqu'à 5 appels.
 - **Parole seule** : le schéma ne permet que `attendre`, et toute action est ignorée ; un travail en cours n'est donc
-  jamais interrompu. Mêlée dans la file à une fin de tâche ou à un ordre, la causerie redevient une décision ordinaire.
+  jamais interrompu. Dans la file, elle attend à part (2026-12-28) : ni un ordre ni une fin de tâche ne s'y mêlent.
 - Ce qu'un bot retient (`memoire`) devient un souvenir.
 
 ### 6.8 S'approcher pour parler (demande de l'administratrice, 2026-12-23)

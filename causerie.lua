@@ -30,6 +30,19 @@ function M.nouvelle() return { paires = {}, initie = {}, vus = {}, n = 0 } end
 
 local function cle(a, b) return a < b and (a .. "|" .. b) or (b .. "|" .. a) end
 
+-- Une question qu'un humain lui a posée, et qu'il a trouvée bizarre (administratrice, 2026-12-28 : « pourquoi ils n'en
+-- débattraient pas ? ») : ils en débattent, avec leurs mots. etrange : { qui, texte }.
+-- Chacun y trouve sa répartie (memoire.lua) pour la prochaine fois (« ils apprendraient la répartie »).
+local REPLIQUE = " Champ « replique » : ce que tu répondras, toi, au prochain qui te posera cette question ; "
+	.. "une phrase qui lui est adressée, drôle ou maligne, sans dire que tu es humain."
+local function net(s)
+	return (s:gsub("@", ""):gsub("«", ""):gsub("»", ""):trim())
+end
+function M.debat(etrange)
+	return ("une question bizarre que %s t'a posée : « %s ». Raconte-la à @, dis ce que tu en penses, et débattez-en : "
+		.. "que cherche-t-on à savoir, et que fallait-il répondre ?"):format(net(etrange.qui), net(etrange.texte))
+end
+
 -- Sujets possibles entre moi et l'autre : mon besoin ou ce que je ressens (le plus fort des deux), sinon ce qui se voit
 -- de lui, sinon à tour de rôle ses faits et les nôtres.
 -- force : émotion la plus forte (0 à 100) ; besoin : { texte, force } ; lien : ce qu'il y a entre eux.
@@ -72,12 +85,14 @@ end
 
 -- Envie de parler : ce qu'il ressent, ce dont il a besoin, ce qu'il a sur le cœur.
 function M.envie(x)
-	return (x.humeur and x.force or 0) + (x.besoin and x.besoin.force or 0) + (x.sur_le_coeur and M.SUR_LE_COEUR or 0)
+	return (x.etrange and M.VIVE or 0) + (x.humeur and x.force or 0) + (x.besoin and x.besoin.force or 0)
+		+ (x.sur_le_coeur and M.SUR_LE_COEUR or 0)
 end
 
 -- Qui parle à qui. candidats (ordre fixe) : { nom, surnom, libre = peut prendre la parole, peine = ne va pas bien,
 -- humeur, force, besoin = { texte, force, vers = nom de qui peut l'aider }, travail, souvenir, lien = fonction(nom de
--- l'autre) -> { force, texte, taquin } ou nil, confidence = fonction(nom) -> { texte, sur } ou nil, sur_le_coeur }.
+-- l'autre) -> { force, texte, taquin } ou nil, etrange = question bizarre reçue (debat) ou nil,
+-- confidence = fonction(nom) -> { texte, sur } ou nil, sur_le_coeur }.
 -- Commence : celui qui en a le plus envie, un point de plus par minute sans avoir engagé de causerie. Il va vers celui
 -- qui peut l'aider, puis vers l'ami à qui se confier, sinon vers celui à qui il a parlé il y a le plus longtemps (le
 -- suivant de la liste à égalité) ; un lien fort, ami ou rival, vaut jusqu'à 50 minutes d'avance.
@@ -112,24 +127,31 @@ function M.lancer(c, candidats, t, seuil, o)
 	c.n = c.n + 1
 	c.initie[moi.nom], c.paires[cle(moi.nom, autre.nom)] = t, t
 	local lien = lien_avec(autre)
-	local secret = not moi.besoin and confidence(autre) or nil -- un ami, une nouvelle : il la lui confie
-	local potin = o.qui and not secret and not moi.besoin and M.cancan(c, candidats, moi, autre)
-	local brut = secret and secret.texte or potin or M.sujet(c.n, moi, autre, lien)
+	local debat = moi.etrange and (moi.besoin and moi.besoin.force or 0) < M.VIVE and M.debat(moi.etrange) or nil
+	local secret = not debat and not moi.besoin and confidence(autre) or nil -- un ami, une nouvelle : il la lui confie
+	local potin = o.qui and not debat and not secret and not moi.besoin and M.cancan(c, candidats, moi, autre)
+	local brut = debat or secret and secret.texte or potin or M.sujet(c.n, moi, autre, lien)
 	local s = autre.surnom:gsub("%%", "%%%%")
 	local sujet = brut:gsub("@", s)
 	if s:find("^le ") then sujet = sujet:gsub("à " .. s, "au " .. s:sub(4)):gsub("de " .. s, "du " .. s:sub(4)) end
 	local taquin = lien ~= nil and brut == lien.texte and lien.taquin == true
 	return { de = moi.nom, a = autre.nom, idee = brut, taquin = taquin, sur = secret and secret.sur,
+		debat = debat and net(moi.etrange.texte), -- la question, telle qu'elle sera retenue
 		evenement = ("CAUSERIE : " .. (o.a_table and "c'est la pause, vous mangez ensemble au garde-manger ; "
 			or o.qui and "c'est ta pause ; " or "") .. "tu as envie de parler un moment avec %s. Sujet : %s. "
 		.. "Pose-lui une vraie question, courte, avec ta voix ; reste dans ce que tu sais. Seul « dire » compte "
-		.. "(action : attendre)."):format(autre.surnom, sujet) }
+		.. "(action : attendre)."):format(autre.surnom, sujet) .. (debat and REPLIQUE or "") }
 end
 
--- Ajouté à la phrase reçue pendant une causerie. derniere : plus personne ne répondra après.
-function M.suite(derniere)
-	return " — CAUSERIE : réponds-lui avec ta voix, " .. (derniere and "puis conclus d'un mot, sans poser de question."
+-- Ajouté à la phrase reçue pendant une causerie. derniere : plus personne ne répondra après ; debat : la question
+-- bizarre dont ils débattent, redite : l'autre ne la raconte pas toujours (vrai Ollama, 2026-12-28).
+function M.suite(derniere, debat)
+	local avis = debat and ("vous débattez de cette question qu'on a posée à l'un de vous : « %s » ; donne ton avis à "
+		.. "toi, même s'il n'est pas le sien, "):format(debat) or ""
+	return " — CAUSERIE : réponds-lui avec ta voix, " .. avis
+		.. (derniere and "puis conclus d'un mot, sans poser de question."
 		or "puis pose-lui une question à ton tour si tu en as envie.") .. " Seul « dire » compte (action : attendre)."
+		.. (debat and REPLIQUE or "")
 end
 
 return M

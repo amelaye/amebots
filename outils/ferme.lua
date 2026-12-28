@@ -323,6 +323,54 @@ local QUOI = {
 	end,
 	fleurs = function(nom) return groupe(nom, "flower") > 0 end,
 }
+function QUOI.tout(nom, d) return QUOI.graines(nom, d) or QUOI.legumes(nom) or QUOI.fleurs(nom) end
+
+-- Ce qui se cueille à `r` blocs autour de c, le plus proche d'abord : { pos, nom, d }. Une plante sur une terre
+-- labourée est la culture de quelqu'un : jamais comptée.
+local function sauvages(c, r, quoi)
+	local p1, p2 = { x = c.x - r, y = c.y - 8, z = c.z - r }, { x = c.x + r, y = c.y + 8, z = c.z + r }
+	core.load_area(p1, p2)
+	local t = {}
+	for _, p in ipairs(core.find_nodes_in_area(p1, p2, { "group:flora", "group:grass", "group:dry_grass",
+		"group:junglegrass", "group:plant", "group:flower", "group:mushroom" })) do
+		local nom = lire(p.x, p.y, p.z)
+		if terrain.plante(def_de(nom)) and groupe(lire(p.x, p.y - 1, p.z) or "", "soil") < 2
+				and QUOI[quoi](nom, def_de(nom)) then
+			t[#t + 1] = { pos = p, nom = nom, d = vector.distance(c, p) }
+		end
+	end
+	table.sort(t, function(a, b)
+		if a.d ~= b.d then return a.d < b.d end
+		if a.pos.x ~= b.pos.x then return a.pos.x < b.pos.x end
+		return a.pos.z < b.pos.z
+	end)
+	return t
+end
+
+-- « Carotte ×6 (en (12,9,40)), Herbe ×31 (en (3,9,22)) » : ce qui pousse plus loin, un fait pour choisir où aller.
+local LOIN, ESPECES_DITES = 32, 5
+local function plus_loin(c, quoi)
+	local vus, l = {}, {}
+	for _, p in ipairs(sauvages(c, LOIN, quoi)) do
+		local nom = nom_de(p.nom)
+		if not vus[nom] then
+			vus[nom] = { nom = nom, n = 0, pos = p.pos }
+			l[#l + 1] = vus[nom]
+		end
+		vus[nom].n = vus[nom].n + 1
+	end
+	for i, v in ipairs(l) do l[i] = ("%s ×%d (en %s)"):format(v.nom, v.n, core.pos_to_string(v.pos)) end
+	return #l > 0 and table.concat(l, ", ", 1, math.min(#l, ESPECES_DITES)) or nil
+end
+
+-- Ce qu'il porte et peut semer : « Graine de blé ×4, Carotte ×2 », ou nil.
+local function semables(bot)
+	local sac, l = M.sac(bot), {}
+	for _, k in ipairs(toutes_les_cultures()) do
+		if sac[k.seed] then l[#l + 1] = ("%s ×%d"):format(nom_de(k.seed), sac[k.seed]) end
+	end
+	return #l > 0 and "tu peux semer : " .. table.concat(l, ", ") or nil
+end
 
 local BOTS = {}
 for _, f in ipairs(amebots.fiches.liste) do BOTS[#BOTS + 1] = f.surnom end
@@ -332,43 +380,29 @@ M.liste = { "cueillir", "amenager_champ", "semer", "recolter", "soigner", "inspe
 M.defs = {
 	cueillir = {
 		args = { lieu = { type = "lieu", requis = true }, rayon = { type = "number", min = 4, max = 16 },
-			quoi = { type = "enum", valeurs = { "graines", "legumes", "fleurs" }, requis = true } },
-		ligne = "cueillir(lieu, rayon 4–16, quoi graines|legumes|fleurs) — dans une zone de cueillette ou de ferme",
+			quoi = { type = "enum", valeurs = { "tout", "graines", "legumes", "fleurs" }, requis = true } },
+		ligne = "cueillir(lieu, rayon 4–16, quoi tout|graines|legumes|fleurs) — en zone de cueillette ou de ferme",
 		executer = function(bot, args, fini)
 			local c, raison = communs.lieu(bot, args.lieu)
 			if not c then return refus(raison) end
 			c = vector.round(c)
-			local r = args.rayon or 8
-			local p1, p2 = { x = c.x - r, y = c.y - 8, z = c.z - r }, { x = c.x + r, y = c.y + 8, z = c.z + r }
-			core.load_area(p1, p2)
-			local plantes, ailleurs = {}, 0
-			for _, p in ipairs(core.find_nodes_in_area(p1, p2, { "group:flora", "group:grass", "group:dry_grass",
-				"group:junglegrass", "group:plant", "group:flower", "group:mushroom" })) do
-				local nom = lire(p.x, p.y, p.z)
-				local dessous = lire(p.x, p.y - 1, p.z) or ""
-				-- une plante sur une terre labourée est la culture de quelqu'un : jamais cueillie
-				if terrain.plante(def_de(nom)) and groupe(dessous, "soil") < 2 and QUOI[args.quoi](nom, def_de(nom)) then
-					local z = amebots.zones.zone_de_travail(bot, p)
-					if z and (z.type == "cueillette" or z.type == "ferme") then
-						plantes[#plantes + 1] = { op = "creuser", pos = p, d = vector.distance(c, p) }
-					else
-						ailleurs = ailleurs + 1
-					end
+			local plantes = {}
+			for _, p in ipairs(sauvages(c, args.rayon or 8, args.quoi)) do
+				local z = amebots.zones.zone_de_travail(bot, p.pos)
+				if z and (z.type == "cueillette" or z.type == "ferme") and #plantes < CUEILLETTE_MAX then
+					plantes[#plantes + 1] = { op = "creuser", pos = p.pos }
 				end
 			end
 			if #plantes == 0 then
-				return refus(ailleurs > 0 and ("il y en a %d, mais hors de tes zones : ouvre une zone de cueillette ici"):format(
-					ailleurs) or "rien de tel à cueillir ici")
+				local loin = plus_loin(c, args.quoi)
+				return refus("rien de tel à cueillir ici dans tes zones" .. (loin and (" ; ça pousse là : %s : ouvre une zone "
+					.. "de cueillette à cet endroit (ouvrir_zone, avec ce x, y, z)"):format(loin) or
+					(", ni à %d blocs autour : va voir plus loin"):format(LOIN)))
 			end
-			table.sort(plantes, function(a, b)
-				if a.d ~= b.d then return a.d < b.d end
-				if a.pos.x ~= b.pos.x then return a.pos.x < b.pos.x end
-				return a.pos.z < b.pos.z
-			end)
-			for i = #plantes, CUEILLETTE_MAX + 1, -1 do plantes[i] = nil end
 			local avant = M.sac(bot)
 			amebots.taches.lancer(bot, "cueillir", plantes, M.fin(fini, function()
-				return "cueilli : " .. (M.gagne(bot, avant) or "rien")
+				local semer = semables(bot)
+				return "cueilli : " .. (M.gagne(bot, avant) or "rien") .. (semer and " ; " .. semer or "")
 			end))
 			return { ok = true, resume = ("%d plante(s) à cueillir"):format(#plantes), duree = "tache" }
 		end,
@@ -388,7 +422,8 @@ M.defs = {
 			local y, etapes, manque = preparer(r, sol)
 			if not y then return refus(etapes) end
 			local zone = M.zone_ferme(bot, tour, y - 1, y + 2)
-			if not zone then return refus("ce champ (clôture comprise) n'est pas entièrement dans ta zone de ferme") end
+			if not zone then return refus("ce champ (clôture comprise) n'est pas entièrement dans ta zone de ferme : "
+				.. "ouvre-la d'abord (ouvrir_zone, type ferme), avec deux blocs de plus que le champ") end
 			local deja = M.occupe(bot, tour)
 			if deja then return refus("ça empiète sur " .. deja) end
 			if not etanche(r, y) then return refus("l'eau s'échapperait par le bord : choisis un endroit plus plat") end
@@ -462,13 +497,8 @@ M.defs = {
 			local id = amebots.savoir().resoudre(args.culture)
 			local c = id and ferme.culture(toutes_les_cultures(), id)
 			if not c or not sac[c.seed] then
-				local l = {}
-				for _, k in ipairs(toutes_les_cultures()) do
-					if sac[k.seed] then l[#l + 1] = ("%s ×%d"):format(nom_de(k.seed), sac[k.seed]) end
-				end
 				return refus((c and ("tu n'as pas de %s"):format(nom_de(c.seed)) or ("« %s » ne se sème pas"):format(
-					args.culture)) .. (#l > 0 and (" ; tu peux semer : " .. table.concat(l, ", ")) or
-					" ; tu n'as aucune graine : cueillir"))
+					args.culture)) .. " ; " .. (semables(bot) or "tu n'as aucune graine : cueillir"))
 			end
 			local etapes, n, houe = {}, 0, amebots.actions.houe(bot) ~= nil
 			for _, k in ipairs(cases(f)) do

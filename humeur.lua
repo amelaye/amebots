@@ -153,7 +153,9 @@ end
 function M.evenement(bot, nom, sujet, force)
 	if not amebots.cfg.emotions then return end
 	local fiche = amebots.fiches.par_nom[bot]
-	local cle, hausse = M.ressentir(humeur(bot), nom, os.time(), fiche and fiche.temperament, sujet, force)
+	-- « extraire filon » : un nom d'outil finissait dans son journal du soir (vrai Ollama, 2026-12-28)
+	local cle, hausse = M.ressentir(humeur(bot), nom, os.time(), fiche and fiche.temperament,
+		sujet and (sujet:gsub("_", " ")), force)
 	if cle and hausse >= BULLE then M.montrer(bot, cle) end
 end
 

@@ -755,6 +755,33 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-28 — **Archi façonne le terrain** (administratrice : « Archi peut terraformer », « si des arbres sont là, elle les
   coupe ») : une pente n'est plus un refus à l'étude ; tout arbre qui touche un chantier est abattu en entier, cime comprise
   (`terrain.troncs`) ; un chantier monte à 48 blocs pour l'atteindre.
+- 2026-12-28 — **Treuil chez Ollama** (vrai `qwen3:4b`, vingt minutes) : 425 s pour la première décision, 150 s ensuite ; aucun tracé. À
+  « es-tu une IA ? » : « Non, je suis un ouvrier » : le filtre lit maintenant la question avec la réponse (SPEC §6.4). Il parlait d'un
+  télésiège qui n'existe pas : l'état dit ce qui n'est pas encore fait (télésiège, voie, champ). Vue refusée par Ollama (http 400) :
+  le moteur n'écrit pas le « = » final de la base 64 ; sept images sur huit étaient perdues, pour tous les bots. Corrigé.
+- 2026-12-28 — **Sillon cultive tout ce qu'il trouve** (administratrice : « pas obligé de cultiver que le blé ») : `semer` prenait déjà
+  toutes les cultures ; il ne trouvait rien à cueillir. `cueillir` accepte « tout » et dit où pousse le plus proche ; à lui d'y aller.
+  Une zone du même type déjà ouverte au même endroit est refusée (la même mine, le même champ) ; une plus grande s'ouvre.
+- 2026-12-28 — **Premier vrai débat** (Galène et Sillon, « es-tu une IA ? ») : cinq répliques, drôles, mais la réplique à retenir
+  finissait en souvenir quelconque : elle a son propre champ (`replique`), et la question est redite à celui qui écoute.
+- 2026-12-28 — **Les conversations ont leur propre file** (troisième vrai débat : Sillon pensait sa réponse et ne la disait pas, mêlée à sa
+  prise de poste). Une causerie ne fusionne plus avec le travail : plus rien ne se perd, d'un côté ni de l'autre.
+- 2026-12-28 — **Une question bizarre se débat** (administratrice, à la place d'une phrase fixe que je proposais pour « es-tu une IA ? ») :
+  le modèle juge la question, le Lua ne fait que l'envoyer en parler à un collègue (SPEC §6.7). Aucun appel de plus pour juger. « Ils
+  apprendraient la répartie » : chacun garde la réplique trouvée en débattant.
+- 2026-12-28 — **Sillon chez Ollama** (vrai `ministral-3:3b`, vingt minutes) : aucun champ. Il demandait un « chantier », type d'un autre
+  métier, et le refus ne disait pas lequel prendre : `ouvrir_zone` ne montre plus à chaque bot que ses types ; le Chef et Treuil, qui
+  n'en ont pas, n'ont plus l'outil. `route` et `aeroport` n'en sont plus : ils naissent de leur propre outil. Une question n'est
+  plus redite comme un ordre à finir.
+- 2026-12-28 — **Galène chez Ollama** (vrai `gemma3:4b`, vingt minutes) : 285 s pour la première décision, 61 à 135 s ensuite. Elle descend
+  seule à sa mine, trouve du charbon et ne le prend pas. Corrigé : l'escalier partait un bloc trop haut quand elle retombait encore
+  d'une marche (elle restait coincée au-dessus) ; `extraire_filon` au mauvais endroit dit où est le minerai vu ; une question, ou un
+  joueur de confiance, n'efface plus l'ordre en cours de la Reine ; pas de nom d'outil dans une humeur.
+- 2026-12-28 — **Moins d'appels à Groq** (administratrice : « ça fait beaucoup de requêtes », puis « code ces deux limites,
+  paramétrable ») : dix minutes entre deux décisions hors des humains, 40 appels par jour et par bot (SPEC §5.5). La demande attend au
+  lieu d'aller chez Ollama : un petit modèle déciderait mal à la place du grand, et chargerait le serveur.
+- 2026-12-28 — **Pioche explore, Galène exploite** (administratrice : « gros modèle est plus pour un explorateur ») : ils avaient le même
+  métier et cherchaient le même charbon. Par leurs fiches seulement, sans règle dans le code : ils restent libres.
 - 2026-12-28 — **Méthodes** (administratrice, « ajoute les savoir-faire » ; idée reprise d'Hermes Agent, écarté lui-même : il
   tournerait à côté du jeu, sans les garde-fous) : le bot écrit comment il a réussi, dans son bilan (SPEC §4.4). Un échec ne crée pas de
   méthode, il peut en améliorer une. Reste à voir : la serre d'Archi (elle ouvre des terrains de 5 × 5), le quota de Groq.
