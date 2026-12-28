@@ -135,6 +135,75 @@ local CUBE = boite({}, -0.5, -0.5, -0.5, 0.5, 0.5, 0.5)
 local CROIX = { { -0.4, 0.4, -0.4, 0.4, 0.4, 0.4, 0.4, -0.5, 0.4, -0.4, -0.5, -0.4, 0, 0, 1, 0, 1, 1, 0, 1, 1 },
 	{ -0.4, 0.4, 0.4, 0.4, 0.4, -0.4, 0.4, -0.5, -0.4, -0.4, -0.5, 0.4, 0, 0, 1, 0, 1, 1, 0, 1, 1 } }
 
+-- Un personnage debout, d'après sa peau (64 × 32, celle de character.b3d) : tête, chapeau, corps, bras et jambes ;
+-- pieds sur le sol de son bloc, visage vers +Z, tourné de `angle` radians. coiffe (facultatif) : polygones de sa coiffe
+-- 3D (M.lire_obj), dessinés avec la tuile 2.
+local PIXEL = 0.0525
+function M.personnage(angle, coiffe)
+	local t, c, s = {}, math.cos(angle), math.sin(angle)
+	-- x, y, z, l, h, p : le membre, en pixels (centre en x et z, bas en y) ; u, v : son dessin sur la peau
+	local function membre(x, y, z, l, h, p, u, v, gonfle)
+		local g = gonfle or 0
+		local x0, x1, y0, y1 = x - l / 2 - g, x + l / 2 + g, y - g, y + h + g
+		local z0, z1 = z - p / 2 - g, z + p / 2 + g
+		local function face(a, b, d, e, f0, f1, f2, f3)
+			local q = { a[1], a[2], a[3], b[1], b[2], b[3], d[1], d[2], d[3], e[1], e[2], e[3] }
+			for i = 1, 12 do q[i] = q[i] * PIXEL end
+			q[13], q[14], q[15], q[16] = f0 / 64, f1 / 32, f2 / 64, f1 / 32
+			q[17], q[18], q[19], q[20], q[21] = f2 / 64, f3 / 32, f0 / 64, f3 / 32, 1
+			t[#t + 1] = q
+		end
+		local bas = v + p + h
+		face({ x1, y1, z1 }, { x0, y1, z1 }, { x0, y0, z1 }, { x1, y0, z1 }, u + p, v + p, u + p + l, bas) -- devant
+		face({ x0, y1, z0 }, { x1, y1, z0 }, { x1, y0, z0 }, { x0, y0, z0 }, u + 2 * p + l, v + p, u + 2 * (p + l), bas)
+		face({ x1, y1, z0 }, { x1, y1, z1 }, { x1, y0, z1 }, { x1, y0, z0 }, u, v + p, u + p, bas) -- sa droite
+		face({ x0, y1, z1 }, { x0, y1, z0 }, { x0, y0, z0 }, { x0, y0, z1 }, u + p + l, v + p, u + 2 * p + l, bas)
+		face({ x1, y1, z0 }, { x0, y1, z0 }, { x0, y1, z1 }, { x1, y1, z1 }, u + p, v, u + p + l, v + p) -- dessus
+	end
+	membre(0, 24, 0, 8, 8, 8, 0, 0)
+	membre(0, 24, 0, 8, 8, 8, 32, 0, 0.4)
+	membre(0, 12, 0, 8, 12, 4, 16, 16)
+	membre(6, 12, 0, 4, 12, 4, 40, 16)
+	membre(-6, 12, 0, 4, 12, 4, 40, 16)
+	membre(2, 0, 0, 4, 12, 4, 0, 16)
+	membre(-2, 0, 0, 4, 12, 4, 0, 16)
+	for _, p in ipairs(coiffe or {}) do
+		local q = {}
+		for i = 1, 20 do q[i] = p[i] end
+		q[21] = 2
+		t[#t + 1] = q
+	end
+	for _, p in ipairs(t) do
+		for j = 0, 3 do
+			local x, z = p[j * 3 + 1], p[j * 3 + 3]
+			p[j * 3 + 1], p[j * 3 + 2], p[j * 3 + 3] = x * c + z * s, p[j * 3 + 2] - 0.5, z * c - x * s
+		end
+	end
+	return t
+end
+
+-- D'où regarder quelqu'un sans que rien ne le cache : l'azimut, parmi huit, où le moins de nœuds se trouvent entre lui
+-- et l'œil. pris(x, y, z) : y a-t-il quelque chose là ?
+function M.point_de_vue(p, hauteur, pris)
+	local choix, moins
+	local e = math.rad(hauteur)
+	for i = 0, 7 do
+		local azimut, n = (38 + 45 * i) % 360, 0
+		local a = math.rad(azimut)
+		for d = 1, 9 do -- plus près de l'œil, rien n'est dessiné
+			for y = 0, 1 do for cote = -1, 1 do -- ses jambes, sa tête, et un peu autour
+				if pris(floor(p.x + math.sin(a) * math.cos(e) * d + math.cos(a) * cote + 0.5),
+						floor(p.y + y + math.sin(e) * d + 0.5),
+						floor(p.z - math.cos(a) * math.cos(e) * d + math.sin(a) * cote + 0.5)) then
+					n = n + (cote == 0 and 3 or 1)
+				end
+			end end
+		end
+		if not moins or n < moins then choix, moins = azimut, n end
+	end
+	return choix
+end
+
 -- Modèle Wavefront, comme le lit le moteur (X inversé, V retourné) ; une tuile par groupe. Triangles : 4e sommet
 -- doublé.
 function M.lire_obj(texte, echelle)
@@ -212,9 +281,15 @@ end
 
 -- Scène -------------------------------------------------------------------------------------------------------------
 local SX, SY, SZ = 0.421, 0.782, -0.461 -- vers le soleil
+-- Ciel : couleurs du haut et du bas de l'image, et teinte de la lumière (une lampe garde la sienne)
+local JOUR = { haut = { 128, 176, 226 }, bas = { 206, 226, 242 }, teinte = { 1, 1, 1 } }
+M.SOIR = { haut = { 52, 50, 98 }, bas = { 246, 158, 98 }, teinte = { 0.96, 0.8, 0.74 } }
+M.SOUS_TERRE = { haut = { 14, 13, 16 }, bas = { 26, 22, 22 }, teinte = { 0.92, 0.82, 0.68 } }
 
 -- noeuds : { { x, y, z, nom, param2 } … } ; m : { def(nom), texture(nom, tuile) -> pixels, modele(fichier, échelle) } ;
--- o : { l, h, azimut (0 : du sud, 90 : de l'est), hauteur }. Renvoie les octets RVBA de l'image.
+-- o : { l, h, azimut (0 : du sud, 90 : de l'est), hauteur, ciel (JOUR par défaut), vise }. vise = { x, y, z, rayon } :
+-- cadre ce point seulement, sans ce qui est tout près de l'œil ; sinon, tout tient dans l'image. Renvoie ses octets
+-- RVBA.
 function M.photographier(noeuds, m, o)
 	debut = os.clock()
 	local cases, x0, y0, z0, x1, y1, z1 = {}, math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
@@ -246,14 +321,22 @@ function M.photographier(noeuds, m, o)
 		dist = max(dist, p + abs(x * hx + y * hy + z * hz) * f, p + abs(x * dx + z * dz) * f * h / l)
 	end
 	dist = dist * 1.02
+	local pres = 0.1
+	if o.vise then
+		cx, cy, cz, dist = o.vise.x, o.vise.y, o.vise.z, o.vise.rayon * f
+		pres = dist * 0.55
+	end
 	local ox, oy, oz, ech = cx + vx * dist, cy + vy * dist, cz + vz * dist, f * h / 2
 	local prof, R, V, B = {}, {}, {}, {}
+	local ciel = o.ciel or JOUR
+	local ch, cb, tr, tv, tb = ciel.haut, ciel.bas, 1, 1, 1
 	for y = 0, h - 1 do
 		if y % 16 == 0 then souffler() end
 		local k = y / h
 		for x = 1, l do
 			local i = y * l + x
-			prof[i], R[i], V[i], B[i] = 1e9, 128 + 78 * k, 176 + 50 * k, 226 + 16 * k
+			prof[i], R[i], V[i], B[i] = 1e9, ch[1] + (cb[1] - ch[1]) * k, ch[2] + (cb[2] - ch[2]) * k,
+				ch[3] + (cb[3] - ch[3]) * k
 		end
 	end
 	souffler()
@@ -286,9 +369,11 @@ function M.photographier(noeuds, m, o)
 				if z < prof[i] then
 					if t then
 						local j = (floor(wx * xc + wy * yc + wc) % th) * tl + floor(ux * xc + uy * yc + uc) % tl + 1
-						if t.a[j] > 100 then prof[i], R[i], V[i], B[i] = z, t.r[j] * k, t.v[j] * k, t.b[j] * k end
+						if t.a[j] > 100 then
+							prof[i], R[i], V[i], B[i] = z, t.r[j] * k * tr, t.v[j] * k * tv, t.b[j] * k * tb
+						end
 					else
-						prof[i], R[i], V[i], B[i] = z, 150 * k, 150 * k, 150 * k
+						prof[i], R[i], V[i], B[i] = z, 150 * k * tr, 150 * k * tv, 150 * k * tb
 					end
 				end
 			end
@@ -301,6 +386,7 @@ function M.photographier(noeuds, m, o)
 		if def then polys, double = formes(def, n[5] or 0, m.modele) end
 		local verre = def and (def.drawtype or ""):find("^glasslike")
 		local lumineux = def and (def.light_source or 0) >= 8
+		if lumineux then tr, tv, tb = 1, 1, 1 else tr, tv, tb = ciel.teinte[1], ciel.teinte[2], ciel.teinte[3] end
 		for _, p in ipairs(polys or {}) do
 			-- normale, et face cachée par un voisin plein
 			local ex, ey, ez = p[4] - p[1], p[5] - p[2], p[6] - p[3]
@@ -324,7 +410,7 @@ function M.photographier(noeuds, m, o)
 					for j = 0, 3 do
 						local x, y, z = p[j * 3 + 1] + n[1] - ox, p[j * 3 + 2] + n[2] - oy, p[j * 3 + 3] + n[3] - oz
 						local d = -(x * vx + y * vy + z * vz)
-						devant = devant and d > 0.1
+						devant = devant and d > pres
 						s[j * 3 + 1], s[j * 3 + 2], s[j * 3 + 3] = l / 2 + (x * dx + z * dz) * ech / d,
 							h / 2 - (x * hx + y * hy + z * hz) * ech / d, d
 					end

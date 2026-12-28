@@ -4,7 +4,8 @@
 #
 #   tools/client.sh start            lance le client (fenêtre 960 × 540, sans son) et attend qu'il soit en jeu
 #   tools/client.sh photo <sujet> [proche|large] <fichier.png>
-#                                    cadre le sujet (surnom d'un bot, « Pioche+Galène », ou « base ») puis capture
+#                                    cadre le sujet (surnom d'un bot, « Pioche+Galène », « base », ou
+#                                    « journal:Pioche » : sa page du soir dans l'inventaire) puis capture
 #   tools/client.sh stop             ferme le client
 #
 # Le client vit dans .run/client (dossier utilisateur à part : l'installation de Luanti de l'utilisatrice n'est jamais

@@ -2,6 +2,8 @@
 .deps/
 # Serveur de développement headless : tools/server.sh
 .run/
+# Tests simulés : gardés sur le poste, jamais poussés (administratrice, 2026-12-28)
+.tests/
 # Tests (mondes jetables, journaux, rendus)
 tests/_tmp/
 # Archives de livraison : make dist

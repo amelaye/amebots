@@ -40,7 +40,7 @@ Un style = des **rôles** → listes de nœuds réels, du préféré au repli :
 ## Plans (`plans/<plan>.lua`)
 Fonction pure `generer(params, palette) -> { noeuds = { {x,y,z, role, param2?, variante?} … }, emprise, hauteur,
 meta = { portes, fenetres, lumieres } }`, coordonnées relatives, orientation appliquée ensuite. Paramètres bornés
-(côtés, étages, options). Testée sans moteur (`tests/test_plans.lua`) : dimensions, symétrie voulue, aucune case hors
+(côtés, étages, options). Testée sans moteur (`.tests/test_plans.lua`) : dimensions, symétrie voulue, aucune case hors
 emprise, rôles tous fournis, déterminisme (même entrée → même sortie). Plans : `maison`, `tour`, `pont`, `rempart`,
 `kiosque`, `fontaine`, `jardin`, `gare`, `entrepot`, `phare`, `temple`, `cabane_minier`, `entree_mine`.
 

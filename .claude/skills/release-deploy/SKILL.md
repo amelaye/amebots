@@ -17,7 +17,7 @@ description: Préparer une livraison d'amebots (vérifications, archive, notes d
    (`amebots_invoques_au_demarrage` vide ; `amebots_actif_sans_joueur = true`, décision Q9) ; `locale/amebots.en.tr`
    complet (réponses aux anglophones).
 6. Fiches `bots/` valides (`tools/check_bots.py`), mods cachés absents des textes.
-7. `make dist` → `dist/amebots-<version>.zip` ; `unzip -l` : pas de `tools/`, `tests/`, `docs/`, `scenarios/`,
+7. `make dist` → `dist/amebots-<version>.zip` ; `unzip -l` : pas de `tools/`, `tests/`, `.tests/`, `docs/`, `scenarios/`,
    `.deps/`, `.run/`, ni le mod de dev `amebots_dev`.
 8. Notes de version (CHANGELOG.md) : comportements visibles, réglages nouveaux ou renommés.
 
@@ -77,7 +77,7 @@ Machine : Xeon E3-1270 v6 (4c/8t), 64 Go, HDD, sans GPU ; Ollama partage le proc
    territoire, `amebots_territoire = -5216,6709,-5017,6908` ; puis territoire complet
    `amebots_territoire = -5637,6228,-4596,7389` et redémarrage. Aucune construction de joueur dans le territoire au
    2026-12-15 (Q15).
-6. En jeu : `/amebots status` ; créer la base commune (`/amebots zone …` ou repère `base`).
+6. En jeu : `/amebots status`. La base commune s'ouvre d'elle-même et chaque bot s'équipe en arrivant (SPEC §3.9).
 7. **Invocation progressive** : un bot d'abord (Pioche, dans sa mine), observer une soirée (`/amebots incidents`,
    lag du serveur pendant ses décisions), puis les autres. `/stop <bot>` (ou `/stop tous`) à portée de main ;
    Luffy0805, tanavit, turrican et Eolink savent aussi l'utiliser ; les autres joueurs peuvent `/amebots signaler`

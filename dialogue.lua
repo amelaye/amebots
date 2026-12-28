@@ -31,17 +31,12 @@ local fils = {}         -- ["A|B"] = { n, t, ferme }
 local tour = 0
 local choix_occupe = {} -- [bot] = rang de la dernière phrase « occupé »
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = amebots.aides.maintenant
 
 -- Normalisé pour l'adressage : minuscules sans accents, apostrophes droites.
 local function norm(s) return amebots.normaliser((tostring(s or ""):gsub("\226\128\153", "'"))) end
 
-local function couper(s, max)
-	if #s <= max then return s end
-	local i = max
-	while i > 0 and s:byte(i + 1) and s:byte(i + 1) >= 0x80 and s:byte(i + 1) < 0xC0 do i = i - 1 end
-	return s:sub(1, i)
-end
+local couper = amebots.esprit.decision.couper
 
 -- Mots qui peuvent précéder un nom interpellé (« Salut Pioche », « ok Archi, … »), et mots des noms des bots
 -- (« Pioche et Galène, venez ») : construits au premier usage.

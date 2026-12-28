@@ -124,6 +124,7 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
 ```
 amebots/                   -- le dépôt EST le mod
   init.lua                 -- chargement ordonné, rien d'autre
+  aides.lua                -- petites fonctions partagées (textes et résultats des outils, heure, place d'un bot, mod storage)
   config.lua               -- réglages amebots_* (settingtypes.txt), bornes
   fiches.lua               -- fiches des bots (bots/personas) : lecture, validation, nom/surnom -> bot
   autorite.lua             -- statuts ADMIN / CONFIANCE / BOT / JOUEUR, noms réservés, droits des commandes
@@ -149,6 +150,10 @@ amebots/                   -- le dépôt EST le mod
     voie.lua               --   lignes du Chef : carnet, pose des rails, trains, veille (ils freinent) (SPEC §10.6)
     objets.lua             --   objets portés et utilisés : effets reproduits sans toucher aux privilèges (SPEC §3.8)
     voyage.lua             --   voyages d'Archi hors du territoire : à pied, sans rien toucher (SPEC §12.6)
+    installation.lua       --   à l'arrivée : la base s'ouvre, chacun se fait outils, torches, four, lit (SPEC §3.9)
+    etabli.lua             --   leurs vraies recettes, étape par étape ; la matière qui manque est donnée
+    lit.lua                --   le lit de chaque bot : fabriqué, posé à la base (SPEC §4.7)
+    sommeil.lua            --   la nuit : son lit, sa page du soir, puis au lit jusqu'au redémarrage (SPEC §4.7)
     carte.lua              --   forceload borné, emerge
     taches.lua             --   machine à états, tâches = programmes d'étapes, budgets par pas
   rendu.lua                -- la « photo » d'un endroit ou d'un plan (logique pure ; SPEC §4.5)
@@ -175,6 +180,8 @@ amebots/                   -- le dépôt EST le mod
   consignes.lua            -- consignes permanentes de l'administratrice (toujours dans le prompt)
   validations.lua          -- demandes de validation des bots, décidées par l'administratrice
   collab.lua               -- tableau des commandes entre bots (objets et travaux), réservations, invitations (SPEC §7.1)
+  soir.lua                 -- journal du soir : une page par bot et par jour, faits, récit et portrait (SPEC §4.7)
+  page_soir.lua            -- cette page dans unified_inventory, pour l'administratrice seule
   carnet.lua               -- carnet de chaque bot : projets, envies, savoir-faire, leçons (SPEC §4.4, §7.4, §7.9)
   dons.lua                 -- dons aux joueurs : générosité, plafonds, jamais Archi (SPEC §10.6)
   ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
@@ -217,6 +224,9 @@ serveur), la sécurité, le code exécutable.
 - Modules `local M = {}` … `return M`, chargés par `dofile` depuis `init.lua`. Une seule globale : `amebots`.
 - **Logique pure séparée des effets** (garde-fous, validation des décisions, politique de dialogue, plans, mémoire) :
   testable sans moteur.
+- Avant d'écrire une petite fonction : `aides.lua`, `outils/communs.lua`, puis celles du moteur (`string.split`, `:trim()`,
+  `table.indexof`, `vector.*`). Exception : `math.round` arrondit les demi-blocs négatifs autrement que
+  `math.floor(v + 0.5)` ; les plans gardent le second. Les modules purs (`plans/`, compilateurs) ne dépendent pas d'`aides.lua`.
 - Déterminisme : trier avant de tronquer, jamais l'ordre de `pairs()`.
 - Journaux : `core.log("action"|"warning"|"error", "[amebots] …")` pour les événements ; prompts et réponses du
   modèle **seulement** dans le journal de décisions (`journal.lua`), jamais dans `debug.txt`.
@@ -254,7 +264,7 @@ make scenario S=collab_minerai    # scénario scripté de bout en bout
 
 ## 8. Tests (détail : skill `amebots-testing`)
 
-- **Simulés** (`tests/`, mock LuaJIT de l'API) : logique pure, rapides. Ne prouvent pas le moteur.
+- **Simulés** (`.tests/test_*.lua`, hors de git : jamais poussés ; lanceur et mock dans `tests/`) : logique pure, rapides. Ne prouvent pas le moteur.
 - **Intégration** (`tests/integration/`) : vrai serveur headless + faux Ollama. Seuls ces tests autorisent « testé dans
   le moteur ».
 - **Non-violation** (obligatoires) : le faux Ollama renvoie des décisions hostiles (lave, zone d'un humain, don de
@@ -275,6 +285,6 @@ make scenario S=collab_minerai    # scénario scripté de bout en bout
 
 ## 10. Livraison
 
-- `make dist` → `dist/amebots-<version>.zip` (le mod seul : ni tools/, ni tests/, ni docs/, ni scenarios/).
+- `make dist` → `dist/amebots-<version>.zip` (le mod seul : ni tools/, ni tests/, ni .tests/, ni docs/, ni scenarios/).
 - Installation en production, `secure.http_mods`, choix et téléchargement du modèle Ollama, zones des bots :
   **par l'administratrice**, jamais par un agent. Procédure : skill `release-deploy`.

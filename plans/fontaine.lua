@@ -4,7 +4,7 @@
 -- colonne de 3 rangs (5 ou 6 pour les grandes : elle se voit de toute la place) coiffée d'une source qui retombe dans
 -- le bassin (l'eau qui coule tombe aussitôt : elle ne s'étale pas plus loin que la case voisine de la colonne, qui
 -- est dans le bassin) ; parvis pavé tout autour, une lumière à chaque coin, des fleurs au milieu de chaque côté.
--- Toute l'eau est à l'intérieur de la margelle (vérifié par tests/test_plans.lua). Repère : plans/commun.lua.
+-- Toute l'eau est à l'intérieur de la margelle (vérifié par .tests/test_plans.lua). Repère : plans/commun.lua.
 local racine = rawget(_G, "amebots") and amebots.modpath or "."
 local commun = dofile(racine .. "/plans/commun.lua")
 

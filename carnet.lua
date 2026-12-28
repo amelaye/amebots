@@ -1,13 +1,14 @@
 -- Carnet d'un bot (docs/SPEC.md §4.4, §7.4, jalon J8) : ses projets (trois actifs au plus, une étape après l'autre),
--- ses envies (trois : SPEC §7.9) et les leçons qu'il a tirées de son travail (trente). Les projets naissent d'une
--- rêverie (esprit/vie.lua) ou de l'outil `projet`, les leçons d'un bilan ; l'administratrice lit et efface
+-- ses envies (trois : SPEC §7.9), ce dont il aimerait parler (cinq sujets : §6.7) et les leçons qu'il a tirées de son
+-- travail (trente). Les projets naissent d'une rêverie (esprit/vie.lua) ou de l'outil `projet`, les leçons d'un bilan,
+-- les sujets des deux ; l'administratrice lit et efface
 -- (/amebots carnet). Le carnet de conceptions d'Archi est à part (outils/conception.lua). Mod storage « vie:<bot> ».
 local M = {}
 local S = core.get_translator("amebots")
 
 local ACTIFS_MAX, FINIS_MAX, LECONS_MAX = 3, 10, 30
 local OUBLI = 3 * 86400 -- projet auquel il n'a pas touché depuis trois jours : laissé de côté
-M.ETAPES_MAX, M.ETAPE_MAX = 6, 80
+M.ETAPES_MAX, M.ETAPE_MAX, M.SUJET_MAX = 6, 80, 120
 
 -- Texte du modèle gardé pour plus tard ou montré à d'autres : sans crochets, pour qu'il ne puisse pas imiter une marque
 -- d'autorité ([ADMIN]) dans un prompt.
@@ -16,14 +17,14 @@ function M.propre(s, max)
 end
 
 function M.lire(bot)
-	local lu = amebots.stockage:get_string("vie:" .. bot)
-	local c = lu ~= "" and core.parse_json(lu) or {}
+	local c = amebots.aides.lire("vie:" .. bot) or {}
 	c.suivant, c.projets, c.lecons, c.envies = c.suivant or 1, c.projets or {}, c.lecons or {}, c.envies or {}
+	c.sujets = c.sujets or {}
 	c.travaux = c.travaux or 0 -- actions réussies depuis toujours : une étape ne se coche pas sans rien faire
 	return c
 end
 
-function M.ecrire(bot, c) amebots.stockage:set_string("vie:" .. bot, core.write_json(c)) end
+function M.ecrire(bot, c) amebots.aides.ecrire("vie:" .. bot, c) end
 
 -- Projets -------------------------------------------------------------------------------------------------------------
 -- etat : « actif », « attente » (validation de la Reine), « fini », « abandonne ».
@@ -328,6 +329,40 @@ end
 
 function M.lecons(bot) return M.lire(bot).lecons end
 
+-- Sujets de conversation ---------------------------------------------------------------------------------------------
+-- Ce dont il aimerait parler, inventé par lui pendant une rêverie ou un bilan (esprit/vie.lua) : { id, texte }. Chacun
+-- ne sert qu'une fois (causerie.lua) ; au sixième, le plus ancien passe.
+local SUJETS_MAX = 5
+
+function M.sujets(bot)
+	local t = {}
+	for i, s in ipairs(M.lire(bot).sujets) do t[i] = s.texte end
+	return t
+end
+
+-- Renvoie vrai si le sujet est gardé : ni vide, ni déjà en tête.
+function M.penser_a(bot, texte)
+	texte = M.propre(texte, M.SUJET_MAX):gsub("[%s%.]+$", "")
+	if texte == "" then return false end
+	local c = M.lire(bot)
+	for _, s in ipairs(c.sujets) do if s.texte == texte or M.semblables(s.texte, texte) then return false end end
+	c.sujets[#c.sujets + 1] = { id = c.suivant, texte = texte }
+	c.suivant = c.suivant + 1
+	while #c.sujets > SUJETS_MAX do table.remove(c.sujets, 1) end
+	M.ecrire(bot, c)
+	return true
+end
+
+function M.sujet_dit(bot, texte)
+	local c = M.lire(bot)
+	for i, s in ipairs(c.sujets) do
+		if s.texte == texte then
+			table.remove(c.sujets, i)
+			return M.ecrire(bot, c)
+		end
+	end
+end
+
 -- Administratrice --------------------------------------------------------------------------------------------------
 local ETATS = { actif = "en cours", attente = "attend ton accord", fini = "fini", abandonne = "abandonné" }
 
@@ -340,14 +375,16 @@ function M.registre(bot)
 	local su = M.savoirs(bot)
 	if #su > 0 then t[#t + 1] = "sait se servir de : " .. table.concat(su, ", ") end
 	for _, e in ipairs(envies(bot, c)) do t[#t + 1] = ("E%d envie : %s"):format(e.id, envie_en_clair(bot, e)) end
+	for _, s in ipairs(c.sujets) do t[#t + 1] = ("S%d aimerait parler de : %s"):format(s.id, s.texte) end
 	for _, l in ipairs(c.lecons) do t[#t + 1] = ("L%d leçon : %s"):format(l.id, l.texte) end
 	return t
 end
 
--- Efface « P3 » (projet), « E5 » (envie) ou « L7 » (leçon). Renvoie vrai si c'est fait.
+-- Efface « P3 » (projet), « E5 » (envie), « S6 » (sujet) ou « L7 » (leçon). Renvoie vrai si c'est fait.
 function M.effacer(bot, sorte, id)
 	local c = M.lire(bot)
-	local liste = sorte == "p" and c.projets or sorte == "l" and c.lecons or sorte == "e" and c.envies or {}
+	local liste = sorte == "p" and c.projets or sorte == "l" and c.lecons or sorte == "e" and c.envies
+		or sorte == "s" and c.sujets or {}
 	for i, x in ipairs(liste) do
 		if x.id == id then
 			table.remove(liste, i)

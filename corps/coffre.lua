@@ -29,17 +29,13 @@ end
 
 function M.est_entrepot(pos)
 	local p = M.position()
-	return p ~= nil and p.x == pos.x and p.y == pos.y and p.z == pos.z
+	return p ~= nil and vector.equals(p, pos)
 end
 
 -- Contenu : [nom] = nombre. Lecture seule.
 function M.contenu()
-	local t, p = {}, M.position()
-	if not p then return t end
-	for _, pile in ipairs(core.get_meta(p):get_inventory():get_list("main") or {}) do
-		if not pile:is_empty() then t[pile:get_name()] = (t[pile:get_name()] or 0) + pile:get_count() end
-	end
-	return t
+	local p = M.position()
+	return p and amebots.aides.compter(core.get_meta(p):get_inventory():get_list("main")) or {}
 end
 
 -- Nourriture du garde-manger : liste triée { nom, n, soin }, la plus nourrissante d'abord.
@@ -103,6 +99,12 @@ function M.passer(de, vers, nom, n)
 	return fait
 end
 
+-- Le coffre qu'un bot vient de poser devient l'entrepôt de tous.
+function M.adopter(pos)
+	amebots.zones.repere(M.REPERE, pos)
+	amebots.zones.repere(M.GARDE_MANGER, pos)
+end
+
 -- Étape d'une tâche (corps/taches.lua, champ « faire ») ; e : { pos, depuis, sens, nom, n }.
 function M.etape(bot, t, e)
 	local o = amebots.presence.entite.objet(bot)
@@ -110,8 +112,7 @@ function M.etape(bot, t, e)
 	local p = o:get_pos()
 	if vector.distance({ x = p.x, y = p.y + 1.5, z = p.z }, e.pos) > 4 then return "approcher" end
 	if not M.position() and est_coffre(e.pos) and amebots.annulation.pose_par(bot, e.pos) then
-		amebots.zones.repere(M.REPERE, e.pos) -- le coffre qu'il vient de poser devient l'entrepôt de tous
-		amebots.zones.repere(M.GARDE_MANGER, e.pos)
+		M.adopter(e.pos)
 	end
 	local fait, raison = M.deplacer(bot, e.pos, e.sens, e.nom, e.n)
 	if not fait then return "arret", raison end

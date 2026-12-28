@@ -19,7 +19,7 @@ local ETATS = { "en marche", "bloquée : sa sortie est pleine", "en attente, rie
 local FRANCAIS = { ["no hydrogen"] = "pas d'hydrogène", ["no solar power"] = "pas de soleil",
 	["Storage full"] = "réservoir plein" }
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = amebots.aides.maintenant
 local function texte(s)
 	local t = core.get_translated_string("fr", tostring(s or ""))
 	return FRANCAIS[t] or t
@@ -413,10 +413,7 @@ local function charger(bot, t, e, def)
 end
 
 local function finir(bot, t, e, raison)
-	local fait, inv = {}, core.get_meta(e.pos):get_inventory()
-	for _, p in ipairs(inv:get_list("dst")) do
-		if not p:is_empty() then fait[p:get_name()] = (fait[p:get_name()] or 0) + p:get_count() end
-	end
+	local fait = amebots.aides.compter(core.get_meta(e.pos):get_inventory():get_list("dst"))
 	local pris, tout = amebots.machines.vider(bot, e.pos)
 	if not pris then return "arret", tout end
 	t.produit = fait

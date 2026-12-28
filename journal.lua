@@ -17,7 +17,7 @@ end
 
 -- Remplace une entrée encore dans l'anneau (complétée après coup : décision, résultat).
 function M.completer(bot, entree)
-	amebots.stockage:set_string(cle(bot, entree.n % amebots.cfg.journal_entrees), core.write_json(entree))
+	amebots.aides.ecrire(cle(bot, entree.n % amebots.cfg.journal_entrees), entree)
 end
 
 -- Les n dernières entrées d'un bot, de la plus récente à la plus ancienne.

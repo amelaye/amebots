@@ -20,10 +20,8 @@ local REFUS_MAX = 12  -- refus d'étapes tolérés avant d'abandonner (le disjon
 -- d'une maison), avant de sauter l'étape : une tâche finit toujours.
 local APPROCHES_MAX = 3
 
-local function pieds(bot)
-	local o = amebots.presence.entite.objet(bot)
-	return o and o:get_pos()
-end
+local aides = amebots.aides
+local pieds = aides.position
 
 local terrain = dofile(amebots.modpath .. "/plans/terrain.lua")
 local FACES = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
@@ -90,7 +88,7 @@ local function poste(bot, e)
 	return { x = e.pos.x, y = e.pos.y + 2, z = e.pos.z }
 end
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = aides.maintenant
 local function cle_de(p) return p.x .. "," .. p.y .. "," .. p.z end
 local function liquide(nom) return terrain.liquide(core.registered_nodes[nom]) end
 local function lisible(nom)

@@ -18,7 +18,7 @@ local DEGAGE = 2        -- secondes sans personne devant avant de repartir
 local URGENCE = 10      -- freinage d'urgence d'advtrains, blocs par seconde, chaque seconde
 local ENV = "amebots"   -- environnement LuaATC des modèles
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = amebots.aides.maintenant
 local function objet(bot) return amebots.presence.entite.objet(bot) end
 local function def_de(nom) return core.registered_nodes[nom] or {} end
 
@@ -608,7 +608,7 @@ local function sur_la_ligne(l, pos)
 	if rang(l, pos) then return true end
 	local autre = M.plan(l).evitement
 	for _, r in ipairs(autre and autre.rails or {}) do
-		if r.x == pos.x and r.y == pos.y and r.z == pos.z then return true end
+		if vector.equals(r, pos) then return true end
 	end
 	return false
 end

@@ -18,7 +18,7 @@ local M = {}
 local CONCEPTIONS_MAX, STYLES_MAX = 20, 24 -- carnet borné : les moins bien notées partent d'abord
 local MARGE = 4                            -- abords : l'emprise compilée peut dépasser la demande de si peu
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
+local texte = amebots.aides.texte
 
 -- Construction ----------------------------------------------------------------------------------------------------
 local construction -- outils/construction.lua (pour lancer un chantier), donné par M.init
@@ -68,8 +68,7 @@ function M.prechauffer() tout() end
 local function cle(bot) return "carnet:" .. bot end
 
 function M.carnet(bot)
-	local lu = amebots.stockage:get_string(cle(bot))
-	local c = lu ~= "" and core.parse_json(lu) or {}
+	local c = amebots.aides.lire(cle(bot)) or {}
 	c.suivant, c.conceptions, c.styles = c.suivant or 1, c.conceptions or {}, c.styles or {}
 	for nom, st in pairs(c.styles) do -- d'avant le 2026-12-24 : les matériaux seuls
 		if not st.materiaux then c.styles[nom] = { materiaux = st, note = 10, bati = 0, t = 0 } end
@@ -77,7 +76,7 @@ function M.carnet(bot)
 	return c
 end
 
-local function ecrire(bot, c) amebots.stockage:set_string(cle(bot), core.write_json(c)) end
+local function ecrire(bot, c) amebots.aides.ecrire(cle(bot), c) end
 
 -- Pour /amebots carnet : conceptions et styles en clair, et effacer une conception.
 function M.registre(bot)

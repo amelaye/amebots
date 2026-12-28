@@ -101,6 +101,10 @@ amebots_causerie = 0
 # rêverie et bilan (J8) : lancés par le test, jamais d'eux-mêmes
 amebots_reverie = 0
 amebots_bilan = 0
+# journal du soir : à la demande du test, quelle que soit l'heure
+amebots_soir_heure = -1
+# base et équipement d'office : l'étape « installation » de la partie 17 les allume
+amebots_installation = false
 amebots_max_appels_minute = 60
 # un mod présent caché, hors liste noire (J6b) : ses objets (les sacs d'unified_inventory) ne doivent jamais
 # apparaître dans ce que les bots feuillettent
@@ -136,6 +140,8 @@ case "$PARTIE" in 10|11) printf 'amebots_blocs_par_seconde = 40\n' >> "$WORK/lua
 
 # Partie 17 : de la place à l'est pour sept chantiers
 [ "$PARTIE" = 17 ] && printf 'amebots_territoire = -48,-60,170,60\n' >> "$WORK/luanti.conf"
+
+[ -n "${AMEBOTS_ITEST_SAUVAGE:-}" ] && printf 'amebots_itest_sauvage = true\n' >> "$WORK/luanti.conf"
 
 # Partie 14 : de la place autour de la ville, pour la voie et le câble qui en sortent
 [ "$PARTIE" = 14 ] && printf 'amebots_blocs_par_seconde = 50\namebots_territoire = -48,-150,235,60\namebots_base = 0,9,0\namebots_vue = false\n' \

@@ -10,6 +10,18 @@
 --   env:step(1)                      -- avance le temps : timers, réponses HTTP, globalsteps
 local json = require("tests.json")
 
+-- Aides du moteur (builtin/common/misc_helpers.lua), présentes avant tout chargement : les modules purs s'en servent.
+function string.split(str, delim) -- ici sans motif ni morceau vide, comme le moteur par défaut
+	local t = {}
+	for m in str:gmatch("[^" .. (delim or ","):gsub("%W", "%%%0") .. "]+") do t[#t + 1] = m end
+	return t
+end
+function string.trim(str) return (str:match("^%s*(.-)%s*$")) end
+function table.indexof(list, val)
+	for i, v in ipairs(list) do if v == val then return i end end
+	return -1
+end
+
 local Mock = {}
 Mock.__index = Mock
 
@@ -118,6 +130,8 @@ function Mock.new(opts)
 	end
 	function core.register_on_joinplayer(f) table.insert(core.registered_on_joinplayers, f) end
 	function core.register_on_leaveplayer(f) table.insert(core.registered_on_leaveplayers, f) end
+	core.registered_on_receive_fields = {}
+	function core.register_on_player_receive_fields(f) table.insert(core.registered_on_receive_fields, f) end
 	function core.register_on_chat_message(f) table.insert(core.registered_on_chat_messages, f) end
 	function core.register_globalstep(f) table.insert(core.registered_globalsteps, f) end
 	function core.register_on_mods_loaded(f)
@@ -154,6 +168,7 @@ function Mock.new(opts)
 	env.recettes = {}
 	function core.get_all_craft_recipes(nom) return env.recettes[nom] end
 	env.lag = 0
+	function core.get_server_uptime() return env.uptime or env.time end
 	function core.get_server_max_lag() return env.lag end
 	function core.formspec_escape(s) return (s:gsub("[%[%];,\\]", "\\%0")) end
 	function core.pos_to_string(p) return ("(%d,%d,%d)"):format(p.x, p.y, p.z) end
@@ -262,6 +277,21 @@ function Mock.new(opts)
 			for i, p in ipairs(listes[l] or {}) do t[i] = ItemStack(p) end
 			return t
 		end
+		function inv:get_size(l) return #(listes[l] or {}) end
+		function inv:is_empty(l)
+			for _, p in ipairs(listes[l] or {}) do if not p:is_empty() then return false end end
+			return true
+		end
+		function inv:remove_item(l, p)
+			p = ItemStack(p)
+			local n = p:get_count()
+			for i = #listes[l], 1, -1 do
+				local q = listes[l][i]
+				local k = q:get_name() == p:get_name() and math.min(n, q:get_count()) or 0
+				if k > 0 then listes[l][i], n = ItemStack(q:get_name() .. " " .. (q:get_count() - k)), n - k end
+			end
+			return ItemStack(p:get_name() .. " " .. (p:get_count() - n))
+		end
 		function inv:get_stack(l, i) return ItemStack(listes[l][i]) end
 		function inv:set_stack(l, i, p) listes[l][i] = ItemStack(p) end
 		-- piles de 99, comme le moteur par défaut
@@ -352,6 +382,7 @@ function Mock:load()
 			return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }
 		end,
 		multiply = function(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end,
+		equals = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end,
 		distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end,
 	}
 	_G.dump = function(v) return tostring(v) end

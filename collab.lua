@@ -200,15 +200,14 @@ local d -- le tableau, lu une fois
 
 local function tableau()
 	if not d then
-		local lu = amebots.stockage:get_string(CLE)
-		d = lu ~= "" and core.parse_json(lu) or M.nouveau()
+		d = amebots.aides.lire(CLE) or M.nouveau()
 		d.liste = d.liste or {} -- le moteur écrit une liste vide en null
 	end
 	return d
 end
 M.tableau = tableau
 
-local function sauver() amebots.stockage:set_string(CLE, core.write_json(tableau())) end
+local function sauver() amebots.aides.ecrire(CLE, tableau()) end
 
 local NOMS = { surnom = function(bot) return (amebots.fiches.par_nom[bot] or { surnom = bot }).surnom end,
 	objet = function(id) return amebots.savoir and amebots.savoir().nom(id) or id end }

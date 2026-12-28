@@ -20,11 +20,8 @@ local table_mise = false
 
 function M.init(e, est_libre) esprit, libre = e, est_libre end
 
-local function maintenant() return core.get_us_time() / 1e6 end
-local function pieds(bot)
-	local o = amebots.presence.entite.objet(bot)
-	return o and amebots.presence.entite.noeud(o:get_pos())
-end
+local aides = amebots.aides
+local maintenant, pieds = aides.maintenant, aides.pieds
 
 local function portions()
 	local n = 0

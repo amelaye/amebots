@@ -7,12 +7,10 @@
 local M = {}
 local S = core.get_translator("amebots")
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
+local aides = amebots.aides
+local texte = aides.texte
 
-local function pos_bot(nom)
-	local o = amebots.presence.entite.objet(nom)
-	return o and amebots.presence.entite.noeud(o:get_pos())
-end
+local pos_bot = amebots.aides.pieds
 
 -- Lieu désigné par le modèle (docs/OUTILS.md §3) : « ici », « base », un repère, un bot, ou {x, y, z}. Jamais un
 -- joueur : un humain n'est jamais une cible.
@@ -91,7 +89,7 @@ end
 
 -- Objet du sac désigné par son identifiant ou son nom en jeu (exact, sinon un morceau unique), ou nil, raison.
 function M.dans_le_sac(liste, texte_objet)
-	local t = tostring(texte_objet or ""):match("^%s*(.-)%s*$")
+	local t = tostring(texte_objet or ""):trim()
 	local ids, vus = {}, {}
 	for _, p in ipairs(liste) do
 		local n = p:get_name()
@@ -114,8 +112,7 @@ function M.dans_le_sac(liste, texte_objet)
 	return nil, "lequel ? " .. table.concat(l, ", ")
 end
 
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
+local refus, nom_de = aides.refus, aides.nom_de
 
 local function liste_en_clair(compte, max)
 	local l = {}
@@ -135,20 +132,26 @@ local function porte(q)
 	return d ~= nil and d.walkable == true
 end
 
--- Où poser l'entrepôt : un coffre du sac, à la base, près de la place du bot, sur aucune place d'un autre.
-local function place_du_coffre(bot)
-	local objet
-	for _, o in ipairs(amebots.coffre.OBJETS) do objet = objet or (amebots.actions.inventaire.case_de(bot, o) and o) end
-	if not objet then return nil, "il n'y a pas encore d'entrepôt : il te faut un coffre à poser à la base" end
+-- Une case libre près de la place du bot à la base, sur aucune place d'un autre ; ou nil, raison.
+function M.pres_de_sa_place(bot)
 	local place = amebots.presence.place_base(bot)
 	if not place then return nil, "ta base n'est pas prête" end
 	local autres = {}
 	for _, f in ipairs(amebots.fiches.liste) do
 		if f.nom ~= bot then autres[#autres + 1] = amebots.presence.place_base(f.nom) end
 	end
-	local pos = amebots.four.emplacement(place, function(q) return core.get_node(q).name end,
+	return amebots.four.emplacement(place, function(q) return core.get_node(q).name end,
 		function(n) return (core.registered_nodes[n] or {}).buildable_to == true end,
 		function(n) return (core.registered_nodes[n] or {}).walkable == true end, autres)
+end
+
+-- Où poser l'entrepôt : un coffre du sac, à la base, près de la place du bot, sur aucune place d'un autre.
+local function place_du_coffre(bot)
+	local objet
+	for _, o in ipairs(amebots.coffre.OBJETS) do objet = objet or (amebots.actions.inventaire.case_de(bot, o) and o) end
+	if not objet then return nil, "il n'y a pas encore d'entrepôt : il te faut un coffre à poser à la base" end
+	local pos, raison = M.pres_de_sa_place(bot)
+	if raison then return nil, raison end
 	if not pos then return nil, "pas de place pour un coffre à ta base" end
 	return pos, objet
 end
@@ -483,5 +486,31 @@ M.defs = {
 		end,
 	},
 }
+
+-- Lignes du Chef et de Treuil : matériel nécessaire ({ [objet] = nombre }) en clair ; ce qui en manque dans le sac, ou
+-- nil ; une tâche dont une étape sautée est un échec, bilan(t) dit ce qui a été fait.
+function M.besoins_en_clair(besoins)
+	local noms, t = {}, {}
+	for n in pairs(besoins) do noms[#noms + 1] = n end
+	table.sort(noms)
+	for i, n in ipairs(noms) do t[i] = ("%d × %s"):format(besoins[n], nom_de(n)) end
+	return table.concat(t, ", ")
+end
+
+function M.manque(bot, besoins)
+	local t = {}
+	for n, k in pairs(besoins) do
+		local reste = k - amebots.actions.inventaire.porte(bot, n)
+		if reste > 0 then t[n] = reste end
+	end
+	return next(t) and M.besoins_en_clair(t) or nil
+end
+
+function M.lancer(bot, nom, etapes, fini, bilan)
+	return amebots.taches.lancer(bot, nom, etapes, function(ok, raison, t)
+		if ok and t.sautees > 0 then ok, raison = false, t.derniere end
+		fini(ok, ok and bilan(t) or texte(raison))
+	end)
+end
 
 return M

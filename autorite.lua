@@ -2,10 +2,7 @@
 -- Le statut vient UNIQUEMENT du nom authentifié (jamais du contenu d'un message) ; comparaison exacte des noms.
 local M = {}
 
-local function contient(liste, nom)
-	for _, v in ipairs(liste) do if v == nom then return true end end
-	return false
-end
+local function contient(liste, nom) return table.indexof(liste, nom) > 0 end
 
 -- "ADMIN" | "CONFIANCE" | "BOT" | "JOUEUR". a_priv_server : le joueur a le privilège server.
 function M.statut(nom, cfg, fiches, a_priv_server)
@@ -28,7 +25,7 @@ M.DROITS = {
 	annuler_chantier = "admin", journal = "admin", ordre = "admin_confiance", rappel = "admin_confiance",
 	consigne = "admin", consignes = "admin", oublie = "admin", liens = "admin", validations = "admin", valider = "admin",
 	refuser = "admin", carnet = "admin_confiance", commandes = "admin_confiance", charte = "admin_confiance",
-	ville = "admin_confiance",
+	ville = "admin_confiance", soir = "admin",
 }
 
 function M.permis(statut, action)

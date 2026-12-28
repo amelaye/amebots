@@ -19,9 +19,13 @@ Le programme :
   cote (blocs de côté, si tu bâtis : plus de 32 demande l'accord de la Reine), avec (un collègue dont tu as besoin) ;
 - envies (facultatif) : un ou deux objets qui te feraient plaisir, avec la raison ; un collègue qui en a t'en donnera
   peut-être ;
+- sujets : deux ou trois choses dont tu aimerais parler avec un collègue, à la pause : une curiosité, un désaccord, une
+  idée folle, une chose d'ici qui t'intrigue. Une phrase courte et précise chacune, bien à toi ; écris @ à la place de son
+  nom. Rien sur le monde d'ailleurs ;
 - annonce : une phrase aux autres, avec ta voix, pour dire ce que tu prépares ; vide si tu préfères le garder pour toi.
 
 Exemple (un mineur ; à ne pas recopier) :
 {"projets": [{"nom": "La lampe du fond", "but": "Éclairer ma galerie la plus sombre pour qu'on n'y tombe plus.",
 "etapes": ["Fabriquer vingt torches", "Descendre dans la galerie", "Éclairer jusqu'au bout"]}],
+"sujets": ["le bruit que fait la roche avant de céder, et si @ l'entend aussi"],
 "annonce": "J'en ai assez de me cogner. Je vais éclairer le fond."}

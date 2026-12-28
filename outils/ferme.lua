@@ -12,17 +12,13 @@ local S = core.get_translator("amebots")
 local CUEILLETTE_MAX = 48  -- plantes par appel
 local EAU = { "default:water_source" }
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
-local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
+local aides = amebots.aides
+local texte, nom_de, refus = aides.texte, aides.nom_de, aides.refus
 local function def_de(nom) return core.registered_nodes[nom] end
 local function groupe(nom, g) return core.get_item_group(nom, g) end
 M.texte, M.nom_de, M.refus = texte, nom_de, refus
 
-function M.pieds(bot)
-	local o = amebots.presence.entite.objet(bot)
-	return o and amebots.presence.entite.noeud(o:get_pos())
-end
+M.pieds = aides.pieds
 
 -- Nœud en (x, y, z), ou nil si la carte n'est pas là.
 local function lire(x, y, z)
@@ -46,8 +42,7 @@ end
 local function cle(bot) return "ferme:" .. bot end
 
 function M.carnet(bot)
-	local lu = amebots.stockage:get_string(cle(bot))
-	local c = lu ~= "" and core.parse_json(lu) or {}
+	local c = amebots.aides.lire(cle(bot)) or {}
 	c.suivant, c.champs, c.enclos = c.suivant or 1, c.champs or {}, c.enclos or {}
 	return c
 end
@@ -57,7 +52,7 @@ function M.noter(bot, quoi, fiche)
 	fiche.id, fiche.t = c.suivant, os.time()
 	c.suivant = c.suivant + 1
 	c[quoi][tostring(fiche.id)] = fiche
-	amebots.stockage:set_string(cle(bot), core.write_json(c))
+	amebots.aides.ecrire(cle(bot), c)
 	return fiche.id
 end
 
@@ -92,13 +87,7 @@ function M.occupe(bot, r)
 end
 
 -- Sac ---------------------------------------------------------------------------------------------------------
-function M.sac(bot)
-	local t = {}
-	for _, p in ipairs(amebots.actions.inventaire.get(bot):get_list("main")) do
-		if not p:is_empty() then t[p:get_name()] = (t[p:get_name()] or 0) + p:get_count() end
-	end
-	return t
-end
+function M.sac(bot) return amebots.actions.inventaire.photo(bot) end
 
 -- Ce que le sac a gagné depuis `avant`, en clair (le plus nombreux d'abord), ou nil.
 function M.gagne(bot, avant)

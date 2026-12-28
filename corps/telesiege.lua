@@ -20,7 +20,7 @@ local DEVANT = 20        -- cases gardées chargées devant un siège à l'essai
 local REGARD_BOUT, PAR_BOUT = 3, 4 -- pour regarder toute la ligne : secondes, blocs de carte à la fois
 local LOIN = 100         -- au-delà, personne ne voit la ligne : sa carte peut s'endormir
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = amebots.aides.maintenant
 local function objet(bot) return amebots.presence.entite.objet(bot) end
 
 function M.disponible()

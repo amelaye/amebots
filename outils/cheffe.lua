@@ -8,8 +8,8 @@ local ORDRES_HEURE, ORDRES_BOT = 6, 2 -- diriger n'est pas houspiller
 local conception
 function M.init(c) conception = c return M end
 
-local function refus(r) return { ok = false, resume = core.get_translated_string("fr", r or ""), duree = "instant" } end
-local function fait(r) return { ok = true, resume = r, duree = "instant" } end
+local aides = amebots.aides
+local refus, fait = aides.refus, aides.fait
 
 local EQUIPE = {}
 for _, f in ipairs(amebots.fiches.liste) do EQUIPE[#EQUIPE + 1] = f.surnom end

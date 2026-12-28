@@ -16,15 +16,14 @@ local CLE = "routes"
 local TRONCON = 10 -- pas le long de la route, travaillés d'un seul tenant
 local ROUTES_MAX = 24 -- au-delà, la Reine en oublie ou en ferme : un réseau, pas un quadrillage
 function M.carnet()
-	local lu = amebots.stockage:get_string(CLE)
-	local d = lu ~= "" and core.parse_json(lu) or {}
+	local d = amebots.aides.lire(CLE) or {}
 	d.suivant, d.liste, d.carrefours = d.suivant or 1, d.liste or {}, d.carrefours or {}
 	return d
 end
-local function ecrire(d) amebots.stockage:set_string(CLE, core.write_json(d)) end
+local function ecrire(d) amebots.aides.ecrire(CLE, d) end
 
-local function texte(s) return core.get_translated_string("fr", tostring(s or "")) end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
+local aides = amebots.aides
+local refus = aides.refus
 local function lire(x, y, z)
 	local n = core.get_node_or_nil({ x = x, y = y, z = z })
 	return n and n.name

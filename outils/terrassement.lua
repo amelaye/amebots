@@ -16,8 +16,8 @@ local TERRE = "default:dirt"
 local construction
 function M.init(c) construction = c return M end
 
-local function lire() local s = amebots.stockage:get_string(CLE) return s ~= "" and core.parse_json(s) or nil end
-local function ecrire(d) amebots.stockage:set_string(CLE, d and core.write_json(d) or "") end
+local function lire() return amebots.aides.lire(CLE) end
+local function ecrire(d) amebots.aides.ecrire(CLE, d) end
 local function def(nom) return core.registered_nodes[nom] end
 local function noeud(x, y, z)
 	local n = core.get_node_or_nil({ x = x, y = y, z = z })

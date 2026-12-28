@@ -42,8 +42,7 @@ end
 local function cle(bot) return "mem:" .. bot end
 
 function M.liste(bot)
-	local lu = amebots.stockage:get_string(cle(bot))
-	return lu ~= "" and core.parse_json(lu) or {}
+	return amebots.aides.lire(cle(bot)) or {}
 end
 
 function M.ajouter(bot, texte)
@@ -65,7 +64,7 @@ function M.ajouter(bot, texte)
 		end
 		table.remove(liste, moins)
 	end
-	amebots.stockage:set_string(cle(bot), core.write_json(liste))
+	amebots.aides.ecrire(cle(bot), liste)
 end
 
 function M.oublier(bot) amebots.stockage:set_string(cle(bot), "") end

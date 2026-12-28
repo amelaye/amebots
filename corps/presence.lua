@@ -37,13 +37,20 @@ end
 -- Premier nœud praticable sous deux nœuds libres et secs (ni solides, ni liquides), en descendant la colonne (x, z).
 local function libre(def) return def and not def.walkable and (def.liquidtype or "none") == "none" end
 
+local function de_l_arbre(def)
+	return def and def.groups and ((def.groups.leaves or 0) > 0 or (def.groups.tree or 0) > 0)
+end
+
 local function sol(x, z)
 	local c = centre()
 	for y = c.y + 47, c.y - 47, -1 do
 		local def = core.registered_nodes[core.get_node({ x = x, y = y, z = z }).name]
 		local dessus = core.registered_nodes[core.get_node({ x = x, y = y + 1, z = z }).name]
 		local tete = core.registered_nodes[core.get_node({ x = x, y = y + 2, z = z }).name]
-		local arbre = def and def.groups and ((def.groups.leaves or 0) > 0 or (def.groups.tree or 0) > 0)
+		local arbre = de_l_arbre(def)
+		if def and (def.groups or {}).snowy then -- la neige sur une branche n'est pas le sol (constaté le 2026-12-27)
+			arbre = de_l_arbre(core.registered_nodes[core.get_node({ x = x, y = y - 1, z = z }).name])
+		end
 		if def and def.walkable and not arbre and libre(dessus) and libre(tete) then
 			return { x = x, y = y + 1, z = z }
 		end
@@ -73,7 +80,8 @@ local function place_a_la_base(i)
 end
 
 function M.invoquer(fiche)
-	amebots.etat.bot(amebots.e, fiche.nom).present = true
+	local b = amebots.etat.bot(amebots.e, fiche.nom)
+	b.present, b.renvoye = true, nil
 	amebots.sauver()
 	core.log("action", "[amebots] invoqué : " .. fiche.nom)
 end
@@ -82,7 +90,7 @@ function M.renvoyer(fiche)
 	local b = amebots.etat.bot(amebots.e, fiche.nom)
 	local obj = entite.objet(fiche.nom)
 	if obj then b.pos = entite.noeud(obj:get_pos()) end
-	b.present = false
+	b.present, b.renvoye = false, true -- ne revient pas de lui-même au démarrage (init.lua)
 	amebots.esprit.vider(fiche.nom)
 	amebots.taches.annuler(fiche.nom)
 	entite.retirer(fiche.nom)
@@ -128,7 +136,8 @@ local dernier_dedans = {} -- [bot] = dernière position à l'intérieur
 local function dedans(nom, p, en_route)
 	if amebots.voyage.visite(nom) then return amebots.voyage.en_visite(nom, p), "promenade" end -- Archi en voyage
 	if not dans_territoire(p) then return false, "territoire" end
-	if en_route or not amebots.zones.a_des_zones(nom) then return true end
+	-- au lit, il ne travaille pas et ne bouge pas : la base lui est ouverte, même sans zone de ce nom (sommeil.lua)
+	if en_route or amebots.sommeil.dort(nom) or not amebots.zones.a_des_zones(nom) then return true end
 	return amebots.zones.circule(nom, p), "zone de travail"
 end
 local REGARD = 0.6 -- secondes d'élan regardées devant
@@ -150,7 +159,8 @@ function M.frontiere(nom, obj)
 		amebots.disjoncteur.incident(nom, "hors de sa " .. quoi .. " : ramené à l'intérieur")
 		return
 	end
-	dernier_dedans[nom], ramene[nom] = p, nil
+	if not amebots.sommeil.dort(nom) then dernier_dedans[nom] = p end -- levé, il retourne là où il travaillait
+	ramene[nom] = nil
 	local v = obj:get_velocity()
 	local devant = { x = p.x + v.x * REGARD, y = p.y, z = p.z + v.z * REGARD }
 	local ok2, quoi2 = dedans(nom, devant, en_route)

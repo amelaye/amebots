@@ -1,6 +1,6 @@
 -- Four du bot (outil commun cuire, docs/OUTILS.md §4 ; fonte des mineurs, jalon J7). Un vrai four de minetest_game,
 -- posé par le bot à sa base (étape « placer », donc garde.lua, journal, sentinelle), qui cuit en vrai temps.
--- SEUL module qui écrit dans l'inventaire d'un nœud (vérifié par tests/test_statique.lua), et seulement dans le four
+-- SEUL module qui écrit dans l'inventaire d'un nœud (vérifié par .tests/test_statique.lua), et seulement dans le four
 -- de ce bot : position gardée dans le mod storage (« four:<bot> »), contrôlée par garde.verifier(bot,
 -- "inventaire", pos) avant chaque chargement et chaque vidage. Rien n'y reste : à la fin, tout revient dans le sac.
 local M = {}
@@ -72,11 +72,14 @@ function M.position(bot)
 	return s ~= "" and core.string_to_pos(s) or nil
 end
 
+-- Le four de ce bot, désormais (un neuf remplace l'ancien).
+function M.garder(bot, pos) stockage:set_string(cle(bot), core.pos_to_string(pos)) end
+
 -- Le four de ce bot : celui de sa fiche de stockage, ou celui qu'il vient de poser (journal d'annulation).
 function M.a_lui(bot, pos)
 	if not M.FOURS[core.get_node(pos).name] then return false end
 	local p = M.position(bot)
-	if p and p.x == pos.x and p.y == pos.y and p.z == pos.z then return true end
+	if p and vector.equals(p, pos) then return true end
 	return amebots.annulation.pose_par(bot, pos) ~= nil
 end
 
@@ -99,11 +102,7 @@ function M.contenu(bot)
 	core.load_area(pos)
 	if not M.FOURS[core.get_node(pos).name] then return compte end
 	local finv = core.get_meta(pos):get_inventory()
-	for _, l in ipairs(LISTES) do
-		for _, p in ipairs(finv:get_list(l) or {}) do
-			if not p:is_empty() then compte[p:get_name()] = (compte[p:get_name()] or 0) + p:get_count() end
-		end
-	end
+	for _, l in ipairs(LISTES) do amebots.aides.compter(finv:get_list(l), compte) end
 	return compte
 end
 
@@ -198,7 +197,7 @@ end
 -- Étape « four » de corps/taches.lua : charger, attendre la vraie cuisson (node timer du four), tout reprendre.
 function M.etape(bot, t, e)
 	if not M.a_lui(bot, e.pos) then return "echec", S("ce n'est pas ton four") end
-	stockage:set_string(cle(bot), core.pos_to_string(e.pos)) -- le four de ce bot, désormais (un neuf remplace l'ancien)
+	M.garder(bot, e.pos)
 	if not t.four then return charger(bot, t, e) end
 	local maintenant = core.get_us_time() / 1e6
 	local finv = core.get_meta(e.pos):get_inventory()

@@ -14,21 +14,17 @@ local machines = amebots.machines
 local C, ta = machines.catalogue, machines.techage
 local GARDEES_MAX = 20 -- installations dans le carnet d'Inge
 
-local function texte(s) return core.get_translated_string("fr", tostring(s or "")) end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function fait(r) return { ok = true, resume = texte(r), duree = "instant" } end
-local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
-local function en_clair(p) return ("%d,%d,%d"):format(p.x, p.y, p.z) end
+local aides = amebots.aides
+local texte, refus, fait, nom_de, en_clair = aides.texte, aides.refus, aides.fait, aides.nom_de, aides.en_clair
 
 -- Carnet : { suivant, liste = { ["id"] = { id, nom, but, programme, lieu, orientation, etat } } }
 local function cle(bot) return "installations:" .. bot end
 function M.carnet(bot)
-	local lu = amebots.stockage:get_string(cle(bot))
-	local c = lu ~= "" and core.parse_json(lu) or {}
+	local c = amebots.aides.lire(cle(bot)) or {}
 	c.suivant, c.liste = c.suivant or 1, c.liste or {}
 	return c
 end
-local function ecrire(bot, c) amebots.stockage:set_string(cle(bot), core.write_json(c)) end
+local function ecrire(bot, c) amebots.aides.ecrire(cle(bot), c) end
 
 local function garder(bot, fiche)
 	local c = M.carnet(bot)

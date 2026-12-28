@@ -7,13 +7,12 @@ local S = core.get_translator("amebots")
 local GARDEES, RELANCE = 50, 3600
 
 local function lire()
-	local s = amebots.stockage:get_string("validations")
-	local d = s ~= "" and core.parse_json(s) or {}
+	local d = amebots.aides.lire("validations") or {}
 	d.suivant, d.liste = d.suivant or 1, d.liste or {}
 	return d
 end
 
-local function ecrire(d) amebots.stockage:set_string("validations", core.write_json(d)) end
+local function ecrire(d) amebots.aides.ecrire("validations", d) end
 
 local function prevenir_admins(texte)
 	for _, j in ipairs(core.get_connected_players()) do

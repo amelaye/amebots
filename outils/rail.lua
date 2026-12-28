@@ -11,30 +11,12 @@ local plans = voie.plans
 
 local RAILS_MAX = 64 -- rails posés par appel (docs/OUTILS.md §7)
 
-local function texte(s) return core.get_translated_string("fr", tostring(s or "")) end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function fait(r) return { ok = true, resume = texte(r), duree = "instant" } end
-local function tache(r) return { ok = true, resume = texte(r), duree = "tache" } end
-local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
+local aides = amebots.aides
+local refus, fait, tache, nom_de = aides.refus, aides.fait, aides.tache, aides.nom_de
 
 function M.disponible() return voie.disponible() and amebots.cfg.max_lignes > 0 end
 
-local function liste_en_clair(besoins)
-	local noms, t = {}, {}
-	for n in pairs(besoins) do noms[#noms + 1] = n end
-	table.sort(noms)
-	for i, n in ipairs(noms) do t[i] = ("%d × %s"):format(besoins[n], nom_de(n)) end
-	return table.concat(t, ", ")
-end
-
-local function manque(bot, besoins)
-	local t = {}
-	for n, k in pairs(besoins) do
-		local reste = k - amebots.actions.inventaire.porte(bot, n)
-		if reste > 0 then t[n] = reste end
-	end
-	return next(t) and liste_en_clair(t) or nil
-end
+local liste_en_clair, manque, lancer = communs.besoins_en_clair, communs.manque, communs.lancer
 
 local function la_ligne(bot, args)
 	local l, raison = voie.ligne(bot, args.ligne)
@@ -50,13 +32,6 @@ local function la_gare(l, endroit)
 	if g then return g end
 	for i, x in ipairs(plan.gares) do noms[i] = x.nom end
 	return nil, "cette ligne n'a pas de « " .. endroit .. " » : " .. table.concat(noms, ", ")
-end
-
-local function lancer(bot, nom, etapes, fini, bilan)
-	return amebots.taches.lancer(bot, nom, etapes, function(ok, raison, t)
-		if ok and t.sautees > 0 then ok, raison = false, t.derniere end
-		fini(ok, ok and bilan(t) or texte(raison))
-	end)
 end
 
 -- Tracer ------------------------------------------------------------------------------------------

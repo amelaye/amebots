@@ -80,6 +80,7 @@ une cible de déplacement (pas de filature).
 | `attendre` | `secondes` 5–600, `raison` | ne rien faire (aussi : « pas d'action ») | tâche |
 | `aller` | `cible` (lieu) | se déplacer selon ses moyens (marche, vol, noclip) ; à plus de 96 blocs, la carte du trajet est lue d'abord (256 au plus) ; « ville » : au bord de sa place ; une parcelle finie : devant sa façade ; refus si la cible est dans la zone d'un humain | tâche |
 | `rentrer` | — | retourner à sa base | tâche |
+| `faire_lit` | — | fabrique son lit (vraie recette ; ce qui manque lui est donné ; Inge le reçoit tout fait) et le pose près de sa place, à la base (SPEC §4.7) | proposé seulement à qui n'a pas de lit ; zone `base` ouverte ; garde-fous sur les deux cases | tâche |
 | `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette : refusé s'il n'est pas de son métier), `lieu`, `largeur`, `profondeur` 4–48 | ouvre une zone de travail centrée sur le lieu, protégée à son nom ; en hauteur, de 4 sous le lieu au plafond du type (une **mine** : du fond du monde à 8 au-dessus du lieu, l'entrée) ; repère « type:numéro » | tous les contrôles de `zones.refus_ouverture` : taille du type (SPEC §12.2), territoire, marge des humains, spawn, chevauchement, plafond de zones | instant |
 | `fermer_zone` | `zone` (numéro) | ferme une de **ses** zones (jamais la base, jamais celle d'un autre), et son repère | refus pendant une tâche en cours | instant |
 | `observer` | `rayon` 4–16 | description : biome, relief, nœuds notables **visibles**, bots et joueurs proches, zones protégées proches, repères | instant |
@@ -149,7 +150,7 @@ une cible de déplacement (pas de filature).
   `tourelles` 0–4, `arches` bool, `cheminee` bool.
 
 ### 5.2 Formes de `construire_formes`
-Compilées par `plans/formes.lua` (logique pure, `tests/test_formes.lua`). Liste de **1 à 30 formes**, chacune un objet
+Compilées par `plans/formes.lua` (logique pure, `.tests/test_formes.lua`). Liste de **1 à 30 formes**, chacune un objet
 `{ "forme": …, … }` validé contre sa variante (grammaire imposée à Ollama, puis revalidé en Lua). Coordonnées
 `{x, y, z}` entières **relatives à `lieu`** (le lieu est l'ancre : (0, 0, 0) ; y = 0 est la première rangée au-dessus
 du sol), bornées à ±32 (y de −4 à 32), orientées selon `orientation` (repère local : sud = façade avant, z le plus

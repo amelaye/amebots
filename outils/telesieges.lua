@@ -8,30 +8,12 @@ local S = core.get_translator("amebots")
 local ts = amebots.telesiege
 local plans = ts.plans
 
-local function texte(s) return core.get_translated_string("fr", tostring(s or "")) end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function fait(r) return { ok = true, resume = texte(r), duree = "instant" } end
-local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
-local function en_clair(p) return ("%d,%d,%d"):format(p.x, p.y, p.z) end
+local aides = amebots.aides
+local texte, refus, fait, en_clair = aides.texte, aides.refus, aides.fait, aides.en_clair
 
 function M.disponible() return ts.disponible() and amebots.cfg.max_telesieges > 0 end
 
-local function liste_en_clair(besoins)
-	local noms, t = {}, {}
-	for n in pairs(besoins) do noms[#noms + 1] = n end
-	table.sort(noms)
-	for i, n in ipairs(noms) do t[i] = ("%d × %s"):format(besoins[n], nom_de(n)) end
-	return table.concat(t, ", ")
-end
-
-local function manque(bot, besoins)
-	local t = {}
-	for n, k in pairs(besoins) do
-		local reste = k - amebots.actions.inventaire.porte(bot, n)
-		if reste > 0 then t[n] = reste end
-	end
-	return next(t) and liste_en_clair(t) or nil
-end
+local liste_en_clair, manque, lancer = communs.besoins_en_clair, communs.manque, communs.lancer
 
 local ECART_MAX, hors_des_autres, sens = communs.ECART_MAX, communs.hors_des_autres, communs.sens
 
@@ -93,10 +75,7 @@ local function resume(bot, plan, remarques)
 end
 
 -- Zones encore ouvertes ? L'administratrice peut les avoir fermées.
-local function zones_ouvertes(l)
-	for _, id in ipairs(l.zones) do if not amebots.zones.zones()[tostring(id)] then return false end end
-	return true
-end
+local zones_ouvertes = amebots.voie.zones_ouvertes
 
 -- La ligne demandée, prête à être travaillée ; ou nil, raison.
 local function la_ligne(bot, args)
@@ -110,13 +89,6 @@ local function a_l_arret(l)
 	local s = ts.etat(l)
 	if s.ouvert or s.vitesse > 0 then return nil, S("la ligne tourne : arrête-la d'abord (piloter_telesiege)") end
 	return true
-end
-
-local function lancer(bot, nom, etapes, fini, bilan)
-	return amebots.taches.lancer(bot, nom, etapes, function(ok, raison, t)
-		if ok and t.sautees > 0 then ok, raison = false, t.derniere end
-		fini(ok, ok and bilan(t) or texte(raison))
-	end)
 end
 
 -- À qui demander le courant : le bot qui sait relier une machine.

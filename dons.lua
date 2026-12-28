@@ -30,8 +30,7 @@ end
 
 -- Compte du jour : { jour = "2026-12-23", bots = { [bot] = { n, joueurs = { [nom] = n } } } }.
 local function compte()
-	local lu, jour = amebots.stockage:get_string("dons"), os.date("%Y-%m-%d")
-	local c = lu ~= "" and core.parse_json(lu) or {}
+	local c, jour = amebots.aides.lire("dons") or {}, os.date("%Y-%m-%d")
 	if c.jour ~= jour then c = { jour = jour } end
 	c.bots = c.bots or {}
 	return c
@@ -110,7 +109,7 @@ function M.donner(bot, joueur, id, n)
 	local b = c.bots[bot] or { n = 0 }
 	c.bots[bot], b.joueurs = b, b.joueurs or {}
 	b.n, b.joueurs[joueur] = b.n + 1, (b.joueurs[joueur] or 0) + 1
-	amebots.stockage:set_string("dons", core.write_json(c))
+	amebots.aides.ecrire("dons", c)
 	core.log("action", ("[amebots] don : %s offre %d × %s à %s"):format(bot, n, id, joueur))
 	amebots.disjoncteur.incident(bot, ("don : %d × %s à %s"):format(n, id, joueur))
 	core.chat_send_player(joueur, S("[AmeBots] @1 t'offre @2 × @3.", amebots.fiches.par_nom[bot].surnom, n,

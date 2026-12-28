@@ -84,9 +84,13 @@ function T.env(opts)
 	-- la rêverie appelle le modèle d'elle-même (J8) : éteinte, sauf dans les tests qui la demandent
 	opts.settings = opts.settings or {}
 	opts.settings.amebots_reverie = opts.settings.amebots_reverie or "0"
+	-- le journal du soir (SPEC §4.7) dépend de l'heure du poste : éteint, sauf dans ses tests (.tests/test_soir.lua)
+	opts.settings.amebots_soir_heure = opts.settings.amebots_soir_heure or "-1"
+	-- l'installation (SPEC §3.9) occupe les bots à leur arrivée : de même (.tests/test_installation.lua)
+	opts.settings.amebots_installation = opts.settings.amebots_installation or "false"
 	-- pas de repos d'Ollama non plus (SPEC §10.8), sauf dans les tests qui le demandent
 	opts.settings.amebots_ollama_part = opts.settings.amebots_ollama_part or "100"
-	-- suites automatiques (SPEC §4.6) : de même, elles ont leurs tests (tests/test_suites.lua)
+	-- suites automatiques (SPEC §4.6) : de même, elles ont leurs tests (.tests/test_suites.lua)
 	opts.settings.amebots_suites = opts.settings.amebots_suites or "0"
 	local env = Mock.new({ settings = opts.settings, http = opts.http, mods = opts.mods })
 	env.http_handler = function(req)

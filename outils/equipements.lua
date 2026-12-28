@@ -18,9 +18,8 @@ function M.init(a, r, telesieges)
 	return M
 end
 
-local function texte(s) return core.get_translated_string("fr", tostring(s or "")) end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function fait(r) return { ok = true, resume = texte(r), duree = "instant" } end
+local aides = amebots.aides
+local texte, refus, fait = aides.texte, aides.refus, aides.fait
 
 local function lire(x, y, z)
 	local n = core.get_node_or_nil({ x = x, y = y, z = z })

@@ -12,17 +12,13 @@ end
 
 function M.disponible() return amebots.digtron.disponible() end
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
-local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
+local aides = amebots.aides
+local nom_de, refus = aides.nom_de, aides.refus
 local function plan() return amebots.digtron.plan end
 
 -- Ce qui manque dans le sac pour monter cette machine : « nom × n, … », ou nil.
 local function manque(bot, pieces)
-	local porte, t = {}, {}
-	for _, p in ipairs(amebots.actions.inventaire.get(bot):get_list("main")) do
-		porte[p:get_name()] = (porte[p:get_name()] or 0) + p:get_count()
-	end
+	local porte, t = amebots.actions.inventaire.photo(bot), {}
 	for _, e in ipairs(plan().materiel(pieces)) do
 		local n = e.n - (porte[e.nom] or 0)
 		if n > 0 then t[#t + 1] = ("%s ×%d"):format(nom_de(e.nom), n) end

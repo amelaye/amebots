@@ -25,11 +25,11 @@ local ACCENTS = {
 -- Minuscules sans accents : « Galène », « GALENE » et « galène » se valent (adressage, /stop <bot>).
 function M.normaliser(s)
 	s = tostring(s or ""):gsub("[\195][\128-\191]", function(c) return ACCENTS[c] or c end)
-	return (s:lower():match("^%s*(.-)%s*$"))
+	return s:lower():trim()
 end
 
 local function valeur(v)
-	v = v:match("^%s*(.-)%s*$")
+	v = v:trim()
 	return v:match('^"(.*)"$') or v
 end
 
@@ -64,6 +64,8 @@ function M.analyser(texte)
 		temperament[emotion] = n
 	end
 	f.temperament = temperament
+	-- lit (facultatif) : « offert », il ne fabrique pas le sien, il le reçoit et le pose (corps/lit.lua)
+	if f.lit and f.lit ~= "offert" then return nil, "lit : « offert », ou rien" end
 	-- débrouillardise (facultatif, de 1 à 5) : essais avant de comprendre seul un outil inconnu (carnet.lua, SPEC §7.9)
 	f.debrouillardise = tonumber(f.debrouillardise or 3)
 	if not f.debrouillardise or f.debrouillardise < 1 or f.debrouillardise > 5 then
@@ -86,7 +88,7 @@ function M.analyser(texte)
 		if t then titre = t; f.sections[t] = {}
 		elseif titre then table.insert(f.sections[titre], ligne) end
 	end
-	for t, lignes in pairs(f.sections) do f.sections[t] = table.concat(lignes, "\n"):match("^%s*(.-)%s*$") end
+	for t, lignes in pairs(f.sections) do f.sections[t] = table.concat(lignes, "\n"):trim() end
 	local function phrases(section)
 		local t = {}
 		for p in (f.sections[section] or ""):gmatch("%- ([^\n]+)") do t[#t + 1] = p end

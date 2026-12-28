@@ -72,7 +72,8 @@ def main():
                "noter_consigne", "demander_validation",
                "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire",  # J6b : savoir et objets ; J7 : fonte
                "commander", "repondre_commande", "livrer", "voir_commandes", "partager", "envie", "projet",
-               "abattre")  # J8 : collaboration
+               "abattre",  # J8 : collaboration
+               "faire_lit")  # SPEC §4.7 : personne n'a encore de lit dans cette partie
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
              "concevoir_batiment", "construire_conception", "creer_style", "retenir_avis", "batir_enceinte", "voyager",
              "se_promener", "donner_le_ton", "tour_de_chantier", "diriger", "concevoir_ville")  # J10a, J10b

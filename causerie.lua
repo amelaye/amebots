@@ -13,7 +13,8 @@ M.VIVE = 60        -- envie de parler (0 à 100 et plus) qui n'attend pas l'heur
 M.SUR_LE_COEUR = 30 -- envie de confier une nouvelle à un ami (relations.lua)
 local SE_CONFIER = 45 -- à partir de là, il parle de ce qu'il ressent plutôt que d'autre chose
 
--- Sujets de fond, à tour de rôle (@ : surnom de l'autre). Tout public ; rien sur le monde réel.
+-- Sujets de fond, à tour de rôle (@ : surnom de l'autre), quand il n'a plus d'idée à lui (moi.sujets : inventées par le
+-- modèle, carnet.lua). Tout public ; rien sur le monde réel.
 M.SUJETS = {
 	"ce que @ préfère dans son métier, et ce qui lui fait peur",
 	"un projet à faire à deux, qui mêlerait vos deux métiers",
@@ -47,7 +48,8 @@ function M.sujet(n, moi, autre, lien)
 	if autre.travail then t[#t + 1] = ("le travail de @ en ce moment (%s)"):format((autre.travail:gsub("_", " "))) end
 	if moi.humeur then t[#t + 1] = ("ton humeur : tu es %s ; raconte, et demande-lui son avis"):format(moi.humeur) end
 	if moi.souvenir then t[#t + 1] = ("ce souvenir à toi : « %s »"):format(moi.souvenir) end
-	for _, s in ipairs(M.SUJETS) do t[#t + 1] = s end
+	local siens = moi.sujets or {}
+	for _, s in ipairs(#siens > 0 and siens or M.SUJETS) do t[#t + 1] = s end
 	return t[(n - 1) % #t + 1]
 end
 
@@ -80,7 +82,7 @@ end
 -- qui peut l'aider, puis vers l'ami à qui se confier, sinon vers celui à qui il a parlé il y a le plus longtemps (le
 -- suivant de la liste à égalité) ; un lien fort, ami ou rival, vaut jusqu'à 50 minutes d'avance.
 -- seuil (facultatif) : seulement si son envie l'atteint. Renvoie { de, a, evenement, taquin, sur } ou nil
--- (sur : de qui parle la confidence).
+-- (sur : de qui parle la confidence ; idee : le sujet, tel qu'il était dans sa liste).
 -- o (facultatif), une pause : { qui = celui qui parle, a_table = ils mangent ensemble, parmi = à qui il peut parler }.
 function M.lancer(c, candidats, t, seuil, o)
 	o = o or {}
@@ -117,7 +119,7 @@ function M.lancer(c, candidats, t, seuil, o)
 	local sujet = brut:gsub("@", s)
 	if s:find("^le ") then sujet = sujet:gsub("à " .. s, "au " .. s:sub(4)):gsub("de " .. s, "du " .. s:sub(4)) end
 	local taquin = lien ~= nil and brut == lien.texte and lien.taquin == true
-	return { de = moi.nom, a = autre.nom, taquin = taquin, sur = secret and secret.sur,
+	return { de = moi.nom, a = autre.nom, idee = brut, taquin = taquin, sur = secret and secret.sur,
 		evenement = ("CAUSERIE : " .. (o.a_table and "c'est la pause, vous mangez ensemble au garde-manger ; "
 			or o.qui and "c'est ta pause ; " or "") .. "tu as envie de parler un moment avec %s. Sujet : %s. "
 		.. "Pose-lui une vraie question, courte, avec ta voix ; reste dans ce que tu sais. Seul « dire » compte "

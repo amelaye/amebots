@@ -10,17 +10,12 @@ local S = core.get_translator("amebots")
 local LOIN = 64        -- au-delà, on ne court pas après le collègue : l'entrepôt
 local CHANTIER = 24    -- des travaux se voient à moins de 24 blocs du lieu demandé
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function fait(r) return { ok = true, resume = texte(r), duree = "instant" } end
-local function nom_de(id) return amebots.savoir and amebots.savoir().nom(id) or id end
+local aides = amebots.aides
+local texte, refus, fait, nom_de = aides.texte, aides.refus, aides.fait, aides.nom_de
 local function surnom(bot) return amebots.fiches.par_nom[bot].surnom end
 local function propre(s, max) return amebots.carnet.propre(s, max) end
 
-local function pieds(bot)
-	local o = amebots.presence.entite.objet(bot)
-	return o and o:get_pos()
-end
+local pieds = aides.position
 
 local BOTS = {}
 for _, f in ipairs(amebots.fiches.liste) do BOTS[#BOTS + 1] = f.surnom end

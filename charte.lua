@@ -98,14 +98,13 @@ end
 local d
 local function donnees()
 	if not d then
-		local lu = amebots.stockage:get_string(CLE)
-		d = lu ~= "" and core.parse_json(lu) or M.nouveau()
+		d = amebots.aides.lire(CLE) or M.nouveau()
 		d.liste, d.suivi = d.liste or {}, d.suivi or {} -- le moteur écrit une liste vide en null
 	end
 	return d
 end
-local function sauver() amebots.stockage:set_string(CLE, core.write_json(donnees())) end
-local function nom_de(id) return amebots.savoir and amebots.savoir().nom(id) or id end
+local function sauver() amebots.aides.ecrire(CLE, donnees()) end
+local nom_de = amebots.aides.nom_de
 local function surnom(bot) return (amebots.fiches.par_nom[bot] or { surnom = bot }).surnom end
 
 -- La cheffe de chantier : le bot dont la fiche a l'outil `diriger`. nil si elle n'est pas là, ou si c'est coupé.

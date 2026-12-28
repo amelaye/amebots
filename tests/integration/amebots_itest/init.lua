@@ -2038,7 +2038,7 @@ step("émotions et causerie", function(next_step)
 		check(image == "amebots_humeur_peur.png", "malaise : bulle au-dessus de Galène (" .. tostring(image) .. ")")
 		check(tape("itest_admin", "/amebots status Galène"):find("inquiète", 1, true) ~= nil,
 			"/amebots status montre son humeur")
-		-- à elle la parole : dans la passe complète, un autre peut en avoir plus envie (choix : tests/test_causerie.lua)
+		-- à elle la parole : dans la passe complète, un autre peut en avoir plus envie (choix : .tests/test_causerie.lua)
 		local peut_initier = amebots.dialogue.peut_initier
 		amebots.dialogue.peut_initier = function(nom) return nom == GALENE and peut_initier(nom) end
 		check(amebots.esprit.causer(amebots.causerie.VIVE), "une causerie part, sans attendre l'heure")
@@ -4394,6 +4394,8 @@ end end
 partie(17)
 if PARTIE == 17 then -- « make itest » la saute aussi : elle ralentit le serveur exprès
 	assert(loadfile(core.get_modpath("amebots_itest") .. "/pauses.lua"))({ check = check, step = step, wait_for = wait_for,
+		tape = tape, poser_corps = poser_corps })
+	assert(loadfile(core.get_modpath("amebots_itest") .. "/soir.lua"))({ check = check, step = step, wait_for = wait_for,
 		tape = tape, poser_corps = poser_corps })
 end
 

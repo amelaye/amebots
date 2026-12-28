@@ -62,10 +62,7 @@ end
 -- Dans le jeu -------------------------------------------------------------------------------------------------
 local en_route = {} -- [bot] = { trajet = son déplacement, rdv = { reste = nombre de bots attendus } }
 
-local function pieds(bot)
-	local o = amebots.presence.entite.objet(bot)
-	return o and amebots.presence.entite.noeud(o:get_pos())
-end
+local pieds = amebots.aides.pieds
 
 local function occupe(bot)
 	return amebots.taches.en_cours[bot] ~= nil or amebots.deplacement.en_cours[bot] ~= nil

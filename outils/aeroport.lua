@@ -14,11 +14,11 @@ local CLE, RAYON, MAILLE, ECART_MAX = "aeroport", 320, 16, 14
 local construction, conception, routes, terrassement
 function M.init(c, o, r, t) construction, conception, routes, terrassement = c, o, r, t return M end
 
-local function lire() local s = amebots.stockage:get_string(CLE) return s ~= "" and core.parse_json(s) or nil end
-local function ecrire(a) amebots.stockage:set_string(CLE, a and core.write_json(a) or "") end
+local function lire() return amebots.aides.lire(CLE) end
+local function ecrire(a) amebots.aides.ecrire(CLE, a) end
 M.lire = lire
-local function texte(s) return core.get_translated_string("fr", tostring(s or "")) end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
+local aides = amebots.aides
+local texte, refus = aides.texte, aides.refus
 
 -- Un point de l'aéroport (x le long de la piste, z vers les bâtiments) dans le monde, et l'orientation de ses plans.
 local function monde(a, x, z)

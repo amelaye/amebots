@@ -7,6 +7,7 @@ amebots = {
 	stockage = core.get_mod_storage(),
 }
 local mp = amebots.modpath
+amebots.aides = dofile(mp .. "/aides.lua") -- petites fonctions partagées
 
 -- Réglages
 local erreurs
@@ -42,7 +43,7 @@ end
 amebots.etat = dofile(mp .. "/etat.lua")
 amebots.e = amebots.etat.restaurer(amebots.stockage:get_string("etat"), core.parse_json)
 function amebots.sauver()
-	amebots.stockage:set_string("etat", core.write_json(amebots.e))
+	amebots.aides.ecrire("etat", amebots.e)
 end
 
 -- Soupapes (jalon J2 : alertes et incidents), comptes, corps, commandes, boucle
@@ -80,6 +81,10 @@ amebots.deplacement = dofile(mp .. "/corps/deplacement.lua")
 amebots.charge = dofile(mp .. "/charge.lua") -- le lag : le travail des bots ralentit, puis s'arrête
 amebots.taches = dofile(mp .. "/corps/taches.lua")
 amebots.approche = dofile(mp .. "/corps/approche.lua")
+amebots.etabli = dofile(mp .. "/corps/etabli.lua") -- les objets de base d'un joueur, vraies recettes
+amebots.installation = dofile(mp .. "/corps/installation.lua") -- la base s'ouvre, chacun s'équipe
+amebots.lit = dofile(mp .. "/corps/lit.lua") -- chacun fabrique et pose le sien
+amebots.sommeil = dofile(mp .. "/corps/sommeil.lua") -- la nuit : son lit, sa page, puis au lit
 amebots.betes = dofile(mp .. "/corps/betes.lua")
 amebots.sante = dofile(mp .. "/sante.lua")
 amebots.humeur = dofile(mp .. "/humeur.lua")
@@ -98,6 +103,7 @@ amebots.journal = dofile(mp .. "/journal.lua")
 amebots.esprit = dofile(mp .. "/esprit/esprit.lua")
 amebots.esprit.init(core.request_http_api and core.request_http_api())
 amebots.oeil = dofile(mp .. "/esprit/oeil.lua")
+amebots.soir = dofile(mp .. "/soir.lua") -- journal du soir : une page par bot et par jour, avec son portrait
 
 -- Dialogue (jalon J5) : chat entendu, autorité avant le modèle, parole publique, consignes, validations.
 amebots.consignes = dofile(mp .. "/consignes.lua")
@@ -107,12 +113,14 @@ amebots.causerie = dofile(mp .. "/causerie.lua")
 amebots.dialogue = dofile(mp .. "/dialogue.lua")
 amebots.dialogue.init()
 
+amebots.page_soir = dofile(mp .. "/page_soir.lua") -- lue dans unified_inventory, par l'administratrice
 amebots.admin = dofile(mp .. "/admin.lua")
 amebots.admin.init()
 dofile(mp .. "/boucle.lua")
 
--- Invocation au démarrage (amebots_invoques_au_demarrage : vide en production, « tous » en dev) : au premier pas,
--- car les comptes ne peuvent pas être créés pendant le chargement.
+-- L'administratrice invoque les bots (/amebots invoquer ; SPEC §3.7) ; ceux qu'elle a invoqués restent d'un démarrage à
+-- l'autre. amebots_invoques_au_demarrage (vide ; « tous » en dev) en fait venir d'eux-mêmes, sauf ceux qu'elle a
+-- renvoyés. Au premier pas : les comptes ne peuvent pas être créés pendant le chargement.
 core.after(0, function()
 	for _, f in ipairs(amebots.fiches.liste) do amebots.comptes.completer(f) end
 	amebots.esprit.conception.prechauffer()
@@ -122,8 +130,11 @@ core.after(0, function()
 	for _, qui in ipairs(amebots.cfg.invoques) do
 		local liste = amebots.normaliser(qui) == "tous" and amebots.fiches.liste or { amebots.trouver(qui) }
 		for _, f in ipairs(liste) do
-			amebots.comptes.assurer(f)
-			amebots.presence.invoquer(f)
+			local b = amebots.etat.bot(amebots.e, f.nom)
+			if not b.renvoye then
+				amebots.comptes.assurer(f)
+				if not b.present then amebots.presence.invoquer(f) end
+			end
 		end
 	end
 end)

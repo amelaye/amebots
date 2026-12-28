@@ -279,7 +279,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   conception générative. Palettes : seulement des nœuds vérifiés (minetest_game) ; ceux de la production après un
   relevé de son registre. Fait : `palettes.lua` (rustique, médiéval, colombages), `plans/maison.lua` (travées
   symétriques, poteaux, bandeaux, fenêtres encadrées, porte dans l'axe, toit à deux pans débordant, pignons,
-  cheminée, abords), `plans/orienter.lua`, `tests/test_plans.lua` ; rendus de la maison dans les trois styles.
+  cheminée, abords), `plans/orienter.lua`, `.tests/test_plans.lua` ; rendus de la maison dans les trois styles.
 - 2026-12-17 — **Peaux v0.4 et coiffes en 3D** (demandes de l'administratrice) : vêtement de métier sur le torse
   (gilets jaunes, orange, violet ; salopettes bleu de travail), couleur personnelle sur la coiffe et les manches,
   matières texturées ; la tête étant un cube, visières, bords de chapeau, rebords et lampes sont des pièces 3D
@@ -290,10 +290,10 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-20 — **Tâches : une étape ne boucle jamais** (blocage du J6, une passe d'itest sur trois : la porte de la
   maison). Le poste « depuis » d'une étape se contrôle aux **pieds** du bot (il retombait sur la marche voisine, et ses
   yeux semblaient hors du poste : aller-retour sans fin, sans refus compté) ; après **3 arrivées au poste** sans pouvoir
-  agir, l'étape est sautée et comptée comme refus, donc une tâche finit toujours (`tests/test_taches.lua`, qui
+  agir, l'étape est sautée et comptée comme refus, donc une tâche finit toujours (`.tests/test_taches.lua`, qui
   reproduit la boucle avec l'ancien code). `make itest` : 3 passes sur 3, maison finie (272 blocs, 0 sauté).
 - 2026-12-20 — **Terrain et inspection d'Archi** (`etudier_terrain`, `terrasser`, `inspecter_chantier`) : logique pure
-  dans `plans/terrain.lua` et `plans/mesures.lua` (testée sans moteur, `tests/test_chantier.lua`), lecture du monde
+  dans `plans/terrain.lua` et `plans/mesures.lua` (testée sans moteur, `.tests/test_chantier.lua`), lecture du monde
   par VoxelManip en lecture seule. Le **sol** n'est jamais un arbre, des feuilles ni ce qu'on recouvre en bâtissant
   (couche de neige : en forêt enneigée, elle couvre aussi la cime des sapins). Terrassement : refusé d'avance si un
   liquide, un bloc façonné ou un dessus de colonne qui n'est pas du terrain est dans le volume (jamais de remblai sur
@@ -363,7 +363,7 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   avant : portes des ailes, façades est et ouest) ; la **tour** a une échelle d'étage en étage jusqu'aux créneaux
   (rôle `echelle`, wallmounted tourné avec le bâtiment, posé par `actions.placer`).
 
-- 2026-12-21 — **J6b commencé : savoir et objets**. `savoir.lua` (logique pure, `tests/test_savoir.lua`) lit les
+- 2026-12-21 — **J6b commencé : savoir et objets**. `savoir.lua` (logique pure, `.tests/test_savoir.lua`) lit les
   objets **comme unified_inventory les montre** : sa liste (`items_list`, règle `is_itemdef_listable`), ses catégories
   (`category_list`, `registered_category_items`, « divers » pour les objets d'aucune catégorie), sa recherche
   (identifiant, description, traduction ; ici sans accents ni majuscules), ses recettes et usages (`crafts_for` : les
@@ -727,6 +727,41 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-25 — **Modèles d'Inge et du Chef** (J11, serveur de test, une réponse par situation) : `qwen2.5:7b` et `qwen2.5:3b`
   remplacent `granite3.3:8b` et `phi4-mini:3.8b` ; `llama3.1:8b` écarté. Les cinq autres restent. Les types de zones
   proposés ne sont pas limités au métier (choix de l'administratrice) : les garde-fous refusent déjà ceux d'un autre.
+- 2026-12-27 — **Pioche garde `llama3.2:3b`** (choix laissé à l'agent par l'administratrice) : une fois la pensée remise avant
+  l'action, 2 actions sensées sur 3 (descendre, éclairer), 21 à 27 s par réponse, et le laconisme de sa fiche. Son défaut :
+  sans consigne, il va n'importe où (un enclos). Une seule réponse par situation : à revoir à l'essai du mod avec le vrai Ollama.
+- 2026-12-28 — **Tests simulés hors de git** (administratrice : pas au milieu du code, jamais poussés) : `.tests/`, ignoré,
+  sur le poste seulement. Le lanceur, le mock et les tests d'intégration restent dans `tests/`.
+- 2026-12-28 — **Elle les invoque** (administratrice : « il vaut mieux que je les invoque », après un essai d'arrivée
+  d'office) : rien ne vient sans `/amebots invoquer`. Un bot invoqué reste d'un démarrage à l'autre ; un bot renvoyé est
+  marqué (`renvoye`, `etat.lua`) et ne revient pas, même si `amebots_invoques_au_demarrage` le nomme.
+- 2026-12-28 — **Sujets de conversation inventés** (administratrice : « excellente idée ») : dans la rêverie et le bilan, qui
+  existaient déjà, donc aucun appel de plus. Le bilan aussi : un bot qui a un projet ne rêve pas, et serait resté sans idée.
+- 2026-12-28 — **Sac plein à l'établi** : la planche de trop prenait une case, et une pile du bot restait dans sa grille
+  d'artisanat ; la chute s'en va (`corps/etabli.lua`). Vu dans le moteur, partie 17.
+- 2026-12-28 — **Nettoyage du code** (administratrice : doublons avec l'API de Luanti) : `aides.lua` remplace les petites
+  fonctions recopiées dans une vingtaine de fichiers ; matériel et tâches du Chef et de Treuil dans `outils/communs.lua` ;
+  contrôle « à portée, dans le sac » écrit une fois dans `corps/actions.lua` ; `string.split`, `trim`, `table.indexof` et
+  `vector.equals` du moteur. Gardés exprès : `math.floor(v + 0.5)` (`math.round` déplacerait d'un bloc les demi-positions
+  négatives, or le territoire est en x négatif), santé et noyade (le moteur ne les fait que pour les joueurs), lecture du
+  mod storage propre aux soupapes et aux zones.
+- 2026-12-27 — **S'installer sans personne** (administratrice : « JE N'AI PAS À INTERVENIR ») : base ouverte d'office et
+  équipement de débutant (SPEC §3.9). Sans modèle : sept premiers appels lents d'Ollama se suivent, l'équipement attendrait
+  une heure ; et un petit modèle l'oublierait. La matière est donnée plutôt que cherchée : un mineur sans pioche ne peut pas
+  aller chercher sa pierre. Reste un geste, voulu : `/amebots invoquer tous` (2026-12-28).
+- 2026-12-27 — **Chacun fait son lit** (administratrice : « ils doivent savoir le faire, comme poser un bloc, et crafter le
+  lit, sauf Inge ») : outil `faire_lit` et préparatif de la première nuit. La laine manque presque toujours (elle vient des
+  moutons de Sillon) : ce qui manque est donné, sinon « tous » n'auraient pas leur lit avant leur page. Vu dans le moteur : la
+  neige sur une branche passait pour le sol de la base ; corrigé (`presence.lua`).
+- 2026-12-27 — **Au lit jusqu'au redémarrage** (administratrice) : après la page de 1 h, les bots dorment à la base (SPEC
+  §4.7). Gardé en mémoire seulement : le redémarrage les lève de lui-même. Deux heures au plus, sinon un redémarrage manqué
+  les laisserait couchés. Un ordre les réveille : l'administratrice garde le dernier mot.
+- 2026-12-27 — **Journal du soir** (demande de l'administratrice : « les journaux de chaque bot avec une image pour illustrer
+  la fin de la journée », dans unified_inventory, admins seuls) : SPEC §4.7. À 1 h du matin, heure réelle (son choix : le
+  serveur redémarre à 2 h ; un récit coupé reprend après), et non au soir du jeu : un jour de jeu
+  dure vingt minutes, soit 72 appels par bot et par jour au lieu d'un. L'image est dessinée par le mod, sans modèle ;
+  envoyée par `dynamic_add_media` à elle seule, plutôt que collée dans le formulaire (40 à 60 ko à chaque ouverture).
+  unified_inventory grise un bouton refusé au lieu de le cacher : la condition du bouton lui ôte aussi son dessin.
 
 ## Questions
 

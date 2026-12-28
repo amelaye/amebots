@@ -17,9 +17,8 @@ local RAYON, FEUILLES_MAX = 20, 8
 local PORTEE = 4.3 -- un peu sous les 4,5 des actions : il n'arrive pas toujours pile
 local GRIMPE = 24  -- plus haut, il ne monte pas
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function nom_de(id) return amebots.savoir and amebots.savoir().nom(id) or id end
+local aides = amebots.aides
+local texte, refus, nom_de = aides.texte, aides.refus, aides.nom_de
 local function groupe(nom, g) return core.get_item_group(nom, g) > 0 end
 
 local function lire(x, y, z)
@@ -30,8 +29,7 @@ local EST = { feuille = function(n) return groupe(n, "leaves") end, terre = func
 
 -- Compte du jour (réel) : { jour, bots = { [bot] = n } }.
 local function compte()
-	local lu, jour = amebots.stockage:get_string("arbres"), os.date("%Y-%m-%d")
-	local c = lu ~= "" and core.parse_json(lu) or {}
+	local c, jour = amebots.aides.lire("arbres") or {}, os.date("%Y-%m-%d")
 	if c.jour ~= jour then c = { jour = jour } end
 	c.bots = c.bots or {}
 	return c
@@ -107,11 +105,10 @@ end
 -- Perche : les blocs posés sous lui, gardés en mémoire du mod. Une coupe interrompue en l'air (/stop, redémarrage)
 -- n'est jamais laissée ainsi : dès qu'il est libre, il redescend en les reprenant (M.reprendre).
 local function perche(bot)
-	local lu = amebots.stockage:get_string("perche:" .. bot)
-	return lu ~= "" and core.parse_json(lu) or {}
+	return amebots.aides.lire("perche:" .. bot) or {}
 end
 local function noter_perche(bot, blocs)
-	amebots.stockage:set_string("perche:" .. bot, #blocs > 0 and core.write_json(blocs) or "")
+	amebots.aides.ecrire("perche:" .. bot, #blocs > 0 and blocs or nil)
 end
 
 -- De quoi grimper : de la terre, du pavé ou de la pierre, sinon un tronc.
@@ -372,7 +369,7 @@ local function bilan(bot, fini)
 		for i, n in ipairs(noms) do l[i] = ("%d × %s"):format(t.troncs[n], nom_de(n)) end
 		local cc = compte()
 		cc.bots[bot] = (cc.bots[bot] or 0) + (t and t.abattus or 0)
-		amebots.stockage:set_string("arbres", core.write_json(cc))
+		amebots.aides.ecrire("arbres", cc)
 		if #l == 0 then return fini(false, texte(tostring(pourquoi or (t and t.derniere) or "rien n'a été coupé"))) end
 		fini(ok, ("%d arbre(s) abattu(s) : %s%s%s"):format(t.abattus or 0, table.concat(l, ", "), (t.plantes or 0) > 0
 			and (" ; %d pousse(s) replantée(s)"):format(t.plantes) or " ; pas de pousse à replanter",

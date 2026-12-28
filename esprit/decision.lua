@@ -12,6 +12,7 @@ local function couper(s, max)
 	while i > 0 and s:byte(i + 1) and s:byte(i + 1) >= 0x80 and s:byte(i + 1) < 0xC0 do i = i - 1 end
 	return s:sub(1, i)
 end
+M.couper = couper
 
 -- Texte du modèle ou d'un joueur, avant tout usage : sans séquences d'échappement ni caractères de contrôle, espaces
 -- réduits, jamais une commande (« / » ou « . » en tête retirés), borné.

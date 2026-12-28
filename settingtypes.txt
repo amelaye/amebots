@@ -4,8 +4,9 @@
 # Interrupteur général : false = le mod se charge sans rien faire.
 amebots_actif (Actif) bool true
 
-# Bots invoqués au démarrage : noms ou surnoms séparés par des virgules, ou « tous ». Vide en production.
-amebots_invoques_au_demarrage (Bots invoqués au démarrage) string
+# Bots qui arrivent d'eux-mêmes au démarrage : noms ou surnoms séparés par des virgules, ou « tous ». Vide : aucun,
+# l'administratrice les invoque (/amebots invoquer <bot|tous>). Un bot renvoyé ne revient que sur cette commande.
+amebots_invoques_au_demarrage (Bots qui arrivent au démarrage) string
 
 # Administratrices (autorité absolue, en plus du privilège server). Noms exacts.
 amebots_admins (Administratrices) string amelaye
@@ -19,6 +20,10 @@ amebots_territoire (Territoire) string -5637,6228,-4596,7389
 
 # Base où les bots apparaissent (x,y,z). Vide : centre du territoire, au sol.
 amebots_base (Base) string
+
+# Installation : la base commune s'ouvre d'elle-même (32 × 32, une seule fois : fermée par l'administratrice, elle le
+# reste), et chaque bot commence par se faire ses outils, ses torches, son four, son lit, et un coffre pour tous.
+amebots_installation (Base et équipement d'office) bool true
 
 # Nombre maximal de blocs gardés chargés (forceload transitoire) par l'ensemble des bots (3 au plus par bot en
 # mouvement, 1 à l'arrêt). Garder max_forceloaded_blocks du serveur au-dessus (32 conseillé).
@@ -209,6 +214,14 @@ amebots_reverie (Secondes entre deux rêveries d'un bot) int 1200 0 604800
 
 # Bilan : leçon tirée d'un travail long ou raté, au plus une par bot et par ce délai (secondes ; 0 : jamais).
 amebots_bilan (Secondes entre deux bilans d'un bot) int 1800 0 604800
+
+# Journal du soir : heure réelle du serveur (0 à 23) à laquelle chaque bot écrit sa page, avec son portrait ; -1 :
+# jamais. Avant midi, la page raconte la veille. L'heure du jeu et /time n'y changent rien. Un appel au modèle par bot et
+# par jour. Il se lit dans unified_inventory, par l'administratrice seule.
+amebots_soir_heure (Heure du journal du soir) int 1 -1 23
+
+# Jours pendant lesquels les pages du journal du soir et leurs images sont gardées.
+amebots_soir_jours (Conservation des journaux du soir) int 14 1 90
 
 # Arbres sauvages qu'un bot peut abattre en un jour réel (docs/SPEC.md §7.9) ; 0 : jamais. Il replante s'il a une pousse.
 amebots_arbres_jour (Arbres abattus par bot et par jour) int 12 0 200

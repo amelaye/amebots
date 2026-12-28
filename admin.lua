@@ -31,6 +31,7 @@ local function etat_texte(nom)
 	if b.quarantaine then return S("QUARANTAINE (@1)", b.quarantaine.raison) end
 	if e.urgence then return S("arrêt d'urgence (@1)", e.urgence.qui) end
 	if b.pause then return S("en pause (@1)", b.pause.qui) end
+	if amebots.sommeil.dort(nom) then return S("au lit") end
 	return S("actif")
 end
 
@@ -341,7 +342,7 @@ end
 
 -- Carnet d'un bot (SPEC §4.4) : projets, leçons, conceptions et styles d'Archi. Un joueur de confiance peut lire,
 -- l'administratrice seule efface : « effacer L3 » (leçon), « P2 » (projet), « E1 » (envie),
--- « C1 » (conception).
+-- « S4 » (sujet de conversation), « C1 » (conception).
 function sous.carnet(nom, statut, args)
 	local qui, reste = args:match("^(%S+)%s*(.-)$")
 	local f = qui and amebots.trouver(qui)
@@ -365,6 +366,17 @@ function sous.carnet(nom, statut, args)
 	for _, l in ipairs(amebots.telesiege.registre(f.nom)) do t[#t + 1] = l end
 	for _, l in ipairs(amebots.voie.registre(f.nom)) do t[#t + 1] = l end
 	return true, #t > 0 and table.concat(t, "\n") or S("Carnet vide.")
+end
+
+-- Une page du journal du soir tout de suite (SPEC §4.7), sans attendre l'heure ; elle se lit dans unified_inventory.
+function sous.soir(_, _, args)
+	local liste = args ~= "" and cibles(args)
+	if not liste then return false, S("Usage : /amebots soir <bot|tous>") end
+	local t = {}
+	for _, f in ipairs(liste) do if amebots.soir.demander(f.nom) then t[#t + 1] = f.surnom end end
+	if #t == 0 then return false, S("Personne n'est là pour écrire.") end
+	return true, S("Page du soir demandée à : @1. À lire dans l'inventaire, bouton « Journaux du soir ».",
+		table.concat(t, ", "))
 end
 
 -- Commandes entre bots (SPEC §7.1), les plus récentes d'abord.
@@ -442,7 +454,7 @@ local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous
 	.. "repere <nom> <x,y,z> | repere retirer <nom> | repere liste | annuler <bot> <minutes> | "
 	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
 	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | liens [bot] | oublie <bot> | "
-	.. "carnet <bot> [effacer <numéro>] | commandes [bot] | charte [effacer <numéro>] | "
+	.. "carnet <bot> [effacer <numéro>] | soir <bot|tous> | commandes [bot] | charte [effacer <numéro>] | "
 	.. "ville [voir|suspendre|reprendre|abandonner|rouvrir <parcelle>] | validations | valider <id> | "
 	.. "refuser <id> [raison]")
 

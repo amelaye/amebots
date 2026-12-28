@@ -28,6 +28,19 @@ local function direction(bot, pos)
 	return vector.direction({ x = p.x, y = p.y + 1.5, z = p.z }, pos)
 end
 
+-- Avant toute pose : le lieu est à portée (sinon le refus est compté) et l'objet dans le sac. Renvoie la case du sac où
+-- il est, ou nil, raison.
+local function a_portee(bot, pos, objet)
+	local loin = hors_de_portee(bot, pos)
+	if loin then
+		amebots.disjoncteur.refus(bot, "leger", loin)
+		return nil, loin
+	end
+	local case = inventaire.case_de(bot, objet)
+	if not case then return nil, S("tu n'as pas de @1", objet) end
+	return case
+end
+
 -- Pose `objet` (pris dans l'inventaire du bot) en pos. param2 (facultatif) : orientation exacte d'un nœud orientable
 -- (escaliers, dalles, vitres d'un plan) — posé alors par core.item_place_node, qui appelle les mêmes callbacks que la
 -- pose d'un joueur ; une porte garde sa propre pose (deux nœuds, orientée d'après le regard du bot).
@@ -37,13 +50,8 @@ end
 -- Renvoie true | false, raison.
 function M.placer(bot, pos, objet, param2, attendu, sur)
 	pos = vector.round(pos)
-	local loin = hors_de_portee(bot, pos)
-	if loin then
-		amebots.disjoncteur.refus(bot, "leger", loin)
-		return false, loin
-	end
-	local case = inventaire.case_de(bot, objet)
-	if not case then return false, S("tu n'as pas de @1", objet) end
+	local case, raison = a_portee(bot, pos, objet)
+	if not case then return false, raison end
 	local ok, entree_ou_raison = amebots.garde.verifier(bot, "placer", pos, objet, attendu)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison
@@ -71,21 +79,18 @@ function M.placer(bot, pos, objet, param2, attendu, sur)
 end
 
 -- Pose un objet qui occupe plusieurs cases (positions, la première est celle de l'objet) ; est(nom) : ce qu'on doit
--- trouver dans chacune après la pose. Renvoie true | false, raison.
-function M.placer_groupe(bot, objet, param2, positions, est)
+-- trouver dans chacune après la pose. regard : l'objet pose lui-même ses deux cases (un lit), dans le sens où regarde
+-- celui qui le pose : son vrai on_place. Renvoie true | false, raison.
+function M.placer_groupe(bot, objet, param2, positions, est, regard)
 	local pos = positions[1]
-	local loin = hors_de_portee(bot, pos)
-	if loin then
-		amebots.disjoncteur.refus(bot, "leger", loin)
-		return false, loin
-	end
-	local case = inventaire.case_de(bot, objet)
-	if not case then return false, S("tu n'as pas de @1", objet) end
-	local entrees, raison = amebots.garde.verifier_groupe(bot, objet, positions)
-	if not entrees then return false, raison end
+	local case, raison = a_portee(bot, pos, objet)
+	if not case then return false, raison end
+	local entrees, refus = amebots.garde.verifier_groupe(bot, objet, positions)
+	if not entrees then return false, refus end
 	local inv, avant = inventaire.get(bot), inventaire.photo(bot)
-	local reste = core.item_place_node(inv:get_stack("main", case),
-		inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), case),
+	local poser = regard and core.registered_items[objet].on_place or core.item_place_node
+	local reste = poser(inv:get_stack("main", case), inventaire.faux_joueur(bot, position_du_bot(bot),
+		regard and core.facedir_to_dir(param2) or direction(bot, pos), case),
 		{ type = "node", under = pos, above = pos }, param2)
 	if reste then inv:set_stack("main", case, reste) end
 	local gagne, perdu = inventaire.pris(bot, avant)
@@ -106,13 +111,9 @@ end
 -- se raccorde au bout de bras ou à la roue en pos. depart : ce que le plan met en `sur` ({ nom, param2 }) ; si c'est
 -- autre chose, le mod écrirait ailleurs que prévu : refusé. Renvoie true | false, raison.
 function M.tendre(bot, c, objet)
-	local op, loin = c.sur and "placer" or "raccorder", hors_de_portee(bot, c.pos)
-	if loin then
-		amebots.disjoncteur.refus(bot, "leger", loin)
-		return false, loin
-	end
-	local case = inventaire.case_de(bot, objet)
-	if not case then return false, S("tu n'as pas de @1", objet) end
+	local op = c.sur and "placer" or "raccorder"
+	local case, raison = a_portee(bot, c.pos, objet)
+	if not case then return false, raison end
 	local la = core.get_node(c.sur or c.pos)
 	if c.sur then
 		if not amebots.annulation.pose_par(bot, c.sur) then return false, S("ce n'est pas à toi") end
@@ -149,13 +150,8 @@ end
 -- plan, jamais un nom venu du modèle. Renvoie true | false, raison.
 function M.poser_noeud(bot, pos, objet, noeud, param2)
 	pos = vector.round(pos)
-	local loin = hors_de_portee(bot, pos)
-	if loin then
-		amebots.disjoncteur.refus(bot, "leger", loin)
-		return false, loin
-	end
-	local case = inventaire.case_de(bot, objet)
-	if not case then return false, S("tu n'as pas de @1", objet) end
+	local case, raison = a_portee(bot, pos, objet)
+	if not case then return false, raison end
 	local ok, entree = amebots.garde.verifier(bot, "placer", pos, objet, noeud)
 	if not ok then return false, entree end
 	local inv, avant = inventaire.get(bot), inventaire.photo(bot)

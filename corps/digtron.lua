@@ -2,7 +2,7 @@
 -- (étapes « placer » : garde.lua, journal), puis avance CYCLE PAR CYCLE par le vrai Digtron
 -- (digtron.execute_dig_cycle, au nom du faux joueur) : jamais de contrôleur automatique. Chaque cycle est prédit
 -- (plans/digtron.lua), contrôlé en entier par garde.verifier_cycle, puis comparé à la prédiction par la sentinelle.
--- Avec corps/four.lua, SEUL module qui écrit dans l'inventaire d'un nœud (tests/test_statique.lua) : le stockage et le
+-- Avec corps/four.lua, SEUL module qui écrit dans l'inventaire d'un nœud (.tests/test_statique.lua) : le stockage et le
 -- combustible de cette machine, après garde.verifier(bot, "inventaire", pos).
 local mp = amebots.modpath
 local plan = dofile(mp .. "/plans/digtron.lua")
@@ -54,7 +54,7 @@ end
 function M.a_lui(bot, pos)
 	local m = M.machine(bot)
 	for _, p in ipairs(m and m.pieces or {}) do
-		if p.pos.x == pos.x and p.pos.y == pos.y and p.pos.z == pos.z then return lire(pos) == p.nom end
+		if vector.equals(p.pos, pos) then return lire(pos) == p.nom end
 	end
 	return false
 end
@@ -163,7 +163,7 @@ local CODES = {
 
 -- Étapes de corps/taches.lua --------------------
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = amebots.aides.maintenant
 
 local function autre_en_marche(bot)
 	if not en_marche or en_marche == bot then return false end

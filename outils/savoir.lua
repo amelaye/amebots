@@ -9,7 +9,8 @@ local savoir_mod = dofile(mp .. "/savoir.lua")
 local M = {}
 local FABRIQUER_MAX = 99 -- fabrications au plus par appel (chaque tour : une recette, quelques piles)
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
+local aides = amebots.aides
+local texte = aides.texte
 local function brut(s)
 	if core.strip_escapes then return core.strip_escapes(s) end
 	return (tostring(s):gsub("\27%([^)]*%)", ""):gsub("\27.", ""))
@@ -32,13 +33,7 @@ function M.savoir()
 end
 
 -- Ce que le bot porte : nom -> nombre.
-local function porte(bot)
-	local t = {}
-	for _, p in ipairs(amebots.actions.inventaire.get(bot):get_list("main")) do
-		if not p:is_empty() then t[p:get_name()] = (t[p:get_name()] or 0) + p:get_count() end
-	end
-	return t
-end
+local function porte(bot) return amebots.actions.inventaire.photo(bot) end
 
 -- Une fabrication à l'établi : la grille du plan passée au moteur, qui donne le résultat et les restes (seau vide…).
 -- Renvoie le nom fabriqué et le nombre, ou nil, raison.
@@ -81,6 +76,34 @@ local function fabriquer_une(bot, recette, plan, voulu)
 	if fourni then prov.noter_fourniture(bot, nom, sortie.item:get_count()) end
 	if commun then prov.noter_commun(bot, nom, sortie.item:get_count()) end
 	return nom, sortie.item:get_count()
+end
+
+-- Une fabrication à l'établi, avec ce qu'il porte. Renvoie vrai, ou faux et la raison (corps/etabli.lua).
+function M.a_l_etabli(bot, objet)
+	local s = M.savoir()
+	for _, r in ipairs(s.recettes(objet)) do
+		if (r.type == "normal" or r.type == "shapeless") and r.sortie[1] == objet then
+			local p = s.plan(r, porte(bot))
+			if #p.manque == 0 then
+				local nom, raison = fabriquer_une(bot, r, p, objet)
+				return nom ~= nil, raison
+			end
+		end
+	end
+	return false, "il te manque des ingrédients"
+end
+
+-- Ce qui manque à ce bot pour fabriquer cet objet à l'établi : { { objet ou groupe, nombre } … }, vide s'il a tout ;
+-- nil : pas de recette d'établi.
+function M.manque(bot, objet)
+	local s, mieux = M.savoir(), nil
+	for _, r in ipairs(s.recettes(objet)) do
+		if (r.type == "normal" or r.type == "shapeless") and r.sortie[1] == objet then
+			local p = s.plan(r, porte(bot))
+			if not mieux or #p.manque < #mieux then mieux = p.manque end
+		end
+	end
+	return mieux
 end
 
 M.liste = { "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire" }
@@ -186,7 +209,7 @@ M.defs = {
 
 -- Cuire : le four du bot (celui qu'il a posé, sinon un four de son sac posé à côté de sa place à la base), puis une
 -- étape « four » qui le charge, attend la vraie cuisson et reprend tout dans le sac.
-local function refus(r) return { ok = false, resume = r, duree = "instant" } end
+local refus = aides.refus
 
 local function place_du_four(bot)
 	local four = amebots.four

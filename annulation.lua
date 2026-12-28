@@ -1,5 +1,5 @@
 -- Journal d'annulation (docs/SPEC.md §10.4) et restauration. SEUL module autorisé à écrire directement dans le monde
--- (core.set_node) : pour remettre un bloc d'origine. Vérifié par tests/test_statique.lua.
+-- (core.set_node) : pour remettre un bloc d'origine. Vérifié par .tests/test_statique.lua.
 --
 -- Chaque modification d'un bot y est écrite AVANT l'effet (ancien nœud, param2, métadonnées), puis complétée après
 -- (nouveau nœud). Annuler remet l'ancien nœud SEULEMENT si le nœud actuel est encore celui que le bot a laissé :
@@ -128,7 +128,7 @@ function M.pose_par(bot, pos)
 	if not j then return nil end
 	for i = j.fin, j.debut, -1 do
 		local e = j[i]
-		if e and e.pos.x == pos.x and e.pos.y == pos.y and e.pos.z == pos.z and not e.annulee then
+		if e and vector.equals(e.pos, pos) and not e.annulee then
 			return e.nouveau ~= nil and encore(pos, e.nouveau) and e or nil
 		end
 	end

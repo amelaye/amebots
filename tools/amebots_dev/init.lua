@@ -213,7 +213,8 @@ local function point_de_vue(cible, large)
 	end
 end
 
--- « photo<TAB>sujet<TAB>cadrage » : sujet = surnom d'un bot, « A+B » (entre deux bots) ou « base ». Réponse dans
+-- « photo<TAB>sujet<TAB>cadrage » : sujet = surnom d'un bot, « A+B » (entre deux bots), « base », ou
+-- « journal:<surnom> » (sa page du soir). Réponse dans
 -- <monde>/amebots_photo.txt : « ok … » ou la raison.
 local function photo(sujet, cadrage)
 	local function repondre(s)
@@ -222,6 +223,23 @@ local function photo(sujet, cadrage)
 	end
 	local joueur = core.get_player_by_name(PHOTO)
 	if not joueur then return repondre("joueur photo absent") end
+	local lu = (sujet or ""):match("^journal:(.+)$")
+	if lu then -- la page « Journaux du soir » d'unified_inventory, comme l'administratrice la voit
+		local ui, rang = rawget(_G, "unified_inventory"), nil
+		for i, f in ipairs(amebots.fiches.liste) do if f == amebots.trouver(lu) then rang = i end end
+		if not ui or not rang then return repondre("pas de journal : " .. lu) end
+		table.insert(amebots.cfg.admins, PHOTO)
+		local function montrer()
+			core.show_formspec(PHOTO, "amebots_dev:page", ui.get_formspec(joueur, "amebots_soir"))
+		end
+		amebots.page_soir.clic(PHOTO, { ["amebots_soir_" .. rang] = "x" })
+		montrer()
+		return core.after(1.5, function() -- l'image est arrivée
+			montrer()
+			table.remove(amebots.cfg.admins)
+			repondre("ok " .. lu)
+		end)
+	end
 	local points = {}
 	for nom in (sujet or ""):gmatch("[^+]+") do
 		local f = amebots.trouver(nom)

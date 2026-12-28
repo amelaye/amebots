@@ -3,8 +3,13 @@
 -- événement de tâche passent avant : c'est leur priorité 4), dans le même plafond de requêtes simultanées. Prompt et
 -- réponse vont au journal de décisions, jamais dans debug.txt. Une pause, un arrêt, une quarantaine les annulent.
 local M = { attente = {} } -- [bot] = { sorte, systeme, utilisateur, schema, rappel, t, options }
--- Un regard (esprit/oeil.lua) attend à part, sous la clé « bot:regard » : il ne chasse pas une conception en attente.
-local function cle(bot, sorte) return sorte == "regard" and bot .. ":regard" or bot end
+-- Un regard (esprit/oeil.lua) et le journal du soir attendent à part (« bot:regard ») : ils ne chassent pas une
+-- conception en attente.
+local A_PART = { "regard", "soir" }
+local function cle(bot, sorte)
+	for _, s in ipairs(A_PART) do if sorte == s then return bot .. ":" .. s end end
+	return bot
+end
 
 local function retirer(k, raison)
 	local a = M.attente[k]
@@ -23,7 +28,7 @@ end
 
 function M.annuler(bot, raison)
 	retirer(bot, raison)
-	retirer(cle(bot, "regard"), raison)
+	for _, s in ipairs(A_PART) do retirer(cle(bot, s), raison) end
 end
 
 function M.en_attente(bot) return M.attente[bot] ~= nil end
@@ -50,8 +55,10 @@ end
 local PATIENCE = 600
 function M.pas(f, ollama, modele, terminee)
 	local cfg = amebots.cfg
-	if f.en_vol >= cfg.ollama_paralleles or ollama.au_repos() then return end
+	if f.en_vol >= cfg.ollama_paralleles then return end
 	local c = prochaine()
+	-- au lit, les récits se suivent sans repos : rien d'autre ne travaille, et le serveur redémarre bientôt
+	if ollama.au_repos() and not (c and c.a.sorte == "soir" and amebots.sommeil.dort(c.a.bot)) then return end
 	if not c or next(f.attente) and core.get_us_time() / 1e6 - c.a.t < PATIENCE then return end
 	local bot, a = c.a.bot, c.a
 	local m = a.options.modele or modele(bot)

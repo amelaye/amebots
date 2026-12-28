@@ -1,5 +1,5 @@
 -- Tables de pose du câble (_steel_rope, _steel_rope_place, _friction), lues dans le vrai chair_lift par le moteur le
--- 2026-12-23 : données de tests/test_telesieges.lua, jamais lues par le mod. L'itest (partie 9) utilise le vrai mod.
+-- 2026-12-23 : données de .tests/test_telesieges.lua, jamais lues par le mod. L'itest (partie 9) utilise le vrai mod.
 return {
 	["chair_lift:pole_arm_end_rope"] = { cable = { backward = { "left" }, backward_offset = { x = 0.5, y = 0, z = 0
 		}, forward = { "right" }, forward_offset = { x = -0.5, y = 0, z = 0 } }, frottement = 0.75, pose = { back = {

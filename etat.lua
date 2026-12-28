@@ -2,7 +2,8 @@
 -- Logique pure : l'état est une table ; M.sauver / M.restaurer passent par un stockage injecté (mod storage en jeu).
 local M = {}
 
--- Nouvel état vide : { urgence = nil | { par, qui }, bots = { [nom] = { present, pos, pause = nil | { par, qui } } } }
+-- Nouvel état vide : { urgence = nil | { par, qui }, bots = { [nom] = { present, renvoye, pos,
+-- pause = nil | { par, qui } } } } ; renvoye : l'administratrice l'a renvoyé, il ne revient que sur /amebots invoquer.
 function M.nouveau()
 	return { bots = {} }
 end

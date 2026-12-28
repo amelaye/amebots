@@ -20,8 +20,7 @@ local VIVANTE = { ferme = true, atelier = true, mine = true, couloir = true, tel
 local d
 local function donnees()
 	if not d then
-		local lu = amebots.stockage:get_string(CLE)
-		d = lu ~= "" and core.parse_json(lu) or {}
+		d = amebots.aides.lire(CLE) or {}
 		d.suivant, d.liste = d.suivant or 1, d.liste or {}
 		for _, v in ipairs(d.liste) do -- le moteur écrit une liste vide en null
 			v.materiaux = v.materiaux or {}
@@ -30,7 +29,7 @@ local function donnees()
 	end
 	return d
 end
-local function sauver() amebots.stockage:set_string(CLE, core.write_json(donnees())) end
+local function sauver() amebots.aides.ecrire(CLE, donnees()) end
 M.sauver = sauver
 
 local function surnom(bot) return (amebots.fiches.par_nom[bot] or { surnom = bot }).surnom end

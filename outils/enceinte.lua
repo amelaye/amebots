@@ -14,7 +14,7 @@ local FACADES = { "sud", "nord", "est", "ouest" }
 local outil, construction
 function M.init(o, c) outil, construction = o, c return M end
 
-local function refus(r) return { ok = false, resume = core.get_translated_string("fr", r or ""), duree = "instant" } end
+local refus = amebots.aides.refus
 
 -- Ce que des bots ont posé autour d'un lieu : { cases, x0.., y0 (le sol des machines), haut, dehors }, ou nil, raison.
 function M.relever(lieu)

@@ -20,7 +20,7 @@ function M.sauver(bot)
 		t[liste] = {}
 		for i, pile in ipairs(inv:get_list(liste)) do t[liste][i] = pile:to_string() end
 	end
-	amebots.stockage:set_string(cle(bot), core.write_json(t))
+	amebots.aides.ecrire(cle(bot), t)
 end
 
 function M.get(bot)
@@ -28,8 +28,7 @@ function M.get(bot)
 	if inv then return inv end
 	inv = core.create_detached_inventory("amebots_" .. bot, REFUS, bot)
 	for liste, taille in pairs(LISTES) do inv:set_size(liste, taille) end
-	local lu = amebots.stockage:get_string(cle(bot))
-	local t = lu ~= "" and core.parse_json(lu) or {}
+	local t = amebots.aides.lire(cle(bot)) or {}
 	for liste in pairs(LISTES) do
 		for i, s in ipairs(t[liste] or {}) do inv:set_stack(liste, i, ItemStack(s)) end
 	end
@@ -54,13 +53,12 @@ local registres = {}
 
 local function lire(registre)
 	if not registres[registre] then
-		local lu = amebots.stockage:get_string(registre)
-		registres[registre] = lu ~= "" and core.parse_json(lu) or {}
+		registres[registre] = amebots.aides.lire(registre) or {}
 	end
 	return registres[registre]
 end
 
-local function ecrire(registre) amebots.stockage:set_string(registre, core.write_json(lire(registre))) end
+local function ecrire(registre) amebots.aides.ecrire(registre, lire(registre)) end
 
 local function compter(registre, bot, objet, n)
 	local d = lire(registre)
@@ -108,11 +106,7 @@ end
 
 -- Ce que contient le sac : { [objet] = nombre } ; et ce qui a changé depuis une telle photo : gagné, perdu (ou nil).
 function M.photo(bot)
-	local t = {}
-	for _, pile in ipairs(M.get(bot):get_list("main")) do
-		if not pile:is_empty() then t[pile:get_name()] = (t[pile:get_name()] or 0) + pile:get_count() end
-	end
-	return t
+	return amebots.aides.compter(M.get(bot):get_list("main"))
 end
 function M.depuis_photo(bot, avant)
 	local apres, gagne, perdu = M.photo(bot), {}, {}

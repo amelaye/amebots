@@ -13,7 +13,6 @@ M.TRACES = { "rue_principale", "place_centrale", "grille", "rive" }
 M.TAILLES = { "petite", "moyenne", "grande" }
 M.CENTRES = { "fontaine", "kiosque", "tour", "jardin" }
 M.QUARTIERS_MAX, M.PARCELLES_MAX = 4, 40
-M.COTE_MIN = 48
 local VILLAGE = 88  -- en dessous, un village : les métiers n'y ont pas tous leur part
 M.CASE = 8          -- maille du relevé du sol (M.dessous)
 M.SOUS = 8          -- une galerie passe au moins à tant de blocs sous la ville

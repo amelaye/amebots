@@ -8,7 +8,6 @@ local M = {}
 -- Pas de 10 × 10 : un mineur ne vole pas, il ne peut pas poser des têtes à 10 blocs de haut.
 M.COTES = { tunnelier_3x3 = 3, tunnelier_5x5 = 5 }
 M.COTE_DUR = 10     -- règle du serveur : jamais plus de 10 × 10
-M.CYCLES_MAX = 32   -- cycles par appel
 M.MARGE_LIQUIDE = 2 -- ni lave ni eau à moins de 2 blocs de ce qui sera creusé
 M.CONTROLE = "digtron:controller"
 M.TETE = "digtron:digger"

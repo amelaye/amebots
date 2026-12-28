@@ -11,7 +11,7 @@ l'étendre, relire aussi `../chester/tests/harness.lua`,
 `../chester/tests/mock_core.lua`, `../chester/tests/integration/run.sh` et `../chester/.claude/skills/chester-testing/`.
 
 ## Quatre niveaux, jamais confondus
-1. **Simulés** (`tests/`, `make test`) : mock de l'API, faux Ollama piloté en Lua. Logique pure : garde-fous,
+1. **Simulés** (`.tests/test_*.lua`, hors de git et jamais poussés ; `make test`) : mock de l'API, faux Ollama piloté en Lua. Logique pure : garde-fous,
    validation des décisions, file, dialogue, mémoire, collaboration, plans, formes, ATC, prompt. Ne prouvent pas le
    moteur.
 2. **Intégration** (`tests/integration/`, `make itest`) : vrai serveur Luanti headless, monde jetable, mods réels

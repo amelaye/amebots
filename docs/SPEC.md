@@ -134,14 +134,29 @@ d'aller dans une zone jamais générée : `core.emerge_area` (asynchrone).
   leçon de son carnet (bilan, §4.4).
 
 ### 3.7 Présence
-- Les bots ne sont pas invoqués automatiquement en production (`amebots_invoques_au_demarrage` vide) : l'administratrice
-  les invoque (`/amebots invoquer`). En dev : tous.
+- **L'administratrice les invoque** : `/amebots invoquer <bot|tous>` (sa décision, 2026-12-28). Un bot invoqué reste, même
+  après un redémarrage, jusqu'à `/amebots renvoyer <bot|tous>` ; renvoyé, il ne revient que rappelé.
+- `amebots_invoques_au_demarrage` (vide par défaut ; « tous » sur le serveur de dev) en fait venir d'eux-mêmes, sauf ceux
+  qui ont été renvoyés.
 - `amebots_actif_sans_joueur` (défaut `true`, Q9 : décision de l'administratrice) : les bots **continuent de vivre et
   de travailler quand personne n'est connecté** (forceload, §3.6). Sans témoin humain, les soupapes automatiques
   (disjoncteur, sentinelle, soupape de charge) font foi, et les incidents attendent l'admin à sa connexion. Mettre
   `false` pour qu'ils se mettent en veille en l'absence de joueur.
 - Déplacements longs (> `amebots_distance_teleport`, défaut 300) entre repères connus : téléportation discrète, sans
   annonce (décision de confort, désactivable).
+
+### 3.9 L'installation (demande de l'administratrice, 2026-12-27)
+« La base doit être ouverte dès l'installation du mod, la première chose qu'ils doivent se faire sont les éléments basiques
+d'un joueur, je n'ai pas à intervenir. » (`corps/installation.lua`, `amebots_installation`, oui par défaut)
+- **La base** s'ouvre d'elle-même au premier démarrage : zone `base` de 32 × 32 autour des places des bots, tous invités, avec
+  les contrôles d'ouverture ordinaires (humains, spawn, territoire). Une seule fois : si l'administratrice la ferme, elle
+  reste fermée. Si un humain est trop près : une alerte, et les bots prennent leur poste sans base.
+- **Chacun s'équipe**, avant sa prise de poste et sans appel au modèle : pioche, hache et pelle en pierre, huit torches,
+  son four, son lit ; le premier fait aussi le coffre de l'entrepôt, un seul pour tous. Ce qu'il a déjà ne se refait pas.
+- **À l'établi, avec les vraies recettes** (`corps/etabli.lua`) : troncs, planches, bâtons, outil. La matière qu'il n'a pas
+  (tronc, pavé, charbon, laine) lui est donnée, comptée comme une fourniture : ni livrable, ni à donner. Inge reçoit son lit
+  tout fait (§4.7). Le modèle n'a pas accès à ce don.
+- Tout se pose par les garde-fous. Un ordre reçu passe avant ; ce qui n'a pas marché est retenté une demi-heure plus tard.
 
 ## 4. Un cerveau à deux étages
 
@@ -220,6 +235,7 @@ modèles) ne sont qu'un point de départ et un repli. Ce qui est génératif :
 | **Lignes** | le Chef | il invente ses lignes, ses gares et leurs noms, ses horaires (ATC générés puis validés par la grammaire) | territoire, grammaire ATC |
 | **Ville** | Archi (conception), tous (parcelles) | `concevoir_ville` : un appel long où le modèle écrit un **programme urbain** (nom, caractère, tracé, quartiers, parcelles avec fonction et style, place, gare, entrée de mine) ; le Corps le compile en plan de ville ; chaque bot y prend ensuite les parcelles de son métier (§7.5) | emprise ≤ `amebots_ville_cote_max`, une ville à la fois, parcelles ≤ 40, garde-fous inchangés ; sans validation dans le territoire (Q20) |
 | **Télésièges** | Treuil | il choisit ce qu'il relie (ville, mine, sommets) et nomme ses lignes ; le tracé est compilé à partir de stations modèles relues | territoire, couloir, garde-fous, boucle essayée à vide |
+| **Sujets de conversation** | tous | pendant la rêverie et le bilan, sans appel de plus : ce dont il aimerait parler à la pause (§6.7) | nettoyés, bornés, effaçables ; parole seule |
 | **Leçons apprises** | tous | « bilan » après un travail d'une minute au moins, ou raté, au plus un par `amebots_bilan` (1 800 s) : le modèle tire une leçon (« à -200 dans la mine est, beaucoup de lave ») ; carnet de 30 leçons par bot, injectées quand elles sont pertinentes, lisibles par l'admin (`/amebots carnet <bot>`) | bornées, effaçables |
 
 Ce qui **n'est pas** génératif, volontairement :
@@ -260,6 +276,36 @@ réfléchissait une à cinq minutes pour le recopier. **Le mod s'occupe de la ro
   restent pour les blessés), et l'un d'eux lance la conversation. Sinon il va bavarder. En pause, on **cancane** : sur un
   absent, d'après des faits (son travail, son humeur), jamais méchamment. Mêmes budgets de parole que les causeries (§6.7).
 - Sous le lag (§10.8), ni suite, ni trajet, ni bavardage.
+
+### 4.7 Le journal du soir (demande de l'administratrice, 2026-12-27)
+Chaque jour **réel**, à `amebots_soir_heure` (1 h du matin, heure du serveur, choix de l'administratrice : il redémarre à
+2 h), chaque bot présent écrit une page (`soir.lua`), datée de la veille. L'heure du jeu et `/time` n'y changent rien :
+- **les faits**, comptés par le mod : travaux réussis ou ratés, souvenirs et leçons depuis la page d'avant, humeur ;
+- **le récit**, par le modèle du bot, avec sa voix (`bots/generatif/soir.md`) : un appel par bot et par jour, après toute
+  décision ; s'il échoue, ou s'il se dit humain (§6.4), la page garde ses faits ;
+- **le portrait** : le bot là où il est à cette heure, avec ceux qui l'entourent, dans la lumière du couchant (`oeil.lua`,
+  sans modèle). Sous un toit ou dans une galerie, le plafond est ôté.
+
+Elle se lit dans **unified_inventory** (`page_soir.lua`), bouton « Journaux du soir » : un onglet par bot, un jour après
+l'autre. **Administratrice seule** : les autres, joueurs de confiance compris, n'ont ni bouton (pas même grisé), ni page ;
+l'image n'est envoyée qu'à elle. `/amebots soir <bot|tous>` écrit une page tout de suite. Serveur éteint à l'heure dite :
+la page s'écrit à son retour. Un récit coupé par le redémarrage est redemandé une heure après, trois essais en tout.
+
+**La nuit** (`corps/sommeil.lua`, administratrice : « ils écrivent leur journal et vont au lit jusqu'au reboot » ; « que tous
+aient un lit avant d'écrire leur journal, donc ils vont se le faire tout seuls ») : à l'heure dite, le bot laisse son travail.
+1. **Son lit** (`corps/lit.lua`), s'il n'en a pas : il rentre à la base (à pied ; ramené s'il n'y a pas de chemin), le
+   fabrique à l'établi avec la vraie recette, et le pose près de sa place : garde-fous, journal d'annulation et sentinelle
+   comme pour tout bloc. Il emploie ce qu'il porte ; ce qui manque (laine, planches) lui est donné, compté comme une
+   fourniture (ni livrable, ni à donner). **Inge** (`lit: offert` dans sa fiche) reçoit le sien tout fait et le pose. D'ordinaire, il l'a
+   depuis son installation (§3.9). Dix minutes au plus, puis il écrit.
+   C'est aussi un outil de tous, `faire_lit`, proposé tant que le bot n'a pas de lit : il peut s'y mettre de lui-même.
+2. **Sa page**, et son portrait.
+3. **Au lit** : le sien, sinon un lit libre à moins de douze blocs, sinon par terre.
+
+Endormi, plus de décision, ni causerie, ni chantier ; Ollama n'écrit que les récits, sans ses repos habituels. Un ordre de
+l'administratrice ou d'un joueur de confiance réveille le bot à qui il s'adresse, qui reste debout. Après le redémarrage,
+tous sont debout ; s'il n'a pas lieu, ils se lèvent seuls au bout de deux heures. Une page écrite en retard, au retour du
+serveur, ne recouche personne. Pages et images effacées après `amebots_soir_jours`.
 
 ## 5. Ollama
 
@@ -323,7 +369,7 @@ choix :
 | Archi | grand (7–8 B) | `ministral-3:8b` (Mistral AI) | 6,0 Go | conception générative (plans, styles, formes) ; français natif, accords au féminin |
 | Inge | grand (7–8 B) | `qwen2.5:7b` (Alibaba) | 4,7 Go | retenu à l'essai (J11) : sobre, cohérent ; remplace `granite3.3:8b`, 0 bon choix sur 3 |
 | le Chef | petit (3–4 B) | `qwen2.5:3b` (Alibaba) | 1,9 Go | retenu à l'essai (J11) faute de mieux : répond, mais choisit mal ses actions ; remplace `phi4-mini:3.8b` |
-| Pioche | petit (3–4 B) | `llama3.2:3b` (Meta) | 2,0 Go | le plus léger : phrases très courtes, souvent silencieux |
+| Pioche | petit (3–4 B) | `llama3.2:3b` (Meta) | 2,0 Go | gardé après essai (J11) : laconique comme sa fiche, 2 actions sensées sur 3 ; hésite quand il n'a rien à faire |
 | Galène | petit (3–4 B) | `gemma3:4b` (Google) | 3,3 Go | meilleur français des petits ; répond souvent à Inge et au Chef |
 | Sillon | petit (3–4 B) | `ministral-3:3b` (Mistral AI) | 3,0 Go | français naturel ; le plus en contact avec les joueurs débutants (dons) |
 | Treuil | petit (3–4 B) | `qwen3:4b-instruct-2507-q4_K_M` (Alibaba) | 2,5 Go | version sans réflexion ; le plus solide des petits en sorties structurées (tracé, boucle du câble) |
@@ -442,8 +488,11 @@ Les bots se parlent aussi **pour parler** : ils se posent des questions, se rép
   serveur qui peine.
 - **À qui et sur quoi** : choisis par `causerie.lua` (déterministe). Il parle de son besoin (blessé : à Sillon) ou de ce
   qu'il ressent, le plus fort des deux. Sinon il va vers celui qui ne va pas bien et lui demande pourquoi, ou change
-  d'interlocuteur, avec une préférence pour ses amis et ses rivaux (§7.8) ; et à tour de rôle : ce qu'il y a entre eux, le travail de l'autre, sa propre humeur, un souvenir, puis des sujets de fond (métier, projet à deux, jour de repos, la Reine à
-  demi-mot…). Les mots viennent du modèle.
+  d'interlocuteur, avec une préférence pour ses amis et ses rivaux (§7.8) ; et à tour de rôle : ce qu'il y a entre eux, le travail de l'autre, sa propre humeur, un souvenir, puis **ses idées à lui**. Les mots viennent du modèle.
+- **Ses idées** (administratrice, 2026-12-28) : ce dont il aimerait parler, inventé par le modèle, sans appel de plus :
+  deux ou trois sujets par rêverie, un par bilan (§4.4). Cinq au plus dans son carnet, chacun ne sert qu'une fois ;
+  l'administratrice les lit et les efface (`/amebots carnet`, « S4 »). Plus d'idée : huit sujets de fond écrits d'avance
+  (métier, projet à deux, jour de repos, la Reine à demi-mot…).
 - **Déroulement** : une question, puis au plus `amebots_max_echanges_entre_bots` répliques ; la dernière conclut sans
   question, et le fil se clôt (§6.3). Les budgets de parole s'appliquent ; une causerie coûte jusqu'à 5 appels.
 - **Parole seule** : le schéma ne permet que `attendre`, et toute action est ignorée ; un travail en cours n'est donc
@@ -722,6 +771,7 @@ de… » écrit par un autre joueur ne vaut rien). Comparaison exacte des noms (
 | `carnet <bot> [effacer <L3\|P1\|C2>]` | projets, leçons apprises, conceptions et styles (Archi) ; effacer une leçon (L), un projet (P) ou une conception (C) | admin (lecture : confiance aussi) |
 | `ville [voir\|suspendre\|reprendre\|abandonner\|rouvrir <parcelle>]` | plan de ville, avancement par parcelle et par bot ; suspendre gèle les prises de parcelles ; abandonner fige la ville sans rien démolir (§7.5) | admin (voir : confiance aussi) |
 | `oublie <bot>` | efface les souvenirs | admin |
+| `soir <bot\|tous>` | une page du journal du soir tout de suite (§4.7) | admin |
 | `privs sync <bot>` | réapplique les privilèges de la fiche | admin |
 
 **Commande courte `/stop <bot|tous>`** (Q13, demande de l'administratrice) : arrête **immédiatement** un bot
@@ -1131,7 +1181,7 @@ par téléportation, se promène **à pied** dans le cercle, regarde et parle.
 | Réglage | Défaut | Rôle |
 |---|---|---|
 | `amebots_actif` | true | interrupteur général |
-| `amebots_invoques_au_demarrage` | (vide) | bots invoqués au démarrage (dev : tous) |
+| `amebots_invoques_au_demarrage` | (vide) | bots qui arrivent d'eux-mêmes au démarrage, sauf ceux qui ont été renvoyés (dev : tous ; §3.7) |
 | `amebots_actif_sans_joueur` | true | les bots travaillent aussi quand aucun humain n'est connecté (Q9) |
 | `amebots_admins` | `amelaye` | autorité absolue (en plus du privilège `server`) |
 | `amebots_joueurs_confiance` | `Luffy0805,tanavit,turrican,Eolink` | joueurs auxquels les bots obéissent (§9.1), casse exacte |
@@ -1183,6 +1233,9 @@ par téléportation, se promène **à pied** dans le cercle, regarde et parle.
 | `amebots_troupeau_espece_max` / `amebots_troupeau_max` | 8 / 24 | bêtes de Sillon par espèce / en tout |
 | `amebots_reverie` | 1200 | secondes entre deux rêveries d'un bot sans projet (§4.4) ; 0 : jamais |
 | `amebots_bilan` | 1800 | secondes entre deux bilans d'un bot (§4.4) ; 0 : jamais |
+| `amebots_installation` | oui | base ouverte et bots équipés d'office (§3.9) |
+| `amebots_soir_heure` | 1 | heure réelle du journal du soir (0 à 23 ; avant midi, il raconte la veille), §4.7 ; -1 : jamais |
+| `amebots_soir_jours` | 14 | jours où ses pages et ses images sont gardées |
 | `amebots_vue`, `amebots_vue_heure`, `amebots_oeil` | oui, voir `settingtypes.txt` | la vue des bots, regards par heure et par bot, modèle qui regarde (§4.5) |
 | `amebots_enceintes` | oui | Inge commande d'office les murs de chaque usine à Archi |
 | `amebots_charte` | oui | Archi, cheffe de chantier (§7.10) |

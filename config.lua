@@ -7,8 +7,8 @@ M.TERRITOIRE_PRODUCTION = "-5637,6228,-4596,7389"
 -- "a, b,c" -> { "a", "b", "c" } (casse gardée : les noms de joueurs se comparent exactement, docs/SPEC.md §9.1)
 function M.liste(s)
 	local t = {}
-	for item in (s or ""):gmatch("[^,]+") do
-		item = item:match("^%s*(.-)%s*$")
+	for _, item in ipairs((s or ""):split(",")) do
+		item = item:trim()
 		if item ~= "" then t[#t + 1] = item end
 	end
 	return t
@@ -57,7 +57,7 @@ function M.voyages(s, erreurs)
 end
 
 function M.nom_de_modele(s)
-	s = (s or ""):match("^%s*(.-)%s*$")
+	s = (s or ""):trim()
 	if s == "" then return "" end
 	if #s <= 100 and s:match("^[%w][%w%._:/%-]*$") then return s end
 	return nil
@@ -102,6 +102,12 @@ end
 local function intervalle(s, defaut)
 	local n = math.floor(tonumber(s) or defaut)
 	return n <= 0 and 0 or borne(n, 60, 604800)
+end
+
+-- Heure du journal du soir : −1 = jamais ; avant midi, il raconte la veille (soir.lua).
+local function heure_du_soir(s)
+	local n = math.floor(tonumber(s) or 1)
+	return n < 0 and -1 or borne(n, 0, 23)
 end
 
 local function booleen(s, defaut)
@@ -203,6 +209,9 @@ function M.lire(get)
 		repas = borne(tonumber(get("amebots_repas")) or 2400, 0, 86400),
 		reverie = intervalle(get("amebots_reverie"), 1200),
 		bilan = intervalle(get("amebots_bilan"), 1800),
+		installation = booleen(get("amebots_installation"), true),
+		soir_heure = heure_du_soir(get("amebots_soir_heure")),
+		soir_jours = math.floor(borne(tonumber(get("amebots_soir_jours")) or 14, 1, 90)),
 		arbres_jour = math.floor(borne(tonumber(get("amebots_arbres_jour")) or 12, 0, 200)),
 		dons_actifs = booleen(get("amebots_dons_actifs"), true),
 		max_echanges_entre_bots = borne(tonumber(get("amebots_max_echanges_entre_bots")) or 4, 0, 20),

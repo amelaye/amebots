@@ -14,6 +14,7 @@ temperament: joie 1.2, colere 0.7, ennui 1.3
 debrouillardise: 5
 liens: Archi amitie 55, Galène amitie 30
 generosite: moderee
+lit: offert
 couleur: "#3DA5E8"
 peau: amebots_inge.png
 repli: "Petit court-circuit dans mes idées, je reviens vers toi !"

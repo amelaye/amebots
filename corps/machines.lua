@@ -20,8 +20,8 @@ local SANS_COURANT = 15 -- secondes sans courant avant d'abandonner
 local MARGE = 30        -- secondes de plus que prévu avant d'abandonner
 
 local function cle(p) return p.x .. "," .. p.y .. "," .. p.z end
-local function maintenant() return core.get_us_time() / 1e6 end
-local function texte(s) return core.get_translated_string("fr", s or "") end
+local aides = amebots.aides
+local maintenant, texte = aides.maintenant, aides.texte
 
 -- Registre -----------------------------------------------------------------------------------------------------------
 local stockage, registre
@@ -336,9 +336,7 @@ end
 function M.contenu(pos)
 	local t = {}
 	for nom, liste in pairs(core.get_meta(pos):get_inventory():get_lists()) do
-		for _, p in ipairs(a_reprendre(pos, nom) and liste or {}) do
-			if not p:is_empty() then t[p:get_name()] = (t[p:get_name()] or 0) + p:get_count() end
-		end
+		if a_reprendre(pos, nom) then aides.compter(liste, t) end
 	end
 	return t
 end

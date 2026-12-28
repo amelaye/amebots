@@ -36,6 +36,7 @@ local aeroport = dofile(mp .. "/outils/aeroport.lua").init(construction, concept
 local voyages = dofile(mp .. "/outils/voyage.lua").init(conception)
 local cheffe = dofile(mp .. "/outils/cheffe.lua").init(conception)
 local ville = dofile(mp .. "/outils/ville.lua").init(construction, conception, routes, { ferme = ferme, mine = mine })
+local lit = dofile(mp .. "/outils/lit.lua")
 local equipements = dofile(mp .. "/outils/equipements.lua").init(ateliers, routes, telesieges)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
@@ -46,6 +47,7 @@ local M = { enceinte = enceinte, aeroport = aeroport, terrassement = terrassemen
 	construction = construction, conception = conception, ville = ville, bois = bois, ateliers = ateliers,
 	telesieges = telesieges, rail = rail, equipements = equipements }
 vie.init(M)
+M.savoir, M.communs = savoir, communs -- s'équiper, hors d'une décision (corps/etabli.lua, corps/installation.lua)
 local f = file_mod.nouvelle()
 M.file = f
 local bots = {} -- [nom] = { prochaine, generation, occupe, dernier_refus, en_poste, recents = { … }, … }
@@ -98,8 +100,8 @@ function M.fin_de_pause(nom, fait)
 		suite and " (" .. suite:gsub("%.$", "") .. ")" or "")
 end
 
-local function maintenant() return core.get_us_time() / 1e6 end
-local function texte(s) return core.get_translated_string("fr", s or "") end
+local aides = amebots.aides
+local maintenant, texte = aides.maintenant, aides.texte
 
 local function b(nom)
 	if not bots[nom] then
@@ -127,10 +129,10 @@ function M.outils(fiche)
 	for _, o in ipairs(fiche.outils) do voulus[o] = true end
 	local t = { liste = {}, defs = {} }
 	-- outils communs (« communs » dans la fiche : tous)
-	for _, famille in ipairs({ communs, savoir, collab, bois, terrassement, ville }) do
+	for _, famille in ipairs({ communs, savoir, collab, bois, terrassement, ville, lit }) do
 		if famille == savoir then savoir.preparer_defs() end
 		for _, nom in ipairs(famille.liste) do
-			if (voulus.communs or voulus[nom]) and (not famille.disponible or famille.disponible()) then
+			if (voulus.communs or voulus[nom]) and (not famille.disponible or famille.disponible(fiche.nom)) then
 				t.liste[#t.liste + 1] = nom
 				t.defs[nom] = famille.defs[nom]
 			end
@@ -168,6 +170,11 @@ end
 function M.declencher(nom, priorite, evenement, meta)
 	if not pense(nom) or not amebots.presence.entite.objet(nom) then return false end
 	if not (meta and meta.parole_seule) and not amebots.etat.actif(amebots.e, nom) then return false end
+	if priorite > 1 and amebots.installation.attend(nom) then return false end -- il s'installe d'abord
+	if amebots.sommeil.dort(nom) then
+		if priorite > 1 then return false end -- les autres bots le laissent dormir
+		amebots.sommeil.reveiller(nom, true)
+	end
 	file_mod.ajouter(f, nom, priorite, evenement, maintenant(), meta)
 	return true
 end
@@ -198,6 +205,7 @@ local function en_veille() return not amebots.cfg.actif_sans_joueur and #core.ge
 local function disponible(nom)
 	local a = f.attente[nom]
 	return amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom) ~= nil and not en_veille()
+		and not amebots.sommeil.dort(nom)
 		and not (a and not (a.meta and a.meta.causerie)) and not b(nom).reflechit
 		and not amebots.voyage.visite(nom) and not amebots.telesiege.assis(nom)
 end
@@ -207,6 +215,13 @@ pause.init(M, function(nom)
 	return disponible(nom) and not b(nom).occupe and not b(nom).pause and not amebots.taches.en_cours[nom]
 		and not amebots.deplacement.en_cours[nom]
 end)
+
+-- Rien en cours, ni décision qui l'attend (corps/installation.lua).
+function M.libre(nom)
+	return not b(nom).occupe and not f.attente[nom] and not b(nom).reflechit and not amebots.taches.en_cours[nom]
+		and not amebots.deplacement.en_cours[nom] and not amebots.sommeil.dort(nom) and not amebots.voyage.visite(nom)
+		and not amebots.telesiege.assis(nom)
+end
 
 -- La Reine passe avant : une consigne en vigueur, et le modèle, qui la lit, décide de tout.
 local function routine_permise(nom)
@@ -466,6 +481,7 @@ function M.executer(nom, d, entree, meta)
 		if ok and not SANS_EFFET[outil] then amebots.carnet.travail_fait(nom) end
 		if not SANS_EFFET[outil] then
 			vie.fin_de_tache(nom, outil, ok, prompt.couper(texte(tostring(raison or "")), 300), maintenant() - debut)
+			amebots.soir.travail(nom, outil, ok, texte(tostring(raison or "")))
 		end
 		if not ok then
 			amebots.humeur.evenement(nom, "travail_rate", outil)
@@ -668,14 +684,14 @@ function M.causer(seuil, o) -- o (facultatif) : une pause (causerie.lua, M.lance
 	for _, fi in ipairs(amebots.fiches.liste) do
 		local nom = fi.nom
 		if pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
-				and not f.attente[nom] then
+				and not f.attente[nom] and not amebots.sommeil.dort(nom) then
 			local souvenirs = memoire.liste(nom)
 			candidats[#candidats + 1] = { nom = nom, surnom = fi.surnom, libre = amebots.dialogue.peut_initier(nom),
 				peine = amebots.humeur.peine(nom), humeur = amebots.humeur.phrase(nom), travail = b(nom).travail,
 				force = amebots.humeur.force(nom), besoin = besoin(nom),
 				lien = function(autre) return amebots.relations.sujet_avec(nom, autre) end,
 				confidence = function(autre) return amebots.relations.a_confier(nom, autre) end,
-				souvenir = #souvenirs > 0 and souvenirs[#souvenirs].texte or nil }
+				sujets = amebots.carnet.sujets(nom), souvenir = #souvenirs > 0 and souvenirs[#souvenirs].texte or nil }
 		end
 	end
 	for _, x in ipairs(candidats) do -- un ami présent à qui se confier ?
@@ -689,6 +705,7 @@ function M.causer(seuil, o) -- o (facultatif) : une pause (causerie.lua, M.lance
 		local autres = c.sur and { c.a } or amebots.approche.entourage(c.de, c.a)
 		if amebots.approche.vers(c.de, autres, c.a) == "de loin" and #autres > 1 then amebots.approche.vers(c.de, { c.a }) end
 		if c.sur then amebots.relations.confie(c.de, c.sur) end
+		amebots.carnet.sujet_dit(c.de, c.idee)
 		for _, x in ipairs(candidats) do
 			if x.nom == c.de and x.besoin and x.besoin.envie then amebots.carnet.envie_dite(x.nom, x.besoin.envie) end
 		end
@@ -715,6 +732,10 @@ function M.pas()
 			local la = pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
 			if not la then
 				e.en_poste, e.pause = nil, nil -- absent, en pause, en quarantaine : il reprendra son poste en revenant
+			elseif amebots.sommeil.dort(nom) then
+				e.prochaine = t + 60 -- levé, il aura une minute pour se réveiller
+			elseif not e.en_poste and amebots.installation.attend(nom) then -- luacheck: ignore
+				-- il s'installe (corps/installation.lua) : sa prise de poste vient après
 			elseif not e.en_poste then
 				-- priorité 3 (événement de tâche) : au démarrage, sept premiers appels lents se suivent, et une demande
 				-- de priorité 4 serait abandonnée après 2 minutes dans la file
@@ -764,7 +785,8 @@ function M.pas()
 	if not lag and not veille then
 		for _, fiche in ipairs(amebots.fiches.liste) do -- rêverie et bilan (J8)
 			local nom, e = fiche.nom, b(fiche.nom)
-			if e.en_poste and not f.attente[nom] and amebots.etat.actif(amebots.e, nom) then
+			if e.en_poste and not f.attente[nom] and amebots.etat.actif(amebots.e, nom)
+					and not amebots.sommeil.dort(nom) then
 				bois.reprendre(nom)
 				vie.pas(nom, not e.occupe, function()
 					return etat_texte(nom) .. (peut_fonder(nom) and "\n" .. M.REVE_DE_VILLE or "")

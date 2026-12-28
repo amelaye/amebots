@@ -28,7 +28,7 @@ local PENTE_MAX = 4            -- écart de hauteur du terrain sous le bâtiment
 local RUE = { [0] = { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } } -- facedir -> (x, z) : d'où une porte se pose
 local VOLUME_TERRASSEMENT = 1024 -- blocs creusés et remblayés par terrassement, au plus (docs/OUTILS.md §5)
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
+local texte = amebots.aides.texte
 
 local function def_noeud(nom) return core.registered_nodes[nom] end
 
@@ -143,13 +143,12 @@ end
 
 -- Chantiers ----------------------------------------------------------------------------------------------------------
 local function lire_chantiers()
-	local lu = amebots.stockage:get_string("chantiers")
-	local d = lu ~= "" and core.parse_json(lu) or {}
+	local d = amebots.aides.lire("chantiers") or {}
 	d.suivant, d.liste = d.suivant or 1, d.liste or {}
 	return d
 end
 
-local function ecrire_chantiers(d) amebots.stockage:set_string("chantiers", core.write_json(d)) end
+local function ecrire_chantiers(d) amebots.aides.ecrire("chantiers", d) end
 
 function M.chantier(id) return lire_chantiers().liste[tostring(id)] end
 

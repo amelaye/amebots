@@ -15,17 +15,12 @@ local M = {}
 -- présents ; grand : 3 150), et à 3 560 pour les grands le 2026-12-24 (routes, aéroport, cheffe de chantier : le test
 -- ne comptait pas tous les outils d'Archi, les derniers étaient coupés), à 3 100 et 3 700 au J10b (la ville) ; c'est
 -- du préfixe, gardé en cache par Ollama d'un appel à l'autre. etat : 1 200 depuis le J10b (la ligne de la ville).
-local BUDGET = { persona = 1400, outils = 3100, outils_grand = 3700, metier = 1600, etat = 1200, consignes = 2200,
+local BUDGET = { persona = 1400, outils = 3150, outils_grand = 3750, metier = 1600, etat = 1200, consignes = 2200,
 	souvenirs = 900, lecons = 480, commandes = 900, projets = 600, envies = 500, conversation = 1500,
 	evenement = 400, resultat = 1100 }
 M.BUDGET = BUDGET
 
-local function couper(s, max)
-	if #s <= max then return s end
-	local i = max
-	while i > 0 and s:byte(i + 1) and s:byte(i + 1) >= 0x80 and s:byte(i + 1) < 0xC0 do i = i - 1 end
-	return s:sub(1, i)
-end
+local couper = dofile(amebots.modpath .. "/esprit/decision.lua").couper
 M.couper = couper
 
 -- Blocs présents seulement (un bloc absent vaut nil : pas de trou dans la liste passée à table.concat).
@@ -42,7 +37,7 @@ end
 function M.analyser_competence(texte)
 	local entete, corps = texte:match("^%-%-%-\n(.-)\n%-%-%-\n(.*)$")
 	if not entete then return nil end
-	local c = { corps = corps:match("^%s*(.-)%s*$") }
+	local c = { corps = corps:trim() }
 	for ligne in entete:gmatch("[^\n]+") do
 		local cle, v = ligne:match("^([%w_]+):%s*(.*)$")
 		if cle == "pour" or cle == "mots" then

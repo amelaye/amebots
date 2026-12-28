@@ -10,7 +10,7 @@ local S = core.get_translator("amebots")
 local ACTIVATION = "goops_rings:activation_ring"
 local vols = {} -- [bot] = { fin, pret } (secondes)
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = amebots.aides.maintenant
 local function etat(bot) return amebots.etat.bot(amebots.e, bot) end
 
 function M.portes(bot) return etat(bot).porte or {} end

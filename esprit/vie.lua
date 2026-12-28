@@ -1,7 +1,7 @@
 -- Vie propre (docs/SPEC.md §4.4, jalon J8) : la rêverie (un bot sans projet s'en invente 1 à 3) et le bilan (il tire
 -- une leçon d'un travail long, ou raté). Deux appels génératifs (esprit/generatif.lua) : ils passent après toute
 -- décision, un à la fois, espacés (amebots_reverie, amebots_bilan ; 0 : jamais). Le modèle invente, le Lua valide et
--- borne ; projets et leçons vont au carnet (carnet.lua). Rien ici ne touche au monde.
+-- borne ; projets et leçons vont au carnet (carnet.lua). Et la page du soir (soir.lua). Rien ici ne touche au monde.
 local M = {}
 
 local BILAN_TRAVAIL = 60  -- secondes : un travail plus court et réussi n'apprend rien
@@ -19,8 +19,10 @@ local DEFS_REVERIE = {
 	envies = { type = "objets", max = 2, element = { objet = { type = "string", max = 80, requis = true },
 		quantite = { type = "number", min = 1, max = 99 }, raison = { type = "string", max = 100 } } },
 	annonce = { type = "string", max = 240 },
+	sujets = { type = "textes", max = 3, long = 120 },
 }
-local DEFS_BILAN = { lecon = { type = "string", max = 160, requis = true } }
+local DEFS_BILAN = { lecon = { type = "string", max = 160, requis = true }, sujet = { type = "string", max = 120 } }
+local DEFS_SOIR = { titre = { type = "string", max = 60 }, texte = { type = "string", max = 900, requis = true } }
 
 local function lire_prompt(nom)
 	local f = io.open(amebots.modpath .. "/bots/generatif/" .. nom .. ".md")
@@ -29,7 +31,7 @@ local function lire_prompt(nom)
 	f:close()
 	return (t:gsub("^%-%-%-.-\n%-%-%-\n", ""))
 end
-local PROMPTS = { reverie = lire_prompt("reverie"), bilan = lire_prompt("bilan") }
+local PROMPTS = { reverie = lire_prompt("reverie"), bilan = lire_prompt("bilan"), soir = lire_prompt("soir") }
 
 local esprit -- M.init
 local a_tirer = {} -- [bot] = { outil, ok, raison, duree } : le dernier travail qui mérite un bilan
@@ -90,6 +92,7 @@ function M.rever(nom, etat, lieux, outils)
 				amebots.carnet.ecrire(nom, cn)
 				return noter(nom, entree, "rêverie sans suite : " .. tostring(err))
 			end
+			for _, s in ipairs(r.sujets or {}) do amebots.carnet.penser_a(nom, s) end
 			local noms, premier = {}, nil
 			for _, p in ipairs(r.projets) do
 				local avec = p.avec and amebots.trouver(p.avec)
@@ -141,9 +144,29 @@ local function tirer(nom, etat)
 			local r, err
 			if ok then r, err = lire(DEFS_BILAN, contenu) else err = contenu end
 			if not r then return noter(nom, entree, "bilan sans suite : " .. tostring(err)) end
+			amebots.carnet.penser_a(nom, r.sujet or "")
 			local id = amebots.carnet.retenir(nom, r.lecon)
 			noter(nom, entree, id and ("leçon L%d"):format(id) or "rien à retenir")
 		end)
+end
+
+-- Journal du soir (soir.lua, SPEC §4.7) ----------------------------------------------------------------------------
+-- rappel({ titre, texte }), ou rappel(nil) : la page garde alors ses seuls faits. Jamais « je suis humain » (§6.4).
+function M.raconter(nom, faits, rappel)
+	local usr = joindre({ { "Ta journée", faits }, { "Tes projets en cours", table.concat(amebots.carnet.lignes(nom),
+		"\n") } }) .. "\n\nRéponds par l'objet JSON seul."
+	esprit.generatif.demander(nom, "soir", systeme(nom, "soir"), usr, esprit.decision.schema_de(DEFS_SOIR),
+		function(ok, contenu, entree)
+			local r, err
+			if ok then r, err = lire(DEFS_SOIR, contenu) else err = contenu end
+			if r then
+				r = { titre = amebots.carnet.propre(r.titre, 60), texte = amebots.carnet.propre(r.texte, 900) }
+				if r.texte == "" then r, err = nil, "page vide"
+				elseif amebots.dialogue.pretend_humain(r.titre .. " . " .. r.texte) then r, err = nil, "se dit humain" end
+			end
+			noter(nom, entree, r and "journal du soir écrit" or "journal du soir sans récit : " .. tostring(err))
+			rappel(r)
+		end, { num_predict = 450 })
 end
 
 -- Chaque seconde, pour un bot actif dont aucune décision n'attend (esprit.pas). libre : il n'a pas de tâche en cours.

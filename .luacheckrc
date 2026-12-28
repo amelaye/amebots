@@ -20,8 +20,9 @@ read_globals = {
 
 -- la veille des trains tient les registres d'advtrains, comme le fait son propre code (corps/voie.lua)
 files["corps/voie.lua"] = { globals = { "advtrains", "atlatc" } }
-files["tests/"] = { globals = { "core", "minetest", "vector", "dump", "ItemStack", "os", "amebots", "fakelib",
+files["tests/"] = { globals = { "core", "minetest", "vector", "dump", "ItemStack", "os", "string", "table", "amebots", "fakelib",
 	"areas", "player_api", "default", "advtrains" } }
+files[".tests/"] = files["tests/"]
 files["tools/amebots_dev/"] = { globals = { "core", "minetest" } }
 files["tests/integration/amebots_itest/"] = { globals = { "core", "minetest", "advtrains" } }
 exclude_files = { ".deps/", ".run/", "tests/_tmp/", "dist/" }

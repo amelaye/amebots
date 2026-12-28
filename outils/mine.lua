@@ -11,13 +11,10 @@ local M = {}
 local S = core.get_translator("amebots")
 local FILON_MAX = 64 -- blocs de minerai suivis au plus
 
-local function texte(s) return core.get_translated_string("fr", s or "") end
-local function nom_de(n) return amebots.savoir and amebots.savoir().nom(n) or n end
+local aides = amebots.aides
+local texte, nom_de = aides.texte, aides.nom_de
 
-local function pieds(bot)
-	local o = amebots.presence.entite.objet(bot)
-	return o and amebots.presence.entite.noeud(o:get_pos())
-end
+local pieds = aides.pieds
 
 -- La zone de mine du bot qui contient pos (la sienne, ou une où il est invité), ou nil ; triées par numéro.
 local function mine_de(bot, pos)
@@ -44,10 +41,9 @@ end
 -- Chemin de la mine (pour remonter) : entrée et marches, en mod storage.
 local function cle(bot) return "mine:" .. bot end
 local function lire_chemin(bot)
-	local lu = amebots.stockage:get_string(cle(bot))
-	return lu ~= "" and core.parse_json(lu) or nil
+	return amebots.aides.lire(cle(bot))
 end
-local function ecrire_chemin(bot, c) amebots.stockage:set_string(cle(bot), core.write_json(c)) end
+local function ecrire_chemin(bot, c) amebots.aides.ecrire(cle(bot), c) end
 
 -- Lance une tâche de mine ; à la fin, le compte rendu (blocs, étapes sautées, torches qui manquaient).
 local function lancer(bot, nom, etapes, fini, debut)
@@ -61,7 +57,7 @@ local function lancer(bot, nom, etapes, fini, debut)
 	return { ok = true, resume = debut, duree = "tache" }
 end
 
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
+local refus = aides.refus
 
 -- Minerais du générateur (ce que core.registered_ores fait apparaître) : un nœud de minerai se reconnaît ainsi.
 local function minerais()

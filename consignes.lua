@@ -7,13 +7,12 @@ local S = core.get_translator("amebots")
 local MAX, LONGUEUR = 10, 200
 
 local function lire()
-	local s = amebots.stockage:get_string("consignes")
-	local d = s ~= "" and core.parse_json(s) or {}
+	local d = amebots.aides.lire("consignes") or {}
 	d.suivant, d.liste = d.suivant or 1, d.liste or {}
 	return d
 end
 
-local function ecrire(d) amebots.stockage:set_string("consignes", core.write_json(d)) end
+local function ecrire(d) amebots.aides.ecrire("consignes", d) end
 
 -- cible : nom d'un bot, ou "tous". Renvoie l'identifiant, ou nil, raison.
 function M.ajouter(cible, texte, par)

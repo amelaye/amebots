@@ -31,7 +31,6 @@ function M.frein()
 	return arrete and 0 or M.part(lisse, bornes())
 end
 function M.calme() return M.frein() >= 1 end
-function M.pas_moyen() return lisse end
 
 -- Blocs par seconde pour tous les bots ensemble, en ce moment.
 function M.debit()

@@ -52,7 +52,9 @@ core.register_globalstep(function(dtime)
 	amebots.presence.entretenir()
 	amebots.voyage.veiller()
 	amebots.sentinelle.nettoyer()
+	amebots.installation.pas() -- à l'arrivée : la base, puis de quoi vivre, avant toute décision
 	amebots.esprit.pas()
+	amebots.soir.pas() -- le soir venu, la page de chacun
 	if depuis_sauvegarde >= 60 then
 		depuis_sauvegarde = 0
 		amebots.sauver()

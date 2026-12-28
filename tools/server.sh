@@ -121,6 +121,10 @@ amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
 amebots_causerie = ${AMEBOTS_CAUSERIE:-900}
 amebots_reverie = ${AMEBOTS_REVERIE:-1200}
 amebots_bilan = ${AMEBOTS_BILAN:-1800}
+# journal du soir : à la demande (/amebots soir), quelle que soit l'heure du poste ; AMEBOTS_SOIR=1 comme en jeu
+amebots_soir_heure = ${AMEBOTS_SOIR:--1}
+# base et équipement d'office (SPEC §3.9) : AMEBOTS_INSTALLATION=true comme en jeu
+amebots_installation = ${AMEBOTS_INSTALLATION:-false}
 amebots_max_appels_minute = ${AMEBOTS_APPELS_MINUTE:-3}
 # secondes par stade de culture (farming redo : 200) ; 32 blocs gardés chargés, comme conseillé en production
 farming_stage_length = ${AMEBOTS_STADE:-200}

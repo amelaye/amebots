@@ -96,6 +96,8 @@ local function coiffe(fiche)
 	return coiffes[fiche.nom] or nil
 end
 
+M.coiffe = coiffe
+
 local function animation(nom)
 	local modele = player_api.registered_models[MODELE]
 	return modele and modele.animations[nom], modele and modele.animation_speed or 30

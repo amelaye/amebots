@@ -17,9 +17,8 @@ local MARGE = 2        -- autour des zones déjà ouvertes
 local construction, conception, routes, metiers
 function M.init(c, o, r, m) construction, conception, routes, metiers = c, o, r, m return M end
 
-local function texte(s) return core.get_translated_string("fr", tostring(s or "")) end
-local function refus(r) return { ok = false, resume = texte(r), duree = "instant" } end
-local function fait(r) return { ok = true, resume = texte(r), duree = "instant" } end
+local aides = amebots.aides
+local texte, refus, fait = aides.texte, aides.refus, aides.fait
 
 local function lire_prompt()
 	local f = io.open(mp .. "/bots/generatif/ville.md")

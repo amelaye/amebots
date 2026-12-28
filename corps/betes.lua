@@ -16,7 +16,7 @@ local TRAINE = 3          -- pas de retard d'une bête menée derrière le bot
 local SEAUX = { "bucket:bucket_empty", "wooden_bucket:bucket_wood_empty", "bucket_wooden:bucket_empty" }
 M.CISEAUX = "mobs:shears"
 
-local function maintenant() return core.get_us_time() / 1e6 end
+local maintenant = amebots.aides.maintenant
 local function inventaire() return amebots.actions.inventaire end
 
 function M.disponible()
@@ -323,8 +323,7 @@ local function cle(bot) return "troupeau:" .. bot end
 
 -- Dernier compte connu : { [lieu] = { t, especes = { [espèce] = { n, petits } } } } ; lieu : « enclos:3 », « dehors ».
 function M.compte(bot)
-	local lu = amebots.stockage:get_string(cle(bot))
-	return lu ~= "" and core.parse_json(lu) or {}
+	return amebots.aides.lire(cle(bot)) or {}
 end
 
 function M.noter_compte(bot, lieu, betes)
@@ -339,7 +338,7 @@ function M.noter_compte(bot, lieu, betes)
 		end
 	end
 	c[lieu] = total > 0 and { t = os.time(), especes = especes } or nil
-	amebots.stockage:set_string(cle(bot), next(c) and core.write_json(c) or "")
+	amebots.aides.ecrire(cle(bot), next(c) and c or nil)
 end
 
 -- Troupeau entier, par espèce : { [espèce] = nombre }.

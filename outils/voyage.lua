@@ -15,10 +15,7 @@ local COTE_MAX = 40
 local conception
 function M.init(c) conception = c return M end
 
-local function pieds(bot)
-	local o = amebots.presence.entite.objet(bot)
-	return o and o:get_pos()
-end
+local pieds = amebots.aides.position
 
 -- Le nom du matériau d'un nœud, même taillé (moreblocks:slope_brick_outer -> default:brick).
 local blocs_de

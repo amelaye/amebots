@@ -53,17 +53,20 @@ end
 function M.prechauffer() chercher("") end
 
 local textures, modeles = {}, {}
-local function texture(nom, tuile)
-	local def = core.registered_nodes[nom]
-	local t = def and def.tiles and def.tiles[math.min(tuile, #def.tiles)]
-	if type(t) == "table" then t = t.name end
-	local f = type(t) == "string" and t:match("([%w_%-%.]+%.png)")
-	if not f then return nil end
+local function image(f)
 	if textures[f] == nil then
 		local brut = lire(f)
 		textures[f] = brut and rendu.lire_png(brut, function(z) return core.decompress(z, "deflate") end) or false
 	end
 	return textures[f] or nil
+end
+
+local function texture(nom, tuile)
+	local def = core.registered_nodes[nom]
+	local t = def and def.tiles and def.tiles[math.min(tuile, #def.tiles)]
+	if type(t) == "table" then t = t.name end
+	local f = type(t) == "string" and t:match("([%w_%-%.]+%.png)")
+	return f and image(f)
 end
 
 local MONDE = {
@@ -93,12 +96,14 @@ function M.couleur(nom)
 end
 
 -- Photos ------------------------------------------------------------------------------------------------------------
--- noeuds : { { x, y, z, nom, param2 } … } ; o : { azimut, hauteur } ; rappel(png), ou rappel(nil, raison).
+-- noeuds : { { x, y, z, nom, param2 } … } ; o : { azimut, hauteur, ciel, monde } (monde : à la place du registre) ;
+-- rappel(png), ou rappel(nil, raison).
 function M.photographier(noeuds, o, rappel)
 	if #noeuds == 0 then return rappel(nil, "rien à voir") end
 	if #M.travaux >= FILE_MAX then return rappel(nil, "trop de photos en attente") end
 	local co = coroutine.create(function()
-		return rendu.photographier(noeuds, MONDE, { l = LARGEUR, h = HAUTEUR, azimut = o.azimut, hauteur = o.hauteur })
+		return rendu.photographier(noeuds, o.monde or MONDE, { l = LARGEUR, h = HAUTEUR, azimut = o.azimut,
+			hauteur = o.hauteur, ciel = o.ciel, vise = o.vise })
 	end)
 	M.travaux[#M.travaux + 1] = { co = co, rappel = rappel }
 end
@@ -117,8 +122,9 @@ function M.pas()
 	t.rappel(core.encode_png(LARGEUR, HAUTEUR, r, 6))
 end
 
--- Ce qu'il y a dans une boîte du monde (lecture seule), sans l'air ni ce que tout entoure.
-function M.lire_zone(p1, p2)
+-- Ce qu'il y a dans une boîte du monde (lecture seule), sans l'air ni ce que tout entoure. coupe : le dessus de la
+-- boîte est tranché net (une pièce ou une galerie vue sans son plafond) ; sa couche du haut est rendue entière.
+function M.lire_zone(p1, p2, coupe)
 	local a, b = vector.sort(vector.round(p1), vector.round(p2))
 	b = { x = math.min(b.x, a.x + COTE_MAX), y = math.min(b.y, a.y + HAUT_MAX), z = math.min(b.z, a.z + COTE_MAX) }
 	local vm = VoxelManip()
@@ -141,6 +147,7 @@ function M.lire_zone(p1, p2)
 		for x = a.x, b.x do
 			local c = data[i]
 			if c ~= air and c ~= ignore and not (plein(c) and plein(data[i + 1]) and plein(data[i - 1]) and plein(data[i + dy])
+						and not (coupe and y == b.y)
 					and (y == a.y or plein(data[i - dy])) and plein(data[i + dz]) and plein(data[i - dz])) then
 				plein(c)
 				t[#t + 1] = { x, y, z, noms[c], p2data[i] }
@@ -149,6 +156,61 @@ function M.lire_zone(p1, p2)
 		end
 	end end
 	return t
+end
+
+-- Portrait d'un bot là où il est, à la tombée du jour (soir.lua) : les nœuds autour de lui, lui, et ceux qui sont là.
+-- Sous un toit ou sous terre, le plafond est ôté et l'on regarde de plus haut.
+local AUTOUR = 13
+local function silhouette(fiche, angle)
+	local base = amebots.presence.entite.coiffe(fiche)
+	local obj = base and lire(base .. ".obj")
+	return rendu.personnage(angle, obj and rendu.lire_obj(obj, 0.1))
+end
+
+function M.portrait(bot, rappel)
+	local corps = amebots.presence.entite
+	local obj = corps.objet(bot)
+	if not obj then return rappel(nil, "absent") end
+	local p = corps.noeud(obj:get_pos())
+	local a, b = vector.subtract(p, { x = AUTOUR, y = 4, z = AUTOUR }), vector.add(p, AUTOUR)
+	local couvert = false
+	for y = p.y + 2, p.y + 8 do
+		local d = core.registered_nodes[core.get_node({ x = p.x, y = y, z = p.z }).name]
+		local toit = d ~= nil and d.walkable ~= false
+		for _, g in ipairs({ "leaves", "tree", "snowy" }) do toit = toit and core.get_item_group(d.name, g) == 0 end
+		couvert = couvert or toit
+	end
+	if couvert then b.y = p.y + 1 end
+	local noeuds, pris = M.lire_zone(a, b, couvert), {}
+	local function cle(x, y, z) return x .. "," .. y .. "," .. z end
+	for _, n in ipairs(noeuds) do pris[cle(n[1], n[2], n[3])] = n[4] ~= "default:snow" or nil end
+	local hauteur = couvert and 40 or 13
+	local azimut = rendu.point_de_vue(p, hauteur, function(x, y, z) return pris[cle(x, y, z)] end)
+	local gens = {}
+	for _, f in ipairs(amebots.fiches.liste) do
+		local o = corps.objet(f.nom)
+		local q = o and corps.noeud(o:get_pos())
+		if q and math.abs(q.x - p.x) <= AUTOUR and math.abs(q.z - p.z) <= AUTOUR and q.y >= a.y and q.y <= b.y then
+			-- lui, tourné vers nous ; les autres, comme ils sont
+			local angle = f.nom == bot and math.rad(200 - azimut) or -o:get_yaw()
+			local nom = "amebots:corps:" .. f.surnom
+			gens[nom] = { polygones = silhouette(f, angle), peau = f.peau, coiffe = corps.coiffe(f) }
+			noeuds[#noeuds + 1] = { q.x, q.y, q.z, nom, 0 }
+		end
+	end
+	local monde = {
+		def = function(nom) return gens[nom] and { drawtype = "mesh", mesh = nom } or MONDE.def(nom) end,
+		modele = function(f, e) return gens[f] and gens[f].polygones or MONDE.modele(f, e) end,
+		texture = function(nom, tuile)
+			local g = gens[nom]
+			if not g then return texture(nom, tuile) end
+			return image(tuile == 2 and g.coiffe and g.coiffe .. ".png" or g.peau)
+		end,
+	}
+	local fond = couvert and (core.get_natural_light({ x = p.x, y = p.y + 1, z = p.z }, 0.5) or 0) == 0
+	M.photographier(noeuds, { azimut = azimut, hauteur = hauteur, monde = monde,
+		vise = { x = p.x, y = p.y + (couvert and 0.6 or 1.4), z = p.z, rayon = 3.2 },
+		ciel = fond and rendu.SOUS_TERRE or rendu.SOIR }, rappel)
 end
 
 -- Qui regarde ?
