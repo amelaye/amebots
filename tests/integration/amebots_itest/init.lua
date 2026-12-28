@@ -415,7 +415,7 @@ step("quarantaine (3 refus graves)", function(next_step)
 	local ok = amebots.actions.placer(ARCHI, { x = -15, y = 10, z = -12 }, "default:stone")
 	check(not ok, "aucune action en quarantaine")
 	local p = amebots.presence.entite.objet(ARCHI):get_pos()
-	check(math.abs(p.x) <= 8 and math.abs(p.z) <= 8, "retour à la base")
+	check(vector.distance(p, amebots.presence.place_base(ARCHI)) < 3, "retour à la base")
 	check(tape("itest_confiance", "/amebots reprendre Archi"):find("quarantaine", 1, true) ~= nil,
 		"un joueur de confiance ne lève pas une quarantaine")
 	tape("itest_admin", "/amebots reprendre tous")
@@ -575,11 +575,18 @@ step("frontière de la zone de travail : demi-tour", function(next_step)
 		core.after(1.5, function()
 			local p = pos_de(PIOCHE)
 			check(p.x <= -25, ("élan vers le bord de sa mine : demi-tour, toujours dedans (x = %.1f)"):format(p.x))
-			-- Poussé dehors malgré tout : ramené dans sa zone.
-			o:set_pos({ x = -10, y = 9.5, z = depart.z })
-			core.after(1, function()
+			-- Poussé dehors malgré tout : il rentre à pied, jamais d'un coup (administratrice, 2026-12-28).
+			local ailleurs = place_libre(-14, -40, -8, -26) or { x = -10, y = 9, z = depart.z }
+			o:set_pos({ x = ailleurs.x, y = ailleurs.y + 0.5, z = ailleurs.z })
+			local pas, avant = 0, o:get_pos()
+			wait_for(function()
 				local q = pos_de(PIOCHE)
-				check(q.x <= -25, ("poussé hors de sa mine : ramené dedans (x = %.1f)"):format(q.x))
+				pas, avant = math.max(pas, vector.distance(q, avant)), q
+				return q.x <= -25 or nil
+			end, 25, function()
+				local q = pos_de(PIOCHE)
+				check(q.x <= -25 and pas < 4, ("poussé hors de sa mine : rentré à pied (x = %.1f, %.1f blocs d'un coup au plus)")
+					:format(q.x, pas))
 				local inc = amebots.disjoncteur.derniers(3, PIOCHE)
 				check(#inc > 0 and inc[1].quoi:find("zone de travail", 1, true) ~= nil, "incident noté")
 				next_step()
@@ -616,6 +623,7 @@ end)
 
 step("santé : malaises", function(next_step)
 	-- Le malaise lui-même (la chute est vérifiée à l'étape précédente) : blessures directes.
+	local ou = pos_de(SILLON)
 	local function tomber(n, suite)
 		if n == 0 then return suite() end
 		amebots.sante.blesser(SILLON, 25, "test")
@@ -623,8 +631,7 @@ step("santé : malaises", function(next_step)
 	end
 	tomber(1, function()
 		check(amebots.sante.pv(SILLON) == 10, "malaise : réveil avec 10 points de vie")
-		local p = pos_de(SILLON)
-		check(math.abs(p.x) <= 8 and math.abs(p.z) <= 8, "malaise : réveil à la base")
+		check(vector.distance(pos_de(SILLON), ou) < 3, "malaise : il se relève là où il est tombé")
 		check(amebots.etat.actif(amebots.e, SILLON), "un malaise ne met pas en pause")
 		tomber(2, function()
 			local b = amebots.e.bots[SILLON]
@@ -1483,8 +1490,13 @@ step("mine (J7)", function(next_step)
 					check(fin3 == true and math.abs(q.x - entree.x) < 2 and math.abs(q.z - entree.z) < 2 and q.y > entree.y - 1,
 						("remonter : Pioche revenu à l'entrée (%s ; %s)"):format(core.pos_to_string(vector.round(q)),
 						plain(tostring(pourquoi3))))
-					-- sans pioche : rien ne creuse la pierre, et l'outil qu'il faudrait est nommé
-					inv:remove_item("main", "default:pick_stone")
+					-- sans pioche, avec du pavé : il s'en refait une (corps/etabli.lua)
+					while inv:contains_item("main", "default:pick_stone") do inv:remove_item("main", "default:pick_stone") end
+					check(amebots.etabli.repiocher(PIOCHE) and inv:contains_item("main", "default:pick_stone"),
+						"sa pioche cassée, il s'en refait une avec son pavé")
+					-- ni pioche ni pavé : rien ne creuse la pierre, et l'outil qu'il faudrait est nommé
+					while inv:contains_item("main", "default:pick_stone") do inv:remove_item("main", "default:pick_stone") end
+					while inv:contains_item("main", "default:cobble") do inv:remove_item("main", "default:cobble 99") end
 					poser_corps(PIOCHE, { x = bas.x, y = bas.y + 0.5, z = bas.z })
 					core.after(1.5, function()
 						local fin4, pourquoi4
@@ -1505,6 +1517,31 @@ step("mine (J7)", function(next_step)
 					end)
 				end)
 			end)
+		end)
+	end)
+end)
+
+-- Son escalier oublié (ou coupé), au fond d'une mine de 16 × 16 : il s'en creuse un autre vers le haut, en tournant.
+step("mine : remonter sans escalier", function(next_step)
+	local inv = amebots.actions.inventaire.get(PIOCHE)
+	inv:set_list("main", {})
+	inv:add_item("main", "default:pick_stone")
+	inv:add_item("main", "default:cobble 20")
+	local fond = { x = MINE_A.x + 3, y = MINE_A.y - 22, z = MINE_A.z + 3 }
+	core.load_area(vector.subtract(fond, 16), vector.add(fond, 30))
+	for h = 0, 1 do core.set_node({ x = fond.x, y = fond.y + h, z = fond.z }, { name = "air" }) end
+	amebots.stockage:set_string("mine:" .. PIOCHE, "")
+	poser_corps(PIOCHE, { x = fond.x, y = fond.y - 0.5, z = fond.z })
+	core.after(1.5, function()
+		local fin, dit
+		local defs = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE]).defs
+		local r = defs.remonter.executer(PIOCHE, {}, function(ok, raison) fin, dit = ok, raison end)
+		check(r.ok, "remonter sans escalier : " .. plain(tostring(r.resume)))
+		wait_for(function() return fin ~= nil end, 150, function()
+			local p = pos_de(PIOCHE)
+			check(fin == true and p.y > MINE_A.y - 3, ("remonté de 22 blocs par un escalier neuf (y = %.1f ; %s)"):format(p.y,
+				plain(tostring(dit))))
+			next_step()
 		end)
 	end)
 end)
@@ -2121,9 +2158,9 @@ end)
 local function outils_de(bot) return amebots.esprit.outils(amebots.fiches.par_nom[bot]).defs end
 
 -- Exécute un outil et attend la fin de sa tâche : suite(ok, texte).
-local function faire(bot, outil, args, delai, suite)
+local function faire(bot, outil, args, delai, suite, ctx)
 	local fin, pourquoi
-	local r = outils_de(bot)[outil].executer(bot, args, function(ok, raison) fin, pourquoi = ok, raison end)
+	local r = outils_de(bot)[outil].executer(bot, args, function(ok, raison) fin, pourquoi = ok, raison end, ctx)
 	if r.duree ~= "tache" then return suite(r.ok, plain(tostring(r.resume))) end
 	wait_for(function() return fin ~= nil end, delai, function() suite(fin == true, plain(tostring(pourquoi))) end)
 end

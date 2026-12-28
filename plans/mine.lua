@@ -46,6 +46,25 @@ function M.escalier(depart, direction, y_cible, type)
 	return { etapes = etapes, chemin = chemin }
 end
 
+-- Escalier qui monte d'un bloc par marche, tout droit, jusqu'à y_cible (MARCHES_MAX au plus), quand celui par où il est
+-- venu est coupé. Chaque marche dégage au-dessus de sa tête, puis devant ; dans le vide, un pavé où poser le pied.
+function M.montee(depart, direction, y_cible)
+	local d = M.DIRECTIONS[direction]
+	local n = math.min(y_cible - depart.y, M.MARCHES_MAX)
+	if not d or n < 1 then return nil, "la surface n'est pas plus haut" end
+	local etapes, x, y, z = {}, depart.x, depart.y, depart.z
+	for _ = 1, n do
+		local ici, nx, nz = v(x, y, z), x + d[1], z + d[2]
+		for _, p in ipairs({ v(x, y + 2, z), v(nx, y + 3, nz), v(nx, y + 2, nz), v(nx, y + 1, nz) }) do
+			etapes[#etapes + 1] = { op = "miner", pos = p, depuis = ici }
+		end
+		etapes[#etapes + 1] = { op = "placer", pos = v(nx, y, nz), nom = "default:cobble", facultatif = true, appui = true }
+		x, y, z = nx, y + 1, nz
+		etapes[#etapes + 1] = { op = "passer", pos = v(x, y, z), depuis = v(x, y, z) }
+	end
+	return { etapes = etapes, haut = v(x, y, z) }
+end
+
 -- Galerie horizontale depuis les pieds du bot, dans une direction, d'une section (largeur × hauteur ; largeur 2 :
 -- vers la droite, 3 : centrée), avec une torche sur le sol tous les 8 blocs (dans la colonne de droite si elle
 -- existe, pour laisser le milieu libre). Renvoie { etapes, torches } ou nil, raison.

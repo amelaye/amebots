@@ -80,7 +80,13 @@ def main():
 
     modeles = {}
     for f in fiches:
-        modele = champ(f.read_text(encoding="utf-8"), "ollama")
+        fiche = f.read_text(encoding="utf-8")
+        groq = (champ(fiche, "groq") or "").split(" ")[0]
+        if groq and groq in modeles:
+            erreurs.append(f"{f.name} : modèle de Groq « {groq} » déjà pris par {modeles[groq]}")
+        if groq:
+            modeles[groq] = f.name
+        modele = champ(fiche, "ollama")
         if modele in modeles:
             erreurs.append(f"{f.name} : modèle d'Ollama « {modele} » déjà pris par {modeles[modele]} (un modèle "
                            "différent par bot, SPEC §5.4)")

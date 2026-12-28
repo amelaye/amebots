@@ -62,6 +62,20 @@ function M.remettre(bot)
 	amebots.actions.inventaire.sauver(bot)
 end
 
+-- Au fond, sa pioche casse (vrai Ollama, J11 : soixante pierres, et la descente s'arrêtait là) : avec le pavé
+-- qu'il vient de miner, il s'en refait une, comme un joueur. Seulement s'il n'a plus aucune pioche. Vrai si
+-- c'est fait.
+function M.repiocher(bot)
+	local inv = amebots.actions.inventaire
+	for objet in pairs(inv.photo(bot)) do if core.get_item_group(objet, "pickaxe") > 0 then return false end end
+	if inv.porte(bot, "default:cobble") < 3 then return false end
+	M.faire_place(bot)
+	local ok = M.fabriquer(bot, "default:pick_stone", 1)
+	M.remettre(bot)
+	if ok then core.log("action", ("[amebots] %s s'est refait une pioche"):format(bot)) end
+	return ok
+end
+
 -- Fabrique jusqu'à porter n × objet. Renvoie vrai, ou faux et la raison.
 function M.fabriquer(bot, objet, n, profondeur)
 	local outils, inv = amebots.esprit.savoir, amebots.actions.inventaire

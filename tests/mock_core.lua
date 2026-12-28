@@ -17,6 +17,11 @@ function string.split(str, delim) -- ici sans motif ni morceau vide, comme le mo
 	return t
 end
 function string.trim(str) return (str:match("^%s*(.-)%s*$")) end
+function table.copy(t)
+	local c = {}
+	for k, v in pairs(t) do c[k] = type(v) == "table" and table.copy(v) or v end
+	return c
+end
 function table.indexof(list, val)
 	for i, v in ipairs(list) do if v == val then return i end end
 	return -1
@@ -325,6 +330,10 @@ function Mock.new(opts)
 	env.forceloads = 0
 	function core.get_node(pos) return { name = pos.y <= 8 and "default:dirt" or "air" } end
 	function core.get_node_or_nil(pos) return core.get_node(pos) end
+	function core.get_item_group(nom, groupe)
+		return ((core.registered_items[nom] or core.registered_nodes[nom] or {}).groups or {})[groupe] or 0
+	end
+	function core.find_path() return nil end -- les tests qui marchent donnent le leur
 	function core.emerge_area(_, _, callback) if callback then callback(nil, nil, 0) end end
 	function core.load_area() end
 	function core.compare_block_status() return true end
@@ -382,6 +391,11 @@ function Mock:load()
 			return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }
 		end,
 		multiply = function(a, s) return { x = a.x * s, y = a.y * s, z = a.z * s } end,
+		length = function(v) return math.sqrt(v.x ^ 2 + v.y ^ 2 + v.z ^ 2) end,
+		normalize = function(v)
+			local l = math.sqrt(v.x ^ 2 + v.y ^ 2 + v.z ^ 2)
+			return l == 0 and { x = 0, y = 0, z = 0 } or { x = v.x / l, y = v.y / l, z = v.z / l }
+		end,
 		equals = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end,
 		distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end,
 	}

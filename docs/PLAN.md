@@ -730,8 +730,34 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-27 — **Pioche garde `llama3.2:3b`** (choix laissé à l'agent par l'administratrice) : une fois la pensée remise avant
   l'action, 2 actions sensées sur 3 (descendre, éclairer), 21 à 27 s par réponse, et le laconisme de sa fiche. Son défaut :
   sans consigne, il va n'importe où (un enclos). Une seule réponse par situation : à revoir à l'essai du mod avec le vrai Ollama.
+- 2026-12-28 — **Tous les bots marchent** (administratrice, très fermement : « le téléport, c'est pour les demandes des joueurs
+  humains ») : plus aucun téléport de lui-même (SPEC §3.7) : coucher, sortie de zone, malaise, voyage, mine. Un mineur cherche
+  donc sa mine là où ses jambes le mènent (`deplacement.explorer`), au lieu de choisir un endroit puis d'espérer un chemin.
+- 2026-12-28 — **Essai de Pioche, vrai Ollama** (`llama3.2:3b`, serveur de test) : cinq « prospecter » de suite à la base, et un
+  ordre de la Reine sans effet. Surtout la faute du mod : il ne lui disait pas qu'il n'avait pas de mine, lui donnait le savoir du
+  Digtron, et rangeait l'ordre derrière son projet. Corrigé : `descendre` ouvre la mine et y va (la routine au Lua, la
+  profondeur au modèle) ; l'événement le plus important reste en tête ; une action sans effet deux fois de suite n'est plus
+  proposée ; l'exemple d'une consigne, recopié, n'est pas gardé ; four, coffre et lit trouvent leur place sur une pente ;
+  une pioche cassée se refait avec le pavé miné.
+  Rejoué après : il ouvre sa mine, y marche, descend à y = -23, refait deux pioches, invente un projet à lui. Vu et corrigé
+  ensuite : seconde question en file pendant qu'il réfléchissait, ordre oublié après trois consultations (il est redit), pluriels
+  (« torches »), « Hm. » pour toute réponse. Reste : il n'enchaîne pas galerie, prospection et filon ; ordre de charbon non
+  rempli. Temps : 131 s au premier appel, 50 à 95 s ensuite, 196 à 222 s pour une rêverie.
 - 2026-12-28 — **Tests simulés hors de git** (administratrice : pas au milieu du code, jamais poussés) : `.tests/`, ignoré,
   sur le poste seulement. Le lanceur, le mock et les tests d'intégration restent dans `tests/`.
+- 2026-12-28 — **Groq pour Archi et Pioche** (administratrice, à ma proposition ; Inge reste chez Ollama) : SPEC §5.5. Essai sur
+  six situations vécues par Pioche : `qwen3.8-27b` juste six fois sur six, `gpt-oss-120b` cinq, `gpt-oss-20b` écarté. L'outil `miner`
+  (galeries et filons enchaînés par le Lua) est **refusé** : c'est l'IA qui décide.
+- 2026-12-28 — **Des faits, pas des routines** (vrai Groq, deux jours de Pioche et d'Archi) : une décision part avec les valeurs et les
+  lieux permis ; un refus dit ce qui est possible (place dans la mine, terrain libre le plus proche, taille qu'il faut) ; un compte
+  rendu dit ce qui a été ramassé ; l'état dit s'il a vraiment un Digtron (sa fiche en parlait, il racontait l'avoir sorti). Une idée
+  nouvelle attend la fin du travail en cours.
+- 2026-12-28 — **Archi façonne le terrain** (administratrice : « Archi peut terraformer », « si des arbres sont là, elle les
+  coupe ») : une pente n'est plus un refus à l'étude ; tout arbre qui touche un chantier est abattu en entier, cime comprise
+  (`terrain.troncs`) ; un chantier monte à 48 blocs pour l'atteindre.
+- 2026-12-28 — **Méthodes** (administratrice, « ajoute les savoir-faire » ; idée reprise d'Hermes Agent, écarté lui-même : il
+  tournerait à côté du jeu, sans les garde-fous) : le bot écrit comment il a réussi, dans son bilan (SPEC §4.4). Un échec ne crée pas de
+  méthode, il peut en améliorer une. Reste à voir : la serre d'Archi (elle ouvre des terrains de 5 × 5), le quota de Groq.
 - 2026-12-28 — **Elle les invoque** (administratrice : « il vaut mieux que je les invoque », après un essai d'arrivée
   d'office) : rien ne vient sans `/amebots invoquer`. Un bot invoqué reste d'un démarrage à l'autre ; un bot renvoyé est
   marqué (`renvoye`, `etat.lua`) et ne revient pas, même si `amebots_invoques_au_demarrage` le nomme.

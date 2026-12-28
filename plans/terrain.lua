@@ -100,6 +100,51 @@ function M.etudier(lire, def, r, y_ref)
 	return e
 end
 
+-- Troncs des arbres qui touchent ce rectangle (une case autour comprise), de la cime au pied : un arbre s'abat en
+-- entier, sinon sa cime flotte au-dessus du toit (administratrice, 2026-12-28). Les feuilles tombent ensuite
+-- d'elles-mêmes. bas : hauteur du sol ; haut : jusqu'où monter. Un arbre a des feuilles : un poteau, une poutre de bois
+-- n'en sont pas. Renvoie { { x, y, z } … } et le nombre d'arbres.
+local LARGE = 3 -- un tronc penché ou une grosse branche sortent un peu du rectangle
+function M.troncs(lire, def, r, bas, haut)
+	local vus, t, arbres = {}, {}, 0
+	local function est(groupe, x, y, z) return (groupes(def(lire(x, y, z) or ""))[groupe] or 0) > 0 end
+	for x = r.x0 - 1, r.x1 + 1 do
+		for z = r.z0 - 1, r.z1 + 1 do
+			for y = bas, haut do
+				if not vus[x .. "," .. y .. "," .. z] and est("tree", x, y, z) then
+					local un, feuilles = {}, false
+					local pile = { { x = x, y = y, z = z } }
+					vus[x .. "," .. y .. "," .. z] = true
+					while #pile > 0 do
+						local p = table.remove(pile)
+						un[#un + 1] = p
+						for dx = -1, 1 do for dy = -1, 1 do for dz = -1, 1 do
+							local q = { x = p.x + dx, y = p.y + dy, z = p.z + dz }
+							local k = q.x .. "," .. q.y .. "," .. q.z
+							feuilles = feuilles or est("leaves", q.x, q.y, q.z)
+							if not vus[k] and q.y >= bas and q.y <= haut and q.x >= r.x0 - LARGE and q.x <= r.x1 + LARGE
+									and q.z >= r.z0 - LARGE and q.z <= r.z1 + LARGE and est("tree", q.x, q.y, q.z) then
+								vus[k] = true
+								pile[#pile + 1] = q
+							end
+						end end end
+					end
+					if feuilles then
+						arbres = arbres + 1
+						for _, p in ipairs(un) do t[#t + 1] = p end
+					end
+				end
+			end
+		end
+	end
+	table.sort(t, function(a, b)
+		if a.y ~= b.y then return a.y > b.y end
+		if a.x ~= b.x then return a.x < b.x end
+		return a.z < b.z
+	end)
+	return t, arbres
+end
+
 -- Programme de terrassement : le rectangle aplani au niveau `cible` (y de la nouvelle surface). Au-dessus, de cible + 1
 -- à cible + HAUT, le terrain naturel est creusé de haut en bas (rien ne tombe sur le travail) ; dessous, de la
 -- surface à cible, on remblaie de bas en haut avec `remblai`. Refus si un liquide ou autre chose que du terrain est

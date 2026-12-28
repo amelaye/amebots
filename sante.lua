@@ -1,12 +1,13 @@
 -- Santé des bots (docs/SPEC.md §7.6) : pas de faim, des points de vie. Le moteur ne blesse pas une entité comme un
 -- joueur : le Corps calcule les dégâts avec des règles proches (chute, nœuds qui blessent, noyade, coups des bêtes).
--- Les coups des joueurs ne font rien. Soin automatique en mangeant ce que le bot porte. À 0 : malaise (réveil à la
--- base avec la moitié de ses points de vie, inventaire gardé, rien au sol) ; trop de malaises : pause et alerte.
--- La santé ne touche jamais aux soupapes ni aux garde-fous.
+-- Les coups des joueurs ne font rien. Soin automatique en mangeant ce que le bot porte. À 0 : malaise. Il se relève au
+-- dernier endroit sûr, à quelques pas, avec la moitié de ses points de vie, inventaire gardé, rien au sol, puis rentre
+-- à la base à pied ; trop de malaises : pause et alerte. La santé ne touche jamais aux soupapes ni aux garde-fous.
 local M = { suivi = {} } -- [bot] = { souffle, accu }
 
 local PV_MAX, SOUFFLE_MAX = 20, 10
 local MALAISES_FENETRE = 3600
+local PRES = 16 -- blocs : au-delà, le dernier endroit sûr est trop loin pour s'y être traîné
 -- Aliments sans groupe « eatable » (farming redo le pose ; minetest_game non) : points rendus (core.item_eat).
 local ALIMENTS = { ["default:apple"] = 2, ["default:blueberries"] = 2, ["farming:bread"] = 5 }
 
@@ -29,10 +30,21 @@ local function malaise(bot)
 	end
 	recents[#recents + 1] = maintenant
 	e.malaises, e.pv = recents, PV_MAX / 2
+	local sur, obj = (M.suivi[bot] or {}).sur, amebots.presence.entite.objet(bot)
 	M.suivi[bot] = nil
 	amebots.deplacement.annuler(bot)
-	amebots.presence.retour_base(bot)
-	amebots.disjoncteur.incident(bot, "malaise (0 point de vie) : réveil à la base")
+	-- hors de la lave ou de l'eau où il est tombé, pas plus loin
+	if sur and obj and vector.distance(sur, obj:get_pos()) <= PRES then
+		obj:set_velocity({ x = 0, y = 0, z = 0 })
+		obj:set_pos(sur)
+	end
+	amebots.disjoncteur.incident(bot, "malaise (0 point de vie) : il se relève, et rentre à la base")
+	core.after(2, function()
+		local place = amebots.presence.place_base(bot)
+		if place and amebots.etat.actif(amebots.e, bot) and not amebots.deplacement.en_cours[bot] then
+			amebots.deplacement.aller(bot, place, nil)
+		end
+	end)
 	amebots.humeur.evenement(bot, "malaise")
 	amebots.relations.malheur(bot) -- les autres, présents, s'inquiètent pour lui, ses amis surtout
 	core.log("action", "[amebots] malaise : " .. bot)
@@ -139,6 +151,10 @@ function M.pas(bot, obj, dt)
 		or {}
 	-- Nœuds qui blessent (lave, feu, cactus…) : dégâts par seconde.
 	local dps = math.max(pieds.damage_per_second or 0, tete.damage_per_second or 0)
+	if dps == 0 and (pieds.liquidtype or "none") == "none" and (tete.drowning or 0) == 0
+			and (core.registered_nodes[core.get_node({ x = pos.x, y = pos.y - 1, z = pos.z }).name] or {}).walkable then
+		s.sur = pos
+	end
 	if dps > 0 then
 		s.accu = s.accu + dps * dt
 		if s.accu >= 1 then

@@ -342,7 +342,7 @@ end
 
 -- Carnet d'un bot (SPEC §4.4) : projets, leçons, conceptions et styles d'Archi. Un joueur de confiance peut lire,
 -- l'administratrice seule efface : « effacer L3 » (leçon), « P2 » (projet), « E1 » (envie),
--- « S4 » (sujet de conversation), « C1 » (conception).
+-- « S4 » (sujet de conversation), « M2 » (méthode), « C1 » (conception).
 function sous.carnet(nom, statut, args)
 	local qui, reste = args:match("^(%S+)%s*(.-)$")
 	local f = qui and amebots.trouver(qui)

@@ -1,10 +1,9 @@
--- Voyages d'Archi hors du territoire (docs/SPEC.md §12.6 ; décision de l'administratrice du 2026-12-24) : elle seule,
--- et
--- seulement tant qu'elle a le privilège teleport. Elle arrive par téléportation à une destination du réglage
--- amebots_voyages, se promène À PIED dans un cercle, regarde et parle ; elle ne pose ni ne creuse rien (garde.lua
--- refuse
--- tout hors du territoire, et aucun autre outil ne lui est proposé là-bas). Elle n'entre pas chez un joueur : seulement
--- dans les zones de l'administratrice. Le voyage a une fin ; une pause l'arrête sur place, une quarantaine la ramène.
+-- Voyages d'Archi hors du territoire (docs/SPEC.md §12.6 ; décisions de l'administratrice des 2026-12-24 et 28) : elle
+-- seule, tant qu'elle a le privilège teleport, et quand un humain le lui demande (outils/voyage.lua). Elle arrive par
+-- téléportation à une destination du réglage amebots_voyages, se promène À PIED dans un cercle, regarde et parle ; elle
+-- ne pose ni ne creuse rien (garde.lua refuse tout hors du territoire, et aucun autre outil ne lui est proposé là-bas).
+-- Elle n'entre pas chez un joueur : seulement dans les zones de l'administratrice. Le voyage a une fin, qui la ramène ;
+-- une pause l'arrête sur place, une quarantaine la ramène.
 local M = { visites = {} } -- [bot] = { nom, x, z, rayon, fin }
 local S = core.get_translator("amebots")
 local DUREE = 1800 -- secondes

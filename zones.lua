@@ -7,7 +7,7 @@ local S = core.get_translator("amebots")
 
 -- Types de zone, taille au sol (côté max) et hauteur max (nil : toute la profondeur sous la surface, pour la mine).
 M.TYPES = {
-	chantier = { cote = 32, hauteur = 32 },
+	chantier = { cote = 32, hauteur = 48 }, -- (32 jusqu'au 2026-12-28 : la cime des grands arbres dépassait)
 	atelier = { cote = 32, hauteur = 32 }, -- (16 jusqu'au 2026-12-24 : une usine a un toit et une cheminée)
 	mine = { cote = 48, hauteur = nil },
 	ferme = { cote = 48, hauteur = 16 },

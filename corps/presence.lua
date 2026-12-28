@@ -129,7 +129,8 @@ end
 -- Frontières (demandes de l'administratrice) : un bot reste dans SES ZONES de travail (la sienne, une où il est
 -- invité, la base) ; il n'en sort que pour aller de l'une à l'autre (déplacement en cours). Sans aucune zone, le
 -- territoire en tient lieu. Et jamais, même en route, il ne sort du territoire. S'il arrive au bord (poussé, chute,
--- élan), il fait demi-tour ; s'il est quand même dehors, il est ramené à son dernier point à l'intérieur.
+-- élan), il fait demi-tour ; s'il est quand même dehors, il rentre à pied (jamais de téléport : administratrice,
+-- 2026-12-28). Dehors, les garde-fous lui refusent tout.
 -- Incident noté. Appelé à chaque pas, pour chaque bot qui a un corps.
 local dernier_dedans = {} -- [bot] = dernière position à l'intérieur
 
@@ -141,26 +142,31 @@ local function dedans(nom, p, en_route)
 	return amebots.zones.circule(nom, p), "zone de travail"
 end
 local REGARD = 0.6 -- secondes d'élan regardées devant
-local RAMENER = 5   -- secondes entre deux retours, si le premier n'a pas suffi
-local ramene = {}   -- [bot] = pas avant (core.get_us_time)
+local RENTRER = 30   -- secondes entre deux départs, si le premier n'a pas suffi
+local rentre = {}   -- [bot] = pas avant (core.get_us_time)
 
 function M.frontiere(nom, obj)
 	local p = obj:get_pos()
-	local en_route = amebots.deplacement.en_cours[nom] ~= nil
+	local route = amebots.deplacement.en_cours[nom]
+	if route and route.retour then return end
+	local en_route = route ~= nil
 	local ok, quoi = dedans(nom, p, en_route)
 	if not ok then
 		amebots.deplacement.annuler(nom)
-		-- aucune place à l'intérieur : on réessaie de temps en temps, pas dix fois par seconde (constaté le 2026-12-23)
-		if core.get_us_time() < (ramene[nom] or 0) then return end
-		ramene[nom] = core.get_us_time() + RAMENER * 1e6
+		if not amebots.etat.actif(amebots.e, nom) then return end -- en pause ou en quarantaine, il ne bouge pas
+		-- pas de chemin : on réessaie de temps en temps, pas dix fois par seconde (constaté le 2026-12-23)
+		if core.get_us_time() < (rentre[nom] or 0) then return end
+		rentre[nom] = core.get_us_time() + RENTRER * 1e6
 		local retour = dernier_dedans[nom]
 		-- sa zone vient peut-être de se fermer sous ses pieds : ce point-là n'est plus dedans non plus
-		if retour and dedans(nom, retour) then M.teleporter(nom, retour) else M.retour_base(nom) end
-		amebots.disjoncteur.incident(nom, "hors de sa " .. quoi .. " : ramené à l'intérieur")
+		if not retour or not dedans(nom, retour) then retour = M.place_base(nom) end
+		local part = retour and amebots.deplacement.aller(nom, retour, nil, nil, true)
+		amebots.disjoncteur.incident(nom, "hors de sa " .. quoi .. (part and " : il rentre à pied"
+			or " : pas de chemin pour rentrer (/amebots rappel)"))
 		return
 	end
 	if not amebots.sommeil.dort(nom) then dernier_dedans[nom] = p end -- levé, il retourne là où il travaillait
-	ramene[nom] = nil
+	rentre[nom] = nil
 	local v = obj:get_velocity()
 	local devant = { x = p.x + v.x * REGARD, y = p.y, z = p.z + v.z * REGARD }
 	local ok2, quoi2 = dedans(nom, devant, en_route)
@@ -195,7 +201,8 @@ function M.place_base(nom)
 	end
 end
 
--- Retour immédiat à la base (quarantaine, malaise).
+-- Retour immédiat à la base : l'administratrice le rappelle (/amebots rappel), ou une soupape l'écarte (quarantaine).
+-- Rien d'autre : les bots marchent.
 function M.retour_base(nom)
 	amebots.voyage.oublier(nom)
 	local pos = M.place_base(nom)

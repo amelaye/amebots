@@ -186,8 +186,103 @@ local function a_pied(depart, cible)
 	return chemin and sans_coins(chemin)
 end
 
--- Chemin vers la cible, ou nil, raison. bloque : le précédent n'a pas mené au but.
-function M.chemin(bot, depart, cible, mode, bloque)
+-- Tout ce qu'il peut atteindre à pied, du plus près au plus loin, jusqu'à `rayon` blocs : une marche à la fois, montée
+-- ou descente, pour pouvoir revenir ; au sec. voir(case) -> vrai : on s'arrête là. suite(case trouvée ou nil, toutes
+-- les cases vues). toujours() : faux, on abandonne. La carte se génère d'abord en tâche de fond, puis le tour se fait
+-- par tranches (« tous les bots doivent marcher », administratrice, 2026-12-28 : on part de là où il peut aller).
+local TRANCHE, CASES_MAX = 300, 8000
+local VOISINES = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+local function sec(p) return ((core.registered_nodes[core.get_node(p).name] or {}).liquidtype or "none") == "none" end
+local function tient(p)
+	return libre(p) and sec(p) and solide({ x = p.x, y = p.y - 1, z = p.z })
+end
+local function au_dessus_libre(p) return not solide({ x = p.x, y = p.y + 2, z = p.z }) end
+local function voisine(p, dx, dz)
+	local q = { x = p.x + dx, y = p.y, z = p.z + dz }
+	if tient(q) then return q end
+	q.y = p.y + 1
+	if tient(q) and au_dessus_libre(p) then return q end
+	q.y = p.y - 1
+	if tient(q) and au_dessus_libre(q) then return q end
+end
+
+-- Le chemin qui mène à une case vue par explorer (chacune garde la précédente).
+function M.trace(p)
+	local t = {}
+	while p do
+		table.insert(t, 1, { x = p.x, y = p.y, z = p.z })
+		p = p.de
+	end
+	return t
+end
+
+-- Chemin à pied qui laisse la place de sauter chaque marche : core.find_path ne le regarde pas, et un bot restait la
+-- tête sous une branche (constaté le 2026-12-28). Plus lent : seulement pour qui s'est retrouvé bloqué. nil au-delà de
+-- PRUDENT_MAX cases regardées.
+local PRUDENT_MAX = 800
+local function prudent(depart, cible)
+	local de = au_sol(vector.round(depart)) or vector.round(depart)
+	local ouvertes, vues = { de }, { [de.x .. "," .. de.y .. "," .. de.z] = true }
+	local function reste(p) return math.abs(p.x - cible.x) + math.abs(p.z - cible.z) + math.abs(p.y - cible.y) end
+	de.n = 0
+	for _ = 1, PRUDENT_MAX do
+		local k
+		for i, p in ipairs(ouvertes) do
+			if not k or p.n + reste(p) < ouvertes[k].n + reste(ouvertes[k]) then k = i end
+		end
+		if not k then return nil end
+		local p = table.remove(ouvertes, k)
+		if reste(p) == 0 then return M.trace(p) end
+		for _, d in ipairs(VOISINES) do
+			local q = voisine(p, d[1], d[2])
+			local cle = q and q.x .. "," .. q.y .. "," .. q.z
+			if q and not vues[cle] then
+				vues[cle], q.de, q.n = true, p, p.n + 1
+				ouvertes[#ouvertes + 1] = q
+			end
+		end
+	end
+end
+
+function M.explorer(depart, rayon, voir, toujours, suite)
+	local autour = { x = rayon, y = 32, z = rayon }
+	local a, b = vector.subtract(depart, autour), vector.add(depart, autour)
+	local pret = false
+	core.emerge_area(a, b, function(_, _, reste)
+		if reste > 0 or pret then return end
+		pret = true
+		core.after(0, function()
+			core.load_area(a, b)
+			local de = au_sol(vector.round(depart)) or vector.round(depart)
+			local cases, vues, i = { de }, { [de.x .. "," .. de.y .. "," .. de.z] = true }, 1
+			local function tranche()
+				if not toujours() then return suite(nil, {}) end
+				for _ = 1, TRANCHE do
+					local p = cases[i]
+					if not p or i > CASES_MAX then return suite(nil, cases) end
+					i = i + 1
+					if voir(p) then return suite(p, cases) end
+					for _, d in ipairs(VOISINES) do
+						local q = voisine(p, d[1], d[2])
+						local k = q and q.x .. "," .. q.y .. "," .. q.z
+						local loin = q and math.max(math.abs(q.x - de.x), math.abs(q.z - de.z))
+						if q and not vues[k] and loin <= rayon then
+							vues[k], q.de = true, p
+							cases[#cases + 1] = q
+						end
+					end
+				end
+				core.after(0, tranche)
+			end
+			tranche()
+		end)
+	end)
+end
+
+-- Chemin vers la cible, ou nil, raison. bloque : le précédent n'a pas mené au but. retour : il est dehors et rentre ;
+-- les cases d'avant la première permise ne comptent pas.
+-- trace : un chemin déjà trouvé (M.trace), à vérifier comme les autres.
+function M.chemin(bot, depart, cible, mode, bloque, retour, trace)
 	cible = vector.round(cible)
 	charger(depart, cible, mode)
 	if mode == "marche" then cible = au_sol(cible) or cible end
@@ -202,7 +297,7 @@ function M.chemin(bot, depart, cible, mode, bloque)
 	if mode ~= "noclip" and not libre(cible) then return nil, S("la place est prise") end
 	local chemin
 	if mode == "marche" then
-		chemin = a_pied(depart, cible)
+		chemin = trace or bloque and prudent(depart, cible) or a_pied(depart, cible)
 		if not chemin then return nil, S("pas de chemin à pied jusque-là") end
 	elseif mode == "vol" then
 		-- sous des arbres, par-dessus ne mène à rien : il suit alors le sol, comme à pied (constaté le 2026-12-23,
@@ -214,10 +309,13 @@ function M.chemin(bot, depart, cible, mode, bloque)
 	else
 		chemin = ligne(depart, cible)
 	end
+	local dehors = retour
 	for _, p in ipairs(chemin) do
-		if not permis(p) then return nil, S("le chemin sort du territoire") end
+		local sorti = not permis(p)
 		qui = chez_un_humain(p, en_visite)
-		if qui then return nil, S("le chemin passe chez @1", qui) end
+		if not sorti and not qui then dehors = false end
+		if sorti and not dehors then return nil, S("le chemin sort du territoire") end
+		if qui and not dehors then return nil, S("le chemin passe chez @1", qui) end
 	end
 	return chemin
 end
@@ -239,8 +337,9 @@ local function arreter(bot, ok, raison)
 	if d and d.rappel then d.rappel(ok, raison) end
 end
 
--- Part vers la cible ; rappel(ok, raison) à l'arrivée ou à l'échec. Renvoie true | false, raison (refus immédiat).
-function M.aller(bot, cible, voulu, rappel)
+-- Part vers la cible ; rappel(ok, raison) à l'arrivée ou à l'échec. retour : hors de ses zones, il y rentre
+-- (presence.lua, frontiere). Renvoie true | false, raison (refus immédiat).
+function M.aller(bot, cible, voulu, rappel, retour, trace)
 	if not amebots.etat.actif(amebots.e, bot) then return false, S("tu es en pause") end
 	local obj = amebots.presence.entite.objet(bot)
 	if not obj then return false, S("tu n'es pas là") end
@@ -252,14 +351,14 @@ function M.aller(bot, cible, voulu, rappel)
 		amebots.disjoncteur.refus(bot, "leger", raison)
 		return false, raison
 	end
-	local chemin, raison = M.chemin(bot, obj:get_pos(), cible, mode)
+	local chemin, raison = M.chemin(bot, obj:get_pos(), cible, mode, nil, retour, mode == "marche" and trace or nil)
 	if not chemin then
-		amebots.disjoncteur.refus(bot, "leger", raison)
+		if not retour then amebots.disjoncteur.refus(bot, "leger", raison) end
 		return false, raison
 	end
 	if M.en_cours[bot] then arreter(bot, false, S("autre déplacement")) end
 	M.en_cours[bot] = { chemin = chemin, i = 1, mode = mode, cible = vector.round(cible), rappel = rappel,
-		progres = math.huge, t = 0, essais = 1 }
+		progres = math.huge, t = 0, essais = 1, retour = retour }
 	obj:set_properties({ physical = mode ~= "noclip" })
 	if mode ~= "marche" then obj:set_acceleration({ x = 0, y = 0, z = 0 }) end
 	amebots.presence.entite.animer(bot, "walk")
@@ -293,14 +392,20 @@ end
 
 -- Coincé : nouveau chemin depuis là où il est (ESSAIS au total), sinon abandon.
 local function recalculer(bot, d, obj)
-	if d.essais >= ESSAIS then return arreter(bot, false, S("bloqué en chemin")) end
+	if d.essais >= ESSAIS then
+		local p, q = obj:get_pos(), d.chemin[d.i] or d.cible
+		core.log("action", ("[amebots] %s bloqué en %s, vers %s (%s, au-dessus %s, dessous %s)"):format(bot,
+			core.pos_to_string(p, 1), core.pos_to_string(q), core.get_node(q).name,
+			core.get_node({ x = q.x, y = q.y + 1, z = q.z }).name, core.get_node({ x = q.x, y = q.y - 1, z = q.z }).name))
+		return arreter(bot, false, S("bloqué en chemin"))
+	end
 	if M.loin(obj:get_pos(), d.cible) and not d.eveil then -- encore loin : sa carte s'est peut-être rendormie
 		d.eveil, d.t = "attendre", 0
 		return M.eveiller(obj:get_pos(), d.cible, d.mode, function() d.eveil, d.t = "lue", BLOQUE_APRES + 1 end)
 	end
 	if d.eveil == "attendre" then return end
 	d.eveil = nil
-	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode, true)
+	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode, true, d.retour)
 	if not chemin then return arreter(bot, false, S("bloqué en chemin")) end
 	d.chemin, d.i, d.progres, d.t, d.essais = chemin, 1, math.huge, 0, d.essais + 1
 end

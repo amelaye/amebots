@@ -12,6 +12,7 @@ local file_mod = dofile(mp .. "/esprit/file.lua")
 local prompt = dofile(mp .. "/esprit/prompt.lua")
 local memoire = dofile(mp .. "/esprit/memoire.lua")
 local ollama = dofile(mp .. "/esprit/ollama.lua")
+local groq = dofile(mp .. "/esprit/groq.lua")
 local communs = dofile(mp .. "/outils/communs.lua")
 local construction = dofile(mp .. "/outils/construction.lua")
 local conception = dofile(mp .. "/outils/conception.lua")
@@ -40,8 +41,8 @@ local lit = dofile(mp .. "/outils/lit.lua")
 local equipements = dofile(mp .. "/outils/equipements.lua").init(ateliers, routes, telesieges)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
-local M = { enceinte = enceinte, aeroport = aeroport, terrassement = terrassement, ollama = ollama,
-	prompt = prompt, memoire = memoire,
+local M = { enceinte = enceinte, aeroport = aeroport, terrassement = terrassement, ollama = ollama, groq = groq,
+	prompt = prompt, memoire = memoire, mine = mine,
 	decision = decision, generatif = generatif,
 	vie = vie, suites = suites, pause = pause,
 	construction = construction, conception = conception, ville = ville, bois = bois, ateliers = ateliers,
@@ -89,7 +90,20 @@ function M.inactif(nom)
 	end
 	local en_ville = amebots.ville.invitation(nom)
 	if en_ville then return "Rien de prévu depuis un moment. " .. en_ville .. suite end
+	if a_l_outil(nom, "descendre") then -- un mineur a une mine, pas un catalogue (vrai Ollama, J11)
+		return "Rien de prévu depuis un moment. " .. mine.invitation(nom) .. suite
+	end
 	return (peut_fonder(nom) and M.FONDER or M.INACTIF) .. suite
+end
+
+function M.prise_de_poste(nom)
+	return M.PRISE_DE_POSTE .. (a_l_outil(nom, "descendre") and " " .. mine.invitation(nom) or "")
+end
+
+-- Un « souvenir » qui recopie l'événement n'en est pas un (vrai Ollama, J11 : « Rien de prévu depuis un moment »).
+local function echo(souvenir, evenements)
+	local s = amebots.normaliser(souvenir or "")
+	return s ~= "" and amebots.normaliser(table.concat(evenements or {}, " ")):find(s, 1, true) ~= nil
 end
 
 -- Au bout d'une pause : le vrai choix (SPEC §4.6). fait : ce qu'il vient de finir, et ce que son outil en dit.
@@ -113,6 +127,7 @@ end
 
 function M.init(http)
 	ollama.init(http)
+	groq.init(http, core.settings:get("amebots_groq_cle"))
 	prompt.charger(mp .. "/bots/competences", function(d) return core.get_dir_list(d, false) end, function(chemin)
 		local h = io.open(chemin, "r")
 		if not h then return nil end
@@ -154,12 +169,33 @@ function M.outils(fiche)
 	return t
 end
 
--- Ce bot peut-il réfléchir ? (son modèle est présent dans Ollama)
-local function pense(nom) return ollama.modele_pret(amebots.cfg.modeles[nom]) end
+-- Ce bot peut-il réfléchir ? (son modèle est présent dans Ollama, ou Groq répond pour lui)
+local function local_pret(nom) return ollama.modele_pret(amebots.cfg.modeles[nom]) end
+-- Sa demande part chez Groq ? Pas celle qu'il vient de refuser, si Ollama peut la prendre.
+-- La suite d'un ordre reçu puise dans la même réserve que lui (2026-12-28).
+local function rang(priorite, meta) return meta and meta.ordre and 1 or priorite end
+local function chez_groq(nom, priorite, meta)
+	return groq.disponible(nom, rang(priorite, meta)) and not (meta and meta.essais_groq and local_pret(nom))
+end
+-- Il réfléchit déjà (une seule décision à la fois), ou il travaille : un projet qui naît, un chantier du voisin
+-- attendent la fin de sa tâche (vrai Groq, 2026-12-28 : il lâchait son escalier pour en recommencer un). Pas une
+-- causerie.
+local function retenu(nom, priorite, meta)
+	-- un humain n'attend pas la réponse d'Ollama si Groq peut lui répondre : l'autre sera ignorée (M.tour)
+	if priorite <= 1 and b(nom).reflechit == "ollama" and groq.disponible(nom, priorite) then return false end
+	return b(nom).reflechit or b(nom).occupe and priorite >= 3 and not (meta and meta.causerie)
+end
+-- Retenu, ou Groq lui répondra dans un instant.
+local function patiente(nom, priorite, meta)
+	return retenu(nom, priorite, meta) or groq.bientot(nom, rang(priorite, meta)) and not (meta and meta.essais_groq)
+end
+local function pense(nom) return local_pret(nom) or groq.disponible(nom, 0) end
 
 -- Modèle d'un bot, pour /amebots status.
 function M.modele_texte(nom)
 	local m = amebots.cfg.modeles[nom] or ""
+	local g = groq.modele(nom)
+	if g then return ("%s (Groq ; sinon %s)"):format(g, m ~= "" and m or "rien") end
 	if m == "" then return "sans modèle" end
 	return (ollama.etat == "pret" and not ollama.presents[m]) and (m .. " (absent d'Ollama)") or m
 end
@@ -279,6 +315,7 @@ local function reprendre_la_routine(nom)
 end
 
 noter_recent = function(nom, ligne)
+	vie.tracer(nom, ligne)
 	local r = b(nom).recents
 	table.insert(r, 1, ligne)
 	while #r > 3 do table.remove(r) end
@@ -287,11 +324,23 @@ end
 -- Bloc 5 du prompt : ce qui dure (métier, ville, quartier), puis ce qui bouge (santé, sac, position, actions récentes).
 -- Dans cet ordre : Ollama relit tout ce qui suit le premier mot changé, et la position, autrefois en tête, change à
 -- chaque appel (une centaine de secondes de relecture pour un 8 B, vrai Ollama, J11).
+-- A-t-il vraiment un Digtron ? Un fait : le mod est là, sa fiche en parle, et il racontait l'avoir sorti (vrai Groq,
+-- 2026-12-28). nil pour qui n'en pilote pas.
+function M.engin(nom)
+	if not a_l_outil(nom, "forer_digtron") or not amebots.digtron.disponible() then return nil end
+	if amebots.digtron.machine(nom) then return "Ton Digtron est monté." end
+	for objet in pairs(amebots.actions.inventaire.photo(nom)) do
+		if objet:find("^digtron:") then return "Tu as des pièces de Digtron ; il n'est pas monté." end
+	end
+	return "Tu n'as pas de Digtron : tu creuses à la pioche."
+end
+
 local function etat_texte(nom)
 	local t, ou = {}, {}
 	local obj = amebots.presence.entite.objet(nom)
 	local mods = prompt.mods_metier(amebots.fiches.par_nom[nom])
 	if #mods > 0 then t[#t + 1] = "Mods de ton métier sur ce serveur : " .. table.concat(mods, ", ") .. "." end
+	t[#t + 1] = M.engin(nom)
 	local sait = amebots.carnet.savoirs(nom)
 	if #sait > 0 then t[#t + 1] = "Tu sais te servir de : " .. table.concat(sait, ", ") .. "." end
 	if obj then
@@ -352,6 +401,7 @@ local ENCHAINES_MAX, POIDS = 9, 3
 local PRODUIT = { fabriquer = true, commander = true, repondre_commande = true, livrer = true, projet = true,
 	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true, donner_le_ton = true, diriger = true,
 	ville = true }
+local RAPPELS_ORDRE = 4 -- fois où un ordre reçu lui est redit, au plus
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
 
@@ -448,7 +498,7 @@ function M.executer(nom, d, entree, meta)
 	meta = meta or {}
 	local e = b(nom)
 	local outil = d.action.outil
-	memoire.ajouter(nom, d.memoire)
+	if not echo(d.memoire, entree.evenements) then memoire.ajouter(nom, d.memoire) end
 	if outil ~= "attendre" then amebots.approche.cesser(nom) end -- au travail : il laisse là ceux vers qui il allait
 	dire(nom, d.dire, d.a, meta, entree, outil == "attendre")
 	amebots.humeur.montrer(nom, d.emotion)
@@ -458,7 +508,20 @@ function M.executer(nom, d, entree, meta)
 	e.suite_ratee = nil
 	-- un ordre reçu n'est pas une boucle : le compte des tâches courtes repart (constaté au J7b, scénario `ferme` : après
 	-- deux ordres vite exécutés, la fin du troisième ne lui était plus rapportée)
-	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then e.courtes = 0 end
+	if meta.statut == "ADMIN" or meta.statut == "CONFIANCE" then
+		e.courtes, e.enchaines = 0, 0
+		local ordre = ((entree.evenements or {})[1] or ""):match("te parle : (« .- »)")
+		e.ordre = ordre and outil ~= "attendre" and { texte = ordre, n = RAPPELS_ORDRE } or nil
+	end
+	-- un petit modèle oublie dès le message suivant ce qu'on lui a demandé (vrai Ollama, J11) : c'est redit à la fin de ce
+	-- qu'il fait ensuite, quelques fois, sauf s'il s'est mis à attendre
+	if outil == "attendre" then e.ordre = nil end
+	local function rappel()
+		local o = e.ordre
+		if not o or o.n <= 0 then return "" end
+		o.n = o.n - 1
+		return (". On t'a demandé : %s. Continue ; quand c'est vraiment fait, dis-le, pas avant."):format(o.texte)
+	end
 	-- assis sur un siège, en l'air : une autre tâche l'en ferait tomber de haut (J9b)
 	local perche = amebots.telesiege.assis(nom) and not SUR_LE_SIEGE[outil]
 	local executer = perche and function()
@@ -473,6 +536,9 @@ function M.executer(nom, d, entree, meta)
 	end
 	local r = executer(nom, d.action.args, function(ok, raison)
 		if b(nom).generation ~= gen then return end
+		-- il l'a lui-même remplacée par une autre : rien à lui apprendre (vrai Ollama, J11 : « tâche échouée », et il
+		-- interrompait aussi la suivante)
+		if not ok and texte(tostring(raison or "")):find("^autre tâche") then return end
 		e.occupe = nil
 		local fin = (ok and "tâche terminée : " or "tâche échouée : ") .. outil
 			.. (raison and (" (" .. texte(raison) .. ")") or "")
@@ -513,11 +579,17 @@ function M.executer(nom, d, entree, meta)
 				.. "réflexion"):format(nom, COURTES_MAX))
 			return
 		end
-		M.declencher(nom, 3, fin)
+		local suite = rappel()
+		M.declencher(nom, 3, fin .. suite, suite ~= "" and { ordre = true } or nil)
 	end, { meta = meta })
 	entree.resultat = (r.ok and "" or "refus : ") .. texte(r.resume)
 	amebots.journal.completer(nom, entree)
 	noter_recent(nom, outil .. " → " .. entree.resultat)
+	-- la même action, la même réponse : elle n'est plus proposée tant qu'il n'a rien fait d'autre (vrai Ollama, J11 :
+	-- « prospecter » cinq fois de suite au même endroit)
+	local pareil = outil .. " → " .. entree.resultat
+	e.barre = r.duree == "instant" and (pareil == e.pareil or outil == e.barre) and outil or nil
+	e.pareil = r.duree == "instant" and pareil or nil
 	if not r.ok or r.duree ~= "tache" then noter_manque(nom, outil, r.ok, texte(r.resume)) end
 	if r.ok and r.duree == "instant" and not SANS_EFFET[outil] then amebots.carnet.travail_fait(nom) end
 	local suite
@@ -526,7 +598,9 @@ function M.executer(nom, d, entree, meta)
 		amebots.humeur.evenement(nom, "refus", outil)
 		local meme = e.dernier_refus == entree.resultat
 		e.dernier_refus = entree.resultat
-		if not meme then suite = "ton action a été refusée : " .. outil .. " : " .. texte(r.resume) end
+		if not meme then
+			suite = "ton action a été refusée : " .. outil .. " : " .. texte(r.resume)
+		end
 	else
 		e.dernier_refus = nil
 		if r.duree == "tache" then
@@ -544,7 +618,8 @@ function M.executer(nom, d, entree, meta)
 	end
 	e.enchaines = (e.enchaines or 0) + (r.ok and PRODUIT[outil] and 1 or POIDS)
 	if suite and e.enchaines < ENCHAINES_MAX then
-		M.declencher(nom, 3, suite)
+		local ordre = rappel()
+		M.declencher(nom, 3, suite .. ordre, ordre ~= "" and { ordre = true } or nil)
 	else
 		-- Même refus deux fois de suite : 60 s de répit (docs/OUTILS.md §2). Trois décisions sans tâche ni attente
 		-- (consultations qui tournent en rond) : le bot est inactif, il attend sa réflexion d'inactivité ; avec 60 s,
@@ -579,7 +654,8 @@ local function envoyer(a)
 	local fiche = amebots.fiches.par_nom[nom]
 	local outils = M.outils(fiche)
 	local etat = etat_texte(nom)
-	local sys, metier = prompt.systeme(fiche, outils, table.concat(a.evenements, " ") .. " " .. etat, b(nom).metier)
+	local sys, metier = prompt.systeme(fiche, outils, table.concat(a.evenements, " ") .. " "
+		.. etat:gsub("^Mods de ton métier[^\n]*", ""), b(nom).metier) -- la liste des mods ne dit pas ce qu'il fait
 	b(nom).metier = metier
 	local evenements = a.evenements
 	if meta.parole_seule then
@@ -596,26 +672,58 @@ local function envoyer(a)
 			commandes = amebots.collab.lignes(nom), projets = amebots.carnet.lignes(nom), manque = manque,
 			envies = amebots.carnet.envies_lignes(nom), envies_autres = amebots.carnet.envies_des_autres(nom),
 			lecons = memoire.selectionner(amebots.carnet.lecons(nom),
-				table.concat(a.evenements, " ") .. " " .. (moi.travail or ""), os.time(), 3, true) })
+				table.concat(a.evenements, " ") .. " " .. (moi.travail or ""), os.time(), 3, true),
+			methodes = amebots.carnet.methodes_utiles(nom, table.concat(a.evenements, " ") .. " "
+				.. table.concat(amebots.carnet.lignes(nom), " ")) })
+	if a.distant then -- pas de grammaire pour le guider : les valeurs et les lieux en clair
+		sys = sys .. "\n\n" .. prompt.valeurs(outils)
+		usr = "# Lieux que tu peux nommer\n" .. table.concat(lieux_connus(nom), ", ") .. "\n\n" .. usr
+	end
+	local proposes, barre = outils.liste, not (meta.statut == "ADMIN" or meta.statut == "CONFIANCE") and b(nom).barre
+	if barre and barre ~= "attendre" then -- seulement la grammaire : le texte des outils ne change pas (cache d'Ollama)
+		proposes = {}
+		for _, o in ipairs(outils.liste) do if o ~= barre then proposes[#proposes + 1] = o end end
+	end
 	-- causerie : une phrase est attendue, et la seule action permise est d'attendre
-	local schema = decision.schema(meta.causerie and { "attendre" } or outils.liste,
+	local schema = decision.schema(meta.causerie and { "attendre" } or proposes,
 		meta.statut == "ADMIN" or meta.statut == "CONFIANCE" or meta.causerie, outils.defs,
 		lieux_connus(nom), humeur and humeur.choix)
-	local modele = amebots.cfg.modeles[nom]
+	local modele = a.distant and groq.modele(nom) or amebots.cfg.modeles[nom]
 	local gen = b(nom).generation
 	local entree = amebots.journal.noter(nom, { t = os.time(), priorite = a.priorite, evenements = a.evenements,
 		modele = modele, taille_systeme = #sys, taille_utilisateur = #usr, systeme = sys, utilisateur = usr,
 		interlocuteur = meta.interlocuteur, statut = meta.statut, parole_seule = meta.parole_seule,
 		causerie = meta.causerie })
 
-	b(nom).reflechit = not (meta.parole_seule or meta.causerie) or nil
+	local seul = meta.parole_seule or meta.causerie -- il parle, sans agir : à côté de ses décisions
+	if not seul then b(nom).reflechit, b(nom).tour = a.distant and "groq" or "ollama", (b(nom).tour or 0) + 1 end
+	local tour = b(nom).tour
+
+	local function appeler(s, u, sc, rappel)
+		if a.distant then return groq.appeler(nom, s, u, sc, rappel) end
+		return ollama.appeler(modele, s, u, sc, rappel)
+	end
 
 	local function reponse(ok, contenu, info, repare) -- info : durées et compteurs d'Ollama
-		file_mod.terminee(f)
-		if not (meta.parole_seule or meta.causerie) and b(nom).generation == gen then b(nom).reflechit = nil end
+		file_mod.terminee(f, a.distant)
+		local depasse = not seul and b(nom).tour ~= tour
+		if not seul and not depasse and b(nom).generation == gen then b(nom).reflechit = nil end
 		entree.duree, entree.tokens_prompt, entree.tokens_sortie = info.duree, info.tokens_prompt, info.tokens_sortie
+		if depasse then
+			entree.resultat = "réponse ignorée : un ordre est passé devant"
+			return amebots.journal.completer(nom, entree)
+		end
 		if b(nom).generation ~= gen or not (meta.parole_seule or amebots.etat.actif(amebots.e, nom)) then
 			entree.resultat = "réponse ignorée : pause, arrêt ou quarantaine depuis l'envoi"
+			return amebots.journal.completer(nom, entree)
+		end
+		if not ok and a.distant then -- Groq n'a pas répondu : la même demande repart, pour Ollama ou pour plus tard
+			entree.erreur, entree.resultat = contenu, "la demande repart"
+			local suite = table.copy(meta)
+			if not groq.bientot(nom, rang(a.priorite, meta)) then suite.essais_groq = (meta.essais_groq or 0) + 1 end
+			for i = #a.evenements, 1, -1 do
+				if (suite.essais_groq or 0) <= 3 then file_mod.ajouter(f, nom, a.priorite, a.evenements[i], maintenant(), suite) end
+			end
 			return amebots.journal.completer(nom, entree)
 		end
 		if not ok then
@@ -636,8 +744,9 @@ local function envoyer(a)
 			entree[repare and "erreur_reparation" or "erreur"] = err
 			if not repare then
 				amebots.journal.completer(nom, entree)
-				f.en_vol, b(nom).reflechit = f.en_vol + 1, not meta.causerie or nil
-				return ollama.appeler(modele, sys, usr .. "\n\nERREUR dans ta réponse précédente : " .. err
+				if a.distant then f.ailleurs = f.ailleurs + 1 else f.en_vol = f.en_vol + 1 end
+				if not seul then b(nom).reflechit = a.distant and "groq" or "ollama" end
+				return appeler(sys, usr .. "\n\nERREUR dans ta réponse précédente : " .. err
 					.. ". Réponds à nouveau : un seul objet JSON valide, avec un de tes outils.", schema,
 					function(ok2, c2, m2) reponse(ok2, c2, m2, true) end)
 			end
@@ -671,7 +780,7 @@ local function envoyer(a)
 		M.executer(nom, d, entree, meta)
 	end
 
-	ollama.appeler(modele, sys, usr, schema, function(ok, c, m) reponse(ok, c, m, false) end)
+	appeler(sys, usr, schema, function(ok, c, m) reponse(ok, c, m, false) end)
 end
 
 -- Causerie (SPEC §6.7) : un bot va parler à un autre. Personne n'est dérangé pour cela s'il a déjà une décision en
@@ -723,7 +832,7 @@ function M.pas()
 		prochaine_verification = t + 300
 		ollama.verifier_modeles()
 	end
-	if not ollama.pret() then return end
+	if not ollama.pret() and not groq.allume() then return end
 	local cfg = amebots.cfg
 	local veille = en_veille()
 	if not veille then
@@ -740,7 +849,7 @@ function M.pas()
 				-- priorité 3 (événement de tâche) : au démarrage, sept premiers appels lents se suivent, et une demande
 				-- de priorité 4 serait abandonnée après 2 minutes dans la file
 				e.en_poste, e.prochaine = true, t + cfg.reflexion_inactif
-				file_mod.ajouter(f, nom, 3, M.PRISE_DE_POSTE, t)
+				file_mod.ajouter(f, nom, 3, M.prise_de_poste(nom), t)
 			elseif e.pause then
 				-- la fin d'une pause attend que le serveur respire
 				if t >= e.pause.fin and not e.occupe and not amebots.deplacement.en_cours[nom] and amebots.charge.calme() then
@@ -748,7 +857,8 @@ function M.pas()
 					e.pause, e.prochaine = nil, t + cfg.reflexion_inactif
 					file_mod.ajouter(f, nom, 3, M.fin_de_pause(nom, fait), t)
 				end
-			elseif t >= e.prochaine and not e.occupe and not f.attente[nom] and not amebots.deplacement.en_cours[nom] then
+			elseif t >= e.prochaine and not e.occupe and not e.reflechit and not f.attente[nom]
+					and not amebots.deplacement.en_cours[nom] then
 				e.prochaine = t + cfg.reflexion_inactif
 				if not reprendre_la_routine(nom) then
 					amebots.humeur.evenement(nom, "inactif")
@@ -757,7 +867,6 @@ function M.pas()
 			end
 		end
 	end
-	if ollama.suspendu() then return end
 	local lag = core.get_server_max_lag() > cfg.lag_max
 	if cfg.causerie > 0 and cfg.max_echanges_entre_bots > 0 and not veille then
 		prochaine_causerie = prochaine_causerie or t + cfg.causerie
@@ -769,10 +878,13 @@ function M.pas()
 			if M.causer(amebots.causerie.VIVE) then prochaine_causerie = t + cfg.causerie end
 		end
 	end
-	local limites = { paralleles = cfg.ollama_paralleles, max_appels_minute = cfg.max_appels_minute, veille = veille,
+	local ollama_libre = ollama.pret() and not ollama.suspendu()
+	local limites = { paralleles = ollama_libre and cfg.ollama_paralleles or 0,
+		distant = function(n, p, m) return not retenu(n, p, m) and chez_groq(n, p, m) end, attend = patiente,
+		local_pret = local_pret, max_appels_minute = cfg.max_appels_minute, veille = veille,
 		repos = ollama.au_repos(), perime = cfg.ollama_part < 100 and 3600 or nil }
 	local function creer() -- conceptions, rêveries, bilans, regards
-		generatif.pas(f, ollama, function(nom) return cfg.modeles[nom] end, function() file_mod.terminee(f) end)
+		generatif.pas(f, ollama, function(nom) return cfg.modeles[nom] end, function(d) file_mod.terminee(f, d) end, groq)
 	end
 	if not lag and not veille and not file_mod.pressant(f) then creer() end -- d'abord, s'il attend depuis longtemps
 	while true do
@@ -803,7 +915,9 @@ function M.etat()
 	local n = 0
 	for _ in pairs(f.attente) do n = n + 1 end
 	local s = ollama.etat == "pret" and (ollama.suspendu() and "suspendu (erreurs d'Ollama)" or "prêt") or ollama.etat
-	return ("Esprit : %s ; file : %d en attente, %d en cours"):format(s, n, f.en_vol)
+	local g = groq.etat()
+	return ("Esprit : %s ; file : %d en attente, %d en cours%s"):format(s, n, f.en_vol + f.ailleurs,
+		g ~= "" and "\n" .. g or "")
 end
 
 return M

@@ -17,7 +17,7 @@ M.couper = couper
 -- Texte du modèle ou d'un joueur, avant tout usage : sans séquences d'échappement ni caractères de contrôle, espaces
 -- réduits, jamais une commande (« / » ou « . » en tête retirés), borné.
 function M.nettoyer(texte, max)
-	local s = tostring(texte or "")
+	local s = tostring(texte or ""):gsub("&#39;", "'"):gsub("&quot;", '"'):gsub("&amp;", "&") -- écrits ainsi par llama3.2
 	s = s:gsub("\27%([^)]*%)", ""):gsub("\27.", ""):gsub("%c", " "):gsub("%s+", " ")
 	s = s:match("^%s*(.-)%s*$")
 	s = s:gsub("^[/%.]+%s*", "")
@@ -129,7 +129,7 @@ function M.schema_de(defs, lieux) return schema_objet(defs, lieux or {}) end
 -- une liste d'objets est bornée, chaque objet validé contre l'élément ou sa variante ; « textes » : une liste de
 -- phrases, max au plus, de long octets chacune.
 -- Renvoie les arguments propres (seuls les arguments connus), ou nil, erreur.
-function M.valider_args(defs, args)
+function M.valider_args(defs, args, tolerant)
 	if type(args) ~= "table" then return nil, "args doit être un objet" end
 	local propres = {}
 	for nom, d in pairs(defs) do
@@ -137,7 +137,9 @@ function M.valider_args(defs, args)
 		if v == nil then
 			if d.requis then return nil, "argument manquant : " .. nom end
 		elseif d.type == "number" then
+			if tolerant and type(v) == "string" then v = tonumber(v) or tonumber(v:match(":(%d+)$")) end -- « zone:6 »
 			if type(v) ~= "number" or v ~= v then return nil, nom .. " doit être un nombre" end
+			if d.serrer then v = math.max(d.min, math.min(d.max, v)) end -- une taille : la plus proche permise
 			if (d.min and v < d.min) or (d.max and v > d.max) then
 				return nil, ("%s hors bornes (%s à %s)"):format(nom, tostring(d.min), tostring(d.max))
 			end
@@ -148,9 +150,14 @@ function M.valider_args(defs, args)
 		elseif d.type == "enum" then
 			local ok = false
 			for _, val in ipairs(d.valeurs) do ok = ok or v == val end
-			if not ok then return nil, ("%s : une valeur parmi %s"):format(nom, table.concat(d.valeurs, ", ")) end
-			propres[nom] = v
+			-- tolerant (arguments d'un outil, jamais un programme) : facultatif et inconnu (« type : mine »), comme s'il
+			-- n'avait rien dit ; un modèle sans grammaire (Groq) en invente
+			if not ok and (d.requis or not tolerant) then
+				return nil, ("%s : une valeur parmi %s"):format(nom, table.concat(d.valeurs, ", "))
+			end
+			propres[nom] = ok and v or nil
 		elseif d.type == "textes" then -- liste de phrases courtes ; les vides sont retirées
+			if tolerant and type(v) == "string" then v = { v } end
 			if type(v) ~= "table" then return nil, nom .. " : une liste de textes" end
 			if #v > d.max then return nil, ("%s : %d au plus"):format(nom, d.max) end
 			local liste = {}
@@ -162,6 +169,15 @@ function M.valider_args(defs, args)
 			if d.requis and #liste == 0 then return nil, nom .. " : une liste non vide" end
 			propres[nom] = liste
 		elseif d.type == "lieu" then
+			local x, y, z
+			if type(v) == "string" then
+				x, y, z = v:match("^%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*$")
+				if not x then x, y, z = v:match("%(%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*%)") end
+			elseif type(v) == "table" then
+				x, y, z = v[1], v[2], v[3]
+			end
+			x, y, z = tonumber(x), tonumber(y), tonumber(z)
+			if x and y and z then v = { x = x, y = y, z = z } end -- « le filon en (8,-22,10) »
 			if type(v) == "string" then
 				propres[nom] = M.nettoyer(v, 40)
 			elseif type(v) == "table" and type(v.x) == "number" and type(v.y) == "number" and type(v.z) == "number" then
@@ -216,7 +232,7 @@ function M.valider(brut, outils, decoder)
 	if type(d.action) ~= "table" or type(d.action.outil) ~= "string" then return nil, "champ « action.outil » manquant" end
 	local def = outils[d.action.outil]
 	if not def then return nil, "outil inconnu ou interdit : " .. M.nettoyer(d.action.outil, 40) end
-	local args, err = M.valider_args(def.args or {}, d.action.args or {})
+	local args, err = M.valider_args(def.args or {}, d.action.args or {}, true)
 	if not args then return nil, d.action.outil .. " : " .. err end
 	local propre = { pensee = M.nettoyer(d.pensee, M.LIMITES.pensee), action = { outil = d.action.outil, args = args } }
 	for _, champ in ipairs({ "dire", "a", "memoire" }) do

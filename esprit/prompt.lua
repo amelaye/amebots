@@ -16,7 +16,7 @@ local M = {}
 -- ne comptait pas tous les outils d'Archi, les derniers étaient coupés), à 3 100 et 3 700 au J10b (la ville) ; c'est
 -- du préfixe, gardé en cache par Ollama d'un appel à l'autre. etat : 1 200 depuis le J10b (la ligne de la ville).
 local BUDGET = { persona = 1400, outils = 3150, outils_grand = 3750, metier = 1600, etat = 1200, consignes = 2200,
-	souvenirs = 900, lecons = 480, commandes = 900, projets = 600, envies = 500, conversation = 1500,
+	souvenirs = 900, lecons = 480, methodes = 700, commandes = 900, projets = 600, envies = 500, conversation = 1500,
 	evenement = 400, resultat = 1100 }
 M.BUDGET = BUDGET
 
@@ -127,8 +127,13 @@ function M.choisir_metier(fiche, texte, avant)
 			candidates[#candidates + 1] = { c = c, score = score(c, t) }
 		end
 	end
+	-- à égalité, l'ordre de sa fiche : sans indice, un mineur lit « miner », pas « piloter un Digtron » (J11)
+	local rang = {}
+	for i, n in ipairs(fiche.competences or {}) do rang[(n:match("([^/]+)$") or n) .. ".md"] = i end
 	table.sort(candidates, function(a, b)
 		if a.score ~= b.score then return a.score > b.score end
+		local ra, rb = rang[a.c.fichier] or 99, rang[b.c.fichier] or 99
+		if ra ~= rb then return ra < rb end
 		return a.c.fichier < b.c.fichier
 	end)
 	for _, c in ipairs(avant or {}) do if candidates[1] and candidates[1].c == c then return avant end end
@@ -152,6 +157,25 @@ function M.mods_metier(fiche)
 	end
 	table.sort(t)
 	return t
+end
+
+-- Un modèle sans grammaire (Groq) ne connaît pas les valeurs permises des arguments : celles que la ligne de l'outil ne
+-- dit pas déjà (vrai Groq, 2026-12-28 : Archi ne savait quel type de zone ouvrir).
+local VALEURS_MAX = 16
+function M.valeurs(outils)
+	local t = {}
+	for _, o in ipairs(outils.liste) do
+		local noms = {}
+		for nom, d in pairs(outils.defs[o].args or {}) do
+			if d.type == "enum" and #d.valeurs > 0 and #d.valeurs <= VALEURS_MAX
+					and not outils.defs[o].ligne:find(d.valeurs[1], 1, true) then noms[#noms + 1] = nom end
+		end
+		table.sort(noms)
+		for _, nom in ipairs(noms) do
+			t[#t + 1] = ("%s, %s : %s"):format(o, nom, table.concat(outils.defs[o].args[nom].valeurs, "|"))
+		end
+	end
+	return #t > 0 and "# Valeurs permises\n" .. table.concat(t, "\n") or ""
 end
 
 -- Renvoie le message system, et les compétences choisies (à redonner au prochain appel).
@@ -213,6 +237,8 @@ function M.utilisateur(etat, consignes, souvenirs, conversation, evenements, hum
 			.. couper(table.concat(consignes, "\n- "), BUDGET.consignes)) or nil,
 		#souvenirs > 0 and ("# Souvenirs\n" .. couper(table.concat(souvenirs, "\n"), BUDGET.souvenirs)) or nil,
 		bloc_liste("Leçons de ton carnet", vie.lecons, BUDGET.lecons),
+		bloc_liste("Tes méthodes (écrites par toi : suis-les si elles servent ici, ou fais mieux)", vie.methodes,
+			BUDGET.methodes),
 		bloc_liste("Commandes entre vous", vie.commandes, BUDGET.commandes),
 		bloc_liste("Tes projets (étape faite : projet avancer)", vie.projets, BUDGET.projets),
 		bloc_liste("Ce qui te ferait envie", vie.envies, BUDGET.envies),

@@ -90,6 +90,26 @@ function M.modeles(get, cfg, fiches, normaliser)
 	return t, erreurs
 end
 
+-- Modèle de Groq de chaque bot : { [nom] = { modele, effort } }. Celui de sa fiche (« fournisseur/modele low » : le
+-- modèle, et l'effort de réflexion s'il en a un), sauf amebots_groq_modele_<surnom> ; « aucun » : pas de Groq pour lui.
+function M.groq(get, fiches, normaliser)
+	local t, erreurs = {}, {}
+	for _, f in ipairs(fiches) do
+		local reglage = "amebots_groq_modele_" .. M.cle_bot(f.surnom, normaliser)
+		local s = (get(reglage) or ""):trim()
+		if s == "" then s = f.groq or "" end
+		if s ~= "" and s ~= "aucun" then
+			local modele, effort = s:match("^([%w][%w%._/%-]*)%s*(%a*)$")
+			if modele and #s <= 100 then
+				t[f.nom] = { modele = modele, effort = effort ~= "" and effort or nil }
+			else
+				erreurs[#erreurs + 1] = reglage .. " ou champ groq: invalide : pas de Groq pour " .. f.surnom
+			end
+		end
+	end
+	return t, erreurs
+end
+
 local function borne(v, min, max) return math.max(min, math.min(max, v)) end
 
 -- Secondes entre deux causeries : 0 = jamais, sinon au moins une minute.
@@ -175,6 +195,11 @@ function M.lire(get)
 		vue = booleen(get("amebots_vue"), true),
 		vue_heure = math.floor(borne(tonumber(get("amebots_vue_heure")) or 4, 0, 60)),
 		oeil = M.nom_de_modele(get("amebots_oeil")) or "",
+		groq_url = (get("amebots_groq_url") or "https://api.groq.com/openai/v1"):gsub("/+$", ""),
+		groq_modeles = {}, -- init.lua
+		groq_appels_jour = math.floor(borne(tonumber(get("amebots_groq_appels_jour")) or 95, 1, 100000)),
+		groq_jetons_minute = math.floor(borne(tonumber(get("amebots_groq_jetons_minute")) or 8000, 5000, 10000000)),
+		groq_jetons_jour = math.floor(borne(tonumber(get("amebots_groq_jetons_jour")) or 190000, 5000, 100000000)),
 		ollama_url = (get("amebots_ollama_url") or "http://127.0.0.1:11434"):gsub("/+$", ""),
 		modele_grand = modeles.grand,
 		modele_petit = modeles.petit,

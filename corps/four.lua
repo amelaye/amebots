@@ -46,15 +46,24 @@ function M.choisir_combustible(candidats, n, cuisson)
 	if tries[1] then return tries[1].nom, tries[1].n end
 end
 
--- Lieu du four autour de la place du bot à la base : la première case libre (buildable_to) posée sur un sol solide,
--- dans l'ordre, qui n'est pas la place d'un autre bot. lire(pos) -> nom ; solide(nom), libre(nom) -> booléen.
+-- Lieu du four autour de la place du bot à la base : la première case libre posée sur un sol solide, qui n'est la place
+-- d'aucun bot. Ses six voisines d'abord ; puis de plus en plus loin, à un bloc près en hauteur : une base en pente n'a
+-- parfois rien de plat à côté (constaté le 2026-12-28). lire(pos) -> nom ; solide(nom), libre(nom) -> booléen.
 local AUTOUR = { { 0, 0, -1 }, { 0, 0, 1 }, { 1, 0, -1 }, { -1, 0, -1 }, { 1, 0, 1 }, { -1, 0, 1 } }
+local LOIN = 6
+for r = 1, LOIN do
+	for _, dy in ipairs({ 0, 1, -1 }) do
+		for dx = -r, r do for dz = -r, r do
+			if math.max(math.abs(dx), math.abs(dz)) == r then AUTOUR[#AUTOUR + 1] = { dx, dy, dz } end
+		end end
+	end
+end
 function M.emplacement(place, lire, libre, solide, autres)
 	for _, d in ipairs(AUTOUR) do
 		local p = { x = place.x + d[1], y = place.y + d[2], z = place.z + d[3] }
 		local pris = false
 		for _, a in ipairs(autres or {}) do
-			if a.x == p.x and a.y == p.y and a.z == p.z then pris = true end
+			if a.x == p.x and a.z == p.z and math.abs(a.y - p.y) <= 1 then pris = true end
 		end
 		if not pris and libre(lire(p)) and solide(lire({ x = p.x, y = p.y - 1, z = p.z })) then return p end
 	end

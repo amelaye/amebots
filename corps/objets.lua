@@ -129,6 +129,11 @@ function M.utiliser(bot, objet)
 		if amebots.sante.pv(bot) >= 20 then return nil, S("tu n'as pas mal : garde-le pour plus tard") end
 		return ("tu manges : %d/20 de santé"):format(amebots.sante.manger(bot, objet))
 	end
+	-- dire comment on s'en sert (vrai Ollama, J11 : Pioche « utilisait » ses torches)
+	if core.get_item_group(objet, "torch") > 0 then
+		return nil, S("une torche se pose, là où il fait sombre : eclairer")
+	end
+	if core.registered_nodes[objet] then return nil, S("ça se pose, ça ne s'utilise pas") end
 	return nil, S("cet objet ne te fait rien")
 end
 

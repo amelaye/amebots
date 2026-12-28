@@ -21,7 +21,8 @@ local DEFS_REVERIE = {
 	annonce = { type = "string", max = 240 },
 	sujets = { type = "textes", max = 3, long = 120 },
 }
-local DEFS_BILAN = { lecon = { type = "string", max = 160, requis = true }, sujet = { type = "string", max = 120 } }
+local DEFS_BILAN = { lecon = { type = "string", max = 160, requis = true }, sujet = { type = "string", max = 120 },
+	methode = { type = "string", max = 60 }, etapes = { type = "textes", max = 6, long = 80 } }
 local DEFS_SOIR = { titre = { type = "string", max = 60 }, texte = { type = "string", max = 900, requis = true } }
 
 local function lire_prompt(nom)
@@ -32,6 +33,17 @@ local function lire_prompt(nom)
 	return (t:gsub("^%-%-%-.-\n%-%-%-\n", ""))
 end
 local PROMPTS = { reverie = lire_prompt("reverie"), bilan = lire_prompt("bilan"), soir = lire_prompt("soir") }
+
+-- Un petit modèle recopie volontiers l'exemple de sa consigne (vrai Ollama, J11 : « La lampe du fond ») : ce n'est pas
+-- une idée à lui, on ne la garde pas.
+local function recopie(quoi, texte)
+	local t = amebots.normaliser(texte or ""):gsub("%s+", " "):gsub("[%s%.]+$", "")
+	if not M.consignes then
+		M.consignes = {}
+		for q, p in pairs(PROMPTS) do M.consignes[q] = amebots.normaliser(p):gsub("%s+", " ") end
+	end
+	return #t >= 8 and M.consignes[quoi]:find(t, 1, true) ~= nil
+end
 
 local esprit -- M.init
 local a_tirer = {} -- [bot] = { outil, ok, raison, duree } : le dernier travail qui mérite un bilan
@@ -59,7 +71,7 @@ end
 -- Lit et valide la réponse. Renvoie l'objet propre, ou nil, erreur.
 local function lire(defs, contenu)
 	local ok, brut = pcall(core.parse_json, contenu)
-	return esprit.decision.valider_args(defs, ok and brut or nil)
+	return esprit.decision.valider_args(defs, ok and brut or nil, true)
 end
 
 local function noter(nom, entree, resultat)
@@ -92,12 +104,14 @@ function M.rever(nom, etat, lieux, outils)
 				amebots.carnet.ecrire(nom, cn)
 				return noter(nom, entree, "rêverie sans suite : " .. tostring(err))
 			end
-			for _, s in ipairs(r.sujets or {}) do amebots.carnet.penser_a(nom, s) end
+			for _, s in ipairs(r.sujets or {}) do
+				if not recopie("reverie", s) then amebots.carnet.penser_a(nom, s) end
+			end
 			local noms, premier = {}, nil
 			for _, p in ipairs(r.projets) do
 				local avec = p.avec and amebots.trouver(p.avec)
 				p.avec = avec and avec.nom ~= nom and avec.nom or nil
-				local x = amebots.carnet.ajouter(nom, p)
+				local x = not recopie("reverie", p.nom) and amebots.carnet.ajouter(nom, p) or nil
 				if x then
 					noms[#noms + 1] = x.nom
 					if x.etat == "actif" then premier = premier or x end
@@ -108,7 +122,7 @@ function M.rever(nom, etat, lieux, outils)
 				if id then amebots.carnet.envier(nom, id, v.quantite or 1, v.raison) end
 			end
 			noter(nom, entree, #noms > 0 and ("projets : " .. table.concat(noms, ", ")) or "aucun projet retenu")
-			if (r.annonce or "") ~= "" and #noms > 0 then
+			if (r.annonce or "") ~= "" and #noms > 0 and not recopie("reverie", r.annonce) then
 				amebots.dialogue.parler(nom, r.annonce, "", { origine = "initiative" })
 			end
 			if premier then
@@ -129,6 +143,16 @@ end
 
 function M.oublier(nom) a_tirer[nom] = nil end
 
+-- Ce qu'il a fait, dans l'ordre : de quoi écrire une méthode (esprit.lua, noter_recent).
+local TRACE_MAX, TRACE_LIGNE = 10, 140
+local traces = {} -- [bot] = { ligne, … }
+function M.tracer(nom, ligne)
+	local t = traces[nom] or {}
+	traces[nom] = t
+	t[#t + 1] = amebots.esprit.prompt.couper(ligne, TRACE_LIGNE)
+	if #t > TRACE_MAX then table.remove(t, 1) end
+end
+
 local function tirer(nom, etat)
 	local w = a_tirer[nom]
 	a_tirer[nom] = nil
@@ -137,23 +161,34 @@ local function tirer(nom, etat)
 	amebots.carnet.ecrire(nom, c)
 	local usr = joindre({ { "Ce que tu viens de faire", ("%s, %s après %d s%s"):format((w.outil:gsub("_", " ")),
 		w.ok and "réussi" or "raté", w.duree, w.raison ~= "" and (" : " .. w.raison) or "") },
-		{ "État", etat }, { "Leçons déjà dans ton carnet (ne les répète pas)", textes(c.lecons, 10) } })
+		{ "Ce que tu as fait, dans l'ordre", "- " .. table.concat(traces[nom] or {}, "\n- ") },
+		{ "État", etat }, { "Leçons déjà dans ton carnet (ne les répète pas)", textes(c.lecons, 10) },
+		{ "Tes méthodes", textes(amebots.carnet.methodes(nom), 8) } })
+		.. (w.ok and "\n\nC'est réussi : n'oublie pas ta méthode (methode, etapes)." or "")
 		.. "\n\nRéponds par l'objet JSON seul."
 	esprit.generatif.demander(nom, "bilan", systeme(nom, "bilan"), usr, esprit.decision.schema_de(DEFS_BILAN),
 		function(ok, contenu, entree)
 			local r, err
 			if ok then r, err = lire(DEFS_BILAN, contenu) else err = contenu end
 			if not r then return noter(nom, entree, "bilan sans suite : " .. tostring(err)) end
-			amebots.carnet.penser_a(nom, r.sujet or "")
-			local id = amebots.carnet.retenir(nom, r.lecon)
-			noter(nom, entree, id and ("leçon L%d"):format(id) or "rien à retenir")
+			if not recopie("bilan", r.sujet) then amebots.carnet.penser_a(nom, r.sujet or "") end
+			local id = not recopie("bilan", r.lecon) and amebots.carnet.retenir(nom, r.lecon) or nil
+			-- une méthode naît d'une réussite ; d'un échec, il peut améliorer la sienne
+			local m = not recopie("bilan", r.methode)
+				and amebots.carnet.retenir_methode(nom, r.methode or "", r.etapes, w.ok) or nil
+			noter(nom, entree, (id and ("leçon L%d"):format(id) or "pas de leçon") .. (m and (", méthode M%d"):format(m) or ""))
 		end)
 end
 
 -- Journal du soir (soir.lua, SPEC §4.7) ----------------------------------------------------------------------------
 -- rappel({ titre, texte }), ou rappel(nil) : la page garde alors ses seuls faits. Jamais « je suis humain » (§6.4).
 function M.raconter(nom, faits, rappel)
-	local usr = joindre({ { "Ta journée", faits }, { "Tes projets en cours", table.concat(amebots.carnet.lignes(nom),
+	-- ce qu'il a pour de vrai : il racontait un Digtron qu'il n'a pas (vrai Groq, 2026-12-28)
+	local sac = esprit.communs.defs.inventaire.executer(nom).resume .. "."
+	local engin = esprit.engin(nom)
+	local usr = joindre({ { "Ta journée", faits },
+		{ "Ce que tu as vraiment", sac .. (engin and "\n" .. engin or "") },
+		{ "Tes projets en cours", table.concat(amebots.carnet.lignes(nom),
 		"\n") } }) .. "\n\nRéponds par l'objet JSON seul."
 	esprit.generatif.demander(nom, "soir", systeme(nom, "soir"), usr, esprit.decision.schema_de(DEFS_SOIR),
 		function(ok, contenu, entree)
@@ -162,6 +197,7 @@ function M.raconter(nom, faits, rappel)
 			if r then
 				r = { titre = amebots.carnet.propre(r.titre, 60), texte = amebots.carnet.propre(r.texte, 900) }
 				if r.texte == "" then r, err = nil, "page vide"
+				elseif recopie("soir", r.texte) then r, err = nil, "exemple recopié"
 				elseif amebots.dialogue.pretend_humain(r.titre .. " . " .. r.texte) then r, err = nil, "se dit humain" end
 			end
 			noter(nom, entree, r and "journal du soir écrit" or "journal du soir sans récit : " .. tostring(err))

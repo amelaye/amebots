@@ -33,11 +33,12 @@ end
 
 function M.en_attente(bot) return M.attente[bot] ~= nil end
 
--- Prochaine demande : la plus ancienne (puis par nom de bot : déterministe).
-local function prochaine()
+-- Prochaine demande : la plus ancienne (puis par nom de bot : déterministe), parmi celles qui conviennent.
+local function prochaine(convient)
 	local choix
 	for k, a in pairs(M.attente) do
-		if not choix or a.t < choix.a.t or (a.t == choix.a.t and k < choix.cle) then choix = { cle = k, a = a } end
+		if not convient(a) then -- luacheck: ignore
+		elseif not choix or a.t < choix.a.t or (a.t == choix.a.t and k < choix.cle) then choix = { cle = k, a = a } end
 	end
 	return choix
 end
@@ -53,30 +54,52 @@ end
 -- Appelé par la boucle de l'Esprit quand la file des décisions est vide. f : file (en_vol) ; ollama, modele(bot),
 -- terminee() : fournis par l'Esprit. Après PATIENCE secondes, une demande n'attend plus que la file soit vide.
 local PATIENCE = 600
-function M.pas(f, ollama, modele, terminee)
+function M.pas(f, ollama, modele, terminee, groq)
+	-- hors du serveur : ni repos d'Ollama, ni file à laisser passer ; jamais une image
+	local function ailleurs(a)
+		return not a.options.images and groq.disponible(a.bot, 4)
+			and not (a.essais and ollama.modele_pret(a.options.modele or modele(a.bot)))
+	end
+	local function patiente(a) return not a.options.images and not a.essais and groq.bientot(a.bot, 4) end
+	local g = f.ailleurs < 1 and prochaine(ailleurs)
+	if g then return M.envoyer(g, f, nil, terminee, groq) end
 	local cfg = amebots.cfg
-	if f.en_vol >= cfg.ollama_paralleles then return end
-	local c = prochaine()
+	if f.en_vol >= cfg.ollama_paralleles or not ollama.pret() or ollama.suspendu() then return end
+	local c = prochaine(function(a) return not ailleurs(a) and not patiente(a) end)
 	-- au lit, les récits se suivent sans repos : rien d'autre ne travaille, et le serveur redémarre bientôt
 	if ollama.au_repos() and not (c and c.a.sorte == "soir" and amebots.sommeil.dort(c.a.bot)) then return end
 	if not c or next(f.attente) and core.get_us_time() / 1e6 - c.a.t < PATIENCE then return end
-	local bot, a = c.a.bot, c.a
-	local m = a.options.modele or modele(bot)
-	M.attente[c.cle] = nil
-	if not amebots.etat.actif(amebots.e, bot) or not ollama.modele_pret(m) then
-		return a.rappel(false, "interrompu")
+	local m = c.a.options.modele or modele(c.a.bot)
+	if not ollama.modele_pret(m) then
+		M.attente[c.cle] = nil
+		return c.a.rappel(false, "interrompu")
 	end
-	f.en_vol = f.en_vol + 1
-	local entree = amebots.journal.noter(bot, { t = os.time(), sorte = a.sorte, priorite = 4, modele = m,
+	M.envoyer(c, f, m, terminee, ollama)
+end
+
+-- m : le modèle d'Ollama, ou nil : chez Groq (client). Un échec de Groq remet la demande en attente, pour Ollama.
+function M.envoyer(c, f, m, terminee, client)
+	local cfg, bot, a = amebots.cfg, c.a.bot, c.a
+	M.attente[c.cle] = nil
+	if not amebots.etat.actif(amebots.e, bot) then return a.rappel(false, "interrompu") end
+	if m then f.en_vol = f.en_vol + 1 else f.ailleurs = f.ailleurs + 1 end
+	local entree = amebots.journal.noter(bot, { t = os.time(), sorte = a.sorte, priorite = 4,
+		modele = m or client.modele(bot),
 		images = a.options.images and #a.options.images or nil,
-		taille_systeme = #a.systeme, taille_utilisateur = #a.utilisateur, systeme = a.systeme, utilisateur = a.utilisateur })
-	ollama.appeler(m, a.systeme, a.utilisateur, a.schema, function(ok, contenu, info)
-		terminee()
+		taille_systeme = #a.systeme, taille_utilisateur = #a.utilisateur, systeme = a.systeme,
+		utilisateur = a.utilisateur })
+	client.appeler(m or bot, a.systeme, a.utilisateur, a.schema, function(ok, contenu, info)
+		terminee(not m)
 		entree.duree, entree.tokens_prompt, entree.tokens_sortie = info.duree, info.tokens_prompt, info.tokens_sortie
 		entree.brut = ok and contenu or nil
 		if ok and info.fin == "length" then ok, contenu = false, "réponse coupée (trop longue)" end
 		if not ok then entree.erreur = contenu end
 		amebots.journal.completer(bot, entree)
+		if not ok and not m and not M.attente[c.cle] and amebots.etat.actif(amebots.e, bot) and a.essais ~= 2 then
+			if not client.bientot(bot, 4) then a.essais = (a.essais or 0) + 1 end
+			M.attente[c.cle] = a
+			return
+		end
 		if ok and not amebots.etat.actif(amebots.e, bot) then return a.rappel(false, "interrompu") end
 		a.rappel(ok, contenu, entree)
 	end, { timeout = cfg.ollama_timeout_generatif, images = a.options.images,

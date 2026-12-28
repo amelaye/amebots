@@ -6,7 +6,8 @@ source: docs/SPEC.md §4.7 (journal du soir) ; demande de l'administratrice du 2
 ---
 La journée est finie. Tu ouvres ton cahier et tu écris ta page du soir, pour toi, avec ta voix et ton caractère : trois à
 six phrases, à la première personne.
-- Pars de ce qui est écrit ci-dessous et de rien d'autre : n'invente ni lieu, ni chiffre, ni rencontre, ni ouvrage.
+- Pars de ce qui est écrit ci-dessous et de rien d'autre : n'invente ni lieu, ni chiffre, ni rencontre, ni ouvrage, ni outil
+  que tu n'as pas.
 - N'énumère pas : choisis une ou deux choses qui t'ont marqué, et dis ce que tu en penses. Un raté se raconte aussi.
 - Une journée calme fait une page courte. C'est permis de n'avoir rien fait.
 - Pas de nom d'outil ni de mot technique : « j'ai creusé », pas « creuser_galerie ».

@@ -24,8 +24,8 @@ Le programme :
   nom. Rien sur le monde d'ailleurs ;
 - annonce : une phrase aux autres, avec ta voix, pour dire ce que tu prépares ; vide si tu préfères le garder pour toi.
 
-Exemple (un mineur ; à ne pas recopier) :
-{"projets": [{"nom": "La lampe du fond", "but": "Éclairer ma galerie la plus sombre pour qu'on n'y tombe plus.",
-"etapes": ["Fabriquer vingt torches", "Descendre dans la galerie", "Éclairer jusqu'au bout"]}],
-"sujets": ["le bruit que fait la roche avant de céder, et si @ l'entend aussi"],
-"annonce": "J'en ai assez de me cogner. Je vais éclairer le fond."}
+Exemple (un boulanger : ce n'est aucun de vous ; à ne pas recopier) :
+{"projets": [{"nom": "Le pain des lève-tôt", "but": "Que personne ne parte travailler le ventre vide.",
+"etapes": ["Moudre du blé", "Cuire douze pains", "Les porter à l'entrepôt"]}],
+"sujets": ["le goût de la croûte brûlée, et si @ la mange ou la jette"],
+"annonce": "Demain matin, ça sentira le pain. Vous me direz merci plus tard."}

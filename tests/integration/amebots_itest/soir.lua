@@ -149,6 +149,8 @@ step("journal du soir : au lit", function(next_step)
 	inv.get(GALENE):add_item("main", ItemStack("wool:white 3"))
 	local corps, prets = amebots.presence.entite, 0
 	local quatre = { PIOCHE, GALENE, SILLON, INGE }
+	-- dans le pré, pas au fond de la galerie murée des portraits : ils rentrent à pied, jamais d'un coup
+	for i, b in ipairs(quatre) do h.poser_corps(b, { x = place.x - 10 + 4 * i, y = place.y + 0.5, z = place.z + 9 }) end
 	for _, b in ipairs(quatre) do sommeil.preparer(b, function() prets = prets + 1 end) end
 	wait_for(function() return prets == 4 or nil end, 90, function(faits)
 		check(faits == true, "quatre bots se sont fait un lit (" .. prets .. ")")

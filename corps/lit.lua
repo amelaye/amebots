@@ -6,7 +6,7 @@ local M = {}
 local S = core.get_translator("amebots")
 
 local MODELES = { "beds:bed_bottom", "beds:fancy_bed_bottom" }
-local RAYON, PORTEE = 9, 4
+local RAYON, PORTEE = 12, 4
 local SENS = { { x = 0, y = 0, z = 1 }, { x = 1, y = 0, z = 0 }, { x = 0, y = 0, z = -1 }, { x = -1, y = 0, z = 0 } }
 
 local reserves = {} -- [bot] = position : choisie, pas encore posée
@@ -40,7 +40,7 @@ end
 -- convient. La plus proche d'abord, jamais la case voisine de la place : il faut pouvoir se lever.
 function M.emplacement(place, ok)
 	for r = 2, RAYON do
-		for _, dy in ipairs({ 0, 1, -1 }) do
+		for _, dy in ipairs({ 0, 1, -1, 2, -2, 3, -3 }) do -- une base en pente (constaté le 2026-12-28)
 			for dx = -r, r do for dz = -r, r do
 				if math.max(math.abs(dx), math.abs(dz)) == r then
 					local pied = { x = place.x + dx, y = place.y + dy, z = place.z + dz }

@@ -11,10 +11,10 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 
 | Bot | Surnom | Métier | Privilèges | Modèle (gabarit) |
 |---|---|---|---|---|
-| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions, usines, routes, aéroport | défaut + `give`, `fly`, `noclip`, `teleport` | `ministral-3:8b` (grand) |
+| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions, usines, routes, aéroport | défaut + `give`, `fly`, `noclip`, `teleport` | Groq `openai/gpt-oss-120b`, sinon `ministral-3:8b` (grand) |
 | AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | `qwen2.5:7b` (grand) |
 | AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | `qwen2.5:3b` (petit) |
-| AmeBot-Miner1 | Pioche | mineur (pioche et Digtron) | défaut | `llama3.2:3b` (petit) |
+| AmeBot-Miner1 | Pioche | mineur (pioche et Digtron) | défaut | Groq `qwen/qwen3.8-27b`, sinon `llama3.2:3b` (petit) |
 | AmeBot-Miner2 | Galène | mineuse, exploratrice (pioche et Digtron) | défaut | `gemma3:4b` (petit) |
 | AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | `qwen3:4b-instruct-2507-q4_K_M` (petit) |
 | AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | `ministral-3:3b` (petit) |
@@ -116,7 +116,8 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
     Sillon n'apprivoise que des bêtes sauvages du territoire, puis ne touche qu'aux siennes ; aucun animal n'est
     frappé ni tué ; aucune entité n'est frappée, sauf un siège de télésiège vide de la ligne de Treuil
     (`docs/SPEC.md` §10.2, §10.6).
-13. Le **vrai Ollama** n'est utilisé qu'à la demande explicite de l'utilisatrice (`AMEBOTS_OLLAMA=real`). Les tests
+13. Le **vrai Ollama**, et **Groq**, ne sont utilisés qu'à la demande explicite de l'utilisatrice (`AMEBOTS_OLLAMA=real`,
+    `AMEBOTS_GROQ=<fichier de la clé>`). La clé de Groq ne s'affiche, ne se journalise et ne se commite jamais. Les tests
     utilisent le faux Ollama (`tools/fake_ollama.py`).
 
 ## 4. Architecture cible (écrite jalon par jalon)
@@ -165,6 +166,7 @@ amebots/                   -- le dépôt EST le mod
   esprit/                  -- l'« Esprit » (Ollama)
     esprit.lua             --   orchestrateur : déclencheurs, file, prompt, appel, décision, outil, résultat
     ollama.lua             --   client HTTP, délais, erreurs, suspension, vérification des modèles
+    groq.lua               --   Archi et Pioche : modèle hors du serveur, réserve, pseudos masqués, repli Ollama (SPEC §5.5)
     file.lua               --   file à priorités : fusion par bot, plafond par minute, soupape de charge
     prompt.lua             --   assemblage : commun + persona + compétences + outils + état + événement
     decision.lua           --   schéma JSON, validation, une seule réparation

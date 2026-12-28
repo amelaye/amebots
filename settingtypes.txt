@@ -128,6 +128,25 @@ amebots_ollama_modele_pioche (Modèle de Pioche) string llama3.2:3b
 amebots_ollama_modele_galene (Modèle de Galène) string gemma3:4b
 amebots_ollama_modele_sillon (Modèle de Sillon) string ministral-3:3b
 
+# Groq (docs/SPEC.md §5.5) : un modèle plus fort, hors du serveur, pour les bots dont la fiche a un champ groq: (Archi et
+# Pioche). Sans clé, tout reste chez Ollama. La clé ne doit être lue par personne : à garder dans minetest.conf seulement.
+# Ce qui part : la situation du jeu et ce que disent l'administratrice, les joueurs de confiance et les bots ; les
+# pseudos sont remplacés. Jamais les paroles d'un joueur ordinaire.
+amebots_groq_cle (Clé Groq) string
+amebots_groq_url (Adresse de Groq) string https://api.groq.com/openai/v1
+
+# Ce que l'offre permet par jour et par modèle (offre gratuite : 100 appels, 200 000 jetons ; un peu moins ici). La réserve
+# se remplit en continu ; vide, le bot repasse à son modèle d'Ollama.
+amebots_groq_appels_jour (Appels par jour et par modèle) int 95 1 100000
+amebots_groq_jetons_jour (Jetons par jour et par modèle) int 190000 5000 100000000
+
+# Jetons par minute et par modèle (offre gratuite : 8 000) : au-delà, le bot attend un peu.
+amebots_groq_jetons_minute (Jetons par minute) int 8000 5000 10000000
+
+# Modèle de Groq d'un bot, à la place de celui de sa fiche ; « aucun » : il reste chez Ollama.
+amebots_groq_modele_archi (Modèle Groq d'Archi) string
+amebots_groq_modele_pioche (Modèle Groq de Pioche) string
+
 # Délai maximal d'une réponse d'Ollama (secondes ; un modèle de 8 B sur processeur peut dépasser la minute).
 amebots_ollama_timeout (Délai d'Ollama) int 360 3 900
 

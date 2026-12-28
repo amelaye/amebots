@@ -141,8 +141,10 @@ function M.pres_de_sa_place(bot)
 		if f.nom ~= bot then autres[#autres + 1] = amebots.presence.place_base(f.nom) end
 	end
 	return amebots.four.emplacement(place, function(q) return core.get_node(q).name end,
-		function(n) return (core.registered_nodes[n] or {}).buildable_to == true end,
-		function(n) return (core.registered_nodes[n] or {}).walkable == true end, autres)
+		function(n) -- ni dans l'eau, ni dans la lave
+			local d = core.registered_nodes[n] or {}
+			return d.buildable_to == true and (d.liquidtype or "none") == "none"
+		end, function(n) return (core.registered_nodes[n] or {}).walkable == true end, autres)
 end
 
 -- Où poser l'entrepôt : un coffre du sac, à la base, près de la place du bot, sur aucune place d'un autre.
@@ -171,11 +173,15 @@ function M.au_coffre(bot, sens, id, n, fini)
 	local depuis = coffre.devant(pos, amebots.deplacement.libre, porte)
 	if not depuis then return refus("on ne peut pas s'approcher de l'entrepôt") end
 	etapes[#etapes + 1] = { op = "coffre", pos = pos, depuis = depuis, faire = coffre.etape, sens = sens, nom = id, n = n }
-	amebots.taches.lancer(bot, "coffre", etapes, function(ok, raison, t)
-		local fait = t and t.deplaces or 0
-		if fait > 0 then return fini(true, nil, fait) end
-		fini(false, texte(tostring(raison or (t and t.derniere) or "rien n'a bougé")) or ok, 0)
-	end)
+	local lance = amebots.esprit.generation(bot)
+	amebots.esprit.mine.sortir(bot, function() -- du fond de sa mine, par l'escalier
+		if amebots.esprit.generation(bot) ~= lance then return fini(false, S("interrompu"), 0) end
+		amebots.taches.lancer(bot, "coffre", etapes, function(ok, raison, t)
+			local fait = t and t.deplaces or 0
+			if fait > 0 then return fini(true, nil, fait) end
+			fini(false, texte(tostring(raison or (t and t.derniere) or "rien n'a bougé")) or ok, 0)
+		end)
+	end, pos)
 	return { ok = true, resume = "tu vas à l'entrepôt", duree = "tache" }
 end
 
@@ -229,7 +235,8 @@ end
 
 M.defs = {
 	attendre = {
-		args = { secondes = { type = "number", min = 5, max = 600, requis = true }, raison = { type = "string", max = 120 } },
+		args = { secondes = { type = "number", min = 5, max = 600, serrer = true, requis = true },
+			raison = { type = "string", max = 120 } },
 		ligne = "attendre(secondes 5–600, raison) — ne rien faire",
 		executer = function(_, args)
 			return { ok = true, resume = ("tu attends %d s"):format(args.secondes), duree = "attente",
@@ -250,6 +257,15 @@ M.defs = {
 			local mode = (table.concat(f.deplacement, ","):find("vol", 1, true) or amebots.objets.vole(bot)) and "vol"
 				or "marche"
 			local depl = amebots.deplacement
+			if amebots.esprit.mine.au_fond(bot, pos) then -- par l'escalier d'abord ; un arrêt entre-temps annule le départ
+				local lance = amebots.esprit.generation(bot)
+				amebots.esprit.mine.sortir(bot, function()
+					if amebots.esprit.generation(bot) ~= lance then return fini(false, S("interrompu")) end
+					local ok, r = depl.aller(bot, pos, mode, fini)
+					if not ok then fini(false, r) end
+				end, pos)
+				return { ok = true, resume = "tu remontes, puis tu y vas", duree = "tache" }
+			end
 			if ici and depl.loin(ici, pos) then -- la carte d'abord ; un arrêt entre-temps annule le départ
 				local lance = amebots.esprit.generation(bot)
 				depl.eveiller(ici, pos, mode, function()
@@ -377,8 +393,8 @@ M.defs = {
 	ouvrir_zone = {
 		args = { type = { type = "enum", valeurs = types_ouvrables(), requis = true },
 			lieu = { type = "lieu", requis = true },
-			largeur = { type = "number", min = 4, max = 48, requis = true },
-			profondeur = { type = "number", min = 4, max = 48, requis = true } },
+			largeur = { type = "number", min = 4, max = 48, serrer = true, requis = true },
+			profondeur = { type = "number", min = 4, max = 48, serrer = true, requis = true } },
 		ligne = "ouvrir_zone(type, lieu, largeur, profondeur) — ouvrir une zone de travail à toi",
 		executer = function(bot, args)
 			local lieu, raison = M.lieu(bot, args.lieu)
@@ -394,8 +410,11 @@ M.defs = {
 			if non then return { ok = false, resume = texte(non), duree = "instant" } end
 			local z = amebots.zones.ouvrir(fiche, args.type, p1, p2, {}, bot)
 			amebots.zones.repere(("%s:%d"):format(args.type, z.id), lieu)
+			-- un fait : le toit et le chemin comptent (vrai Groq, 2026-12-28 : des chantiers de 5 × 5)
+			local petit = args.type == "chantier" and math.min(l, pr) < 13
+				and " ; petit : un bâtiment de 7 × 7 prend 11 × 15 avec son toit et son chemin" or ""
 			return { ok = true, duree = "instant", resume = ("zone n° %d ouverte : %s de %d × %d, repère « %s:%d »"):format(
-				z.id, args.type, l, pr, args.type, z.id) }
+				z.id, args.type, l, pr, args.type, z.id) .. petit }
 		end,
 	},
 	fermer_zone = {

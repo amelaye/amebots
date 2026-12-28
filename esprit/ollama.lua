@@ -165,6 +165,7 @@ local NUMEROS_ACTION = { outil = "1_outil", args = "2_args" }
 local function est_decision(schema)
 	return schema.properties ~= nil and schema.properties.pensee ~= nil and schema.properties.action ~= nil
 end
+M.est_decision, M.schema_json = est_decision, schema_json -- esprit/groq.lua
 
 -- Copie d'un objet du schéma, ses champs renommés (les siens seulement : un outil peut avoir un argument « action »).
 local function renommer(objet, noms)

@@ -19,7 +19,7 @@ end
 function M.lire(bot)
 	local c = amebots.aides.lire("vie:" .. bot) or {}
 	c.suivant, c.projets, c.lecons, c.envies = c.suivant or 1, c.projets or {}, c.lecons or {}, c.envies or {}
-	c.sujets = c.sujets or {}
+	c.sujets, c.methodes = c.sujets or {}, c.methodes or {}
 	c.travaux = c.travaux or 0 -- actions réussies depuis toujours : une étape ne se coche pas sans rien faire
 	return c
 end
@@ -343,6 +343,9 @@ end
 -- Renvoie vrai si le sujet est gardé : ni vide, ni déjà en tête.
 function M.penser_a(bot, texte)
 	texte = M.propre(texte, M.SUJET_MAX):gsub("[%s%.]+$", "")
+	for _, f in ipairs(amebots.fiches.liste) do -- « @ Inge » : il a déjà choisi qui
+		texte = texte:gsub("@%s+" .. f.surnom, f.surnom)
+	end
 	if texte == "" then return false end
 	local c = M.lire(bot)
 	for _, s in ipairs(c.sujets) do if s.texte == texte or M.semblables(s.texte, texte) then return false end end
@@ -363,6 +366,62 @@ function M.sujet_dit(bot, texte)
 	end
 end
 
+-- Méthodes ------------------------------------------------------------------------------------------------------------
+-- Comment il s'y prend, écrit par lui après un travail réussi (bilan, esprit/vie.lua ; idée d'Hermes Agent,
+-- administratrice, 2026-12-28) : { id, pour, etapes = { … }, t, versions }. Il la relit quand elle peut servir, et la
+-- réécrit s'il trouve mieux. Des mots à lui, pas du code : c'est toujours lui qui décide de chaque action.
+local METHODES_MAX, ETAPES_METHODE = 8, 6
+
+-- pour : à quoi elle sert ; nouvelle : faux, seulement améliorer une méthode qu'il a déjà (il vient d'échouer). Renvoie
+-- son numéro, ou nil.
+function M.retenir_methode(bot, pour, etapes, nouvelle)
+	pour = M.propre(pour, 60):gsub("[%s%.:]+$", "")
+	local propres = {}
+	for _, e in ipairs(etapes or {}) do
+		e = M.propre(e, M.ETAPE_MAX):gsub("^%d+[%.%)]%s*", ""):gsub("[%s%.;]+$", "")
+		if e ~= "" and #propres < ETAPES_METHODE then propres[#propres + 1] = e end
+	end
+	if pour == "" or #propres < 2 then return nil end
+	local c = M.lire(bot)
+	local ancienne
+	for i, m in ipairs(c.methodes) do
+		if amebots.normaliser(m.pour) == amebots.normaliser(pour) or M.semblables(m.pour, pour) then ancienne = i end
+	end
+	if not ancienne and not nouvelle then return nil end
+	local m = ancienne and table.remove(c.methodes, ancienne) or { id = c.suivant, versions = 0 }
+	if not ancienne then c.suivant = c.suivant + 1 end
+	m.pour, m.etapes, m.t, m.versions = pour, propres, os.time(), m.versions + 1
+	c.methodes[#c.methodes + 1] = m
+	while #c.methodes > METHODES_MAX do table.remove(c.methodes, 1) end
+	M.ecrire(bot, c)
+	core.log("action", ("[amebots] %s : une méthode %s à son carnet (%d étapes)"):format(bot,
+		ancienne and "améliorée" or "de plus", #propres))
+	return m.id
+end
+
+local function methode_en_clair(m)
+	local t = {}
+	for i, e in ipairs(m.etapes) do t[i] = i .. ". " .. e end
+	return m.pour .. " : " .. table.concat(t, " ")
+end
+
+function M.methodes(bot)
+	local t = {}
+	for i, m in ipairs(M.lire(bot).methodes) do t[i] = { t = m.t, texte = methode_en_clair(m) } end
+	return t
+end
+
+-- Les deux qui servent ici, d'après ce à quoi elles servent (pas leurs étapes : « descendre » est partout).
+function M.methodes_utiles(bot, evenement)
+	local buts, clair = {}, {}
+	for i, m in ipairs(M.lire(bot).methodes) do
+		buts[i], clair[m.pour] = { t = m.t, texte = m.pour, importance = 1 }, methode_en_clair(m)
+	end
+	local t = amebots.esprit.memoire.selectionner(buts, evenement, os.time(), 2, true)
+	for i, pour in ipairs(t) do t[i] = clair[pour] end
+	return t
+end
+
 -- Administratrice --------------------------------------------------------------------------------------------------
 local ETATS = { actif = "en cours", attente = "attend ton accord", fini = "fini", abandonne = "abandonné" }
 
@@ -376,15 +435,20 @@ function M.registre(bot)
 	if #su > 0 then t[#t + 1] = "sait se servir de : " .. table.concat(su, ", ") end
 	for _, e in ipairs(envies(bot, c)) do t[#t + 1] = ("E%d envie : %s"):format(e.id, envie_en_clair(bot, e)) end
 	for _, s in ipairs(c.sujets) do t[#t + 1] = ("S%d aimerait parler de : %s"):format(s.id, s.texte) end
+	for _, m in ipairs(c.methodes) do
+		t[#t + 1] = ("M%d méthode%s : %s"):format(m.id, m.versions > 1 and (" (version %d)"):format(m.versions) or "",
+			methode_en_clair(m))
+	end
 	for _, l in ipairs(c.lecons) do t[#t + 1] = ("L%d leçon : %s"):format(l.id, l.texte) end
 	return t
 end
 
--- Efface « P3 » (projet), « E5 » (envie), « S6 » (sujet) ou « L7 » (leçon). Renvoie vrai si c'est fait.
+-- Efface « P3 » (projet), « E5 » (envie), « S6 » (sujet), « M8 » (méthode) ou « L7 »
+-- (leçon). Renvoie vrai si c'est fait.
 function M.effacer(bot, sorte, id)
 	local c = M.lire(bot)
 	local liste = sorte == "p" and c.projets or sorte == "l" and c.lecons or sorte == "e" and c.envies
-		or sorte == "s" and c.sujets or {}
+		or sorte == "s" and c.sujets or sorte == "m" and c.methodes or {}
 	for i, x in ipairs(liste) do
 		if x.id == id then
 			table.remove(liste, i)

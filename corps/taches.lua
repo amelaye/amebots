@@ -159,6 +159,7 @@ local function miner(bot, t, e, n)
 		return "echec", S("pas du terrain naturel (@1)", lisible(n.name))
 	end
 	local outil, besoin = amebots.actions.meilleur_outil(bot, n.name)
+	if not outil and amebots.etabli and amebots.etabli.repiocher(bot) then return "attendre" end
 	if not outil then
 		return "arret", besoin and S("il te faut au moins @1 pour @2", lisible(besoin), lisible(n.name))
 			or S("rien ne creuse @1", lisible(n.name))
@@ -213,6 +214,8 @@ local function etape(bot, t, e)
 	if not n then return "approcher" end
 	if e.op == "placer" and amebots.machines.catalogue.meme(n.name, e.attendu or e.nom) then return "suivante" end
 	if e.op == "creuser" and n.name == "air" then return "suivante" end
+	-- un appui sous le pied : seulement s'il n'y a rien (plans/mine.lua, montee)
+	if e.appui and (core.registered_nodes[n.name] or {}).walkable ~= false then return "suivante" end
 	local p = pieds(bot)
 	if not p then return "echec", S("tu n'es pas là") end
 	if e.op == "passer" then -- un point du chemin (remonter) : y être, à 1,5 près
@@ -346,7 +349,11 @@ function M.pas(dtime)
 							core.get_translated_string("fr", tostring(r)),
 							core.get_translated_string("fr", tostring(t.derniere))))
 						finir(f.nom, false, S("le passage est bouché : creuse-le (creuser_galerie)"))
+					elseif not ok and e.op == "miner" and t.coupe == t.i - 1 then -- déjà la précédente : la galerie est coupée
+						noter(f.nom, t, e, "arrêt", r)
+						finir(f.nom, false, S("tu ne peux plus avancer (@1) : essaie ailleurs", r))
 					elseif not ok then
+						t.coupe = t.i
 						sauter(f.nom, t, e, r)
 					end
 					break

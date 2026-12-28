@@ -151,6 +151,11 @@ function M.nouveau(src)
 		return { total = #trouves, page = page, pages = pages, objets = objets }
 	end
 
+	-- « torches », « lingots de fer » : au singulier (un modèle écrit volontiers le pluriel : vrai Ollama, J11).
+	local function singulier(q)
+		return (q:gsub("(%w%w%w+)", function(mot) return (mot:gsub("([^s])[sx]$", "%1")) end))
+	end
+
 	-- Objet désigné en clair ou par son identifiant -> identifiant visible, ou nil, raison (candidats nommés).
 	function S.resoudre(texte)
 		local t = tostring(texte or ""):match("^%s*(.-)%s*$")
@@ -170,7 +175,14 @@ function M.nouveau(src)
 		end
 		local choix = #exacts > 0 and exacts or partiels
 		if #choix == 1 then return choix[1] end
-		if #choix == 0 then return nil, ("je ne connais pas « %s »"):format(t) end
+		if #choix == 0 then
+			local seul = singulier(q)
+			if seul ~= q then
+				local n, raison = S.resoudre(seul)
+				if n or raison:find("plusieurs objets", 1, true) then return n, raison end
+			end
+			return nil, ("je ne connais pas « %s »"):format(t)
+		end
 		local noms = {}
 		for i = 1, math.min(5, #choix) do noms[i] = ("%s (%s)"):format(S.nom(choix[i]), choix[i]) end
 		return nil, ("plusieurs objets : %s%s ; donne l'identifiant"):format(table.concat(noms, ", "),
@@ -545,7 +557,7 @@ function M.nouveau(src)
 		local mots, lieu = {}, false
 		for m in src.normaliser(question or ""):gmatch("[%w_]+") do
 			if LIEU[m] then lieu = true end
-			if #m >= 3 and not VIDES[m] then mots[#mots + 1] = m end
+			if #m >= 3 and not VIDES[m] then mots[#mots + 1] = singulier(m) end
 		end
 		if #mots == 0 then return {} end
 		local notes = {}

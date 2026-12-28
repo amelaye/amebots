@@ -145,8 +145,14 @@ local function installer(bot)
 	for _, e in ipairs(M.manque(bot)) do
 		etapes[#etapes + 1] = { op = "s_installer", pos = place, element = e, faire = etape }
 	end
-	local lit = sans_lit(bot) and amebots.lit.etape(bot, function(t) t.faits[#t.faits + 1] = "mon lit" end)
-	if lit then etapes[#etapes + 1] = lit end
+	local lit, raison
+	if sans_lit(bot) then lit, raison = amebots.lit.etape(bot, function(t) t.faits[#t.faits + 1] = "mon lit" end) end
+	if lit then
+		etapes[#etapes + 1] = lit
+	elseif raison then
+		core.log("warning", ("[amebots] installation de %s : son lit : %s"):format(bot,
+			core.get_translated_string("fr", tostring(raison))))
+	end
 	local t
 	t = amebots.taches.lancer(bot, "s'installer", etapes, function(_, _, tache) clore(bot, tache) end)
 	t.faits, t.rates = {}, {}

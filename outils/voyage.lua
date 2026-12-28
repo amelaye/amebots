@@ -144,8 +144,14 @@ M.liste = { "voyager", "se_promener" }
 M.defs = {
 	voyager = {
 		args = { destination = { type = "enum", valeurs = {}, requis = true } }, -- valeurs : amebots_voyages
-		ligne = "voyager(destination) — te téléporter en ville (rentrer : revenir)",
-		executer = function(bot, args, fini)
+		ligne = "voyager(destination) — partir en ville si on te l'a demandé (rentrer)",
+		executer = function(bot, args, fini, ctx)
+			-- le téléport, c'est pour les demandes des humains (administratrice, 2026-12-28)
+			local statut = ctx and ctx.meta and ctx.meta.statut
+			if statut ~= "ADMIN" and statut ~= "CONFIANCE" then
+				return { ok = false, resume = "tu ne pars que si la Reine ou un joueur de confiance te le demande",
+					duree = "instant" }
+			end
 			local d = amebots.voyage.destination(args.destination)
 			if not d then return { ok = false, resume = "destination inconnue", duree = "instant" } end
 			if amebots.voyage.visite(bot) then return { ok = false, resume = "tu y es déjà", duree = "instant" } end

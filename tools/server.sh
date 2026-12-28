@@ -23,6 +23,7 @@
 #                              chaque bot prend le modèle de sa fiche (champ ollama:)
 #   AMEBOTS_MODELES=pioche=qwen2.5:3b,archi=mistral:7b-instruct   mode real seulement : modèle imposé à un bot
 #                              (clé = surnom sans accent ni espace : archi, inge, treuil, le_chef, pioche, galene, sillon)
+#   AMEBOTS_GROQ=fichier       mode real seulement : fichier qui contient la clé Groq (Archi et Pioche, SPEC §5.5)
 #   AMEBOTS_OLLAMA_SCRIPT=…    règles de réponse du faux Ollama (JSON, voir tools/fake_ollama.py)
 #   AMEBOTS_BASE=8,7,0         base des bots (scénarios : champ « base »)
 #   AMEBOTS_REFLEXION=300      secondes entre deux réflexions d'un bot inactif
@@ -50,6 +51,7 @@ OLLAMA_LOG="$RUN/fake_ollama.jsonl"
 PORT=${AMEBOTS_PORT:-30002}
 OLLAMA_PORT=${AMEBOTS_OLLAMA_PORT:-11435}
 MODE=${AMEBOTS_OLLAMA:-fake}
+RELAIS_PORT=11499 # tools/relais_groq.py
 
 is_running() { # <fichier pid>
 	[ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null
@@ -142,6 +144,16 @@ amebots_base = ${AMEBOTS_BASE:-8,7,0}
 amebots_invoques_au_demarrage = ${AMEBOTS_INVOQUES:-tous}
 amebots_dev.enabled = true
 EOF
+	# Groq : la clé va dans .run/ (ignoré par git), lisible par ce seul compte
+	if [ "$MODE" = real ] && [ -n "${AMEBOTS_GROQ:-}" ]; then
+		chmod 600 "$CONF"
+		printf 'amebots_groq_cle = %s\namebots_groq_url = http://127.0.0.1:%s/openai/v1\n' \
+			"$(tr -d '\n' < "$AMEBOTS_GROQ")" "$RELAIS_PORT" >> "$CONF"
+		is_running "$RUN/relais_groq.pid" || {
+			nohup python3 -I "$ROOT/tools/relais_groq.py" --port "$RELAIS_PORT" > /dev/null 2>&1 &
+			echo $! > "$RUN/relais_groq.pid"
+		}
+	fi
 }
 
 start_ollama() {
@@ -199,6 +211,8 @@ cmd_stop() {
 	rm -f "$RUN/server.pid"
 	if is_running "$RUN/fake_ollama.pid"; then kill -TERM "$(cat "$RUN/fake_ollama.pid")"; echo "faux Ollama arrêté"; fi
 	rm -f "$RUN/fake_ollama.pid"
+	if is_running "$RUN/relais_groq.pid"; then kill -TERM "$(cat "$RUN/relais_groq.pid")"; fi
+	rm -f "$RUN/relais_groq.pid"
 }
 
 cmd_status() {

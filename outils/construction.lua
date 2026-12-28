@@ -445,6 +445,7 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 		return d ~= nil and d.walkable ~= false, la == "air"
 	end)
 	for _, s in ipairs(eau) do etapes[#etapes + 1] = s end
+	etapes = M.apres_les_arbres(bot, { x0 = min.x, z0 = min.z, x1 = max.x, z1 = max.z }, y0 - 1, etapes)
 	return { etapes = etapes, origine = { x = ox, y = y0, z = oz }, y0 = y0, emprise = { min, max }, plan = plan,
 		orientation = orientation }
 end
@@ -572,6 +573,72 @@ local VARIANTES_FORMES = {
 -- Outils -----------------------------------------------------------------------------------------------------------
 M.liste = { "etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier" }
 
+-- Les arbres qui touchent ce rectangle, abattus en entier avant ces étapes (administratrice, 2026-12-28 : « elle les
+-- coupe »). Jamais le bois d'un ouvrage : ce qu'un bot a posé n'est pas un arbre. Renvoie les étapes, et leur nombre.
+local CIME = 42
+function M.apres_les_arbres(bot, r, sol, etapes)
+	local a, b = { x = r.x0 - 5, y = sol, z = r.z0 - 5 }, { x = r.x1 + 5, y = sol + CIME + 1, z = r.z1 + 5 }
+	local poses, lire = amebots.annulation.poses_dans(a, b), lecteur(a, b)
+	local troncs, arbres = terrain.troncs(function(x, y, z)
+		return not poses[x .. "," .. y .. "," .. z] and lire(x, y, z) or nil
+	end, def_noeud, r, sol, sol + CIME)
+	local t = {}
+	for _, p in ipairs(troncs) do
+		if amebots.zones.zone_de_travail(bot, p) then t[#t + 1] = { op = "creuser", pos = p } end
+	end
+	for _, e in ipairs(etapes) do t[#t + 1] = e end
+	return t, arbres
+end
+
+-- Un fait, pour qui s'entête sur un terrain pris : la place libre la plus proche, qu'elle choisisse d'y aller ou non
+-- (vrai Groq, 2026-12-28 : Archi ouvrait chantier sur chantier à la base, déjà bâtie). La carte est lue une fois,
+-- chaque colonne aussi. Renvoie la fin de la phrase.
+local AILLEURS, PAS_AILLEURS = 40, 4
+local PENTE_TERRASSABLE = 8 -- elle façonne le terrain (administratrice, 2026-12-28) : une pente n'est pas un obstacle
+local function ailleurs(bot, lieu, larg, prof)
+	local x, y, z = arrondi(lieu.x), arrondi(lieu.y), arrondi(lieu.z)
+	local bord = AILLEURS + 17
+	local lire = lecteur({ x = x - bord, y = y - 25, z = z - bord }, { x = x + bord, y = y + 25, z = z + bord })
+	local colonnes = {}
+	local function colonne(cx, cz) -- hauteur du sol, ou faux : pas de sol, de l'eau, une construction
+		local k = cx * 65536 + cz
+		if colonnes[k] == nil then
+			local s = terrain.surface(lire, def_noeud, cx, cz, y + 20, y - 20)
+			local dessus = s and def_noeud(lire(cx, s + 1, cz) or "")
+			colonnes[k] = s and terrain.naturel(def_noeud(lire(cx, s, cz))) and not terrain.liquide(dessus) and s or false
+		end
+		return colonnes[k]
+	end
+	local function libre(cx, cz)
+		local r = terrain.rectangle(cx, cz, larg, prof)
+		local bas, haut
+		for px = r.x0, r.x1 do for pz = r.z0, r.z1 do
+			local s = colonne(px, pz)
+			if not s then return false end
+			bas, haut = math.min(bas or s, s), math.max(haut or s, s)
+			if haut - bas > PENTE_TERRASSABLE then return false end
+		end end
+		local non = amebots.zones.refus_ouverture(amebots.fiches.par_nom[bot], "chantier",
+			{ x = r.x0, y = haut - 4, z = r.z0 }, { x = r.x1, y = haut + 27, z = r.z1 })
+		-- trop de zones ouvertes : la place est bonne, elle en fermera une
+		if non and not texte(non):find("zones ouvertes", 1, true) then return false end
+		return haut, haut - bas
+	end
+	for d = PAS_AILLEURS, AILLEURS, PAS_AILLEURS do
+		for dx = -d, d, PAS_AILLEURS do for dz = -d, d, PAS_AILLEURS do
+			if math.max(math.abs(dx), math.abs(dz)) == d then
+				local h, pente = libre(x + dx, z + dz)
+				if h then
+					return (" ; la place libre la plus proche pour %d × %d : {x=%d, y=%d, z=%d}, à %d blocs%s"):format(larg, prof,
+						x + dx, h + 1, z + dz, arrondi(math.sqrt(dx * dx + dz * dz)), pente > PENTE_MAX
+						and (", en pente de %d : à terrasser d'abord"):format(pente) or "")
+				end
+			end
+		end end
+	end
+	return (" ; aucune place libre pour %d × %d à moins de %d blocs"):format(larg, prof, AILLEURS)
+end
+
 M.defs = {
 	se_fournir = {
 		args = { objet = { type = "string", max = 80, requis = true },
@@ -635,8 +702,8 @@ M.defs = {
 		end,
 	},
 	etudier_terrain = {
-		args = { lieu = { type = "lieu", requis = true }, largeur = { type = "number", min = 3, max = 32 },
-			profondeur = { type = "number", min = 3, max = 32 } },
+		args = { lieu = { type = "lieu", requis = true }, largeur = { type = "number", min = 3, max = 32, serrer = true },
+			profondeur = { type = "number", min = 3, max = 32, serrer = true } },
 		ligne = "etudier_terrain(lieu, largeur, profondeur ≤ 32) — pente, sol, eau, arbres : constructible ?",
 		executer = function(bot, args)
 			local lieu, raison = communs.lieu(bot, args.lieu)
@@ -657,18 +724,19 @@ M.defs = {
 			t[#t + 1] = "sol : " .. lisible(e.sol)
 			local biome = core.get_biome_data and core.get_biome_data(lieu)
 			if biome then t[#t + 1] = "biome : " .. (core.get_biome_name(biome.biome) or "?") end
-			t[#t + 1] = e.arbres > 0 and ("%d arbre(s), abattus par le chantier"):format(e.arbres) or "aucun arbre"
+			t[#t + 1] = e.arbres > 0 and ("%d arbre(s) : ton chantier les abat"):format(e.arbres) or "aucun arbre"
 			if e.bati > 0 then contre[#contre + 1] = ("déjà bâti sur %d colonne(s)"):format(e.bati) end
 			if e.eau > 0 then contre[#contre + 1] = ("de l'eau sur %d colonne(s)"):format(e.eau) end
 			if e.manquantes > 0 then contre[#contre + 1] = ("%d colonne(s) sans sol connu"):format(e.manquantes) end
-			if e.pente and e.pente > PENTE_MAX then
-				contre[#contre + 1] = ("trop en pente (%d au plus) : terrasser d'abord"):format(PENTE_MAX)
-			end
 			local refus = refus_rectangle(bot, r, y)
 			if refus then contre[#contre + 1] = texte(refus) end
-			t[#t + 1] = #contre == 0 and "constructible" or ("pas constructible : " .. table.concat(contre, ", "))
+			local raide = e.pente and e.pente > PENTE_MAX
+			t[#t + 1] = #contre == 0 and (raide and "constructible une fois aplani : terrasser, puis bâtir"
+				or "constructible") or ("pas constructible : " .. table.concat(contre, ", ")
+				.. ailleurs(bot, lieu, larg, prof))
 			return { ok = true, resume = table.concat(t, " ; "), duree = "instant",
-				donnees = { pente = e.pente, sol = e.sol, eau = e.eau, arbres = e.arbres, constructible = #contre == 0 } }
+				donnees = { pente = e.pente, sol = e.sol, eau = e.eau, arbres = e.arbres,
+					constructible = #contre == 0 and not raide } }
 		end,
 	},
 	terrasser = {
@@ -696,10 +764,12 @@ M.defs = {
 					or S("autre chose que du terrain ici : @1", lisible(ou.nom))
 				return { ok = false, resume = texte(pourquoi), duree = "instant" }
 			end
+			local arbres
+			etapes, arbres = M.apres_les_arbres(bot, r, cible, etapes)
 			if #etapes == 0 then return { ok = true, resume = "déjà plat à ce niveau : rien à faire", duree = "instant" } end
-			if #etapes > VOLUME_TERRASSEMENT then
+			if stats.creuses + stats.remblais > VOLUME_TERRASSEMENT then
 				return { ok = false, resume = texte(S("trop de terre à remuer (@1 blocs, @2 au plus) : terrasse plus petit",
-					#etapes, VOLUME_TERRASSEMENT)), duree = "instant" }
+					stats.creuses + stats.remblais, VOLUME_TERRASSEMENT)), duree = "instant" }
 			end
 			for _, e in ipairs(etapes) do
 				if not amebots.zones.zone_de_travail(bot, e.pos) then
@@ -713,7 +783,8 @@ M.defs = {
 					.. sautes(t) or pourquoi)
 			end, function(b, objet, n) return M.fournir(b, objet, n) end)
 			return { ok = true, resume = ("terrassement commencé : %d bloc(s) à creuser, %d à remblayer (%s), sol final "
-				.. "en y = %d"):format(stats.creuses, stats.remblais, lisible(remblai), cible), duree = "tache" }
+				.. "en y = %d%s"):format(stats.creuses, stats.remblais, lisible(remblai), cible, arbres > 0
+				and (" ; %d arbre(s) à abattre d'abord"):format(arbres) or ""), duree = "tache" }
 		end,
 	},
 	inspecter_chantier = {

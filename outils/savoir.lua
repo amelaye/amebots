@@ -221,17 +221,8 @@ local function place_du_four(bot)
 	if not amebots.actions.inventaire.case_de(bot, four.OBJET) then
 		return nil, "tu n'as ni four à ta base ni four dans ton sac"
 	end
-	local place = amebots.presence.place_base(bot)
-	if not place then return nil, "ta base n'est pas prête" end
-	local autres = {}
-	for _, f in ipairs(amebots.fiches.liste) do
-		if f.nom ~= bot then autres[#autres + 1] = amebots.presence.place_base(f.nom) end
-	end
-	local function lire(q) return core.get_node(q).name end
-	local function libre(n) return (core.registered_nodes[n] or {}).buildable_to == true end
-	local function solide(n) return (core.registered_nodes[n] or {}).walkable == true end
-	local pos = four.emplacement(place, lire, libre, solide, autres)
-	if not pos then return nil, "pas de place pour ton four à ta base" end
+	local pos, raison = amebots.esprit.communs.pres_de_sa_place(bot)
+	if not pos then return nil, raison or "pas de place pour ton four à ta base" end
 	return pos, nil, true
 end
 

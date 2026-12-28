@@ -128,7 +128,7 @@ une cible de déplacement (pas de filature).
 | `batir_enceinte` | `lieu` (`installation:N`), `modele`, `ambiance`, `portail` (façade), `brief` | bâtit une usine autour des machines d'un collègue (§5.7) | dans une zone où elle est invitée ; aucune case d'une machine ni d'un câble n'est prise ; mêmes garde-fous qu'un chantier |
 | `tracer_route` | `nom`, `de`, `vers`, `type` (rue, avenue, chemin) | une route droite de 8 à 96 blocs (§5.8), et ses carrefours | zone `route` ouverte par l'outil ; ni lac, ni bâtiment en travers ; 6 blocs de déblai ou de remblai au plus |
 | `amenager_aeroport` | `operation` (proposer, batir, voir), `taille` (international, aerodrome), `lieu`, `ambiance` | un aéroport par étapes (§5.9) | **validation de la Reine** avant le premier bloc ; un seul |
-| `voyager` | `destination` (réglage `amebots_voyages`) | téléportation hors du territoire, pour regarder (§5.6) | privilège `teleport` vérifié à l'usage et tant que dure le voyage |
+| `voyager` | `destination` (réglage `amebots_voyages`) | téléportation hors du territoire, pour regarder (§5.6), **seulement si la Reine ou un joueur de confiance le demande** | privilège `teleport` vérifié à l'usage et tant que dure le voyage |
 | `se_promener` | | en voyage : va voir à pied un bâtiment qu'elle ne connaît pas, l'étudie, en retient l'ambiance | lecture seule ; jamais chez un joueur |
 | `donner_le_ton` | `nom`, `lieu`, `rayon` 16–160, `ambiance` (des siennes), `partage` (abords, toits, complet), `intention` | donne ou change la charte d'un quartier (§5.10) | dans le territoire ; 8 quartiers au plus |
 | `tour_de_chantier` | `lieu` | ce que chacun bâtit dans ce quartier, ce qui jure, ce que l'œil a noté | lecture seule |

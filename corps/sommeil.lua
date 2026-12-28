@@ -5,6 +5,7 @@
 -- redémarrage, il se lève tout seul.
 local M = {}
 local SOMMEIL_MAX = 7200 -- secondes
+local PRES_DU_LIT = 2.5  -- blocs : de là, il s'y allonge
 local AUTOUR = 12        -- blocs autour de sa place à la base, où il cherche un lit libre s'il n'a pas le sien
 
 local dormeurs = {} -- [bot] = { fin, lit (position en texte) } : la nuit est commencée pour lui
@@ -27,7 +28,8 @@ end
 
 local function veille(bot) return os.time() < (veilleurs[bot] or 0) end
 
--- Il laisse tout, et va à la base : à pied, ou ramené s'il n'y a pas de chemin (fond de mine, siège de télésiège).
+-- Il laisse tout, et rentre à la base à pied, par son escalier s'il est au fond de sa mine. suite(vrai s'il y est, ou
+-- s'il n'a pas pu : il passera la nuit où il est ; faux : réveillé en route). Jamais de téléport (administratrice).
 local function a_la_base(bot, suite)
 	amebots.esprit.vider(bot) -- d'abord : la fin de sa tâche coupée ne compte pas comme un échec
 	amebots.taches.annuler(bot)
@@ -37,12 +39,14 @@ local function a_la_base(bot, suite)
 	local place = amebots.presence.place_base(bot)
 	local function arrive(ok)
 		if not dormeurs[bot] then return suite(false) end -- réveillé en route
-		if not ok then amebots.presence.retour_base(bot) end
+		if not ok then core.log("action", ("[amebots] %s : pas de chemin jusqu'à la base, il dort là"):format(bot)) end
 		suite(true)
 	end
-	if not place or amebots.telesiege.assis(bot) or not amebots.deplacement.aller(bot, place, nil, arrive) then
-		arrive(false)
-	end
+	if amebots.telesiege.assis(bot) then amebots.telesiege.descendre(bot) end
+	amebots.esprit.mine.sortir(bot, function()
+		if not dormeurs[bot] then return suite(false) end
+		if not place or not amebots.deplacement.aller(bot, place, nil, arrive) then arrive(false) end
+	end)
 end
 
 -- Avant sa page : un lit, s'il n'en a pas. suite() une fois, qu'il y arrive ou non.
@@ -93,15 +97,30 @@ function M.coucher(bot)
 	a_la_base(bot, function(la)
 		local obj = amebots.presence.entite.objet(bot)
 		if not la or not obj then return end
-		local q = lit(bot, amebots.presence.entite.noeud(obj:get_pos()))
-		if q then
-			local place = sur(q)
-			dormeurs[bot].lit = core.pos_to_string(q)
-			amebots.presence.teleporter(bot, place)
-			obj:set_yaw(place.yaw)
+		local function s_allonger(q)
+			if q then
+				local place = sur(q)
+				dormeurs[bot].lit = core.pos_to_string(q)
+				obj:set_pos(place)
+				obj:set_yaw(place.yaw)
+			end
+			amebots.presence.entite.animer(bot, "lay")
+			core.log("action", ("[amebots] %s dort%s"):format(bot, q and " dans un lit" or " par terre"))
 		end
-		amebots.presence.entite.animer(bot, "lay")
-		core.log("action", ("[amebots] %s dort%s"):format(bot, q and " dans un lit" or " par terre"))
+		local q = lit(bot, amebots.presence.entite.noeud(obj:get_pos()))
+		if not q then return s_allonger(nil) end
+		-- il marche jusqu'à côté de son lit, puis s'y couche
+		dormeurs[bot].lit = core.pos_to_string(q)
+		local function a_cote()
+			if not dormeurs[bot] or not obj:get_pos() then return end
+			s_allonger(vector.distance(obj:get_pos(), q) <= PRES_DU_LIT and q or nil)
+		end
+		for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 } }) do
+			local p = { x = q.x + d[1], y = q.y, z = q.z + d[2] }
+			if vector.distance(obj:get_pos(), q) > PRES_DU_LIT and amebots.deplacement.libre(p)
+					and amebots.deplacement.aller(bot, p, nil, a_cote) then return end
+		end
+		a_cote()
 	end)
 end
 

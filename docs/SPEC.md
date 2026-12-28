@@ -142,8 +142,10 @@ d'aller dans une zone jamais générée : `core.emerge_area` (asynchrone).
   de travailler quand personne n'est connecté** (forceload, §3.6). Sans témoin humain, les soupapes automatiques
   (disjoncteur, sentinelle, soupape de charge) font foi, et les incidents attendent l'admin à sa connexion. Mettre
   `false` pour qu'ils se mettent en veille en l'absence de joueur.
-- Déplacements longs (> `amebots_distance_teleport`, défaut 300) entre repères connus : téléportation discrète, sans
-  annonce (décision de confort, désactivable).
+- **Tous les bots marchent** (administratrice, 2026-12-28 : « le téléport, c'est pour les demandes des joueurs humains »).
+  Aucun téléport de lui-même, même faute de chemin : il cherche ailleurs, ou reste là. Sorti de sa zone, il rentre à pied ;
+  après un malaise, il se relève sur place et rentre à pied ; le soir, il rentre à pied, sinon il dort où il est. Restent :
+  `/amebots rappel`, un voyage d'Archi qu'un humain lui demande (§12.6), et la quarantaine, qui est une soupape (§10.7).
 
 ### 3.9 L'installation (demande de l'administratrice, 2026-12-27)
 « La base doit être ouverte dès l'installation du mod, la première chose qu'ils doivent se faire sont les éléments basiques
@@ -236,6 +238,7 @@ modèles) ne sont qu'un point de départ et un repli. Ce qui est génératif :
 | **Ville** | Archi (conception), tous (parcelles) | `concevoir_ville` : un appel long où le modèle écrit un **programme urbain** (nom, caractère, tracé, quartiers, parcelles avec fonction et style, place, gare, entrée de mine) ; le Corps le compile en plan de ville ; chaque bot y prend ensuite les parcelles de son métier (§7.5) | emprise ≤ `amebots_ville_cote_max`, une ville à la fois, parcelles ≤ 40, garde-fous inchangés ; sans validation dans le territoire (Q20) |
 | **Télésièges** | Treuil | il choisit ce qu'il relie (ville, mine, sommets) et nomme ses lignes ; le tracé est compilé à partir de stations modèles relues | territoire, couloir, garde-fous, boucle essayée à vide |
 | **Sujets de conversation** | tous | pendant la rêverie et le bilan, sans appel de plus : ce dont il aimerait parler à la pause (§6.7) | nettoyés, bornés, effaçables ; parole seule |
+| **Méthodes** | tous | au bilan d'un travail réussi, sans appel de plus : sa façon de faire, en deux à six étapes à lui (« Chasse au charbon profond ») ; relue quand elle peut servir, améliorée ensuite ; huit au plus, lisibles et effaçables (`/amebots carnet`, « M8 »). Des mots, jamais du code : il décide encore de chaque action | nettoyées, bornées, effaçables ; mêmes garde-fous |
 | **Leçons apprises** | tous | « bilan » après un travail d'une minute au moins, ou raté, au plus un par `amebots_bilan` (1 800 s) : le modèle tire une leçon (« à -200 dans la mine est, beaucoup de lave ») ; carnet de 30 leçons par bot, injectées quand elles sont pertinentes, lisibles par l'admin (`/amebots carnet <bot>`) | bornées, effaçables |
 
 Ce qui **n'est pas** génératif, volontairement :
@@ -293,7 +296,7 @@ la page s'écrit à son retour. Un récit coupé par le redémarrage est redeman
 
 **La nuit** (`corps/sommeil.lua`, administratrice : « ils écrivent leur journal et vont au lit jusqu'au reboot » ; « que tous
 aient un lit avant d'écrire leur journal, donc ils vont se le faire tout seuls ») : à l'heure dite, le bot laisse son travail.
-1. **Son lit** (`corps/lit.lua`), s'il n'en a pas : il rentre à la base (à pied ; ramené s'il n'y a pas de chemin), le
+1. **Son lit** (`corps/lit.lua`), s'il n'en a pas : il rentre à la base (à pied, par son escalier s'il est au fond de sa mine ; sans chemin, il dort où il est), le
    fabrique à l'établi avec la vraie recette, et le pose près de sa place : garde-fous, journal d'annulation et sentinelle
    comme pour tout bloc. Il emploie ce qu'il porte ; ce qui manque (laine, planches) lui est donné, compté comme une
    fourniture (ni livrable, ni à donner). **Inge** (`lit: offert` dans sa fiche) reçoit le sien tout fait et le pose. D'ordinaire, il l'a
@@ -398,6 +401,25 @@ seulement, service lancé avec une priorité basse (`Nice=10`) pour que Luanti r
 fois** : un seul modèle calcule à un instant donné ; sept modèles chargés coûtent de la mémoire, pas du processeur.
 Mémoire : les sept modèles pèsent ~24 Go, ~30 Go avec leurs contextes (8 192 tokens chacun) — à mesurer au J11 ;
 cela tient dans 64 Go à côté de Luanti. Premier chargement depuis le HDD : quelques minutes, une seule fois.
+
+### 5.5 Groq pour Archi et Pioche (administratrice, 2026-12-28)
+« Je veux que l'IA soit là pour les faire décider et être génératifs. » Un petit modèle local ne sait pas enchaîner (essai de
+Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du serveur** (`esprit/groq.lua`).
+- **Qui** : le champ `groq:` de la fiche (modèle, effort de réflexion). Archi `openai/gpt-oss-120b`, Pioche
+  `qwen/qwen3.8-27b` : les deux seuls bons modèles de l'offre, un par bot. `amebots_groq_modele_<surnom>` passe avant ; « aucun » l'éteint.
+- **Quoi** : décisions, paroles, rêverie, bilan, page du soir, conceptions. Pas la vue : aucune image ne part.
+- **Ollama reste le secours** (champ `ollama:`) : sans clé, réserve vide, panne ou refus, la même demande y repart. Une
+  attente de moins de 90 s (limite de la minute) se fait sur place. Sans Ollama, le bot vit avec Groq seul.
+- **Réserve** (offre gratuite, par modèle : 100 appels et 200 000 jetons par jour, 8 000 jetons par minute) : elle se remplit
+  en continu, comme chez Groq ; elle est gardée au redémarrage. L'administratrice et les joueurs de confiance passent
+  toujours ; un collègue en laisse 15 %, le reste 30 %. Environ 50 décisions par jour et par bot. `/amebots status` dit ce qui reste.
+- **Secrets** : la clé (`amebots_groq_cle`, dans `minetest.conf`) ne sort jamais du module : ni journal, ni statut, ni
+  réglages lus, ni mod storage. Un autre mod du serveur peut lire `minetest.conf` : une clé à part pour ce jeu, sans carte bancaire.
+- **Ce qui part** : le prompt du bot (sa fiche, l'état du jeu, ce que disent l'administratrice, la confiance et les bots).
+  Pseudos remplacés à l'aller (`Reine_1`, `Joueur_1`), remis au retour. Les paroles d'un joueur ordinaire ne vont à aucun modèle (§9.1).
+- La réponse est aussi hostile que celle d'Ollama : mêmes validations, mêmes garde-fous. Le schéma d'une décision ne part pas
+  (il compterait dans les jetons) : un argument facultatif inventé est ignoré, un programme de construction reste strict.
+- Luanti fait sortir ses requêtes par `bind_address` : s'il vaut `127.0.0.1`, Groq est injoignable.
 
 ## 6. Dialogue
 
@@ -625,8 +647,8 @@ des **points de vie**, et la nourriture de Sillon les soigne.
   d'abord. Un seul coffre sert d'entrepôt et de garde-manger (`corps/coffre.lua`, outil commun `coffre`).
 - **Blessé** : une ligne d'état (« santé : 7/20 ; garde-manger : 12 pains ») ; le bot évite les tâches risquées
   (lave, chute, bêtes dangereuses) jusqu'aux soins, et peut rentrer ou commander à manger à Sillon.
-- **Malaise** à 0 point de vie : le bot ne meurt pas. Il s'effondre et se réveille à sa base avec la moitié de ses
-  points de vie ; sa tâche est annulée (le chantier reprendra) ; son inventaire reste avec lui (rien ne tombe : pas
+- **Malaise** à 0 point de vie : le bot ne meurt pas. Il se relève au dernier endroit sûr, à quelques pas (hors de
+  la lave ou de l'eau), avec la moitié de ses points de vie, et rentre à la base à pied (§3.7) ; sa tâche est annulée (le chantier reprendra) ; son inventaire reste avec lui (rien ne tombe : pas
   de pillage en l'attirant dans la lave). Incident journalisé ; trop de malaises → pause et alerte (§10.7, point 9).
 - **Sillon** : cueillette, champs, cuisine, élevage (§10.6, `docs/OUTILS.md` §9) ; garnit le garde-manger, porte à
   manger aux blessés ; `inspecter_ferme` lui montre la santé des autres. Il ne va que là où il a le droit d'aller
@@ -899,7 +921,7 @@ nœud actuel est encore celui posé par le bot** (on n'écrase jamais une modifi
 ### 10.5 Noclip et vol (Archi, Inge)
 Un bot reste dans **ses zones de travail** (la sienne, celles où il est invité, la base ; à l'horizontale) : sa
 destination y est toujours ; il n'en sort que pour aller de l'une à l'autre ; à leur bord il fait demi-tour, et
-dehors malgré tout il y est ramené (demande de l'administratrice, 2026-12-15 ; sans aucune zone, le territoire en
+dehors malgré tout il y rentre à pied (demande de l'administratrice, 2026-12-15 ; sans aucune zone, le territoire en
 tient lieu). En forêt : la marche ne coupe pas les coins entre deux troncs, le vol monte et descend par des colonnes
 dégagées, un bot coincé recalcule son chemin (3 essais) avant d'abandonner.
 Un bot n'entre **jamais** dans la zone d'un humain (zone areas ou cube d'un bloc de protection), même pour passer :
@@ -1130,7 +1152,7 @@ Les bots ne doivent pas se sentir. `charge.lua` lisse la durée réelle des pas 
   (`ouvrir_zone`, `docs/OUTILS.md`) ou par l'admin (`/amebots zone …`).
 | Type | Qui l'ouvre | Taille | Remarque |
 |---|---|---|---|
-| `chantier` | Archi | ≤ 32 × 32 au sol, hauteur ≤ 32 | plus grand : validation |
+| `chantier` | Archi | ≤ 32 × 32 au sol, hauteur ≤ 48 (la cime des arbres à abattre) | plus grand : validation |
 | `atelier` | Inge | ≤ 32 × 32 au sol, hauteur ≤ 32 (16 jusqu'au 2026-12-24 : Archi y bâtit les murs) | machines plafonnées par zone |
 | `route` | Archi (`tracer_route`) | ≤ 128 de long, la largeur de la route et un bloc de chaque côté, hauteur ≤ 48 | hors du plafond de zones |
 | `aeroport` | Archi (`amenager_aeroport`) | ≤ 240 × 240, hauteur ≤ 64 | un seul ; après validation de la Reine |
@@ -1156,8 +1178,8 @@ territoire, et pour agir, que dans une zone du bot.
 
 ### 12.6 Voyages d'Archi (décision de l'administratrice, 2026-12-24)
 Seule exception à « un bot ne sort jamais du territoire » : **Archi**, avec le privilège `teleport`, vers les
-destinations du réglage `amebots_voyages` (« Nom:x,z,rayon » ; par défaut Beauvallon, -1109,-519, 100 blocs). Elle y arrive
-par téléportation, se promène **à pied** dans le cercle, regarde et parle.
+destinations du réglage `amebots_voyages` (« Nom:x,z,rayon » ; par défaut Beauvallon, -1109,-519, 100 blocs). Elle n'y va que si la Reine
+ou un joueur de confiance le lui demande (2026-12-28) : elle y arrive par téléportation, se promène **à pied** dans le cercle, regarde et parle.
 - Elle n'y touche à rien : `garde.lua` refuse toute modification hors du territoire (inchangé), et là-bas aucun outil de
   travail ne répond (`corps/voyage.lua`, PERMIS). Ni vol, ni noclip.
 - Elle entre dans les zones areas de l'administratrice, jamais dans celles d'un joueur, ni par un chemin qui y passe.
@@ -1226,7 +1248,6 @@ par téléportation, se promène **à pied** dans le cercle, regarde et parle.
 | `amebots_max_blocs_forces` | 24 | forceload total (3 blocs au plus par bot en route, 1 à l'arrêt) |
 | `amebots_territoire_areas` | true | le territoire appartient aux bots (zone areas), §12.1 |
 | `amebots_annulation_jours` | 30 | conservation du journal d'annulation, §10.4 |
-| `amebots_distance_teleport` | 300 | téléportation entre repères au-delà |
 | `amebots_mods_caches` | `friandises,paleocave` | jamais cités |
 | `amebots_sante_soin` | 10 | sous ce nombre de points de vie (sur 20), le bot mange pour se soigner (§7.6) |
 | `amebots_malaises_max` | 3 | malaises d'un bot en une heure avant pause et alerte (§10.7) |

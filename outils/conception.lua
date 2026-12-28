@@ -386,8 +386,8 @@ for role in pairs(catalogue.ROLE_DE) do CHAMPS_STYLE[role] = { type = "string", 
 M.defs = {
 	concevoir_batiment = {
 		args = { brief = { type = "string", max = 300, requis = true }, lieu = { type = "lieu", requis = true },
-			largeur = { type = "number", min = 7, max = 32, requis = true },
-			profondeur = { type = "number", min = 7, max = 32, requis = true } },
+			largeur = { type = "number", min = 7, max = 32, serrer = true, requis = true },
+			profondeur = { type = "number", min = 7, max = 32, serrer = true, requis = true } },
 		ligne = "concevoir_batiment(brief, lieu, largeur, profondeur ≤ 32) — inventer un bâtiment (long)",
 		executer = function(bot, args, fini)
 			local lieu, raison = communs.lieu(bot, args.lieu)
@@ -403,8 +403,10 @@ M.defs = {
 				if not plan then return fini(false, "programme impossible à bâtir : " .. err2) end
 				if parcelle then plan = construction.a_la_parcelle(plan, parcelle, parcelle.facade or "sud") end
 				if plan.largeur > args.largeur + MARGE or plan.profondeur > args.profondeur + MARGE then
-					return fini(false, ("« %s » fait %d × %d : trop grand pour %d × %d"):format(prog.nom, plan.largeur,
-						plan.profondeur, args.largeur, args.profondeur))
+					return fini(false, ("« %s » fait %d × %d avec son toit et ses abords : trop grand pour %d × %d. "
+						.. "Ouvre une zone de cette taille, un peu plus, et redemande-le ainsi ; ou plus petit, sans débord "
+						.. "ni chemin"):format(prog.nom,
+						plan.largeur, plan.profondeur, args.largeur, args.profondeur))
 				end
 				local place, non = true, nil
 				if parcelle then
