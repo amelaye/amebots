@@ -32,8 +32,14 @@ end
 
 -- meta (facultatif) : contexte de l'événement (qui parle, statut, langue) ; celui du plus prioritaire est gardé.
 function M.ajouter(f, bot, priorite, evenement, t, meta)
-	local la = meta and meta.causerie and f.paroles or f.attente
+	local aparte = meta and meta.aparte or nil
+	local la = meta and (meta.causerie or aparte) and f.paroles or f.attente
 	local a = la[bot]
+	-- un mot à part et une causerie ne se mélangent pas : la causerie, qui attend une réponse, gagne
+	if a and la == f.paroles and (a.meta and a.meta.aparte or nil) ~= aparte then
+		if aparte then return end
+		a = nil
+	end
 	if not a then
 		la[bot] = { bot = bot, priorite = priorite, evenements = { evenement }, t = t, meta = meta }
 		return

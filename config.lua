@@ -249,6 +249,7 @@ function M.lire(get)
 		max_appels_minute = borne(tonumber(get("amebots_max_appels_minute")) or 3, 1, 60),
 		lag_max = borne(tonumber(get("amebots_lag_max")) or 0.5, 0.1, 5),
 		reflexion_inactif = borne(tonumber(get("amebots_reflexion_inactif")) or 900, 30, 3600),
+		homonymes = booleen(get("amebots_homonymes"), true),
 		actif_sans_joueur = booleen(get("amebots_actif_sans_joueur"), true),
 		max_messages_bots_minute = borne(tonumber(get("amebots_max_messages_bots_minute")) or 6, 1, 60),
 		causerie = causerie(get("amebots_causerie")),

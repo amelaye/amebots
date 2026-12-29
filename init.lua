@@ -117,6 +117,7 @@ amebots.causerie = dofile(mp .. "/causerie.lua")
 amebots.dialogue = dofile(mp .. "/dialogue.lua")
 amebots.dialogue.init()
 
+amebots.homonymes = dofile(mp .. "/homonymes.lua") -- un joueur porte le prénom d'un bot : ils réagissent
 amebots.page_admin = dofile(mp .. "/page_admin.lua") -- pages d'unified_inventory pour elle seule
 amebots.page_soir = dofile(mp .. "/page_soir.lua") -- lue dans unified_inventory, par l'administratrice
 amebots.page_livre = dofile(mp .. "/page_livre.lua") -- instructions, et une page par personnage

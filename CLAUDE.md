@@ -179,6 +179,7 @@ amebots/                   -- le dépôt EST le mod
     vie.lua                --   vie propre : rêverie (projets), bilan (leçons) (SPEC §4.4)
   dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique
   causerie.lua             -- causeries entre bots : qui en a envie, à qui, de quoi (SPEC §6.7) ; parole seule
+  homonymes.lua            -- un joueur porte le prénom d'un bot : il réagit, puis ses collègues, une phrase chacun (SPEC §6.9)
   langue.lua               -- détection locale de la langue (français, anglais), jamais par le modèle
   consignes.lua            -- consignes permanentes de l'administratrice (toujours dans le prompt)
   validations.lua          -- demandes de validation des bots, décidées par l'administratrice

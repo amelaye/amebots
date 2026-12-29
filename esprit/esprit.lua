@@ -198,7 +198,8 @@ end
 -- parle ou attend la suite de son ordre : ce qui arrive entre-temps attend dans la file, et compte dans la suivante.
 local function souffle(nom, priorite, meta)
 	local d = b(nom).decide
-	return d ~= nil and rang(priorite, meta) > 1 and maintenant() - d < services.intervalle(nom)
+	return d ~= nil and rang(priorite, meta) > 1 and not (meta and meta.aparte)
+		and maintenant() - d < services.intervalle(nom)
 end
 -- Il réfléchit déjà (une seule décision à la fois), ou il travaille : un projet qui naît, un chantier du voisin
 -- attendent la fin de sa tâche (vrai Groq, 2026-12-28 : il lâchait son escalier pour en recommencer un). Pas une
@@ -206,7 +207,7 @@ end
 local function retenu(nom, priorite, meta)
 	-- un humain n'attend pas la réponse d'Ollama si un service peut lui répondre : l'autre sera ignorée (M.tour)
 	if priorite <= 1 and b(nom).reflechit == "ollama" and services.choisir(nom, priorite) then return false end
-	return b(nom).reflechit or b(nom).occupe and priorite >= 3 and not (meta and meta.causerie)
+	return b(nom).reflechit or b(nom).occupe and priorite >= 3 and not (meta and (meta.causerie or meta.aparte))
 		or souffle(nom, priorite, meta)
 end
 -- Retenu, ou un service lui répondra dans un instant.
@@ -224,7 +225,8 @@ function M.modele_texte(nom)
 	return (ollama.etat == "pret" and not ollama.presents[m]) and (m .. " (absent d'Ollama)") or m
 end
 
--- meta (facultatif) : { interlocuteur, statut, langue, ligne, parole_seule } — parole_seule : bot en pause qui ne
+-- meta (facultatif) : { interlocuteur, statut, langue, ligne, parole_seule, aparte } — aparte : une phrase pour tous,
+-- à côté de son travail (homonymes.lua) ; parole_seule : bot en pause qui ne
 -- fait que répondre (obéissance à un arrêt demandé dans le chat), aucune action ; causerie : il bavarde avec un autre
 -- bot (interlocuteur), aucune action non plus : une tâche en cours continue.
 function M.declencher(nom, priorite, evenement, meta)
@@ -529,6 +531,7 @@ local function contexte(meta)
 	if meta.statut == "BOT" then
 		return { origine = "bot", interlocuteur = meta.interlocuteur, causerie = meta.causerie, debat = meta.debat }
 	end
+	if meta.aparte then return { origine = "groupe" } end
 	return { origine = "initiative", causerie = meta.causerie, debat = meta.debat }
 end
 
@@ -591,8 +594,8 @@ function M.executer(nom, d, entree, meta)
 	meta = meta or {}
 	local e = b(nom)
 	local outil = d.action.outil
-	-- Il écrit son souvenir en choisissant, avant de savoir si ça marche : refusée ou ratée, l'action n'en laisse pas (vrais
-	-- modèles, 2026-12-29 : « j'ai une binette », relu à chaque décision après une fabrication refusée).
+	-- Il écrit son souvenir en choisissant, avant de savoir si ça marche : refusée ou ratée, l'action n'en laisse pas
+	-- (vrais modèles, 2026-12-29 : « j'ai une binette », relu à chaque décision après une fabrication refusée).
 	local function retenir()
 		if not echo(d.memoire, entree.evenements) then memoire.ajouter(nom, d.memoire) end
 	end
@@ -770,7 +773,8 @@ local function envoyer(a)
 	b(nom).metier = metier
 	local evenements = a.evenements
 	if meta.parole_seule then
-		evenements = { evenements[1] .. " (Tu es en pause : seul « dire » compte ; action : attendre.)" }
+		evenements = { evenements[1] .. (meta.aparte and " (Seul « dire » compte, ton travail continue ; action : attendre.)"
+			or " (Tu es en pause : seul « dire » compte ; action : attendre.)") }
 	end
 	local humeur = amebots.cfg.emotions and { phrase = amebots.humeur.phrase(nom, true), choix = amebots.humeur.CHOIX,
 		liens = amebots.relations.lignes(nom, meta.interlocuteur) }
@@ -797,8 +801,8 @@ local function envoyer(a)
 		for _, o in ipairs(outils.liste) do if o ~= barre then proposes[#proposes + 1] = o end end
 	end
 	-- causerie : une phrase est attendue, et la seule action permise est d'attendre
-	local schema = decision.schema(meta.causerie and { "attendre" } or proposes,
-		meta.statut == "ADMIN" or meta.statut == "CONFIANCE" or meta.causerie, outils.defs,
+	local schema = decision.schema((meta.causerie or meta.aparte) and { "attendre" } or proposes,
+		meta.statut == "ADMIN" or meta.statut == "CONFIANCE" or meta.causerie or meta.aparte, outils.defs,
 		lieux_connus(nom), humeur and humeur.choix, meta.causerie and meta.debat and "replique"
 			or meta.question and not meta.parole_seule and "bizarre" or nil)
 	local service = a.distant and services[a.distant]
@@ -829,7 +833,7 @@ local function envoyer(a)
 			entree.resultat = "réponse ignorée : un ordre est passé devant"
 			return amebots.journal.completer(nom, entree)
 		end
-		if b(nom).generation ~= gen or not (meta.parole_seule or amebots.etat.actif(amebots.e, nom)) then
+		if b(nom).generation ~= gen or not (meta.parole_seule and not meta.aparte or amebots.etat.actif(amebots.e, nom)) then
 			entree.resultat = "réponse ignorée : pause, arrêt ou quarantaine depuis l'envoi"
 			return amebots.journal.completer(nom, entree)
 		end
@@ -876,7 +880,7 @@ local function envoyer(a)
 				dire(nom, d.dire, d.a, meta, entree)
 				amebots.humeur.montrer(nom, d.emotion)
 			end
-			entree.resultat = "parole seule (en pause)"
+			entree.resultat = meta.aparte and "à part (parole seule)" or "parole seule (en pause)"
 			return amebots.journal.completer(nom, entree)
 		end
 		if meta.causerie then -- il bavarde : sa phrase va à l'autre bot, son travail en cours n'est pas touché

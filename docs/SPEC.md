@@ -580,6 +580,14 @@ Le Lua s'en charge (`corps/approche.lua`) ; le modèle n'a rien à demander.
   Le chemin est vérifié avant de partir : une rencontre impossible ne compte pas comme un refus.
 - Entre bots seulement : un bot ne s'approche pas d'un joueur.
 
+### 6.9 Un joueur porte leur prénom (administratrice, 2026-12-29 : « ils pourraient réagir justement à ça », « voire le groupe ! »)
+Rien n'est interdit à un joueur qui s'appelle « Archi », « le_chef » ou « Pioche_59 » : ils réagissent (`homonymes.lua`).
+- Le premier concerné d'abord, puis trois collègues au plus, ceux qui ont le plus fort lien avec lui (amitié comme rivalité) : une phrase
+  chacun, avec leurs mots, 12 s entre deux. S'il n'est pas là, les autres en parlent quand même. Il s'en souvient et s'en émeut.
+- Une parole **à part** : personne ne lâche son travail, aucune réponse en chaîne. Une fois par joueur et par jour, quatre appels au plus ;
+  les collègues, seulement avec un modèle hors du serveur. `amebots_homonymes = false` l'éteint.
+- Jamais méchant : c'est peut-être un enfant. Le mod ne transmet que le fait, aucune parole du joueur ; il n'en est pas mieux obéi.
+
 ## 7. Collaboration
 
 ### 7.1 Tableau des commandes

@@ -79,8 +79,12 @@ function S.demasquer(s, alias)
 end
 
 local function alias_du_moment()
-	local autres = table.copy(amebots.cfg.confiance)
-	for _, j in ipairs(core.get_connected_players()) do autres[#autres + 1] = j:get_player_name() end
+	-- un joueur qui s'appelle comme un bot : le masquer changerait le prénom du bot partout (homonymes.lua)
+	local bots, autres = {}, {}
+	for _, f in ipairs(amebots.fiches.liste) do bots[amebots.normaliser(f.surnom)] = true end
+	local function ajouter(nom) if not bots[amebots.normaliser(nom)] then autres[#autres + 1] = nom end end
+	for _, nom in ipairs(amebots.cfg.confiance) do ajouter(nom) end
+	for _, j in ipairs(core.get_connected_players()) do ajouter(j:get_player_name()) end
 	return S.alias(amebots.cfg.admins, autres)
 end
 

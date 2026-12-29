@@ -495,7 +495,8 @@ function M.peut_initier(nom)
 end
 
 -- Parole publique d'un bot (champ « dire »).
--- ctx : { origine = "humain" | "bot" | "initiative", interlocuteur, langue, causerie, libre = rien d'autre à faire }.
+-- ctx : { origine = "humain" | "bot" | "initiative" | "groupe" (pour tous, n'appelle aucune réponse),
+-- interlocuteur, langue, causerie, libre = rien d'autre à faire }.
 -- Renvoie true, texte publié, filtré ; ou false, raison (rien à dire, budget).
 function M.parler(nom, texte, a, ctx)
 	ctx = ctx or {}
@@ -512,7 +513,7 @@ function M.parler(nom, texte, a, ctx)
 		local raison = budget_de_parole(nom, ctx.origine, t)
 		if raison then return false, raison end
 	end
-	local dest = destinataire(nom, a, ctx)
+	local dest = ctx.origine ~= "groupe" and destinataire(nom, a, ctx) or nil
 	if dest and not M.mot(norm(s), norm(dest.affiche)) then
 		s = couper(dest.affiche .. ", " .. s, amebots.cfg.longueur_max_message)
 	end
@@ -526,7 +527,7 @@ function M.parler(nom, texte, a, ctx)
 		adresses[nom] = adresses[nom] or {}
 		adresses[nom][dest.joueur] = t
 	end
-	bus(fiche, s, dest and dest.bot, ctx)
+	if ctx.origine == "groupe" then ajouter_ligne(fiche.surnom, "BOT", s) else bus(fiche, s, dest and dest.bot, ctx) end
 	return true, s, filtre
 end
 

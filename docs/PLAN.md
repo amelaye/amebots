@@ -861,6 +861,8 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   décisions, 1,4 centime ; il cueille, voit qu'il lui manque une binette et la commande de lui-même à Archi. Pas d'essai du Chef.
 - 2026-12-29 — **Le livre des AmeBots** (administratrice : « un vrai livre ! ») : SPEC §9.7. Une première version à onglets, jugée laide, est
   remplacée par un livre qui s'ouvre : couverture, sommaire, signets, portraits écrits. Français seulement (« c'est pour moi »).
+- 2026-12-29 — **Prénoms** (administratrice) : au-dessus de leur tête et dans le chat, le prénom, dans leur couleur. Réserver ces prénoms aux bots,
+  proposé, n'est pas retenu : un joueur qui en porte un les fait **réagir**, lui puis ses collègues (`homonymes.lua`, SPEC §6.9).
 - 2026-12-29 — **Plantage au redémarrage** (administratrice : « répare ») : sans aucun repère, `core.write_json` écrivait la table vide « null »,
   et le serveur plantait à chaque démarrage. `zones.init` complète ce qui manque.
 - 2026-12-29 — **À faire après les essais de Sillon, du Chef et d'Inge : des meubles mesurés dans le registre** (accord de

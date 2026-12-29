@@ -51,6 +51,7 @@ M.EVENEMENTS = {
 	a_donne = { joie = 10, fierte = 5, cause = "tu as fait plaisir à @" },
 	projet_fini = { fierte = 40, joie = 20, cause = "tu as mené à bout ton projet « @ »" },
 	repas = { joie = 20, repos = 600, cause = "tu as bien mangé (@)" },
+	homonyme = { fierte = 15, joie = 10, colere = 10, repos = 600, cause = "un joueur se fait appeler comme toi" },
 	inactif = { ennui = 20, cause = "tu n'as rien à faire depuis un moment" },
 }
 
