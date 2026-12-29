@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Relais local vers Groq, pour les essais (tools/server.sh, AMEBOTS_GROQ).
+"""Relais local vers Groq et AI Horde, pour les essais (tools/server.sh, AMEBOTS_GROQ et AMEBOTS_HORDE).
 
 Luanti fait partir ses requêtes de l'adresse où il écoute (bind_address) : le serveur de dev écoute sur 127.0.0.1, il ne
-peut donc joindre que cette machine. Ce relais écoute là, et transmet à https://api.groq.com, rien d'autre. Il ne garde
-ni n'affiche ni la clé ni les messages. Usage : relais_groq.py --port 11499
+peut donc joindre que cette machine. Ce relais écoute là, et transmet à ces deux services, rien d'autre. Il ne garde
+ni n'affiche ni la clé ni les messages. Usage : relais.py --port 11499
 """
 import argparse
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-GROQ = "https://api.groq.com"
-CHEMIN = "/openai/v1/chat/completions"
+# chemin demandé ici -> adresse réelle, délai
+VERS = {
+    "/openai/v1/chat/completions": ("https://api.groq.com/openai/v1/chat/completions", 60),
+    "/horde/v1/chat/completions": ("https://oai.aihorde.net/v1/chat/completions", 600),
+}
 
 
 class Relais(BaseHTTPRequestHandler):
@@ -19,15 +22,16 @@ class Relais(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if self.path != CHEMIN:
+        if self.path not in VERS:
             self.send_error(404)
             return
+        adresse, delai = VERS[self.path]
         corps = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        req = urllib.request.Request(GROQ + CHEMIN, corps, {
+        req = urllib.request.Request(adresse, corps, {
             "Authorization": self.headers.get("Authorization") or "", "Content-Type": "application/json",
             "User-Agent": "relais/1.0"})
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=delai) as r:
                 code, reponse = r.status, r.read()
         except urllib.error.HTTPError as e:
             code, reponse = e.code, e.read()

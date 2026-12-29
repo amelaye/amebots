@@ -2255,6 +2255,25 @@ step("partager selon ses envies (J8)", function(next_step)
 	end)
 end)
 
+-- Les graines des autres (SPEC §7.9) : Galène en a dans son sac, elle le lit, et les donne ; Sillon lit ce qui pousse.
+step("des graines pour Sillon", function(next_step)
+	local inv, graine = amebots.actions.inventaire, "farming:seed_wheat"
+	inv.get(SILLON):set_list("main", {})
+	inv.get(GALENE):set_list("main", { graine .. " 3" })
+	poser_corps(SILLON, au_sol(3, 3))
+	poser_corps(GALENE, au_sol(-3, -3))
+	core.after(1, function()
+		local lu = amebots.esprit.inactif(GALENE)
+		check(lu:find("Sillon pourrait semer ce que tu as", 1, true) ~= nil, "Galène lit que ses graines serviraient à Sillon")
+		local etat = amebots.esprit.etat_texte(SILLON):match("[^\n]*autour de toi[^\n]*")
+		check(etat ~= nil, "Sillon lit ce qui pousse autour de lui (" .. tostring(etat) .. ")")
+		faire(GALENE, "partager", { a = "Sillon", objet = graine, quantite = 3, raison = "ça traînait" }, 30, function(ok, dit)
+			check(ok and inv.porte(SILLON, graine) == 3 and inv.porte(GALENE, graine) == 0, "elle les lui donne (" .. dit .. ")")
+			next_step()
+		end)
+	end)
+end)
+
 -- Abattre (SPEC §7.9) : un vrai pin de la forêt, à la hache, en grimpant sur les blocs qu'il pose sous lui ; il
 -- redescend, reprend ses blocs, replante.
 local function foret(choisir) -- premier lieu de la forêt où l'on trouve un arbre, ou nil et la dernière raison

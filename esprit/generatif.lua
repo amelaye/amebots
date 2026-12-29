@@ -51,19 +51,26 @@ function M.perimer(t)
 	end
 end
 
--- Appelé par la boucle de l'Esprit quand la file des décisions est vide. f : file (en_vol) ; ollama, modele(bot),
--- terminee(), presse() (une décision attend son tour) : fournis par l'Esprit. Après PATIENCE secondes, une demande
--- n'attend plus que la file soit vide.
+-- Appelé par la boucle de l'Esprit quand la file des décisions est vide. f : file, et ses fonctions (file_mod) ;
+-- ollama, modele(bot), services, presse() (une décision attend son tour) : fournis par l'Esprit. Après PATIENCE
+-- secondes, une demande n'attend plus que la file soit vide.
 local PATIENCE = 600
-function M.pas(f, ollama, modele, terminee, groq, presse)
+-- Trop long pour un service qui borne ses réponses (AI Horde).
+local LONGS = { conception = true, ville = true, installation = true }
+function M.pas(f, file_mod, ollama, modele, services, presse)
 	-- hors du serveur : ni repos d'Ollama, ni file à laisser passer ; jamais une image
 	local function ailleurs(a)
-		return not a.options.images and groq.disponible(a.bot, 4)
-			and not (a.essais and ollama.modele_pret(a.options.modele or modele(a.bot)))
+		if a.options.images or (a.essais or 0) >= services.nombre(a.bot)
+				and ollama.modele_pret(a.options.modele or modele(a.bot)) then return nil end
+		return services.choisir(a.bot, 4, LONGS[a.sorte])
 	end
-	local function patiente(a) return not a.options.images and not a.essais and groq.bientot(a.bot, 4) end
-	local g = f.ailleurs < 1 and prochaine(ailleurs)
-	if g then return M.envoyer(g, f, nil, terminee, groq) end
+	local function patiente(a) return not a.options.images and not a.essais
+		and services.bientot(a.bot, 4, LONGS[a.sorte]) end
+	local g = prochaine(function(a)
+		local s = ailleurs(a)
+		return s and file_mod.libre(f, s.cle)
+	end)
+	if g then return M.envoyer(g, f, file_mod, nil, ailleurs(g.a)) end
 	local cfg = amebots.cfg
 	if f.en_vol >= cfg.ollama_paralleles or not ollama.pret() or ollama.suspendu() then return end
 	local c = prochaine(function(a) return not ailleurs(a) and not patiente(a) end)
@@ -75,29 +82,31 @@ function M.pas(f, ollama, modele, terminee, groq, presse)
 		M.attente[c.cle] = nil
 		return c.a.rappel(false, "interrompu")
 	end
-	M.envoyer(c, f, m, terminee, ollama)
+	M.envoyer(c, f, file_mod, m, ollama)
 end
 
--- m : le modèle d'Ollama, ou nil : chez Groq (client). Un échec de Groq remet la demande en attente, pour Ollama.
-function M.envoyer(c, f, m, terminee, client)
+-- m : le modèle d'Ollama, ou nil : chez un service (client). Son échec remet la demande en attente, pour le suivant.
+function M.envoyer(c, f, file_mod, m, client)
 	local cfg, bot, a = amebots.cfg, c.a.bot, c.a
 	M.attente[c.cle] = nil
 	if not amebots.etat.actif(amebots.e, bot) then return a.rappel(false, "interrompu") end
-	if m then f.en_vol = f.en_vol + 1 else f.ailleurs = f.ailleurs + 1 end
+	local service = not m and client.cle or nil
+	file_mod.partie(f, service)
 	local entree = amebots.journal.noter(bot, { t = os.time(), sorte = a.sorte, priorite = 4,
 		modele = m or client.modele(bot),
 		images = a.options.images and #a.options.images or nil,
 		taille_systeme = #a.systeme, taille_utilisateur = #a.utilisateur, systeme = a.systeme,
 		utilisateur = a.utilisateur })
 	client.appeler(m or bot, a.systeme, a.utilisateur, a.schema, function(ok, contenu, info)
-		terminee(not m)
+		file_mod.terminee(f, service)
+		entree.modele = info.modele or entree.modele
 		entree.duree, entree.tokens_prompt, entree.tokens_sortie = info.duree, info.tokens_prompt, info.tokens_sortie
 		entree.brut = ok and contenu or nil
 		if ok and info.fin == "length" then ok, contenu = false, "réponse coupée (trop longue)" end
 		if not ok then entree.erreur = contenu end
 		amebots.journal.completer(bot, entree)
 		if not ok and not m and not M.attente[c.cle] and amebots.etat.actif(amebots.e, bot) and a.essais ~= 2 then
-			if not client.bientot(bot, 4) then a.essais = (a.essais or 0) + 1 end
+			if not client.bientot(bot, 4, LONGS[a.sorte]) then a.essais = (a.essais or 0) + 1 end
 			M.attente[c.cle] = a
 			return
 		end

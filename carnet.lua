@@ -93,16 +93,21 @@ end
 
 function M.prochaine_etape(p) return p.etapes[p.fait + 1] end
 
--- L'étape en cours est faite. Renvoie le projet (fini avec sa dernière étape), ou nil, raison.
+-- L'étape en cours est faite. Renvoie le projet (fini avec sa dernière étape), ou nil, raison. Sans travail depuis la
+-- précédente, un premier refus ; s'il le redit, il est cru : elle pouvait être vraie d'avance (« aller à la base »,
+-- quand il y est ; vrai AI Horde, 2026-12-29 : Sillon y a passé sept minutes).
 function M.avancer(bot, nom)
 	local c = M.lire(bot)
 	local p = trouver(c, nom)
 	if not p then return nil, S("lequel ? tu n'as pas de projet de ce nom en cours") end
 	if p.etat == "attente" then return nil, S("la Reine n'a pas encore donné son accord : fais autre chose") end
-	if c.travaux <= p.depuis then
-		return nil, S("tu n'as encore rien fait pour cette étape : @1", M.prochaine_etape(p) or "?")
+	if c.travaux <= p.depuis and not p.insiste then
+		p.insiste = true
+		M.ecrire(bot, c)
+		return nil, S("tu n'as encore rien fait pour cette étape : @1 ; si c'était déjà vrai avant, redis-le et elle passe",
+			M.prochaine_etape(p) or "?")
 	end
-	p.fait, p.depuis, p.maj = p.fait + 1, c.travaux, os.time()
+	p.fait, p.depuis, p.maj, p.insiste = p.fait + 1, c.travaux, os.time(), nil
 	if p.fait >= #p.etapes then p.etat = "fini" end
 	M.ecrire(bot, c)
 	core.log("action", ("[amebots] %s : projet n° %d, étape %d/%d%s"):format(bot, p.id, p.fait, #p.etapes,

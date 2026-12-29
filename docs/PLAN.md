@@ -762,8 +762,18 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-28 — **Sillon cultive tout ce qu'il trouve** (administratrice : « pas obligé de cultiver que le blé ») : `semer` prenait déjà
   toutes les cultures ; il ne trouvait rien à cueillir. `cueillir` accepte « tout » et dit où pousse le plus proche ; à lui d'y aller.
   Une zone du même type déjà ouverte au même endroit est refusée (la même mine, le même champ) ; une plus grande s'ouvre.
+- 2026-12-29 — **Sillon chez Ollama, quatre essais** (`ministral-3:3b`) : rien de semé. Il manquait de faits. À l'ouverture d'une zone, et
+  au refus « tu as déjà une zone ici », le résultat nomme ses outils qui y servent ; son état dit ce qui pousse à 32 blocs, ou rien. Dans
+  l'herbe (base 88,16,92), première cueillette à la quatrième décision au lieu de la quarante-deuxième. Défaut vu, non réparé : « on ne
+  peut pas s'approcher de l'entrepôt », le coffre à un bloc de lui.
+- 2026-12-29 — **Un ordre n'attend plus le corps pour être entendu** (administratrice : « répare l'ordre perdu ») : dit avant que le corps
+  n'apparaisse, il passe en tête de la prise de poste ; un « stop » met en pause tout de suite.
+- 2026-12-29 — **Les graines des autres** (administratrice : « ils peuvent les lui donner ») : qui a de quoi semer dans son sac le lit, et
+  partage s'il le veut.
 - 2026-12-28 — **Premier vrai débat** (Galène et Sillon, « es-tu une IA ? ») : cinq répliques, drôles, mais la réplique à retenir
   finissait en souvenir quelconque : elle a son propre champ (`replique`), et la question est redite à celui qui écoute.
+- 2026-12-28 — **Les esquives restent** (administratrice, après le quatrième débat : « c'est super ») : « je suis un simple mineur, rien de
+  plus » passe ; le filtre ne remplace que « je suis humain » et le « non » à « es-tu une IA ? ».
 - 2026-12-28 — **Les conversations ont leur propre file** (troisième vrai débat : Sillon pensait sa réponse et ne la disait pas, mêlée à sa
   prise de poste). Une causerie ne fusionne plus avec le travail : plus rien ne se perd, d'un côté ni de l'autre.
 - 2026-12-28 — **Une question bizarre se débat** (administratrice, à la place d'une phrase fixe que je proposais pour « es-tu une IA ? ») :
@@ -815,6 +825,42 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   dure vingt minutes, soit 72 appels par bot et par jour au lieu d'un. L'image est dessinée par le mod, sans modèle ;
   envoyée par `dynamic_add_media` à elle seule, plutôt que collée dans le formulaire (40 à 60 ko à chaque ouverture).
   unified_inventory grise un bouton refusé au lieu de le cacher : la condition du bouton lui ôte aussi son dessin.
+- 2026-12-29 — **Trois services : Groq, AI Horde, Ollama** (administratrice : « et si on scalait tout ça ? », « sillon il galère sur
+  ollama ») : SPEC §5.5. `groq.lua` devient un client commun (`distant.lua`) et un aiguillage (`services.lua`) ; Sillon a un champ
+  `horde:`. Écartés : `openai_api` (ni file, ni plafond ; tout mod du serveur dépenserait la clé), LiteLLM (un programme de plus ; il ne
+  connaît ni l'ordre d'un humain ni la fusion par bot). « Un modèle différent par bot » ne vaut pas chez AI Horde : trop peu de bons
+  modèles non débridés. Vrai essai
+  (Sillon, essai 7, quatorze minutes, sans compte ni Ollama) : 22 décisions, toutes valides du premier coup, 12 s en médiane au lieu de
+  100 s et plus ; il cueille betteraves et aubergine, ouvre une ferme, mais ne sème pas. Deux causes dans le mod : une
+  zone de cueillette ouverte dans la base ne sert à rien (`zone_de_travail` : la base passe devant), et il ouvre sa ferme sur la base,
+  où l'entrepôt empêche tout champ centré là, sans que le refus dise où aller. Réparées le même jour (administratrice : « corrige ces
+  deux défauts ») : `cueillir` regarde ses zones à lui, même sous la base (`zones.en_zone` ; garde.lua contrôle toujours chaque plante) ;
+  le refus d'un champ dit la place la plus proche qui convient, dans sa ferme ou ailleurs, comme pour Archi : un fait, il choisit.
+  Rejoué dans le moteur au même endroit : cueillette faite, place trouvée à deux blocs ; il lui faut ensuite une houe.
+- 2026-12-29 — **Sillon chez AI Horde, essais 8 et 9** : l'essai 8 s'enlise dans un projet dont l'étape est déjà vraie (« aller à la base ») :
+  douze refus. Corrigé (administratrice) : redite, l'étape passe (`carnet.avancer`). Un champ trop grand : le refus dit le plus grand qui
+  tient, à 16 blocs, en 35 ms environ. Houe et seau d'office refusés par elle : il se les fait, ou les demande ; le mod dit « binette »,
+  comme le jeu. L'essai 9 est coupé au bout de trois minutes par l'essai lui-même : il a demandé à « regarder », et rien ne regarde
+  sans Ollama ; huit décisions, deux refus. À refaire avec `amebots_vue = false` ou Ollama.
+- 2026-12-29 — **Essai 10, puis trois corrections** (administratrice : « ok ») : Sillon savait où aller et écrivait « ferme:2 » : sans grammaire, on ne
+  disait à personne qu'un lieu peut s'écrire en coordonnées ; dit, et ses variantes sont comprises (`decision.lua`). Dix minutes de silence sur
+  quatorze : avec un modèle hors du serveur, un ordre à finir n'attend plus qu'une minute, et lui est redit douze fois au plus chez AI
+  Horde (quatre ailleurs). Sa fiche dit que binette et seau, il se les fait ou les demande, comme les mineurs pour leur pioche.
+- 2026-12-29 — **Essai 11** (Sillon, AI Horde, quatorze minutes, 17 décisions, 11 refus) : les trois corrections servent (la place de 3 × 3 prise du premier
+  coup, plus de longs silences, il essaie de se fabriquer une binette en pierre). Il lui manque des bâtons et de la pierre : il ne pense ni à
+  `abattre`, ni à `commander`, oublie la binette, et croit son champ fait. Cinq de ces moments rejoués avec trois modèles (AI
+  Horde, puis celui de Pioche chez Groq) : les mêmes erreurs, à cause de faux souvenirs, écrits avant de savoir si l'action marche
+  (« j'ai une binette »). Une action refusée ou ratée n'en laisse plus (`esprit.lua`, `retenir`) ; pas encore revu avec un vrai modèle.
+  Le choix des modèles reste ouvert : l'administratrice y réfléchit.
+- 2026-12-29 — **Plantage au redémarrage** (administratrice : « répare ») : sans aucun repère, `core.write_json` écrivait la table vide « null »,
+  et le serveur plantait à chaque démarrage. `zones.init` complète ce qui manque.
+- 2026-12-29 — **À faire après les essais de Sillon, du Chef et d'Inge : des meubles mesurés dans le registre** (accord de
+  l'administratrice ; idée reprise du mod `llm` de BuckarooBanzay, ContentDB, licence MIT, écarté lui-même : jusqu'à 50 appels par
+  message, Lua écrit par le modèle, écriture du monde hors de nos garde-fous). Aujourd'hui, `plans/interieurs.lua` écrit à la main la
+  taille et le sens de chaque meuble, avec une exception pour le lit de homedecor. À calculer plutôt : la place réelle (boîtes de
+  sélection, de collision et de nœud, sinon le modèle `.obj`, tournées par `param2`) et la face avant, canapés et lits « wallmounted »
+  de homedecor compris. Archi choisirait alors parmi tous les meubles du serveur, sans liste fermée. À lire dans ses sources :
+  `tools/footprint.lua`, `tools/rotation.lua` ; citer l'auteur et la licence si du code est repris.
 
 ## Questions
 

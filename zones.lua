@@ -80,7 +80,10 @@ end
 function M.init(stockage)
 	M.stockage = stockage
 	local lu = stockage:get_string("zones")
-	M.donnees = lu ~= "" and core.parse_json(lu) or { suivant = 1, zones = {}, reperes = {} }
+	local d = lu ~= "" and core.parse_json(lu) or {}
+	-- core.write_json écrit une table vide « null » : sans repère, le serveur plantait à chaque redémarrage (2026-12-29)
+	d.suivant, d.zones, d.reperes = d.suivant or 1, d.zones or {}, d.reperes or {}
+	M.donnees = d
 	M.cache_protecteurs = {}
 	-- Un bloc de protection posé ou retiré invalide le cache du contrôle 6.
 	local function invalider(_, node)
@@ -116,6 +119,14 @@ function M.zone_de_travail(bot, pos)
 		end
 	end
 	return choix
+end
+
+-- Une de ses zones de ce type est-elle là, même sous une autre qui passe avant ? (cueillir dans la base)
+function M.en_zone(bot, pos, type)
+	for _, z in pairs(M.donnees.zones) do
+		if z.type == type and M.dedans(pos, z.p1, z.p2) and a_lui(z, bot) then return true end
+	end
+	return false
 end
 
 -- Dans une de ses zones, à l'horizontale seulement (frontière des déplacements : sauter ou tomber dans sa zone

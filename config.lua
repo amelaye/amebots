@@ -90,20 +90,32 @@ function M.modeles(get, cfg, fiches, normaliser)
 	return t, erreurs
 end
 
--- Modèle de Groq de chaque bot : { [nom] = { modele, effort } }. Celui de sa fiche (« fournisseur/modele low » : le
--- modèle, et l'effort de réflexion s'il en a un), sauf amebots_groq_modele_<surnom> ; « aucun » : pas de Groq pour lui.
-function M.groq(get, fiches, normaliser)
+-- Modèles débridés, jamais sur un serveur où jouent des mineurs, même si un réglage en nomme un.
+local DEBRIDES = { "heretic", "uncensored", "abliterat", "unfiltered", "nsfw", "lewd", "erotic" }
+
+-- Modèles d'un service hors du serveur (« groq », « horde ») : { [bot] = { modele, effort, modeles } }. Ceux de la
+-- fiche (« fournisseur/modele low » : le modèle, et l'effort de réflexion s'il en a un ; plusieurs, séparés par des
+-- virgules, si le service sait choisir), sauf amebots_<service>_modele_<surnom> ; « aucun » : il s'en passe.
+function M.service(cle, get, fiches, normaliser)
 	local t, erreurs = {}, {}
 	for _, f in ipairs(fiches) do
-		local reglage = "amebots_groq_modele_" .. M.cle_bot(f.surnom, normaliser)
+		local reglage = "amebots_" .. cle .. "_modele_" .. M.cle_bot(f.surnom, normaliser)
 		local s = (get(reglage) or ""):trim()
-		if s == "" then s = f.groq or "" end
+		if s == "" then s = f[cle] or "" end
 		if s ~= "" and s ~= "aucun" then
-			local modele, effort = s:match("^([%w][%w%._/%-]*)%s*(%a*)$")
-			if modele and #s <= 100 then
-				t[f.nom] = { modele = modele, effort = effort ~= "" and effort or nil }
+			local noms, effort = s:match("^(.-)%s+(%a+)$")
+			local modeles, ok = {}, #s <= 300
+			for m in (noms or s):gmatch("[^,]+") do
+				m = m:trim()
+				ok = ok and m:match("^[%w][%w%._/%-]*$") ~= nil
+				for _, mot in ipairs(DEBRIDES) do ok = ok and not m:lower():find(mot, 1, true) end
+				modeles[#modeles + 1] = m
+			end
+			if ok and modeles[1] and #modeles <= (cle == "horde" and 5 or 1) then
+				t[f.nom] = { modele = modeles[1], effort = effort, modeles = modeles[2] and modeles or nil }
 			else
-				erreurs[#erreurs + 1] = reglage .. " ou champ groq: invalide : pas de Groq pour " .. f.surnom
+				erreurs[#erreurs + 1] = ("%s ou champ %s: refusé (nom invalide ou modèle débridé) : %s s'en passe"):format(
+					reglage, cle, f.surnom)
 			end
 		end
 	end
@@ -196,12 +208,17 @@ function M.lire(get)
 		vue_heure = math.floor(borne(tonumber(get("amebots_vue_heure")) or 4, 0, 60)),
 		oeil = M.nom_de_modele(get("amebots_oeil")) or "",
 		groq_url = (get("amebots_groq_url") or "https://api.groq.com/openai/v1"):gsub("/+$", ""),
-		groq_modeles = {}, -- init.lua
+		groq_modeles = {}, horde_modeles = {}, -- init.lua
+		groq_delai = 60,
 		groq_intervalle = borne(tonumber(get("amebots_groq_intervalle")) or 10, 0, 1440) * 60,
 		groq_appels_bot = math.floor(borne(tonumber(get("amebots_groq_appels_bot")) or 40, 0, 100000)),
 		groq_appels_jour = math.floor(borne(tonumber(get("amebots_groq_appels_jour")) or 95, 1, 100000)),
 		groq_jetons_minute = math.floor(borne(tonumber(get("amebots_groq_jetons_minute")) or 8000, 5000, 10000000)),
 		groq_jetons_jour = math.floor(borne(tonumber(get("amebots_groq_jetons_jour")) or 190000, 5000, 100000000)),
+		horde_url = (get("amebots_horde_url") or "https://oai.aihorde.net/v1"):gsub("/+$", ""),
+		horde_delai = borne(tonumber(get("amebots_horde_delai")) or 180, 30, 600),
+		horde_intervalle = borne(tonumber(get("amebots_horde_intervalle")) or 3, 0, 1440) * 60,
+		horde_appels_bot = math.floor(borne(tonumber(get("amebots_horde_appels_bot")) or 200, 0, 100000)),
 		ollama_url = (get("amebots_ollama_url") or "http://127.0.0.1:11434"):gsub("/+$", ""),
 		modele_grand = modeles.grand,
 		modele_petit = modeles.petit,

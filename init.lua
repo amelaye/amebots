@@ -31,8 +31,10 @@ amebots.normaliser = fiches.normaliser
 -- Modèle d'Ollama de chaque bot : celui de sa fiche, sauf réglage de l'administratrice (bot, puis gabarit)
 amebots.cfg.modeles, erreurs = config.modeles(reglage, amebots.cfg, amebots.fiches.liste, fiches.normaliser)
 for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
-amebots.cfg.groq_modeles, erreurs = config.groq(reglage, amebots.fiches.liste, fiches.normaliser)
-for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
+for _, service in ipairs({ "groq", "horde" }) do
+	amebots.cfg[service .. "_modeles"], erreurs = config.service(service, reglage, amebots.fiches.liste, fiches.normaliser)
+	for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
+end
 function amebots.trouver(texte) return fiches.trouver(amebots.fiches, texte) end
 
 -- Autorité : le statut vient du nom authentifié, jamais du contenu d'un message (docs/SPEC.md §9.1)

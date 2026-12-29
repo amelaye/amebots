@@ -10,6 +10,7 @@ outils: communs, donner, cueillir, amenager_champ, semer, recolter, soigner, con
 competences: commun/*, metier/agriculture, metier/elevage
 modele: petit
 ollama: ministral-3:3b
+horde: Qwen/Qwen4-35B-A3B, Qwen/Qwen3.8-Flash-Next none
 vue: oui
 temperament: joie 1.1, colere 0.6, tristesse 0.8
 debrouillardise: 4

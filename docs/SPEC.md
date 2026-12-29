@@ -191,6 +191,7 @@ d'un joueur, je n'ai pas à intervenir. » (`corps/installation.lua`, `amebots_i
   en priorité 3, sans attendre sa minuterie d'inactivité. Le premier appel à chaque modèle (cache froid : tout le
   prompt à lire sur le processeur) a un délai long, `amebots_ollama_timeout_premier` (1 200 s) ; c'est d'ordinaire
   cette prise de poste, que personne n'attend, et qui remplit le cache pour les réponses suivantes.
+  Un ordre d'un humain dit avant que le corps du bot n'apparaisse est gardé, et passe devant dans le même appel.
 - **Une décision par appel**, au format JSON contraint (`docs/OUTILS.md` §1) : une pensée courte (journalisée,
   jamais affichée), éventuellement une phrase à dire, **une** action, éventuellement un souvenir.
 - Le modèle ne place jamais un bloc : il choisit un outil de haut niveau (« construire une maison à colombages de
@@ -404,7 +405,7 @@ cela tient dans 64 Go à côté de Luanti. Premier chargement depuis le HDD : qu
 
 ### 5.5 Groq pour Archi et Pioche (administratrice, 2026-12-28)
 « Je veux que l'IA soit là pour les faire décider et être génératifs. » Un petit modèle local ne sait pas enchaîner (essai de
-Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du serveur** (`esprit/groq.lua`).
+Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du serveur** (`esprit/services.lua`, `esprit/distant.lua`).
 - **Qui** : le champ `groq:` de la fiche (modèle, effort de réflexion). Archi `openai/gpt-oss-120b`, Pioche
   `qwen/qwen3.8-27b` : les deux seuls bons modèles de l'offre, un par bot. `amebots_groq_modele_<surnom>` passe avant ; « aucun » l'éteint.
 - **Quoi** : décisions, paroles, rêverie, bilan, page du soir, conceptions. Pas la vue : aucune image ne part.
@@ -425,6 +426,23 @@ Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du s
 - La réponse est aussi hostile que celle d'Ollama : mêmes validations, mêmes garde-fous. Le schéma d'une décision ne part pas
   (il compterait dans les jetons) : un argument facultatif inventé est ignoré, un programme de construction reste strict.
 - Luanti fait sortir ses requêtes par `bind_address` : s'il vaut `127.0.0.1`, Groq est injoignable.
+
+#### Trois services, dans l'ordre (administratrice, 2026-12-29 : « et si on scalait tout ça ? »)
+Un bot essaie les services que sa fiche nomme et dont la clé est réglée : **Groq** (`groq:`), puis **AI Horde** (`horde:`), puis
+**Ollama**. En panne, saturé ou épuisé : le suivant, avec la même demande. `esprit/services.lua` les décrit et choisit ;
+`esprit/distant.lua` est leur client commun (clé, pseudos, réserve, plafond, pannes). Un service de plus au même format
+(« /chat/completions ») : une ligne dans `services.lua`, ses réglages `amebots_<service>_*`.
+- **AI Horde** (aihorde.net) : des bénévoles prêtent leur machine, gratuitement. Pour Sillon d'abord (`Qwen/Qwen4-35B-A3B`, sinon
+  `Qwen/Qwen3.8-Flash-Next` ; son `ministral-3:3b` ne l'a pas fait semer en 45 décisions) ; les autres par un réglage,
+  `amebots_horde_modele_<surnom>`, sans toucher à leur fiche. Plusieurs bots peuvent y avoir le même modèle : il y en a peu de bons.
+- **Rien n'y part sans clé** (`amebots_horde_cle` ; `0000000000` : sans compte, servi après les autres). Ce qui part est ce qui part
+  chez Groq, pseudos remplacés, mais la machine d'un inconnu le lit : bénévoles « de confiance » seulement (`trusted_workers`).
+- **Aucun modèle débridé**, même par un réglage (`config.lua`, `DEBRIDES` : « heretic », « uncensored »…) : des mineurs jouent ici.
+- **Réponse de 512 jetons au plus**, réflexion comprise : ce qui est gratuit même quand les bénévoles sont chargés. Décisions,
+  rêveries, bilans, page du soir ; les conceptions, villes et installations restent chez Groq ou Ollama.
+- **Pas de file sans fin** : `availability_mode: fail_fast` refuse tout de suite si l'attente est trop longue ; délai de 180 s
+  (`amebots_horde_delai`). 3 min entre deux décisions seul, 200 appels par bot et par jour.
+- Une demande à la fois **par service** : AI Horde, lent, ne retient pas Groq.
 
 ## 6. Dialogue
 
@@ -724,6 +742,8 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
   veut, ou garde. Le modèle décide ; ses liens et son humeur sont dans son prompt. En main propre, sinon à
   l'entrepôt, réservé. Un cadeau fait plaisir et rapproche ; qui voulait la même chose est un peu jaloux. Bornes :
   six par heure, pas de renvoi le jour même, jamais ce qui est promis ni les fournitures d'Archi.
+  Qui a ramassé de quoi semer le lit aussi (« Sillon pourrait semer ce que tu as »), sans que Sillon l'ait demandé ; et Sillon lit
+  dans son état ce qui pousse à 32 blocs autour de lui, ou qu'il n'y a rien.
 - **Abattre** (outil `abattre`, `outils/bois.lua`), à tous : des arbres **sauvages** seulement (`plans/bois.lua` : troncs sur
   de la terre, vrai feuillage ; jamais une poutre, un jardin, un tronc posé par un bot), jamais chez un humain ni chez un
   autre bot. À la hache, comme un joueur : il coupe le pied, grimpe sur des blocs qu'il pose sous lui jusqu'à la cime

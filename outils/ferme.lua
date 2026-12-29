@@ -349,7 +349,7 @@ end
 
 -- « Carotte ×6 (en (12,9,40)), Herbe ×31 (en (3,9,22)) » : ce qui pousse plus loin, un fait pour choisir où aller.
 local LOIN, ESPECES_DITES = 32, 5
-local function plus_loin(c, quoi)
+local function plus_loin(c, quoi, dites)
 	local vus, l = {}, {}
 	for _, p in ipairs(sauvages(c, LOIN, quoi)) do
 		local nom = nom_de(p.nom)
@@ -360,16 +360,147 @@ local function plus_loin(c, quoi)
 		vus[nom].n = vus[nom].n + 1
 	end
 	for i, v in ipairs(l) do l[i] = ("%s ×%d (en %s)"):format(v.nom, v.n, core.pos_to_string(v.pos)) end
+	return #l > 0 and table.concat(l, ", ", 1, math.min(#l, dites or ESPECES_DITES)) or nil
+end
+
+-- Rien vu autour de c ; un terrain que le serveur n'a pas encore créé ne se voit pas : le dire.
+local function rien_en_vue(c)
+	for _, d in ipairs({ { -LOIN, -LOIN }, { -LOIN, LOIN }, { LOIN, -LOIN }, { LOIN, LOIN } }) do
+		if not lire(c.x + d[1], c.y, c.z + d[2]) then return " (plus loin, personne n'est encore allé voir)" end
+	end
+	return ""
+end
+
+-- Ce qui pousse autour de lui, pour son état. Relu s'il a bougé, ou au bout d'une minute.
+local VU_DUREE, VU_ECART, vus = 60, 4, {}
+function M.autour(bot, p)
+	local v, t = vus[bot], os.time()
+	if not v or t - v.t >= VU_DUREE or vector.distance(v.p, p) > VU_ECART then
+		local l = plus_loin(p, "tout", 3)
+		v = { t = t, p = vector.new(p), dit = l and ("À cueillir à %d blocs autour de toi : %s."):format(LOIN, l)
+			or ("Rien à cueillir à %d blocs autour de toi%s."):format(LOIN, rien_en_vue(p)) }
+		vus[bot] = v
+	end
+	return v.dit
+end
+
+-- « Graine de blé ×4 », « Carotte ×2 »… : ce qui se sème ; combien(graine) : ce qu'il y en a.
+local function semences(combien)
+	local l = {}
+	for _, k in ipairs(toutes_les_cultures()) do
+		local n = combien(k.seed)
+		if n > 0 then l[#l + 1] = ("%s ×%d"):format(nom_de(k.seed), n) end
+	end
+	return l
+end
+
+-- Ce qu'il porte et peut semer, ou nil.
+local function semables(bot)
+	local sac = M.sac(bot)
+	local l = semences(function(graine) return sac[graine] or 0 end)
+	return #l > 0 and "tu peux semer : " .. table.concat(l, ", ") or nil
+end
+
+-- Ce que ce bot a ramassé et que `autre` pourrait semer, ou nil : ni fournitures, ni promis, ni cadeau refusé.
+function M.a_lui_laisser(bot, autre)
+	local l = semences(function(graine)
+		return amebots.collab.cadeau_refuse(bot, autre, graine) and 0 or amebots.carnet.a_donner(bot, graine)
+	end)
 	return #l > 0 and table.concat(l, ", ", 1, math.min(#l, ESPECES_DITES)) or nil
 end
 
--- Ce qu'il porte et peut semer : « Graine de blé ×4, Carotte ×2 », ou nil.
-local function semables(bot)
-	local sac, l = M.sac(bot), {}
-	for _, k in ipairs(toutes_les_cultures()) do
-		if sac[k.seed] then l[#l + 1] = ("%s ×%d"):format(nom_de(k.seed), sac[k.seed]) end
+-- Un fait, pour qui s'entête sur un terrain pris ou en pente : où un champ de cette taille tiendrait, dans une de ses
+-- fermes d'abord, sinon ailleurs ; nulle part : le plus grand qui tient. À lui d'y aller ou non.
+local PLACE = 16
+-- Le sol d'une colonne s'il se laboure et que rien ne pousse au-dessus, ou faux. Chaque colonne n'est lue qu'une fois,
+-- et les arbres d'un seul coup : la recherche arrêtait le serveur 0,2 s (moteur, 2026-12-29).
+local function colonnes(sol, r, y)
+	local lues, arbre = {}, {}
+	for _, p in ipairs(core.find_nodes_in_area({ x = r.x0, y = y - 8, z = r.z0 }, { x = r.x1, y = y + 8 + terrain.HAUT,
+		z = r.z1 }, { "group:tree", "group:leaves" })) do
+		local k = p.x * 65536 + p.z
+		arbre[k] = math.max(arbre[k] or p.y, p.y)
 	end
-	return #l > 0 and "tu peux semer : " .. table.concat(l, ", ") or nil
+	return function(x, z)
+		local k = x * 65536 + z
+		if lues[k] == nil then
+			local s = sol(x, z)
+			local d = s and (arbre[k] or s) <= s and def_de(lire(x, s, z) or "")
+			lues[k] = d and d.soil and (d.groups or {}).soil == 1 and s or false
+		end
+		return lues[k]
+	end
+end
+-- La place la plus proche : la fin de la phrase, ou nil. sol, bon : hauteurs déjà lues ; terre : de quoi aplanir.
+local function chercher_place(bot, c, larg, prof, sol, bon, terre)
+	local function champ(x, z) -- hauteur du champ, son tour ; ou nil
+		local r = terrain.rectangle(x, z, larg, prof)
+		local bas, haut, somme = nil, nil, 0
+		for px = r.x0, r.x1 do for pz = r.z0, r.z1 do -- d'abord le moins cher : le sol, sa pente, la terre à trouver
+			local s = bon(px, pz)
+			if not s then return nil end
+			bas, haut, somme = math.min(bas or s, s), math.max(haut or s, s), somme + s
+			if haut - bas > ferme.PENTE_CHAMP then return nil end
+		end end
+		if relief(r, sol) * larg * prof - somme > terre then return nil end
+		local y, _, manque = preparer(r, sol)
+		local tour = M.agrandir(r, 1)
+		if y and manque <= terre and etanche(r, y) and not M.occupe(bot, tour) then return y, tour end
+	end
+	local fermes = {}
+	for _, z in pairs(amebots.zones.zones()) do if z.type == "ferme" and z.bot == bot then fermes[#fermes + 1] = z end end
+	local function chez_lui(x, z) -- ce champ et son tour tiendraient-ils dans une de ses fermes ?
+		local r = M.agrandir(terrain.rectangle(x, z, larg, prof), 1)
+		for _, f in ipairs(fermes) do
+			if r.x0 >= f.p1.x and r.x1 <= f.p2.x and r.z0 >= f.p1.z and r.z1 <= f.p2.z then return true end
+		end
+		return false
+	end
+	local dehors
+	for d = 0, PLACE do
+		for dx = -d, d do for dz = -d, d do
+			local x, z = c.x + dx, c.z + dz
+			-- une place dehors est déjà trouvée : on ne regarde plus que chez lui
+			if math.max(math.abs(dx), math.abs(dz)) == d and (not dehors or chez_lui(x, z)) then
+				local y, tour = champ(x, z)
+				local ou = y and ("{x=%d, y=%d, z=%d}"):format(x, y + 1, z)
+				if y and M.zone_ferme(bot, tour, y - 1, y + 2) then
+					return (" ; dans ta ferme, il y a la place pour %d × %d en %s"):format(larg, prof, ou)
+				elseif y and not dehors then
+					local non = amebots.zones.refus_ouverture(amebots.fiches.par_nom[bot], "ferme",
+						{ x = tour.x0, y = y - 3, z = tour.z0 }, { x = tour.x1, y = y + 12, z = tour.z1 })
+					-- trop de zones ouvertes : la place est bonne, il en fermera une
+					if not non or texte(non):find("zones ouvertes", 1, true) then
+						dehors = (" ; pas de place pour %d × %d dans ta ferme ; la plus proche : %s, à %d blocs : ouvre là une "
+							.. "zone de ferme de %d × %d au moins"):format(larg, prof, ou, math.floor(math.sqrt(dx * dx + dz * dz) + 0.5),
+							larg + 2, prof + 2)
+					end
+				end
+			end
+		end end
+	end
+	return dehors
+end
+
+local function place_libre(bot, c, larg, prof)
+	local pre = terrain.rectangle(c.x, c.z, 2 * PLACE + larg + 4, 2 * PLACE + prof + 4)
+	local sol = M.sols(pre, c.y)
+	local bon, terre = colonnes(sol, pre, c.y), M.sac(bot)["default:dirt"] or 0
+	local dit = chercher_place(bot, c, larg, prof, sol, bon, terre)
+	if dit then return dit end
+	-- le plus grand qui tient, par moitiés : cinq recherches au plus, jamais une par taille
+	local trop, assez = 0, math.max(larg, prof) - 3 -- blocs à retirer
+	local function moins(n) return math.max(3, larg - n), math.max(3, prof - n) end
+	local plus_petit, n = nil, assez
+	while n > trop do
+		local l, p = moins(n)
+		local trouve = chercher_place(bot, c, l, p, sol, bon, terre)
+		if trouve then assez, plus_petit = n, trouve elseif n == assez then break else trop = n end
+		if assez - trop <= 1 then break end
+		n = math.floor((trop + assez) / 2)
+	end
+	return (" ; aucune place pour %d × %d à moins de %d blocs%s"):format(larg, prof, PLACE,
+		plus_petit and " ; plus petit, oui" .. plus_petit or " : va voir plus loin")
 end
 
 local BOTS = {}
@@ -388,8 +519,9 @@ M.defs = {
 			c = vector.round(c)
 			local plantes = {}
 			for _, p in ipairs(sauvages(c, args.rayon or 8, args.quoi)) do
-				local z = amebots.zones.zone_de_travail(bot, p.pos)
-				if z and (z.type == "cueillette" or z.type == "ferme") and #plantes < CUEILLETTE_MAX then
+				-- sa zone peut être dans la base, qui passe avant : garde.lua contrôle quand même chaque plante
+				if #plantes < CUEILLETTE_MAX and (amebots.zones.en_zone(bot, p.pos, "cueillette")
+						or amebots.zones.en_zone(bot, p.pos, "ferme")) then
 					plantes[#plantes + 1] = { op = "creuser", pos = p.pos }
 				end
 			end
@@ -397,7 +529,7 @@ M.defs = {
 				local loin = plus_loin(c, args.quoi)
 				return refus("rien de tel à cueillir ici dans tes zones" .. (loin and (" ; ça pousse là : %s : ouvre une zone "
 					.. "de cueillette à cet endroit (ouvrir_zone, avec ce x, y, z)"):format(loin) or
-					(", ni à %d blocs autour : va voir plus loin"):format(LOIN)))
+					(", ni à %d blocs autour%s : va voir plus loin"):format(LOIN, rien_en_vue(c))))
 			end
 			local avant = M.sac(bot)
 			amebots.taches.lancer(bot, "cueillir", plantes, M.fin(fini, function()
@@ -416,23 +548,25 @@ M.defs = {
 			local c, raison = communs.lieu(bot, args.lieu)
 			if not c then return refus(raison) end
 			c = vector.round(c)
-			local r = terrain.rectangle(c.x, c.z, math.floor(args.largeur), math.floor(args.profondeur))
+			local larg, prof = math.floor(args.largeur), math.floor(args.profondeur)
+			local r = terrain.rectangle(c.x, c.z, larg, prof)
 			local tour = M.agrandir(r, 1)
 			local sol = M.sols(tour, c.y)
+			local function pas_ici(motif) return refus(motif .. place_libre(bot, c, larg, prof)) end
 			local y, etapes, manque = preparer(r, sol)
-			if not y then return refus(etapes) end
+			if not y then return pas_ici(etapes) end
 			local zone = M.zone_ferme(bot, tour, y - 1, y + 2)
 			if not zone then return refus("ce champ (clôture comprise) n'est pas entièrement dans ta zone de ferme : "
 				.. "ouvre-la d'abord (ouvrir_zone, type ferme), avec deux blocs de plus que le champ") end
 			local deja = M.occupe(bot, tour)
-			if deja then return refus("ça empiète sur " .. deja) end
-			if not etanche(r, y) then return refus("l'eau s'échapperait par le bord : choisis un endroit plus plat") end
+			if deja then return pas_ici("ça empiète sur " .. deja) end
+			if not etanche(r, y) then return pas_ici("l'eau s'échapperait par le bord") end
 			local sac = M.sac(bot)
 			if manque > (sac["default:dirt"] or 0) then
 				return refus(("il te manque %d × %s pour aplanir"):format(manque - (sac["default:dirt"] or 0),
 					nom_de("default:dirt")))
 			end
-			if not amebots.actions.houe(bot) then return refus("il te faut une houe") end
+			if not amebots.actions.houe(bot) then return refus("il te faut une binette") end
 			local epouvantail = (sac["farming:scarecrow_bottom"] or 0) > 0
 			local plan = ferme.champ(r, y, { epouvantail = epouvantail })
 			for _, s in ipairs(plan.sources) do

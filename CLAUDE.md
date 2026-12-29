@@ -17,7 +17,7 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 | AmeBot-Miner1 | Pioche | explorateur du sous-sol, il repère pour Galène (pioche et Digtron) | défaut | Groq `qwen/qwen3.8-27b`, sinon `llama3.2:3b` (petit) |
 | AmeBot-Miner2 | Galène | mineuse, elle fournit les autres (pioche et Digtron) | défaut | `gemma3:4b` (petit) |
 | AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | `qwen3:4b-instruct-2507-q4_K_M` (petit) |
-| AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | `ministral-3:3b` (petit) |
+| AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | AI Horde `Qwen/Qwen4-35B-A3B`, sinon `ministral-3:3b` (petit) |
 
 Territoire des AmeBots : x -5637 → -4596, z 6228 → 7389, profondeur illimitée, vide de constructions de joueurs ;
 mise en service sur un carré d'essai de 200 × 200 au centre (x -5216 → -5017, z 6709 → 6908) ; tracés de train
@@ -116,9 +116,9 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
     Sillon n'apprivoise que des bêtes sauvages du territoire, puis ne touche qu'aux siennes ; aucun animal n'est
     frappé ni tué ; aucune entité n'est frappée, sauf un siège de télésiège vide de la ligne de Treuil
     (`docs/SPEC.md` §10.2, §10.6).
-13. Le **vrai Ollama**, et **Groq**, ne sont utilisés qu'à la demande explicite de l'utilisatrice (`AMEBOTS_OLLAMA=real`,
-    `AMEBOTS_GROQ=<fichier de la clé>`). La clé de Groq ne s'affiche, ne se journalise et ne se commite jamais. Les tests
-    utilisent le faux Ollama (`tools/fake_ollama.py`).
+13. Le **vrai Ollama**, **Groq** et **AI Horde** ne sont utilisés qu'à la demande explicite de l'utilisatrice
+    (`AMEBOTS_OLLAMA=real`, `AMEBOTS_GROQ=<fichier de la clé>`, `AMEBOTS_HORDE=<fichier de la clé>`). Leur clé ne
+    s'affiche, ne se journalise et ne se commite jamais. Les tests utilisent le faux Ollama (`tools/fake_ollama.py`).
 
 ## 4. Architecture cible (écrite jalon par jalon)
 
@@ -166,7 +166,8 @@ amebots/                   -- le dépôt EST le mod
   esprit/                  -- l'« Esprit » (Ollama)
     esprit.lua             --   orchestrateur : déclencheurs, file, prompt, appel, décision, outil, résultat
     ollama.lua             --   client HTTP, délais, erreurs, suspension, vérification des modèles
-    groq.lua               --   Archi et Pioche : modèle hors du serveur, réserve, pseudos masqués, repli Ollama (SPEC §5.5)
+    services.lua           --   hors du serveur : Groq (Archi, Pioche), AI Horde (Sillon) ; lequel répond à qui (SPEC §5.5)
+    distant.lua            --   leur client commun : clé, pseudos masqués, réserve, plafonds, pannes, repli
     file.lua               --   file à priorités : fusion par bot, plafond par minute, soupape de charge
     prompt.lua             --   assemblage : commun + persona + compétences + outils + état + événement
     decision.lua           --   schéma JSON, validation, une seule réparation

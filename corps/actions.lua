@@ -203,7 +203,7 @@ function M.labourer(bot, pos)
 		return false, loin
 	end
 	local inv, case = inventaire.get(bot), M.houe(bot)
-	if not case then return false, S("il te faut une houe") end
+	if not case then return false, S("il te faut une binette") end
 	local ok, entree = amebots.garde.verifier(bot, "labourer", pos)
 	if not ok then return false, entree end
 	local pile = inv:get_stack("main", case)

@@ -12,8 +12,22 @@ local INACTIVITE_PERIMEE = 120
 local PATIENCE = 600 -- une réflexion d'inactivité qui attend depuis si longtemps passe avec les événements de tâche
 
 function M.nouvelle()
-	-- en vol : chez Ollama ; ailleurs : hors du serveur
-	return { attente = {}, paroles = {}, en_vol = 0, ailleurs = 0, appels = {} }
+	-- en vol : chez Ollama ; chez : hors du serveur, par service
+	return { attente = {}, paroles = {}, en_vol = 0, chez = {}, appels = {} }
+end
+
+-- Une demande part ; service : sa clé (« groq »), ou nil chez Ollama.
+function M.partie(f, service)
+	if service then f.chez[service] = (f.chez[service] or 0) + 1 else f.en_vol = f.en_vol + 1 end
+end
+
+-- Un service prend une demande à la fois : AI Horde peut être lent, Groq n'attend pas derrière lui.
+function M.libre(f, service) return (f.chez[service] or 0) < 1 end
+
+function M.ailleurs(f)
+	local n = 0
+	for _, v in pairs(f.chez) do n = n + v end
+	return n
 end
 
 -- meta (facultatif) : contexte de l'événement (qui parle, statut, langue) ; celui du plus prioritaire est gardé.
@@ -39,8 +53,9 @@ end
 function M.vider(f, bot) f.attente[bot], f.paroles[bot] = nil, nil end
 
 -- Prochaine demande à envoyer, ou nil. cfg : { paralleles, max_appels_minute, veille } ; lag_trop_fort : booléen.
--- cfg.distant(bot, priorité, meta) (facultatif) : un modèle hors du serveur peut lui répondre (groq.lua) ; la demande
--- part alors sans attendre Ollama, une seule à la fois (choix.distant), et ne compte pas dans ses limites.
+-- cfg.distant(bot, priorité, meta) (facultatif) : la clé d'un service hors du serveur qui peut lui répondre
+-- (services.lua) ; la demande part alors sans attendre Ollama, une seule à la fois par service (choix.distant), et ne
+-- compte pas dans ses limites.
 -- cfg.attend(bot, priorité, meta) (facultatif) : il attend encore un peu, plutôt que d'aller chez Ollama.
 -- cfg.local_pret(bot) (facultatif) : Ollama a son modèle ; sinon il attend l'autre.
 -- repos : Ollama se repose (amebots_ollama_part), les priorités 3 et 4 attendent ; perime : secondes avant d'abandonner
@@ -54,11 +69,11 @@ function M.prochaine(f, t, cfg, lag_trop_fort)
 	local plafond = #recents >= cfg.max_appels_minute
 	local choix, rang, table_choix
 	for _, la in ipairs({ f.attente, f.paroles }) do for bot, a in pairs(la) do
-		local distant = cfg.distant ~= nil and cfg.distant(bot, a.priorite, a.meta)
+		local distant = cfg.distant and cfg.distant(bot, a.priorite, a.meta) or nil
 		local ici = not distant and not (cfg.attend and cfg.attend(bot, a.priorite, a.meta))
 			and f.en_vol < cfg.paralleles and (not cfg.local_pret or cfg.local_pret(bot))
 			and (not plafond or a.priorite <= 1) and (not cfg.repos or a.priorite <= 2)
-		distant = distant and f.ailleurs < 1
+		if distant and not M.libre(f, distant) then distant = nil end
 		if a.priorite == 4 and t - a.t > (cfg.perime or INACTIVITE_PERIMEE) then
 			la[bot] = nil
 		elseif (distant or ici) and (not lag_trop_fort or a.priorite == 0) and (not cfg.veille or a.priorite <= 1) then
@@ -66,18 +81,14 @@ function M.prochaine(f, t, cfg, lag_trop_fort)
 			if not choix or p < rang or (p == rang and (a.t < choix.t
 					or (a.t == choix.t and a.bot < choix.bot))) then
 				choix, rang, table_choix = a, p, la
-				a.distant = distant or nil
+				a.distant = distant
 			end
 		end
 	end end
 	if choix then
 		table_choix[choix.bot] = nil
-		if choix.distant then
-			f.ailleurs = f.ailleurs + 1
-		else
-			f.en_vol = f.en_vol + 1
-			f.appels[#f.appels + 1] = t
-		end
+		M.partie(f, choix.distant)
+		if not choix.distant then f.appels[#f.appels + 1] = t end
 	end
 	return choix
 end
@@ -90,8 +101,9 @@ function M.pressant(f)
 	return false
 end
 
-function M.terminee(f, distant)
-	if distant then f.ailleurs = math.max(0, f.ailleurs - 1) else f.en_vol = math.max(0, f.en_vol - 1) end
+function M.terminee(f, service)
+	if service then f.chez[service] = math.max(0, (f.chez[service] or 0) - 1)
+	else f.en_vol = math.max(0, f.en_vol - 1) end
 end
 
 return M

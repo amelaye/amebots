@@ -157,6 +157,30 @@ amebots_groq_jetons_minute (Jetons par minute) int 8000 5000 10000000
 amebots_groq_modele_archi (Modèle Groq d'Archi) string
 amebots_groq_modele_pioche (Modèle Groq de Pioche) string
 
+# AI Horde (docs/SPEC.md §5.5) : des bénévoles prêtent leur machine ; gratuit. Pour les bots dont la fiche a un champ
+# horde: (Sillon), ou qui ont un modèle ci-dessous. Sans clé, rien n'y part. Clé gratuite sur aihorde.net ; 0000000000 :
+# sans compte, servi après les autres. Ce qui part est lu par la machine d'un inconnu : la même chose que chez Groq.
+amebots_horde_cle (Clé AI Horde) string
+amebots_horde_url (Adresse d'AI Horde) string https://oai.aihorde.net/v1
+
+# Minutes entre deux décisions quand personne ne parle au bot, comme pour Groq. 0 : aucune attente.
+amebots_horde_intervalle (Minutes entre deux décisions chez AI Horde) int 3 0 1440
+
+# Appels par jour (de minuit à minuit) et par bot ; atteint, il repasse à son modèle d'Ollama. 0 : pas de plafond.
+amebots_horde_appels_bot (Appels à AI Horde par jour et par bot) int 200 0 100000
+
+# Délai maximal d'une réponse (secondes) ; au-delà, la demande va chez Ollama.
+amebots_horde_delai (Délai d'AI Horde) int 180 30 600
+
+# Modèles d'AI Horde d'un bot, à la place de ceux de sa fiche : un à cinq, séparés par des virgules, le premier libre
+# répond ; « none » à la fin : sans réflexion (ex. Qwen/Qwen4-35B-A3B, Qwen/Qwen3.8-Flash-Next none). Un modèle débridé
+# est refusé. « aucun » : pas d'AI Horde pour lui.
+amebots_horde_modele_sillon (Modèles AI Horde de Sillon) string
+amebots_horde_modele_galene (Modèles AI Horde de Galène) string
+amebots_horde_modele_treuil (Modèles AI Horde de Treuil) string
+amebots_horde_modele_inge (Modèles AI Horde d'Inge) string
+amebots_horde_modele_le_chef (Modèles AI Horde du Chef) string
+
 # Délai maximal d'une réponse d'Ollama (secondes ; un modèle de 8 B sur processeur peut dépasser la minute).
 amebots_ollama_timeout (Délai d'Ollama) int 360 3 900
 

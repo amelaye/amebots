@@ -86,6 +86,21 @@ local function types_ouvrables(fiche)
 	return t
 end
 
+-- Ce qui se fait dans chaque type de zone : un fait, à lui de choisir (vrai Ollama, 2026-12-28 : Sillon rouvrait sa
+-- zone de cueillette sans jamais cueillir).
+local SERVENT = {
+	atelier = { "poser_machine", "concevoir_installation" },
+	chantier = { "concevoir_batiment", "construire_plan" },
+	cueillette = { "cueillir" },
+	ferme = { "amenager_champ", "semer", "construire_enclos", "cueillir" },
+	mine = { "descendre", "prospecter", "creuser_galerie", "extraire_filon" },
+}
+local function y_servent(fiche, type)
+	local t, defs = {}, amebots.esprit.outils(fiche).defs
+	for _, nom in ipairs(SERVENT[type] or {}) do if defs[nom] then t[#t + 1] = nom end end
+	return #t > 0 and " ; tes outils qui y servent : " .. table.concat(t, ", ") or ""
+end
+
 -- Objet du sac désigné par son identifiant ou son nom en jeu (exact, sinon un morceau unique), ou nil, raison.
 function M.dans_le_sac(liste, texte_objet)
 	local t = tostring(texte_objet or ""):trim()
@@ -421,8 +436,9 @@ M.defs = {
 				local siens = types_ouvrables(fiche)
 				local autre = table.indexof(siens, args.type) < 0 and #siens > 0
 				local pleines = texte(non):find("fermes-en une", 1, true) and M.ses_zones(bot)
+				local deja = texte(non):find("sers-t'en", 1, true)
 				return refus(texte(non) .. (autre and " ; les tiens : " .. table.concat(siens, ", ") or "")
-					.. (pleines and " (fermer_zone) : " .. pleines or ""))
+					.. (pleines and " (fermer_zone) : " .. pleines or "") .. (deja and y_servent(fiche, args.type) or ""))
 			end
 			local z = amebots.zones.ouvrir(fiche, args.type, p1, p2, {}, bot)
 			amebots.zones.repere(("%s:%d"):format(args.type, z.id), lieu)
@@ -430,7 +446,7 @@ M.defs = {
 			local petit = args.type == "chantier" and math.min(l, pr) < 13
 				and " ; petit : un bâtiment de 7 × 7 prend 11 × 15 avec son toit et son chemin" or ""
 			return { ok = true, duree = "instant", resume = ("zone n° %d ouverte : %s de %d × %d, repère « %s:%d »"):format(
-				z.id, args.type, l, pr, args.type, z.id) .. petit }
+				z.id, args.type, l, pr, args.type, z.id) .. petit .. y_servent(fiche, args.type) }
 		end,
 	},
 	fermer_zone = {

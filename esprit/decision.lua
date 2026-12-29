@@ -176,13 +176,16 @@ function M.valider_args(defs, args, tolerant)
 		elseif d.type == "lieu" then
 			local x, y, z
 			if type(v) == "string" then
-				x, y, z = v:match("^%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*$")
-				if not x then x, y, z = v:match("%(%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*%)") end
+				-- « 91,15,90 », « le filon en (8,-22,10) », « {91,15,90} », « {x=87, y=16, z=91} »
+				local n = v:gsub('"?%f[%w][xyz]"?%s*[=:]%s*', "")
+				local trois = "%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*,%s*(-?[%d%.]+)%s*"
+				x, y, z = n:match("^" .. trois .. "$")
+				if not x then x, y, z = n:match("[%({%[]" .. trois .. "[%)}%]]") end
 			elseif type(v) == "table" then
 				x, y, z = v[1], v[2], v[3]
 			end
 			x, y, z = tonumber(x), tonumber(y), tonumber(z)
-			if x and y and z then v = { x = x, y = y, z = z } end -- « le filon en (8,-22,10) »
+			if x and y and z then v = { x = x, y = y, z = z } end
 			if type(v) == "string" then
 				propres[nom] = M.nettoyer(v, 40)
 			elseif type(v) == "table" and type(v.x) == "number" and type(v.y) == "number" and type(v.z) == "number" then

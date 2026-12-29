@@ -219,6 +219,8 @@ function M.nettoyer_sortie(texte)
 end
 
 local function present(f) return amebots.presence.entite.objet(f.nom) ~= nil end
+-- Invoqué, son corps apparu ou non : un ordre ou un « stop » vaut déjà.
+local function invoque(f) return amebots.etat.bot(amebots.e, f.nom).present end
 
 -- Texte pour la détection de langue : sans les noms des bots (« Galène » n'est pas un indice de français).
 local function pour_langue(texte)
@@ -369,7 +371,7 @@ function M.entendre(nom, message)
 		local concernes = #cibles > 0 and cibles or amebots.fiches.liste
 		local repond
 		for _, f in ipairs(concernes) do
-			if present(f) then
+			if invoque(f) then
 				amebots.admin.pauser(f, statut, nom, "arrêt demandé dans le chat")
 				repond = repond or f
 			end
@@ -383,7 +385,7 @@ function M.entendre(nom, message)
 	end
 	if #cibles == 0 then cibles = { choisir(texte) } end
 	for _, f in ipairs(cibles) do
-		if present(f) then
+		if invoque(f) then
 			toucher(f.nom, texte)
 			amebots.esprit.declencher(f.nom, statut == "ADMIN" and 0 or 1, evenement(nom, statut, texte, lng), meta)
 		end
@@ -400,7 +402,7 @@ function M.ordre(nom, statut, liste, texte)
 	for _, f in ipairs(liste) do
 		local meta = { interlocuteur = nom, statut = statut, langue = lng, entendu = texte,
 			question = texte:find("%?%s*$") and texte or nil }
-		if present(f) and amebots.esprit.declencher(f.nom, statut == "ADMIN" and 0 or 1,
+		if invoque(f) and amebots.esprit.declencher(f.nom, statut == "ADMIN" and 0 or 1,
 				evenement(nom, statut, texte, lng, true), meta) then
 			n = n + 1
 		end

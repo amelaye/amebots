@@ -1,0 +1,66 @@
+-- Les services hors du serveur, et lequel répond à qui (SPEC §5.5). Un bot essaie, dans cet ordre, ceux que sa
+-- fiche nomme (champs groq:, horde:) et dont l'administratrice a mis la clé ; en panne, saturés ou épuisés, le
+-- suivant ; à la fin, Ollama (esprit/esprit.lua).
+local distant = dofile(amebots.modpath .. "/esprit/distant.lua")
+local M = {}
+
+M.liste = {
+	distant.nouveau({ cle = "groq", nom = "Groq", reserve = true }),
+	-- Des bénévoles prêtent leur machine : gratuit sans points jusqu'à 512 jetons par réponse quand elles sont chargées.
+	-- Ceux de confiance seulement ; et tout de suite un refus plutôt qu'une file trop longue.
+	distant.nouveau({ cle = "horde", nom = "AI Horde", reponse_max = 512, rappels = 12,
+		options = '"horde":{"trusted_workers":true,"availability_mode":"fail_fast","include_reasoning":false}' }),
+}
+for _, s in ipairs(M.liste) do M[s.cle] = s end
+
+function M.init(http)
+	for _, s in ipairs(M.liste) do s.init(http, core.settings:get("amebots_" .. s.cle .. "_cle")) end
+end
+
+-- Les services de ce bot, dans l'ordre.
+local function siens(bot)
+	local t = {}
+	for _, s in ipairs(M.liste) do if s.modele(bot) then t[#t + 1] = s end end
+	return t
+end
+function M.nombre(bot) return #siens(bot) end
+
+-- Le premier qui peut répondre tout de suite, ou nil. long : un appel génératif long (une conception).
+function M.choisir(bot, priorite, long)
+	for _, s in ipairs(siens(bot)) do if s.disponible(bot, priorite, long) then return s end end
+end
+
+-- Aucun tout de suite, mais l'un d'eux dans un instant ?
+function M.bientot(bot, priorite, long)
+	if M.choisir(bot, priorite, long) then return false end
+	for _, s in ipairs(siens(bot)) do if s.bientot(bot, priorite, long) then return true end end
+	return false
+end
+
+-- Celui dont il suit le rythme (amebots_<service>_intervalle), même quand Ollama le remplace.
+function M.premier(bot) return siens(bot)[1] end
+-- Fois où un ordre lui est redit tant qu'il ne l'a pas fini (4 chez Ollama et chez Groq, dont les appels sont comptés).
+function M.rappels(bot)
+	local s = M.premier(bot)
+	return s and s.rappels or 4
+end
+function M.intervalle(bot)
+	local s = M.premier(bot)
+	return s and amebots.cfg[s.cle .. "_intervalle"] or 0
+end
+
+function M.allume()
+	for _, s in ipairs(M.liste) do if s.allume() then return true end end
+	return false
+end
+
+function M.etat()
+	local t = {}
+	for _, s in ipairs(M.liste) do
+		local e = s.etat()
+		if e ~= "" then t[#t + 1] = e end
+	end
+	return table.concat(t, "\n")
+end
+
+return M

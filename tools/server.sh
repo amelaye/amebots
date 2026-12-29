@@ -26,6 +26,7 @@
 #   AMEBOTS_GROQ=fichier       mode real seulement : fichier qui contient la clé Groq (Archi et Pioche, SPEC §5.5)
 #   AMEBOTS_OLLAMA_SCRIPT=…    règles de réponse du faux Ollama (JSON, voir tools/fake_ollama.py)
 #   AMEBOTS_BASE=8,7,0         base des bots (scénarios : champ « base »)
+#   AMEBOTS_TERRITOIRE=-96,-96,96,96   leur territoire (x1,z1,x2,z2) ; herbe et légumes sauvages vers 88,16,92
 #   AMEBOTS_GROQ_INTERVALLE=10 minutes entre deux décisions chez Groq (0 : aucune attente) ; AMEBOTS_GROQ_APPELS=40 par jour et par bot
 #   AMEBOTS_REFLEXION=300      secondes entre deux réflexions d'un bot inactif
 #   AMEBOTS_INVOQUES=tous      bots invoqués au démarrage (surnoms ou comptes, séparés par des virgules)
@@ -52,7 +53,7 @@ OLLAMA_LOG="$RUN/fake_ollama.jsonl"
 PORT=${AMEBOTS_PORT:-30002}
 OLLAMA_PORT=${AMEBOTS_OLLAMA_PORT:-11435}
 MODE=${AMEBOTS_OLLAMA:-fake}
-RELAIS_PORT=11499 # tools/relais_groq.py
+RELAIS_PORT=11499 # tools/relais.py
 
 is_running() { # <fichier pid>
 	[ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null
@@ -122,6 +123,7 @@ amebots_ollama_modele_petit = $petit
 $par_bot
 amebots_groq_intervalle = ${AMEBOTS_GROQ_INTERVALLE:-10}
 amebots_groq_appels_bot = ${AMEBOTS_GROQ_APPELS:-40}
+amebots_horde_intervalle = ${AMEBOTS_HORDE_INTERVALLE:-3}
 amebots_reflexion_inactif = ${AMEBOTS_REFLEXION:-300}
 amebots_causerie = ${AMEBOTS_CAUSERIE:-900}
 amebots_reverie = ${AMEBOTS_REVERIE:-1200}
@@ -141,20 +143,30 @@ amebots_blocs_total = ${AMEBOTS_BLOCS_TOTAL:-4}
 amebots_blocs_total_joueurs = ${AMEBOTS_BLOCS_JOUEURS:-2}
 amebots_lag_frein = ${AMEBOTS_LAG_FREIN:-0.2}
 amebots_ollama_part = ${AMEBOTS_OLLAMA_PART:-25}
-amebots_territoire = -96,-96,96,96
+amebots_territoire = ${AMEBOTS_TERRITOIRE:--96,-96,96,96}
 # terre ferme la plus proche de l'origine sur cette carte (/dev_terre)
 amebots_base = ${AMEBOTS_BASE:-8,7,0}
 amebots_invoques_au_demarrage = ${AMEBOTS_INVOQUES:-tous}
 amebots_dev.enabled = true
 EOF
-	# Groq : la clé va dans .run/ (ignoré par git), lisible par ce seul compte
-	if [ "$MODE" = real ] && [ -n "${AMEBOTS_GROQ:-}" ]; then
+	# un faux AI Horde, sur ce poste (essais du moteur)
+	if [ -n "${AMEBOTS_HORDE_URL:-}" ]; then
+		printf 'amebots_horde_cle = 0000000000\namebots_horde_url = %s\n' "$AMEBOTS_HORDE_URL" >> "$CONF"
+	fi
+	# Groq, AI Horde : la clé va dans .run/ (ignoré par git), lisible par ce seul compte. AMEBOTS_HORDE=anonyme : sans compte.
+	if [ "$MODE" = real ] && [ -n "${AMEBOTS_GROQ:-}${AMEBOTS_HORDE:-}" ]; then
 		chmod 600 "$CONF"
-		printf 'amebots_groq_cle = %s\namebots_groq_url = http://127.0.0.1:%s/openai/v1\n' \
-			"$(tr -d '\n' < "$AMEBOTS_GROQ")" "$RELAIS_PORT" >> "$CONF"
-		is_running "$RUN/relais_groq.pid" || {
-			nohup python3 -I "$ROOT/tools/relais_groq.py" --port "$RELAIS_PORT" > /dev/null 2>&1 &
-			echo $! > "$RUN/relais_groq.pid"
+		if [ -n "${AMEBOTS_GROQ:-}" ]; then
+			printf 'amebots_groq_cle = %s\namebots_groq_url = http://127.0.0.1:%s/openai/v1\n' \
+				"$(tr -d '\n' < "$AMEBOTS_GROQ")" "$RELAIS_PORT" >> "$CONF"
+		fi
+		if [ -n "${AMEBOTS_HORDE:-}" ]; then
+			if [ "$AMEBOTS_HORDE" = anonyme ]; then cle=0000000000; else cle=$(tr -d '\n' < "$AMEBOTS_HORDE"); fi
+			printf 'amebots_horde_cle = %s\namebots_horde_url = http://127.0.0.1:%s/horde/v1\n' "$cle" "$RELAIS_PORT" >> "$CONF"
+		fi
+		is_running "$RUN/relais.pid" || {
+			nohup python3 -I "$ROOT/tools/relais.py" --port "$RELAIS_PORT" > /dev/null 2>&1 &
+			echo $! > "$RUN/relais.pid"
 		}
 	fi
 }
@@ -214,8 +226,8 @@ cmd_stop() {
 	rm -f "$RUN/server.pid"
 	if is_running "$RUN/fake_ollama.pid"; then kill -TERM "$(cat "$RUN/fake_ollama.pid")"; echo "faux Ollama arrêté"; fi
 	rm -f "$RUN/fake_ollama.pid"
-	if is_running "$RUN/relais_groq.pid"; then kill -TERM "$(cat "$RUN/relais_groq.pid")"; fi
-	rm -f "$RUN/relais_groq.pid"
+	if is_running "$RUN/relais.pid"; then kill -TERM "$(cat "$RUN/relais.pid")"; fi
+	rm -f "$RUN/relais.pid"
 }
 
 cmd_status() {

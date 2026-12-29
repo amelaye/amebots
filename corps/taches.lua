@@ -232,7 +232,7 @@ local function etape(bot, t, e)
 	end
 	if e.op == "miner" then return miner(bot, t, e, n) end
 	if e.op == "labourer" then
-		if not actions.houe(bot) then return "arret", S("ta houe est usée : il t'en faut une autre") end
+		if not actions.houe(bot) then return "arret", S("ta binette est usée : il t'en faut une autre") end
 		local ok, raison = actions.labourer(bot, e.pos)
 		return ok and "suivante" or "echec", raison
 	end
