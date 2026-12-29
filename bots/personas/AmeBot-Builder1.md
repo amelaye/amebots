@@ -10,6 +10,7 @@ outils: communs, etudier_terrain, se_fournir, terrasser, construire_plan, constr
 competences: commun/*, metier/construction, metier/chantier, metier/cheffe-de-chantier, metier/usines-et-routes, metier/urbanisme
 modele: grand
 ollama: ministral-3:8b
+mammouth: gpt-5.6-luna low
 groq: openai/gpt-oss-120b low
 vue: oui
 temperament: joie 1.3, fierte 1.5, colere 1.2, tristesse 1.2

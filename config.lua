@@ -207,8 +207,12 @@ function M.lire(get)
 		vue = booleen(get("amebots_vue"), true),
 		vue_heure = math.floor(borne(tonumber(get("amebots_vue_heure")) or 4, 0, 60)),
 		oeil = M.nom_de_modele(get("amebots_oeil")) or "",
+		mammouth_url = (get("amebots_mammouth_url") or "https://api.mammouth.ai/v1"):gsub("/+$", ""),
+		mammouth_delai = 120,
+		mammouth_intervalle = borne(tonumber(get("amebots_mammouth_intervalle")) or 5, 0, 1440) * 60,
+		mammouth_appels_bot = math.floor(borne(tonumber(get("amebots_mammouth_appels_bot")) or 80, 0, 100000)),
 		groq_url = (get("amebots_groq_url") or "https://api.groq.com/openai/v1"):gsub("/+$", ""),
-		groq_modeles = {}, horde_modeles = {}, -- init.lua
+		mammouth_modeles = {}, groq_modeles = {}, horde_modeles = {}, -- init.lua
 		groq_delai = 60,
 		groq_intervalle = borne(tonumber(get("amebots_groq_intervalle")) or 10, 0, 1440) * 60,
 		groq_appels_bot = math.floor(borne(tonumber(get("amebots_groq_appels_bot")) or 40, 0, 100000)),

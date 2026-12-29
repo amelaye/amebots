@@ -10,6 +10,7 @@ outils: communs, donner, poser_machine, retirer_machine, relier, configurer, pro
 competences: commun/*, metier/technic, metier/techage, metier/mesecons-digilines, metier/pipeworks-celevator-laptop, metier/feux
 modele: grand
 ollama: qwen2.5:7b
+mammouth: deepseek-v4.1-flash-1214
 temperament: joie 1.2, colere 0.7, ennui 1.3
 debrouillardise: 5
 liens: Archi amitie 55, Galène amitie 30

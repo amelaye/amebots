@@ -1,10 +1,13 @@
--- Les services hors du serveur, et lequel répond à qui (SPEC §5.5). Un bot essaie, dans cet ordre, ceux que sa
--- fiche nomme (champs groq:, horde:) et dont l'administratrice a mis la clé ; en panne, saturés ou épuisés, le
+-- Les services hors du serveur, et lequel répond à qui (SPEC §5.5). Un bot essaie, dans cet ordre, ceux que sa fiche
+-- nomme (champs mammouth:, groq:, horde:) et dont l'administratrice a mis la clé ; en panne, saturés ou épuisés, le
 -- suivant ; à la fin, Ollama (esprit/esprit.lua).
 local distant = dofile(amebots.modpath .. "/esprit/distant.lua")
 local M = {}
 
 M.liste = {
+	-- Payant, au plus 20 € par mois (administratrice, 2026-12-29) : le plafond du mois se règle chez Mammouth, celui du
+	-- jour et par bot ici. Un modèle différent par bot.
+	distant.nouveau({ cle = "mammouth", nom = "Mammouth", rappels = 12 }),
 	distant.nouveau({ cle = "groq", nom = "Groq", reserve = true }),
 	-- Des bénévoles prêtent leur machine : gratuit sans points jusqu'à 512 jetons par réponse quand elles sont chargées.
 	-- Ceux de confiance seulement ; et tout de suite un refus plutôt qu'une file trop longue.
@@ -39,7 +42,7 @@ end
 
 -- Celui dont il suit le rythme (amebots_<service>_intervalle), même quand Ollama le remplace.
 function M.premier(bot) return siens(bot)[1] end
--- Fois où un ordre lui est redit tant qu'il ne l'a pas fini (4 chez Ollama et chez Groq, dont les appels sont comptés).
+-- Fois où un ordre lui est redit tant qu'il ne l'a pas fini (4 par défaut : chez Groq, les appels sont comptés).
 function M.rappels(bot)
 	local s = M.premier(bot)
 	return s and s.rappels or 4

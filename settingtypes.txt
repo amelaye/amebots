@@ -128,6 +128,28 @@ amebots_ollama_modele_pioche (Modèle de Pioche) string llama3.2:3b
 amebots_ollama_modele_galene (Modèle de Galène) string gemma3:4b
 amebots_ollama_modele_sillon (Modèle de Sillon) string ministral-3:3b
 
+# Mammouth (docs/SPEC.md §5.5, api.mammouth.ai) : un vrai modèle, différent, pour chacun des sept bots. Payant, à la demande :
+# régler chez eux une limite par mois et laisser la recharge automatique éteinte. Sans clé, rien n'y part : Groq, puis
+# Ollama. Ce qui part : comme pour Groq, pseudos remplacés, jamais les paroles d'un joueur ordinaire.
+amebots_mammouth_cle (Clé Mammouth) string
+amebots_mammouth_url (Adresse de Mammouth) string https://api.mammouth.ai/v1
+
+# Minutes entre deux décisions quand personne ne parle au bot, comme pour Groq. 0 : aucune attente.
+amebots_mammouth_intervalle (Minutes entre deux décisions chez Mammouth) int 5 0 1440
+
+# Appels par jour (de minuit à minuit) et par bot, tout compris ; atteint, il passe à Groq ou à son modèle d'Ollama. 80 :
+# moins de 20 $ par mois pour les sept, aux prix de décembre 2026. 0 : pas de plafond.
+amebots_mammouth_appels_bot (Appels à Mammouth par jour et par bot) int 80 0 100000
+
+# Modèle de Mammouth d'un bot, à la place de celui de sa fiche (ex. gpt-6-luna low) ; « aucun » : pas de Mammouth pour lui.
+amebots_mammouth_modele_archi (Modèle Mammouth d'Archi) string
+amebots_mammouth_modele_galene (Modèle Mammouth de Galène) string
+amebots_mammouth_modele_inge (Modèle Mammouth d'Inge) string
+amebots_mammouth_modele_le_chef (Modèle Mammouth du Chef) string
+amebots_mammouth_modele_pioche (Modèle Mammouth de Pioche) string
+amebots_mammouth_modele_sillon (Modèle Mammouth de Sillon) string
+amebots_mammouth_modele_treuil (Modèle Mammouth de Treuil) string
+
 # Groq (docs/SPEC.md §5.5) : un modèle plus fort, hors du serveur, pour les bots dont la fiche a un champ groq: (Archi et
 # Pioche). Sans clé, tout reste chez Ollama. La clé ne doit être lue par personne : à garder dans minetest.conf seulement.
 # Ce qui part : la situation du jeu et ce que disent l'administratrice, les joueurs de confiance et les bots ; les

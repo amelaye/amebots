@@ -427,6 +427,18 @@ Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du s
   (il compterait dans les jetons) : un argument facultatif inventé est ignoré, un programme de construction reste strict.
 - Luanti fait sortir ses requêtes par `bind_address` : s'il vaut `127.0.0.1`, Groq est injoignable.
 
+#### Mammouth pour les sept (administratrice, 2026-12-29 : « les 7 bots vont fonctionner avec Mamouth, un modèle par bot »)
+api.mammouth.ai, champ `mammouth:` de chaque fiche, essayé **avant** Groq et Ollama, qui restent le secours. Payant, 20 € par mois au
+plus : limite du mois et recharge automatique éteinte réglées par elle chez Mammouth ; ici, 80 appels par jour et par bot
+(`amebots_mammouth_appels_bot`, environ 16 $ par mois pour les sept) et 5 min entre deux décisions seul. Crédits épuisés : HTTP 422,
+le service suivant prend la même demande. Tout y va, conceptions comprises ; pas les images.
+| Bot | Modèle | | Bot | Modèle |
+|---|---|---|---|---|
+| Archi | `gpt-5.6-luna` | | Galène | `glm-5.3-flash` |
+| le Chef | `gpt-6-luna` | | Sillon | `mistral-5-flash` |
+| Inge | `deepseek-v4.1-flash-1214` | | Pioche | `qwen3.8-27b` |
+| Treuil | `claude-haiku-5-5` | | | |
+
 #### Trois services, dans l'ordre (administratrice, 2026-12-29 : « et si on scalait tout ça ? »)
 Un bot essaie les services que sa fiche nomme et dont la clé est réglée : **Groq** (`groq:`), puis **AI Horde** (`horde:`), puis
 **Ollama**. En panne, saturé ou épuisé : le suivant, avec la même demande. `esprit/services.lua` les décrit et choisit ;
@@ -869,6 +881,15 @@ connexion et par `/amebots validations`. Exigée pour : tout chantier au-delà d
 au-delà des bornes de §12.2. **Pas** pour les tracés ferroviaires dans le territoire : l'administratrice les a
 autorisés d'avance (Q14) ; ni pour la ville (Q20), bornée par `amebots_ville_cote_max`. Sans réponse, le bot attend ou fait autre chose ; il ne relance pas plus d'une fois par
 heure.
+
+### 9.7 Le livre des AmeBots (administratrice, 2026-12-29 : « un vrai livre ! »)
+Dans unified_inventory, à côté du bouton du Grand Livre des Quêtes, pour elle seule (`page_admin.lua` : ni bouton, ni page, ni clic
+pour les autres, joueurs de confiance compris). Français seulement. Une couverture, un sommaire, des doubles pages qui se
+tournent, un signet par personnage ; une seule page à la fois dans l'interface allégée.
+- **Instructions** : `livre/*.md`, un chapitre par fichier (installer, commander, modèles et budget) ; un test vérifie que chaque
+  réglage, commande et modèle cités existent.
+- **Personnages**, quatre pages chacun : son image, son portrait écrit (`livre/portraits.txt`), ses traits et ses liens, son modèle et
+  ses talents. Le reste est lu dans sa fiche et ses réglages, donc toujours à jour. Aucune clé n'y paraît.
 
 ## 10. Garde-fous
 

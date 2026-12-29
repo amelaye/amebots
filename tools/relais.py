@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Relais local vers Groq et AI Horde, pour les essais (tools/server.sh, AMEBOTS_GROQ et AMEBOTS_HORDE).
+"""Relais local vers Mammouth, Groq et AI Horde, pour les essais (tools/server.sh).
 
 Luanti fait partir ses requêtes de l'adresse où il écoute (bind_address) : le serveur de dev écoute sur 127.0.0.1, il ne
-peut donc joindre que cette machine. Ce relais écoute là, et transmet à ces deux services, rien d'autre. Il ne garde
+peut donc joindre que cette machine. Ce relais écoute là, et transmet à ces services, rien d'autre. Il ne garde
 ni n'affiche ni la clé ni les messages. Usage : relais.py --port 11499
 """
 import argparse
@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # chemin demandé ici -> adresse réelle, délai
 VERS = {
+    "/mammouth/v1/chat/completions": ("https://api.mammouth.ai/v1/chat/completions", 120),
     "/openai/v1/chat/completions": ("https://api.groq.com/openai/v1/chat/completions", 60),
     "/horde/v1/chat/completions": ("https://oai.aihorde.net/v1/chat/completions", 600),
 }

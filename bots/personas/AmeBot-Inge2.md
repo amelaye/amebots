@@ -10,6 +10,7 @@ outils: communs, donner, etudier_trace, tracer_telesiege, construire_telesiege, 
 competences: commun/*, metier/telesiege, metier/power-generators
 modele: petit
 ollama: qwen3:4b-instruct-2507-q4_K_M
+mammouth: claude-haiku-5-5
 temperament: colere 1.3, fierte 1.2, peur 0.6
 debrouillardise: 4
 liens: Inge amitie 50, le Chef rivalite 40

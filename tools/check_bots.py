@@ -81,11 +81,12 @@ def main():
     modeles = {}
     for f in fiches:
         fiche = f.read_text(encoding="utf-8")
-        groq = (champ(fiche, "groq") or "").split(" ")[0]
-        if groq and groq in modeles:
-            erreurs.append(f"{f.name} : modèle de Groq « {groq} » déjà pris par {modeles[groq]}")
-        if groq:
-            modeles[groq] = f.name
+        for service in ("mammouth", "groq"):
+            m = (champ(fiche, service) or "").split(" ")[0]
+            if m and m in modeles and modeles[m] != f.name:
+                erreurs.append(f"{f.name} : modèle de {service} « {m} » déjà pris par {modeles[m]}")
+            if m:
+                modeles[m] = f.name
         modele = champ(fiche, "ollama")
         if modele in modeles:
             erreurs.append(f"{f.name} : modèle d'Ollama « {modele} » déjà pris par {modeles[modele]} (un modèle "

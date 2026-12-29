@@ -31,7 +31,7 @@ amebots.normaliser = fiches.normaliser
 -- Modèle d'Ollama de chaque bot : celui de sa fiche, sauf réglage de l'administratrice (bot, puis gabarit)
 amebots.cfg.modeles, erreurs = config.modeles(reglage, amebots.cfg, amebots.fiches.liste, fiches.normaliser)
 for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
-for _, service in ipairs({ "groq", "horde" }) do
+for _, service in ipairs({ "mammouth", "groq", "horde" }) do
 	amebots.cfg[service .. "_modeles"], erreurs = config.service(service, reglage, amebots.fiches.liste, fiches.normaliser)
 	for _, err in ipairs(erreurs) do core.log("error", "[amebots] " .. err) end
 end
@@ -117,7 +117,9 @@ amebots.causerie = dofile(mp .. "/causerie.lua")
 amebots.dialogue = dofile(mp .. "/dialogue.lua")
 amebots.dialogue.init()
 
+amebots.page_admin = dofile(mp .. "/page_admin.lua") -- pages d'unified_inventory pour elle seule
 amebots.page_soir = dofile(mp .. "/page_soir.lua") -- lue dans unified_inventory, par l'administratrice
+amebots.page_livre = dofile(mp .. "/page_livre.lua") -- instructions, et une page par personnage
 amebots.admin = dofile(mp .. "/admin.lua")
 amebots.admin.init()
 dofile(mp .. "/boucle.lua")

@@ -11,13 +11,13 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 
 | Bot | Surnom | Métier | Privilèges | Modèle (gabarit) |
 |---|---|---|---|---|
-| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions, usines, routes, aéroport | défaut + `give`, `fly`, `noclip`, `teleport` | Groq `openai/gpt-oss-120b`, sinon `ministral-3:8b` (grand) |
-| AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | `qwen2.5:7b` (grand) |
-| AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | `qwen2.5:3b` (petit) |
-| AmeBot-Miner1 | Pioche | explorateur du sous-sol, il repère pour Galène (pioche et Digtron) | défaut | Groq `qwen/qwen3.8-27b`, sinon `llama3.2:3b` (petit) |
-| AmeBot-Miner2 | Galène | mineuse, elle fournit les autres (pioche et Digtron) | défaut | `gemma3:4b` (petit) |
-| AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | `qwen3:4b-instruct-2507-q4_K_M` (petit) |
-| AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | AI Horde `Qwen/Qwen4-35B-A3B`, sinon `ministral-3:3b` (petit) |
+| AmeBot-Builder1 | Archi | bâtisseuse : de belles constructions, usines, routes, aéroport | défaut + `give`, `fly`, `noclip`, `teleport` | Mammouth `gpt-5.6-luna`, sinon Groq `openai/gpt-oss-120b`, sinon `ministral-3:8b` (grand) |
+| AmeBot-Inge1 | Inge | ingénieur : technic, techage, mesecons, digilines, pipeworks, celevator, laptop | défaut + `fly` | Mammouth `deepseek-v4.1-flash-1214`, sinon `qwen2.5:7b` (grand) |
+| AmeBot-Cheminot1 | le Chef | chef de gare : advtrains | défaut + tous ceux d'advtrains | Mammouth `gpt-6-luna`, sinon `qwen2.5:3b` (petit) |
+| AmeBot-Miner1 | Pioche | explorateur du sous-sol, il repère pour Galène (pioche et Digtron) | défaut | Mammouth `qwen3.8-27b`, sinon Groq `qwen/qwen3.8-27b`, sinon `llama3.2:3b` (petit) |
+| AmeBot-Miner2 | Galène | mineuse, elle fournit les autres (pioche et Digtron) | défaut | Mammouth `glm-5.3-flash`, sinon `gemma3:4b` (petit) |
+| AmeBot-Inge2 | Treuil | ingénieur des télésièges : chair_lift, power_generators, appliances | défaut (pas de `fly`) | Mammouth `claude-haiku-5-5`, sinon `qwen3:4b-instruct-2507-q4_K_M` (petit) |
+| AmeBot-Fermier1 | Sillon | fermier, éleveur : graines, champs, bêtes apprivoisées, nourriture qui soigne les autres | défaut | Mammouth `mistral-5-flash`, sinon AI Horde `Qwen/Qwen4-35B-A3B`, sinon `ministral-3:3b` (petit) |
 
 Territoire des AmeBots : x -5637 → -4596, z 6228 → 7389, profondeur illimitée, vide de constructions de joueurs ;
 mise en service sur un carré d'essai de 200 × 200 au centre (x -5216 → -5017, z 6709 → 6908) ; tracés de train
@@ -116,8 +116,8 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
     Sillon n'apprivoise que des bêtes sauvages du territoire, puis ne touche qu'aux siennes ; aucun animal n'est
     frappé ni tué ; aucune entité n'est frappée, sauf un siège de télésiège vide de la ligne de Treuil
     (`docs/SPEC.md` §10.2, §10.6).
-13. Le **vrai Ollama**, **Groq** et **AI Horde** ne sont utilisés qu'à la demande explicite de l'utilisatrice
-    (`AMEBOTS_OLLAMA=real`, `AMEBOTS_GROQ=<fichier de la clé>`, `AMEBOTS_HORDE=<fichier de la clé>`). Leur clé ne
+13. Le **vrai Ollama**, **Mammouth** (payant), **Groq** et **AI Horde** ne sont utilisés qu'à la demande explicite de l'utilisatrice
+    (`AMEBOTS_OLLAMA=real`, `AMEBOTS_MAMMOUTH=<fichier de la clé>`, `AMEBOTS_GROQ=…`, `AMEBOTS_HORDE=<fichier de la clé>`). Leur clé ne
     s'affiche, ne se journalise et ne se commite jamais. Les tests utilisent le faux Ollama (`tools/fake_ollama.py`).
 
 ## 4. Architecture cible (écrite jalon par jalon)
@@ -166,7 +166,7 @@ amebots/                   -- le dépôt EST le mod
   esprit/                  -- l'« Esprit » (Ollama)
     esprit.lua             --   orchestrateur : déclencheurs, file, prompt, appel, décision, outil, résultat
     ollama.lua             --   client HTTP, délais, erreurs, suspension, vérification des modèles
-    services.lua           --   hors du serveur : Groq (Archi, Pioche), AI Horde (Sillon) ; lequel répond à qui (SPEC §5.5)
+    services.lua           --   hors du serveur : Mammouth (les sept), Groq (Archi, Pioche), AI Horde ; lequel répond à qui (SPEC §5.5)
     distant.lua            --   leur client commun : clé, pseudos masqués, réserve, plafonds, pannes, repli
     file.lua               --   file à priorités : fusion par bot, plafond par minute, soupape de charge
     prompt.lua             --   assemblage : commun + persona + compétences + outils + état + événement
@@ -185,6 +185,8 @@ amebots/                   -- le dépôt EST le mod
   collab.lua               -- tableau des commandes entre bots (objets et travaux), réservations, invitations (SPEC §7.1)
   soir.lua                 -- journal du soir : une page par bot et par jour, faits, récit et portrait (SPEC §4.7)
   page_soir.lua            -- cette page dans unified_inventory, pour l'administratrice seule
+  page_livre.lua           -- « Le livre des AmeBots », pour elle seule : instructions (livre/), portraits, fiches (SPEC §9.7)
+  page_admin.lua           -- ce que ces deux pages partagent : bouton et accès réservés à l'administratrice
   carnet.lua               -- carnet de chaque bot : projets, envies, savoir-faire, leçons (SPEC §4.4, §7.4, §7.9)
   dons.lua                 -- dons aux joueurs : générosité, plafonds, jamais Archi (SPEC §10.6)
   ville.lua                -- plan de ville : parcelles, attribution par métier, avancement (SPEC §7.5)
@@ -211,6 +213,7 @@ amebots/                   -- le dépôt EST le mod
   bots/personas/*.md       -- fiches des personnages (données, lues au chargement)
   bots/competences/**/*.md -- compétences des bots (fragments de prompt, données)
   bots/generatif/*.md      -- prompts des appels génératifs (conception, rêverie, bilan)
+  livre/                   -- textes du livre (« --- » change de page) et portraits ; images : tools/make_livre.py
   textures/                -- peaux amebots_<role>.png (docs/PEAUX.md : tenue de métier, visage blanc uni)
   models/                  -- coiffes 3D amebots_coiffe_<role>.obj (rebords, visières ; générées par make skins)
   locale/                  -- messages fixes (S())

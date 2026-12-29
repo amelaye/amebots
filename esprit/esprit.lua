@@ -591,8 +591,8 @@ function M.executer(nom, d, entree, meta)
 	meta = meta or {}
 	local e = b(nom)
 	local outil = d.action.outil
-	-- Il écrit son souvenir en choisissant, avant de savoir si ça marche : refusée ou ratée, l'action n'en laisse pas (vrai
-	-- AI Horde et vrai Groq, 2026-12-29 : « j'ai une binette », relu à chaque décision après une fabrication refusée).
+	-- Il écrit son souvenir en choisissant, avant de savoir si ça marche : refusée ou ratée, l'action n'en laisse pas (vrais
+	-- modèles, 2026-12-29 : « j'ai une binette », relu à chaque décision après une fabrication refusée).
 	local function retenir()
 		if not echo(d.memoire, entree.evenements) then memoire.ajouter(nom, d.memoire) end
 	end

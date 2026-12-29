@@ -1,6 +1,6 @@
--- Page « Journaux du soir » d'unified_inventory (docs/SPEC.md §4.7) : pour l'administratrice seule. Les autres ne
--- voient ni bouton, ni page, ni image : le statut est vérifié au dessin du bouton, à l'ouverture, à chaque clic et
--- à l'envoi. unified_inventory reste facultatif : sans lui, ce fichier ne fait rien.
+-- Page « Journaux du soir » d'unified_inventory (docs/SPEC.md §4.7) : pour l'administratrice seule (page_admin.lua) ;
+-- son statut est vérifié aussi à l'envoi de l'image.
+local pages_admin = amebots.page_admin
 local M = {}
 local S = core.get_translator("amebots")
 local F = core.formspec_escape
@@ -8,7 +8,6 @@ local PAGE = "amebots_soir"
 
 local vues = {} -- [joueur] = { bot, n (nil : la dernière page), images = { [fichier] = "envoi" | "la" } }
 
-local function admin(nom) return amebots.statut(nom) == "ADMIN" end
 local function vue(nom)
 	vues[nom] = vues[nom] or { bot = amebots.fiches.liste[1] and amebots.fiches.liste[1].nom, images = {} }
 	return vues[nom]
@@ -35,7 +34,7 @@ local function envoyer(nom, bot, n)
 	if not png then return nil end
 	v.images[f] = "envoi"
 	local ok = core.dynamic_add_media({ filename = f, filedata = png, to_player = nom, ephemeral = true }, function()
-		if not vues[nom] or not admin(nom) then return end
+		if not vues[nom] or not pages_admin.admin(nom) then return end
 		vue(nom).images[f] = "la"
 		redessiner(nom)
 	end)
@@ -43,8 +42,7 @@ local function envoyer(nom, bot, n)
 	return nil
 end
 
--- Texte dans un « hypertext » : ses balises sont neutralisées, puis le formspec échappé.
-local function texte(s) return (tostring(s or ""):gsub("\\", ""):gsub("<", "\\<")) end
+local texte = pages_admin.texte
 local function liste(titre, l)
 	if not l or #l == 0 then return "" end
 	local t = { "<style color=#F0C97A><b>" .. texte(titre) .. "</b></style>" }
@@ -70,16 +68,14 @@ end
 -- Le formspec. style : celui d'unified_inventory pour ce joueur (interface complète ou allégée).
 function M.dessiner(nom, style)
 	local v, x0 = vue(nom), 0.4
-	local large = style.is_lite_mode and style.main_button_x - 0.7 or style.formw - 0.8
-	local bas = (style.is_lite_mode and style.formh or style.main_button_y) - 0.3
-	local t = { ("label[%g,0.5;%s]"):format(x0, F(S("Journaux du soir"))) }
-	local bots = amebots.fiches.liste
-	local pas = large / math.max(1, #bots)
-	for i, f in ipairs(bots) do
-		t[#t + 1] = ("style[%s_%d;bgcolor=%s;textcolor=%s]button[%g,0.9;%g,0.8;%s_%d;%s]"):format(PAGE, i,
-			f.nom == v.bot and f.couleur or "#3A3A3A", f.nom == v.bot and "#FFFFFF" or f.couleur, x0 + (i - 1) * pas,
-			pas - 0.1, PAGE, i, F(f.surnom))
+	local large, bas = pages_admin.place(style)
+	local onglets, choisi = {}, nil
+	for i, f in ipairs(amebots.fiches.liste) do
+		onglets[i] = { cle = tostring(i), texte = f.surnom, couleur = f.couleur }
+		if f.nom == v.bot then choisi = tostring(i) end
 	end
+	local t = { ("label[%g,0.5;%s]"):format(x0, F(S("Journaux du soir"))),
+		pages_admin.onglets(PAGE, onglets, choisi, x0, 0.9, large) }
 	local pages = v.bot and amebots.soir.lire(v.bot).pages or {}
 	local r = rang(pages, v.n)
 	local p = pages[r] and amebots.soir.page(v.bot, pages[r].n)
@@ -122,34 +118,12 @@ function M.clic(nom, champs)
 	return p ~= nil
 end
 
-local function installer(ui)
-	ui.register_page(PAGE, { get_formspec = function(joueur, style)
-		local nom = joueur:get_player_name()
-		return { formspec = admin(nom) and M.dessiner(nom, style) or "", draw_inventory = false, draw_item_list = false }
+pages_admin.installer({ nom = PAGE, image = "default_book_written.png", infobulle = S("Journaux du soir"),
+	dessiner = M.dessiner, clic = M.clic, installer = function()
+		core.register_on_leaveplayer(function(joueur) vues[joueur:get_player_name()] = nil end)
+		amebots.soir.change = function(bot) -- une page ouverte se met à jour quand l'image ou le récit arrive
+			for nom, v in pairs(vues) do if v.bot == bot then redessiner(nom) end end
+		end
 	end })
-	local bouton = { type = "image", image = "default_book_written.png", tooltip = F(S("Journaux du soir")) }
-	-- unified_inventory grise un bouton refusé au lieu de le cacher : `condition`, appelée juste avant le dessin pour ce
-	-- joueur, lui ôte aussi son dessin. Les autres joueurs ne voient rien.
-	function bouton.condition(joueur)
-		local oui = admin(joueur:get_player_name())
-		bouton.type = oui and "image" or "cache"
-		return oui
-	end
-	ui.register_button(PAGE, bouton)
-	core.register_on_player_receive_fields(function(joueur, formulaire, champs)
-		local nom = joueur:get_player_name()
-		if formulaire ~= "" or ui.current_page[nom] ~= PAGE or not admin(nom) then return end
-		if M.clic(nom, champs) then ui.set_inventory_formspec(joueur, PAGE) end
-	end)
-	core.register_on_leaveplayer(function(joueur) vues[joueur:get_player_name()] = nil end)
-	amebots.soir.change = function(bot) -- une page ouverte se met à jour quand l'image ou le récit arrive
-		for nom, v in pairs(vues) do if v.bot == bot then redessiner(nom) end end
-	end
-end
-
-core.register_on_mods_loaded(function()
-	local ui = rawget(_G, "unified_inventory")
-	if ui and ui.register_page and ui.register_button then installer(ui) end
-end)
 
 return M

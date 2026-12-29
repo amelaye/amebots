@@ -851,7 +851,16 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   `abattre`, ni à `commander`, oublie la binette, et croit son champ fait. Cinq de ces moments rejoués avec trois modèles (AI
   Horde, puis celui de Pioche chez Groq) : les mêmes erreurs, à cause de faux souvenirs, écrits avant de savoir si l'action marche
   (« j'ai une binette »). Une action refusée ou ratée n'en laisse plus (`esprit.lua`, `retenir`) ; pas encore revu avec un vrai modèle.
-  Le choix des modèles reste ouvert : l'administratrice y réfléchit.
+- 2026-12-29 — **Mammouth pour les sept bots, un modèle par bot** (administratrice : « de vrais modèles pour 20 euros par mois max ») : SPEC
+  §5.5. Essai 12 de Sillon avec son `ministral-3:3b` : six décisions en vingt minutes, six fois « ouvrir_zone », rien de cueilli ; les petits
+  modèles locaux ne servent plus que de secours. Écartés : Hugging Face et OpenAI (plus de gratuit), Groq payant (trois modèles seulement).
+  Trois vraies situations par bot, avant d'entrer
+  en jeu : vingt réponses justes de forme sur vingt et une, 1 à 6 s, environ 13 $ par mois pour les sept à 80 décisions par jour. Celui de
+  Sillon réfléchissait trop et se faisait couper : effort « low ».
+- 2026-12-29 — **Sillon en jeu avec Mammouth** (essai 13, arrêté au bout de trois minutes : « je ne veux pas gâcher mes crédits ») : douze
+  décisions, 1,4 centime ; il cueille, voit qu'il lui manque une binette et la commande de lui-même à Archi. Pas d'essai du Chef.
+- 2026-12-29 — **Le livre des AmeBots** (administratrice : « un vrai livre ! ») : SPEC §9.7. Une première version à onglets, jugée laide, est
+  remplacée par un livre qui s'ouvre : couverture, sommaire, signets, portraits écrits. Français seulement (« c'est pour moi »).
 - 2026-12-29 — **Plantage au redémarrage** (administratrice : « répare ») : sans aucun repère, `core.write_json` écrivait la table vide « null »,
   et le serveur plantait à chaque démarrage. `zones.init` complète ce qui manque.
 - 2026-12-29 — **À faire après les essais de Sillon, du Chef et d'Inge : des meubles mesurés dans le registre** (accord de

@@ -23,6 +23,7 @@
 #                              chaque bot prend le modèle de sa fiche (champ ollama:)
 #   AMEBOTS_MODELES=pioche=qwen2.5:3b,archi=mistral:7b-instruct   mode real seulement : modèle imposé à un bot
 #                              (clé = surnom sans accent ni espace : archi, inge, treuil, le_chef, pioche, galene, sillon)
+#   AMEBOTS_MAMMOUTH=fichier   mode real seulement : fichier qui contient la clé Mammouth (les sept bots, SPEC §5.5)
 #   AMEBOTS_GROQ=fichier       mode real seulement : fichier qui contient la clé Groq (Archi et Pioche, SPEC §5.5)
 #   AMEBOTS_OLLAMA_SCRIPT=…    règles de réponse du faux Ollama (JSON, voir tools/fake_ollama.py)
 #   AMEBOTS_BASE=8,7,0         base des bots (scénarios : champ « base »)
@@ -154,8 +155,12 @@ EOF
 		printf 'amebots_horde_cle = 0000000000\namebots_horde_url = %s\n' "$AMEBOTS_HORDE_URL" >> "$CONF"
 	fi
 	# Groq, AI Horde : la clé va dans .run/ (ignoré par git), lisible par ce seul compte. AMEBOTS_HORDE=anonyme : sans compte.
-	if [ "$MODE" = real ] && [ -n "${AMEBOTS_GROQ:-}${AMEBOTS_HORDE:-}" ]; then
+	if [ "$MODE" = real ] && [ -n "${AMEBOTS_MAMMOUTH:-}${AMEBOTS_GROQ:-}${AMEBOTS_HORDE:-}" ]; then
 		chmod 600 "$CONF"
+		if [ -n "${AMEBOTS_MAMMOUTH:-}" ]; then
+			printf 'amebots_mammouth_cle = %s\namebots_mammouth_url = http://127.0.0.1:%s/mammouth/v1\n' \
+				"$(tr -d '\n' < "$AMEBOTS_MAMMOUTH")" "$RELAIS_PORT" >> "$CONF"
+		fi
 		if [ -n "${AMEBOTS_GROQ:-}" ]; then
 			printf 'amebots_groq_cle = %s\namebots_groq_url = http://127.0.0.1:%s/openai/v1\n' \
 				"$(tr -d '\n' < "$AMEBOTS_GROQ")" "$RELAIS_PORT" >> "$CONF"
