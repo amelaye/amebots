@@ -10,6 +10,9 @@ function M.refus(r) return { ok = false, resume = M.texte(r), duree = "instant" 
 function M.fait(r) return { ok = true, resume = M.texte(r), duree = "instant" } end
 function M.tache(r) return { ok = true, resume = M.texte(r), duree = "tache" } end
 
+-- Le prénom d'un bot, tel que les joueurs le lisent (au-dessus de sa tête, dans le chat) : « Le Chef ».
+function M.prenom(fiche) return (fiche.surnom:gsub("^%l", string.upper)) end
+
 -- Nom en jeu d'un objet (savoir.lua) ; une position, sans parenthèses.
 function M.nom_de(id) return amebots.savoir and amebots.savoir().nom(id) or id end
 function M.en_clair(p) return ("%d,%d,%d"):format(p.x, p.y, p.z) end

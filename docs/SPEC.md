@@ -79,7 +79,7 @@ phase 1).
 ### 3.3 Corps
 - Entité `amebots:corps` : modèle `character.b3d` de `player_api`, peau propre à chaque bot (`amebots_<role>.png`,
   silhouette humaine, tenue de métier, **visage entièrement blanc** : `docs/PEAUX.md`),
-  nametag coloré au nom du bot, animations de `player_api` (repos, marche, creuser, marche+creuser).
+  nametag coloré au prénom du bot, comme dans le chat (son compte `AmeBot-…` se lit en le visant), animations de `player_api` (repos, marche, creuser, marche+creuser).
 - `static_save = false` : le mod recrée les corps au démarrage à partir de l'état sauvegardé (pas de doublon après un
   redémarrage ou un déchargement de bloc).
 - Points de vie (§7.6) : blessé par les chutes, la lave, le feu, la noyade et les bêtes, **jamais par un joueur**

@@ -1900,7 +1900,7 @@ step("joueur ordinaire : « occupé », sans modèle", function(next_step)
 			local p = publics_depuis(i0)
 			local pioche, galene = amebots.fiches.par_nom[PIOCHE], amebots.fiches.par_nom[GALENE]
 			check(#p == 2, ("deux phrases publiques (une par bot en 2 min) : %d"):format(#p))
-			check(p[1] and p[1]:find("<AmeBot-Miner1> itest_joueur, ", 1, true) == 1
+			check(p[1] and p[1]:find("<Pioche> itest_joueur, ", 1, true) == 1
 				and contient_une({ p[1] }, pioche.occupe),
 				"Pioche répond par une phrase « occupé » de sa fiche, adressée au joueur (" .. tostring(p[1]) .. ")")
 			check(p[2] and contient_une({ p[2] }, galene.occupe_en),
@@ -1931,7 +1931,7 @@ step("joueur de confiance : réponse publiée", function(next_step)
 		local e = depuis(PIOCHE, n0)[1] or {}
 		check(e.statut == "CONFIANCE" and e.priorite == 1, "priorité 1, statut CONFIANCE au journal")
 		local p = publics_depuis(i0)
-		check(contient_une(p, { "<AmeBot-Miner1> itest_confiance, j'arrive." }),
+		check(contient_une(p, { "<Pioche> itest_confiance, j'arrive." }),
 			"phrase du modèle publiée dans le chat, adressée (" .. table.concat(p, " | ") .. ")")
 		next_step()
 	end)
@@ -1947,7 +1947,7 @@ step("mots-clés d'arrêt de l'administratrice", function(next_step)
 			local e = depuis(PIOCHE, n0)[1] or {}
 			check(e.resultat == "parole seule (en pause)" and amebots.deplacement.en_cours[PIOCHE] == nil,
 				"le modèle ne fait que répondre, aucune action")
-			check(contient_une(publics_depuis(i0), { "<AmeBot-Miner1> itest_admin, Bien, ma Reine." }),
+			check(contient_une(publics_depuis(i0), { "<Pioche> itest_admin, Bien, ma Reine." }),
 				"réponse d'obéissance publiée")
 			check(tape("itest_confiance", "/amebots reprendre Pioche"):find("administratrice", 1, true) ~= nil,
 				"un joueur de confiance ne relance pas un bot arrêté par l'admin")

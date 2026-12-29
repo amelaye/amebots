@@ -238,9 +238,11 @@ end
 
 local function langue_de(texte, joueur) return langue.detecter(pour_langue(texte), joueur, amebots.normaliser) end
 
+-- Son prénom, dans sa couleur (administratrice, 2026-12-29) : un joueur ordinaire ne peut pas colorer le sien.
 local function format(fiche, texte)
-	if core.format_chat_message then return core.format_chat_message(fiche.nom, texte) end
-	return "<" .. fiche.nom .. "> " .. texte
+	local nom = core.colorize(fiche.couleur, amebots.aides.prenom(fiche))
+	if core.format_chat_message then return core.format_chat_message(nom, texte) end
+	return "<" .. nom .. "> " .. texte
 end
 
 local function ajouter_ligne(auteur, statut, texte)

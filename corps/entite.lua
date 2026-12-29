@@ -1,7 +1,8 @@
 -- Corps d'un bot (docs/SPEC.md §3.3) : entité amebots:corps, modèle character.b3d de player_api, peau du bot,
--- nametag au nom du compte (« AmeBot-… » visible : on sait que c'est un AmeBot). static_save = false : le mod recrée
--- les corps à partir de l'état sauvegardé. Jamais de dégâts par le moteur (immortal) ; les points de vie sont un
--- compteur du mod (sante.lua, jalon J3), et un joueur qui frappe un bot ne lui fait rien.
+-- nametag au prénom (administratrice, 2026-12-29) ; le compte « AmeBot-… » se lit en le visant.
+-- static_save = false : le mod recrée les corps à partir de l'état sauvegardé. Jamais de dégâts par le moteur
+-- (immortal) ; les points de vie sont un compteur du mod (sante.lua, jalon J3), et un joueur qui frappe un bot ne lui
+-- fait rien.
 local M = { objets = {} } -- [bot] = ObjectRef
 
 local NOM = "amebots:corps"
@@ -128,8 +129,8 @@ function M.apparaitre(fiche, pos)
 	local obj = core.add_entity(pos, NOM)
 	if not obj then return nil end
 	obj:get_luaentity()._bot = fiche.nom
-	obj:set_properties({ textures = { peau(fiche) }, nametag = fiche.nom, nametag_color = fiche.couleur,
-		infotext = fiche.surnom })
+	obj:set_properties({ textures = { peau(fiche) }, nametag = amebots.aides.prenom(fiche),
+		nametag_color = fiche.couleur, infotext = fiche.nom })
 	obj:set_armor_groups({ immortal = 1 })
 	obj:set_acceleration({ x = 0, y = -9.81, z = 0 })
 	local anim, vitesse = animation("stand")
