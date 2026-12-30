@@ -3,6 +3,7 @@
 -- ramassage des objets et callbacks des mods fonctionnent comme pour un joueur. Le journal d'annulation est complété
 -- après l'effet, et la sentinelle vérifie le résultat.
 local inventaire = dofile(amebots.modpath .. "/corps/inventaire.lua")
+local terrain = dofile(amebots.modpath .. "/plans/terrain.lua")
 
 local M = { inventaire = inventaire }
 local S = core.get_translator("amebots")
@@ -264,6 +265,20 @@ function M.meilleur_outil(bot, nom)
 	return nil, besoin
 end
 
+-- Les blocs de la même plante au-dessus de pos, qui pourraient partir avec elle (garde.verifier_colonne) : une plante
+-- qui réagit quand on la coupe, jamais un tronc.
+local COLONNE_MAX = 100 -- comme default.dig_up
+local function colonne(pos, nom, def)
+	local t = {}
+	if not def.after_dig_node or (def.groups or {}).tree or not terrain.naturel(def) then return t end
+	for y = 1, COLONNE_MAX do
+		local p = { x = pos.x, y = pos.y + y, z = pos.z }
+		if core.get_node(p).name ~= nom then break end
+		t[y] = p
+	end
+	return t
+end
+
 -- Creuse en pos ; ce qui tombe va dans l'inventaire du bot. index (facultatif) : case tenue en main (le bon outil,
 -- qui s'use comme pour un joueur). Renvoie true | false, raison.
 function M.creuser(bot, pos, index)
@@ -281,12 +296,24 @@ function M.creuser(bot, pos, index)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison
 	local def = core.registered_nodes[node.name] or {}
+	local dessus, non = amebots.garde.verifier_colonne(bot, colonne(pos, node.name, def))
+	if not dessus then -- rien n'est coupé : le jeton et l'entrée de ce bloc-ci sont repris
+		amebots.sentinelle.apres_action(bot, "creuser", pos, entree.ancien, "air")
+		amebots.annulation.oublier(bot, entree)
+		return false, non
+	end
 	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), index)
 	local creuser, avant = def.on_dig or core.node_dig, inventaire.photo(bot)
 	entree.machine = amebots.machines.fiche(pos) ~= nil or nil -- remise par une annulation, elle est de nouveau à lui
 	creuser(pos, node, faux)
 	amebots.annulation.completer(bot, entree, (inventaire.depuis_photo(bot, avant)))
 	amebots.sentinelle.apres_action(bot, "creuser", pos, entree.ancien, "air")
+	for _, e in ipairs(dessus) do
+		amebots.annulation.completer(bot, e)
+		if not amebots.sentinelle.apres_action(bot, "creuser", e.pos, e.ancien, "air") then
+			amebots.annulation.oublier(bot, e) -- elle est restée debout
+		end
+	end
 	inventaire.sauver(bot)
 	if core.get_node(pos).name == entree.ancien.name then return false, S("rien n'a été creusé") end
 	amebots.machines.oublier(pos)

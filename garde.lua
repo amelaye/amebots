@@ -440,6 +440,27 @@ function M.verifier_groupe(bot, objet, positions)
 	return entrees
 end
 
+-- Une plante qui se casse d'elle-même au-dessus de la coupe, au nom de celui qui coupe (papyrus, bambou :
+-- default.dig_up) : chaque bloc du dessus est contrôlé avant, un seul refus refuse tout, puis journal et jeton pour
+-- chacun. Sans cela, la sentinelle y voyait des blocs cassés sans autorisation (son serveur, 2026-12-30). Renvoie les
+-- entrées du journal (à compléter), ou nil, raison.
+function M.verifier_colonne(bot, positions)
+	for _, pos in ipairs(positions) do
+		local raison, gravite = controles(bot, "creuser", pos, nil, true)
+		if raison then
+			amebots.disjoncteur.refus(bot, gravite, raison)
+			core.log("action", ("[amebots] refus %s creuser %s : %s"):format(bot, core.pos_to_string(pos), raison))
+			return nil, raison
+		end
+	end
+	local entrees = {}
+	for i, pos in ipairs(positions) do
+		entrees[i] = amebots.annulation.noter(bot, pos, amebots.zones.zone_de_travail(bot, pos).id, "creuser")
+		amebots.sentinelle.emettre(bot, "creuser", pos)
+	end
+	return entrees
+end
+
 -- Un cycle de tunnelier (plans/digtron.lua, M.cycle) : la face creusée et la machine qui avance. Tout est contrôlé
 -- avant le premier effet ; un seul refus refuse le cycle. Renvoie les entrées du journal (à compléter), ou nil, raison.
 function M.verifier_cycle(bot, c)

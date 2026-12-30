@@ -950,6 +950,8 @@ Machines d'Inge (J9), aux mêmes contrôles :
   lui-même, est contrôlée avec sa boîte à feu (`verifier_groupe`) ;
 - `garde.verifier_groupe` : un objet qui occupe plusieurs cases (cabine, porte palière, treuil) est contrôlé en entier ;
   la sentinelle vérifie ensuite chaque case ;
+- une plante qui tombe d'un coup quand on la coupe (bambou, papyrus) : chaque bloc du dessus est contrôlé avant, et a son
+  jeton et son entrée au journal ; un refus, et rien n'est coupé ;
 - un bloc qui change de nom sans changer de nature (fil relié, lampe allumée, machine en marche) reste celui que le bot
   a posé : familles de `plans/machines.lua`, pour l'annulation comme pour la reprise d'un chantier ; avant une
   annulation, ce que contient une machine revient dans le sac de son bot, et la cabine d'un ascenseur est retirée ; un
