@@ -245,11 +245,17 @@ function M.nouveau(src)
 	local RANG = { normal = 1, shapeless = 2 }
 	local DECOUPES = { moreblocks = true, stairs = true }
 	local function mod(nom) return nom:match("^([^:]+):") or "" end
+	-- moreblocks range aussi ses coupes sous le nom du mod du bloc (« ethereal:slab_bamboo_wood ») : le nom le dit.
+	local FORMES = { "^micro_", "^panel_", "^slab_", "^slope_", "^stair_" }
+	local function decoupe(nom)
+		if DECOUPES[mod(nom)] then return true end
+		local fin = nom:match(":(.*)$") or ""
+		for _, f in ipairs(FORMES) do if fin:find(f) then return true end end
+		return false
+	end
 	local function inverse(r)
-		if DECOUPES[mod(r.sortie[1])] then return false end
-		for _, e in ipairs(r.ingredients) do
-			if DECOUPES[mod(src.aliases[e[1]] or e[1])] then return true end
-		end
+		if decoupe(r.sortie[1]) then return false end
+		for _, e in ipairs(r.ingredients) do if decoupe(src.aliases[e[1]] or e[1]) then return true end end
 		return false
 	end
 	local function liste_recettes(brutes)
@@ -336,6 +342,95 @@ function M.nouveau(src)
 		local m = {}
 		for _, s in ipairs(trier_cles(manque)) do m[#m + 1] = { s, manque[s] } end
 		return { grille = grille, manque = m }
+	end
+
+	-- Les fabrications à l'établi qui mènent à un exemplaire de `voulu`, dans l'ordre, avec ce que le bot porte : du
+	-- bambou, des planchers, des blocs, des bâtons, une binette (son serveur, 2026-12-30 : chaque étape lui coûtait une
+	-- décision). Rien n'est fabriqué ici. Renvoie { { recette, plan, nom } … }, ou nil. Borné : PROFONDEUR étapes l'une
+	-- dans l'autre, ESSAIS_MAX recettes regardées ; un bloc à démonter (moreblocks) n'est pas une matière première.
+	local PROFONDEUR, ESSAIS_MAX, TOURS_MAX = 5, 1200, 12
+	local membres = {} -- [« group:… »] = objets de ce groupe
+	local function du_groupe(spec, sac) -- ceux des mods de ce qu'il porte d'abord
+		if not membres[spec] then
+			local gr, t = groupes_de(spec), {}
+			for _, n in ipairs(index().liste) do if dans_groupes(n, gr) then t[#t + 1] = n end end
+			membres[spec] = t
+		end
+		local mods, t = {}, {}
+		for n, k in pairs(sac) do if k > 0 then mods[mod(n)] = true end end
+		for _, n in ipairs(membres[spec]) do if mods[mod(n)] then t[#t + 1] = n end end
+		for _, n in ipairs(membres[spec]) do if not mods[mod(n)] then t[#t + 1] = n end end
+		return t
+	end
+	-- Une de ses recettes part-elle de quelque chose qu'il porte ? Sinon ce membre du groupe ne mène nulle part.
+	local function a_portee(n, sac)
+		for _, r in ipairs(S.recettes(n)) do
+			if (r.type == "normal" or r.type == "shapeless") and not inverse(r) then
+				for _, e in ipairs(r.ingredients) do
+					local groupe = e[1]:sub(1, 6) == "group:" and groupes_de(e[1])
+					if not groupe and (sac[src.aliases[e[1]] or e[1]] or 0) > 0 then return true end
+					for m, k in pairs(groupe and sac or {}) do if k > 0 and dans_groupes(m, groupe) then return true end end
+				end
+			end
+		end
+		return false
+	end
+	-- La recette la plus courte n'est pas toujours celle qui prend le moins (9 bambous le bloc, ou 4 par les planchers) :
+	-- directe : d'abord ce qui se fait d'une seule recette ; envers : les recettes dans l'autre sens.
+	local function chercher_suite(voulu, porte, directe, envers)
+		local sac, faits, essais, rates = {}, {}, 0, {}
+		for n, k in pairs(porte) do sac[n] = k end
+		local faire
+		local function procurer(spec, chaine, prof)
+			if spec:sub(1, 6) ~= "group:" then return faire(src.aliases[spec] or spec, chaine, prof) end
+			local candidats = {}
+			for _, n in ipairs(du_groupe(spec, sac)) do
+				if chaine[n] == nil and (a_portee(n, sac) or n == "default:stick") then candidats[#candidats + 1] = n end
+			end
+			for _, p in ipairs(directe and { math.max(prof, PROFONDEUR), prof } or { prof }) do
+				for _, n in ipairs(candidats) do if faire(n, chaine, p) then return true end end
+			end
+			return false
+		end
+		function faire(nom, chaine, prof)
+			if prof > PROFONDEUR or chaine[nom] or (rates[nom] or math.huge) <= prof then return false end
+			chaine[nom] = true
+			local recettes = S.recettes(nom)
+			for i = 1, #recettes do
+				local r = recettes[envers and #recettes + 1 - i or i]
+				if (r.type == "normal" or r.type == "shapeless") and r.sortie[1] == nom and not inverse(r) then
+					essais = essais + 1
+					local avant, n_faits, p = {}, #faits, nil
+					for n, k in pairs(sac) do avant[n] = k end
+					for _ = 1, TOURS_MAX do
+						p = S.plan(r, sac)
+						if #p.manque == 0 or essais > ESSAIS_MAX then break end
+						-- ce qui sert déjà est mis de côté : des bâtons se remettent en planches (moreblocks), sans fin
+						for _, n in pairs(p.grille) do sac[n] = sac[n] - 1 end
+						local trouve = procurer(p.manque[1][1], chaine, prof + 1)
+						for _, n in pairs(p.grille) do sac[n] = (sac[n] or 0) + 1 end
+						if not trouve then break end
+					end
+					if #p.manque == 0 then
+						for _, n in pairs(p.grille) do sac[n] = sac[n] - 1 end
+						sac[nom] = (sac[nom] or 0) + r.sortie[2]
+						faits[#faits + 1] = { recette = r, plan = p, nom = nom }
+						chaine[nom], rates = nil, {}
+						return true
+					end
+					sac = avant
+					while #faits > n_faits do table.remove(faits) end
+					if essais > ESSAIS_MAX then break end
+				end
+			end
+			chaine[nom], rates[nom] = nil, prof
+			return false
+		end
+		return faire(voulu, {}, 1) and faits or nil
+	end
+	function S.enchainer(voulu, porte)
+		return chercher_suite(voulu, porte, true) or chercher_suite(voulu, porte)
+			or chercher_suite(voulu, porte, false, true)
 	end
 
 	-- Textes pour le modèle -----------------------------------------------------------------------------------------

@@ -58,6 +58,7 @@ amebots.comptes = dofile(mp .. "/comptes.lua")
 amebots.comptes.init(amebots.fiches)
 amebots.presence = dofile(mp .. "/corps/presence.lua")
 amebots.voyage = dofile(mp .. "/corps/voyage.lua")
+amebots.suite = dofile(mp .. "/corps/suite.lua") -- suivre la Reine à pied, si elle le demande
 
 -- Garde-fous (jalon J3) : zones et repères, journal d'annulation, sentinelle, garde.lua, actions du Corps
 amebots.zones = dofile(mp .. "/zones.lua")

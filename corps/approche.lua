@@ -107,6 +107,24 @@ function M.a_cote(bot, centre)
 	end
 end
 
+-- Où se tenir près de quelqu'un en `centre`, qu'il suit (corps/suite.lua) : trois places au plus, la plus proche de lui
+-- d'abord, même hors de ses zones.
+function M.pres_de(bot, centre)
+	local ici, libre, t = pieds(bot), amebots.deplacement.libre, {}
+	for r = 2, 3 do
+		for _, p in ipairs(ici and M.autour(centre, ici, r) or {}) do
+			for _, dy in ipairs({ 0, -1, 1 }) do
+				local q = { x = p.x, y = p.y + dy, z = p.z }
+				if #t < 3 and libre(q) and not libre({ x = q.x, y = q.y - 1, z = q.z }) and not prise(bot, q) then
+					t[#t + 1] = q
+					break
+				end
+			end
+		end
+	end
+	return t
+end
+
 -- `bot` part se placer à `r` blocs de `centre`, tout près de `lui` (une position). Renvoie vrai s'il est en route.
 local function partir(bot, centre, r, rdv, arrive, lui)
 	local ici = pieds(bot)

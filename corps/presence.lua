@@ -96,6 +96,7 @@ function M.renvoyer(fiche)
 	entite.retirer(fiche.nom)
 	carte.liberer(fiche.nom)
 	amebots.voyage.oublier(fiche.nom)
+	amebots.suite.oublier(fiche.nom)
 	amebots.sauver()
 	core.log("action", "[amebots] renvoyé : " .. fiche.nom)
 end
@@ -138,7 +139,9 @@ local function dedans(nom, p, en_route)
 	if amebots.voyage.visite(nom) then return amebots.voyage.en_visite(nom, p), "promenade" end -- Archi en voyage
 	if not dans_territoire(p) then return false, "territoire" end
 	-- au lit, il ne travaille pas et ne bouge pas : la base lui est ouverte, même sans zone de ce nom (sommeil.lua)
-	if en_route or amebots.sommeil.dort(nom) or not amebots.zones.a_des_zones(nom) then return true end
+	if en_route or amebots.sommeil.dort(nom) or amebots.suite.permis(nom) or not amebots.zones.a_des_zones(nom) then
+		return true
+	end
 	return amebots.zones.circule(nom, p), "zone de travail"
 end
 local REGARD = 0.6 -- secondes d'élan regardées devant
@@ -161,6 +164,7 @@ function M.frontiere(nom, obj)
 		-- sa zone vient peut-être de se fermer sous ses pieds : ce point-là n'est plus dedans non plus
 		if not retour or not dedans(nom, retour) then retour = M.place_base(nom) end
 		local part = retour and amebots.deplacement.aller(nom, retour, nil, nil, true)
+		if part and amebots.suite.finie(nom) then return end -- on l'avait mené là (corps/suite.lua)
 		amebots.disjoncteur.incident(nom, "hors de sa " .. quoi .. (part and " : il rentre à pied"
 			or " : pas de chemin pour rentrer (/amebots rappel)"))
 		return

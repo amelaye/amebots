@@ -869,6 +869,11 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Un à-coup n'est plus du lag** (administratrice : « ok ») : sur son serveur, la sauvegarde d'advtrains arrête tout 2 s ; le lag
   maximal du moteur (2,6 s, moitié oubliée en une minute) dépassait 0,5 s pendant 2 min 30 à chaque fois : plus aucune décision
   d'eux-mêmes. L'Esprit suit maintenant la même moyenne que le Corps (`charge.frein`) : un vrai lag les arrête toujours.
+- 2026-12-30 — **Sillon attendait sa binette** (administratrice : « il n'est pas parti explorer », « même Galène et Pioche sont très
+  dégourdis, les autres non », « ils peuvent aussi collaborer au lieu de faire le pied de grue »). Causes : le bambou n'était pas du bois, un
+  bot qui a une zone ne pouvait pas en sortir, « pas d'arbre » ne disait pas où, seuls les mineurs lisaient une étape concrète, sa fiche
+  disait de commander. Faits : `explorer`, `suivre`, bambou, recherche lointaine, `etapes.lua`, coup de main, fabrication par étapes,
+  matériaux conseillés à Archi, quatre actions rapides par ordre. Vadrouille, coupe au loin et suivi vérifiés dans le moteur.
 - 2026-12-30 — **Le bambou met Pioche en quarantaine** (son journal : `digs ethereal:bamboo`, puis « creuser sans autorisation » un bloc plus
   haut) : `default.dig_up` casse, au nom de celui qui coupe, tout ce qui est au-dessus (bambou, papyrus). `garde.verifier_colonne` contrôle
   d'avance chaque bloc du dessus ; un seul refus, et rien n'est coupé. La sentinelle n'a pas changé. Vérifié dans le moteur.

@@ -347,6 +347,8 @@ local function sauvages(c, r, quoi)
 	return t
 end
 
+M.sauvages = sauvages -- outils/explorer.lua
+
 -- « Carotte ×6 (en (12,9,40)), Herbe ×31 (en (3,9,22)) » : ce qui pousse plus loin, un fait pour choisir où aller.
 local LOIN, ESPECES_DITES = 32, 5
 local function plus_loin(c, quoi, dites)

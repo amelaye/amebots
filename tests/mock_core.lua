@@ -381,7 +381,10 @@ end
 function Mock:load()
 	_G.core, _G.minetest = self.core, self.core
 	_G.vector = {
-		new = function(x, y, z) return { x = x, y = y, z = z } end,
+		new = function(x, y, z) -- ou la copie d'un vecteur, comme le moteur
+			if type(x) == "table" then return { x = x.x, y = x.y, z = x.z } end
+			return { x = x, y = y, z = z }
+		end,
 		add = function(a, b) -- un vecteur ou un nombre, comme le moteur
 			if type(b) == "number" then b = { x = b, y = b, z = b } end
 			return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z }

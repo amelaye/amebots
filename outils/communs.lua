@@ -72,7 +72,8 @@ function M.sens(a, b)
 	return { x = 0, y = 0, z = b.z > a.z and 1 or -1 }
 end
 
-M.liste = { "attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "regarder", "ouvrir_zone",
+M.liste = { "attendre", "aller", "rentrer", "suivre", "inventaire", "jeter", "coffre", "observer", "regarder",
+	"ouvrir_zone",
 	"fermer_zone",
 	"equiper", "utiliser", "noter_consigne", "demander_validation" }
 
@@ -303,6 +304,22 @@ M.defs = {
 			local ok, r = depl.aller(bot, pos, mode, fini)
 			if not ok then return { ok = false, resume = texte(r), duree = "instant" } end
 			return { ok = true, resume = "en route", duree = "tache" }
+		end,
+	},
+	-- Suivre, ou venir : celui qui le demande, jamais un autre (administratrice, 2026-12-30). ctx.meta : qui a parlé, ou à
+	-- qui est l'ordre qu'il finit.
+	suivre = {
+		args = {},
+		ligne = "suivre() — la Reine le demande",
+		executer = function(bot, _, fini, ctx)
+			local meta = ctx and ctx.meta or {}
+			local qui = meta.statut and meta.statut ~= "BOT" and meta.interlocuteur or meta.demandeur
+			if not qui then return { ok = false, resume = "personne ne t'a demandé de venir", duree = "instant" } end
+			local ok, raison = amebots.suite.partir(bot, qui, function(bien, pourquoi)
+				fini(bien, bien and "tu es arrivé avec qui tu suivais ; ici, ouvre une zone si tu as à faire" or pourquoi)
+			end)
+			if not ok then return { ok = false, resume = texte(raison), duree = "instant" } end
+			return { ok = true, resume = "tu y vas", duree = "tache" }
 		end,
 	},
 	rentrer = {

@@ -15,7 +15,7 @@ local M = {}
 -- présents ; grand : 3 150), et à 3 560 pour les grands le 2026-12-24 (routes, aéroport, cheffe de chantier : le test
 -- ne comptait pas tous les outils d'Archi, les derniers étaient coupés), à 3 100 et 3 700 au J10b (la ville) ; c'est
 -- du préfixe, gardé en cache par Ollama d'un appel à l'autre. etat : 1 200 depuis le J10b (la ligne de la ville).
-local BUDGET = { persona = 1400, outils = 3150, outils_grand = 3750, metier = 1600, etat = 1200, consignes = 2200,
+local BUDGET = { persona = 1400, outils = 3300, outils_grand = 3900, metier = 1600, etat = 1200, consignes = 2200,
 	souvenirs = 900, lecons = 480, methodes = 700, commandes = 900, projets = 600, envies = 500, conversation = 1500,
 	evenement = 400, resultat = 1100 }
 M.BUDGET = BUDGET

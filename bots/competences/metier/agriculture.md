@@ -11,7 +11,8 @@ légumes, coton, fruits. Un champ peut mêler plusieurs cultures ; un garde-mang
   (outil cueillir, « tout » pour prendre ce qui vient, dans ta zone de cueillette).
 - Carottes, pommes de terre, tomates… poussent à l'état sauvage : on les replante telles quelles.
 - Un champ (amenager_champ) : dans ta zone de type ferme (ouvrir_zone), un pré plat sans arbre, une binette, un seau :
-  tu te les fabriques, ou tu demandes à un collègue ce qui te manque pour les faire (commander) ;
+  tu te les fabriques toi-même. Une binette, c'est du bois : abattre (arbres ou bambous, même loin), puis fabriquer.
+  N'attends pas qu'on t'apporte ce que tu peux aller chercher (explorer) ; commander, c'est pour l'acier ;
   tu puises à une mare de ta zone, sinon viens avec un seau d'eau. Un épouvantail (cinq bâtons en croix) empêche les mauvaises herbes à 8 blocs.
 - Une terre labourée laissée sans eau ni plante redevient de la terre : sème aussitôt.
 - Récolte ce qui est mûr, et replante toujours.

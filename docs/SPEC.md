@@ -417,6 +417,8 @@ Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du s
 - **Réserve** (offre gratuite, par modèle : 100 appels et 200 000 jetons par jour, 8 000 jetons par minute) : elle se remplit
   en continu, comme chez Groq ; elle est gardée au redémarrage. L'administratrice et les joueurs de confiance passent
   toujours ; un collègue en laisse 15 %, le reste 30 %. `/amebots status` dit ce qui reste.
+- **Après un ordre**, quatre actions s'enchaînent sans attendre, puis il reprend son rythme (`VITE`, 2026-12-30 : un ordre coûtait quinze
+  appels en huit minutes) ; l'ordre lui est redit jusqu'au bout.
 - **Deux limites à elle** (2026-12-28, « ça fait beaucoup de requêtes »), dans `settingtypes.txt`. `amebots_groq_intervalle` (10 min) :
   temps entre deux décisions quand personne ne parle au bot ; ce qui arrive attend dans la file et compte dans la suivante, il
   peut rêver entre-temps. Les causeries ont le même délai, compté à part : parler ne retarde pas la prochaine action. Un humain et la suite de son ordre passent tout de suite.
@@ -581,7 +583,11 @@ Le Lua s'en charge (`corps/approche.lua`) ; le modèle n'a rien à demander.
   au trajet. Hors causerie, seul s'approche celui qui n'a rien d'autre à faire (action `attendre`).
 - Toutes les règles de déplacement s'appliquent (§10.5) : territoire, zones de travail, jamais chez un humain, `/stop`.
   Le chemin est vérifié avant de partir : une rencontre impossible ne compte pas comme un refus.
-- Entre bots seulement : un bot ne s'approche pas d'un joueur.
+- Entre bots seulement : un bot ne s'approche pas d'un joueur, sauf s'il le lui demande.
+- **« Suis-moi », « viens »** (administratrice, 2026-12-30 ; `corps/suite.lua`) : outil `suivre`, ou `/amebots suivre <bot|tous>`
+  sans passer par le modèle. La Reine ou un joueur de confiance seulement, celui qui le demande. À pied, hors de ses zones s'il le
+  faut, jamais hors du territoire. Elle ne bouge plus depuis 45 s : il est arrivé, et a dix minutes pour ouvrir une zone là ;
+  sinon il rentre à pied.
 
 ### 6.9 Un joueur porte leur prénom (administratrice, 2026-12-29 : « ils pourraient réagir justement à ça », « voire le groupe ! »)
 Rien n'est interdit à un joueur qui s'appelle « Archi », « le_chef » ou « Pioche_59 » : ils réagissent (`homonymes.lua`).
@@ -771,7 +777,13 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
   de la terre, vrai feuillage ; jamais une poutre, un jardin, un tronc posé par un bot), jamais chez un humain ni chez un
   autre bot. À la hache, comme un joueur : il coupe le pied, grimpe sur des blocs qu'il pose sous lui jusqu'à la cime
   (24 blocs au plus), redescend en les reprenant, et replante s'il a une pousse. Une coupe interrompue en l'air : il
-  redescend dès qu'il est libre. Douze arbres par bot et par jour réel (`amebots_arbres_jour`).
+  redescend dès qu'il est libre. Douze arbres par bot et par jour réel (`amebots_arbres_jour`). Le **bambou** d'ethereal compte comme du
+  bois, s'il n'y a pas d'arbre. Rien à 20 blocs : il cherche jusqu'à 120, et y va s'il y a un chemin aller et retour.
+- **Vadrouiller** (outil `explorer`, `outils/explorer.lua` ; « en vadrouillant, le bois, il pouvait le trouver », 2026-12-30), à tous :
+  20 à 160 blocs dans une direction, à pied, même hors de ses zones ; il dit ce qu'il a vu et où (arbres, plantes, eau).
+- **Chacun son étape** (`esprit/etapes.lua`) : sans rien à faire, chaque métier lit ce qui lui manque et la suite concrète, comme les
+  mineurs. Et un **collègue coincé** (la réponse de son outil) est signalé à un bot libre, un seul à la fois.
+- **Fabriquer** fait lui-même les étapes (bambou, planches, bâtons, binette) et dit qui a ce qui manque.
 - **Tronçonneuse de technic** (`corps/tronconneuse.lua`) : un seul geste prend tout ce qui se touche. Coupe calculée
   avant, chaque bloc vérifié, un refus annule tout, la sentinelle compare avant et après ; 250 blocs au plus. Faits du
   mod : à plat elle ne coupe rien ; sa sécurité bloque sur un tronc orienté, ce qui arrive à des arbres sauvages.
@@ -834,6 +846,7 @@ de… » écrit par un autre joueur ne vaut rien). Comparaison exacte des noms (
 | `pause <bot\|tous>` / `reprendre <bot\|tous>` | gel immédiat (tâche suspendue, file vidée pour ce bot) ; un joueur de confiance ne peut reprendre ni un bot mis en pause par l'admin, ni un bot en quarantaine (§10.7) | admin, confiance |
 | `stop` | **arrêt d'urgence** : tous les bots gelés, file vidée, plus aucun appel, forceload libéré ; seule l'admin relance (`reprendre tous`) | admin, confiance |
 | `rappel <bot>` | annule la tâche, retour à la base | admin, confiance |
+| `suivre <bot\|tous>` | ils viennent près de toi et te suivent, à pied (§6.8) | admin, confiance |
 | `ordre <bot\|tous> <texte>` | message prioritaire marqué `[ADMIN]` ou `[CONFIANCE]` | admin, confiance |
 | `consigne <bot\|tous> <texte>` / `consignes <bot>` / `consigne retirer <id>` | consignes permanentes | admin |
 | `zone …` / `repere …` | allouer ou retirer une zone, nommer un repère (§12) | admin |
@@ -986,7 +999,7 @@ l'administratrice) sont effacées au démarrage puis chaque heure. Chaque chanti
 nœud actuel est encore celui posé par le bot** (on n'écrase jamais une modification ultérieure d'un humain).
 
 ### 10.5 Noclip et vol (Archi, Inge)
-Un bot reste dans **ses zones de travail** (la sienne, celles où il est invité, la base ; à l'horizontale) : sa
+Sauf quand il vadrouille ou suit la Reine (§6.8, §7.9), un bot reste dans **ses zones de travail** (la sienne, celles où il est invité, la base ; à l'horizontale) : sa
 destination y est toujours ; il n'en sort que pour aller de l'une à l'autre ; à leur bord il fait demi-tour, et
 dehors malgré tout il y rentre à pied (demande de l'administratrice, 2026-12-15 ; sans aucune zone, le territoire en
 tient lieu). En forêt : la marche ne coupe pas les coins entre deux troncs, le vol monte et descend par des colonnes

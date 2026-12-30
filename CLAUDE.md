@@ -152,6 +152,7 @@ amebots/                   -- le dépôt EST le mod
     voie.lua               --   lignes du Chef : carnet, pose des rails, trains, veille (ils freinent) (SPEC §10.6)
     objets.lua             --   objets portés et utilisés : effets reproduits sans toucher aux privilèges (SPEC §3.8)
     voyage.lua             --   voyages d'Archi hors du territoire : à pied, sans rien toucher (SPEC §12.6)
+    suite.lua              --   suivre la Reine à pied, vadrouiller : le droit de sortir de ses zones un moment (SPEC §6.8)
     installation.lua       --   à l'arrivée : la base s'ouvre, chacun se fait outils, torches, four, lit (SPEC §3.9)
     etabli.lua             --   leurs vraies recettes, étape par étape ; la matière qui manque est donnée
     lit.lua                --   le lit de chaque bot : fabriqué, posé à la base (SPEC §4.7)
@@ -176,6 +177,7 @@ amebots/                   -- le dépôt EST le mod
     generatif.lua          --   appels longs, un à la fois, après toute décision : conception, rêverie, bilan
     oeil.lua               --   la vue : photo, modèle qui regarde, recul après un ouvrage (SPEC §4.5)
     suites.lua             --   suites automatiques : la routine de la ville sans appel au modèle (SPEC §4.6)
+    etapes.lua             --   la prochaine étape concrète de chaque métier, quand il n'a rien à faire (SPEC §7.9)
     pause.lua              --   pauses entre deux ouvrages : repas au garde-manger, cancans (SPEC §4.6)
     vie.lua                --   vie propre : rêverie (projets), bilan (leçons) (SPEC §4.4)
   dialogue.lua             -- chat entendu, bus entre bots, adressage, anti-boucle, sortie publique

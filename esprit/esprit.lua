@@ -38,6 +38,8 @@ local voyages = dofile(mp .. "/outils/voyage.lua").init(conception)
 local cheffe = dofile(mp .. "/outils/cheffe.lua").init(conception)
 local ville = dofile(mp .. "/outils/ville.lua").init(construction, conception, routes, { ferme = ferme, mine = mine })
 local lit = dofile(mp .. "/outils/lit.lua")
+local explorer = dofile(mp .. "/outils/explorer.lua").init(ferme)
+local etapes = dofile(mp .. "/esprit/etapes.lua").init(ferme, ateliers)
 local equipements = dofile(mp .. "/outils/equipements.lua").init(ateliers, routes, telesieges)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
@@ -89,11 +91,31 @@ local function envies_autres(nom)
 	return l
 end
 
+-- Un collègue coincé (ce que son outil lui a répondu), qui n'a encore personne : à celui qui n'a rien à faire de voir
+-- (administratrice, 2026-12-30 : « ils peuvent aussi collaborer au lieu de faire le pied de grue »). Un seul prévenu à
+-- la fois : pas six bots pour une binette.
+local COUP_DE_MAIN = 900
+local function coup_de_main(nom, t)
+	local qui, m
+	for _, f in ipairs(amebots.fiches.liste) do
+		local x = f.nom ~= nom and amebots.presence.entite.objet(f.nom) and (bots[f.nom] or {}).manque
+		if x and t - x.t < 1800 and t - (x.confie or -math.huge) >= COUP_DE_MAIN and (not m or x.t < m.t) then
+			qui, m = f, x
+		end
+	end
+	if not m then return "" end
+	m.confie = t
+	return (" Un collègue est coincé : %s voulait %s, réponse : « %s ». Tu peux l'aider : ce qui manque, trouve-le "
+		.. "(explorer, abattre, coffre), fabrique-le, et porte-le-lui (partager) ; ou parle-lui."):format(qui.surnom,
+		(m.outil:gsub("_", " ")), m.texte)
+end
+
 -- Avec un projet en cours, il ne feuillette pas : il s'y remet (J8) ; sinon, sa parcelle ou la ville l'attend (J10b).
 function M.inactif(nom)
 	-- quelqu'un aimerait ce qu'il a : il y pense à ses moments creux, et fait comme il veut (SPEC §7.9)
 	local autre = envies_autres(nom)[1]
-	local suite = autre and (" Au fait : " .. autre .. " (partager, si tu en as envie).") or ""
+	local suite = (autre and (" Au fait : " .. autre .. " (partager, si tu en as envie).") or "")
+		.. coup_de_main(nom, amebots.aides.maintenant())
 	for _, p in ipairs(amebots.carnet.vivants(amebots.carnet.lire(nom), os.time())) do
 		if p.etat == "actif" then
 			return ("Rien de prévu depuis un moment. Reprends ton projet « %s », étape : %s. Si elle est faite : "
@@ -106,11 +128,14 @@ function M.inactif(nom)
 	if a_l_outil(nom, "descendre") then -- un mineur a une mine, pas un catalogue (vrai Ollama, J11)
 		return "Rien de prévu depuis un moment. " .. mine.invitation(nom) .. suite
 	end
-	return (peut_fonder(nom) and M.FONDER or M.INACTIF) .. suite
+	if peut_fonder(nom) then return M.FONDER .. suite end
+	local etape = etapes.invitation(nom)
+	return (etape and "Rien de prévu depuis un moment. " .. etape or M.INACTIF) .. suite
 end
 
 function M.prise_de_poste(nom)
-	return M.PRISE_DE_POSTE .. (a_l_outil(nom, "descendre") and " " .. mine.invitation(nom) or "")
+	local etape = a_l_outil(nom, "descendre") and mine.invitation(nom) or etapes.invitation(nom)
+	return M.PRISE_DE_POSTE .. (etape and " " .. etape or "")
 end
 
 -- Un « souvenir » qui recopie l'événement n'en est pas un (vrai Ollama, J11 : « Rien de prévu depuis un moment »).
@@ -157,7 +182,7 @@ function M.outils(fiche)
 	for _, o in ipairs(fiche.outils) do voulus[o] = true end
 	local t = { liste = {}, defs = {} }
 	-- outils communs (« communs » dans la fiche : tous)
-	for _, famille in ipairs({ communs, savoir, collab, bois, terrassement, ville, lit }) do
+	for _, famille in ipairs({ communs, savoir, collab, bois, explorer, terrassement, ville, lit }) do
 		if famille == savoir then savoir.preparer_defs() end
 		for _, nom in ipairs(famille.liste) do
 			if (voulus.communs or voulus[nom]) and (not famille.disponible or famille.disponible(fiche.nom)) then
@@ -188,7 +213,10 @@ end
 local function local_pret(nom) return ollama.modele_pret(amebots.cfg.modeles[nom]) end
 -- Le service où part sa demande (sa clé), ou nil. Pas quand chacun l'a refusée, si Ollama peut la prendre.
 -- La suite d'un ordre reçu puise dans la même réserve que lui (2026-12-28).
-local function rang(priorite, meta) return meta and meta.ordre and 1 or priorite end
+-- Pas tout entière : après quelques actions, il reprend son rythme (VITE ; son serveur, 2026-12-30 : un ordre lui
+-- coûtait quinze appels en huit minutes, et sa part du jour y passait).
+local VITE = 4
+local function rang(priorite, meta) return meta and meta.ordre and not meta.lent and 1 or priorite end
 local function dehors(nom, priorite, meta)
 	if meta and (meta.essais or 0) >= services.nombre(nom) and local_pret(nom) then return nil end
 	local s = services.choisir(nom, rang(priorite, meta))
@@ -466,9 +494,11 @@ local ENCHAINES_MAX, POIDS = 9, 3
 local function rappel_ordre(e)
 	local o = e.ordre
 	if not o or o.n <= 0 then return nil end
-	o.n = o.n - 1
+	o.n, o.faits = o.n - 1, (o.faits or 0) + 1
 	return ("On t'a demandé : %s. Continue ; quand c'est vraiment fait, dis-le, pas avant."):format(o.texte)
 end
+-- Le contexte de la suite d'un ordre : à qui il est, et s'il a déjà eu ses actions rapides.
+local function suite_ordre(e) return { ordre = true, lent = e.ordre.faits > VITE or nil, demandeur = e.ordre.qui } end
 -- A-t-il un ordre à finir, et un modèle hors du serveur pour y penser ?
 local function ordre_en_cours(nom)
 	local o = b(nom).ordre
@@ -478,14 +508,15 @@ local PRODUIT = { fabriquer = true, commander = true, repondre_commande = true, 
 	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true, donner_le_ton = true, diriger = true,
 	ville = true }
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
-local SANS_GLOIRE = { aller = true, rentrer = true } -- se déplacer n'est pas un travail dont on est fier
+local SANS_GLOIRE = { aller = true, rentrer = true, suivre = true } -- se déplacer n'est pas un travail dont on est fier
 
 -- Ce qu'on peut faire assis sur un télésiège.
 local SUR_LE_SIEGE = { attendre = true, inventaire = true, observer = true, voir_commandes = true, envie = true,
 	projet = true, repondre_commande = true, commander = true }
 
 -- Actions qui ne font rien avancer : elles ne valent pas l'étape d'un projet.
-local SANS_EFFET = { attendre = true, aller = true, rentrer = true, inventaire = true, projet = true,
+local SANS_EFFET = { attendre = true, aller = true, rentrer = true, suivre = true, explorer = true,
+	inventaire = true, projet = true,
 	voir_commandes = true, envie = true, ville = true }
 
 -- Ce qui manque à un bot pour travailler, tel que ses outils le lui disent (« il te faut une houe ») : phrases du Lua,
@@ -506,6 +537,8 @@ local function noter_manque(nom, outil, ok, raison)
 		end
 	end
 end
+
+M.noter_manque = noter_manque -- pour les tests
 
 -- Son besoin le plus pressant, pour ses causeries : { texte, force, vers (bot qui peut l'aider) }, ou nil.
 local function besoin(nom)
@@ -622,7 +655,7 @@ function M.executer(nom, d, entree, meta)
 		local garde = question(ordre) or e.ordre and e.ordre.n > 0 and e.ordre.admin and meta.statut ~= "ADMIN"
 		if not garde then
 			e.ordre = ordre and outil ~= "attendre" and { texte = ordre, n = services.rappels(nom),
-				admin = meta.statut == "ADMIN" } or nil
+				admin = meta.statut == "ADMIN", qui = meta.interlocuteur } or nil
 		elseif outil == "attendre" then
 			e.reponse = true -- il répond et attend : l'ordre reste
 		end
@@ -693,8 +726,9 @@ function M.executer(nom, d, entree, meta)
 				.. "réflexion"):format(nom, COURTES_MAX))
 			return
 		end
+		if outil == "suivre" and ok and e.ordre then e.ordre.n = math.min(e.ordre.n, 2) end -- « suis-moi » : c'est fait
 		local suite = rappel()
-		M.declencher(nom, 3, fin .. suite, suite ~= "" and { ordre = true } or nil)
+		M.declencher(nom, 3, fin .. suite, suite ~= "" and suite_ordre(e) or nil)
 	end, { meta = meta })
 	if r.ok and r.duree ~= "tache" then retenir() end
 	entree.resultat = (r.ok and "" or "refus : ") .. texte(r.resume)
@@ -734,7 +768,7 @@ function M.executer(nom, d, entree, meta)
 	e.enchaines = (e.enchaines or 0) + (r.ok and PRODUIT[outil] and 1 or POIDS)
 	if suite and e.enchaines < ENCHAINES_MAX then
 		local ordre = rappel()
-		M.declencher(nom, 3, suite .. ordre, ordre ~= "" and { ordre = true } or nil)
+		M.declencher(nom, 3, suite .. ordre, ordre ~= "" and suite_ordre(e) or nil)
 	else
 		-- Même refus deux fois de suite : 60 s de répit (docs/OUTILS.md §2). Trois décisions sans tâche ni attente
 		-- (consultations qui tournent en rond) : le bot est inactif, il attend sa réflexion d'inactivité ; avec 60 s,
@@ -999,7 +1033,8 @@ function M.pas()
 					and not amebots.deplacement.en_cours[nom] then
 				e.prochaine = t + cfg.reflexion_inactif
 				if ordre_en_cours(nom) then
-					file_mod.ajouter(f, nom, 3, rappel_ordre(e), t, { ordre = true })
+					local quoi = rappel_ordre(e)
+					file_mod.ajouter(f, nom, 3, quoi, t, suite_ordre(e))
 				elseif not reprendre_la_routine(nom) then
 					amebots.humeur.evenement(nom, "inactif")
 					file_mod.ajouter(f, nom, 4, M.inactif(nom), t)

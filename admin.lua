@@ -293,6 +293,27 @@ function sous.rappel(nom, _, args)
 	return true, S("@1 est rappelé à la base.", f.surnom)
 end
 
+-- Les faire venir et les emmener, à pied, sans passer par le modèle (corps/suite.lua).
+function sous.suivre(nom, _, args)
+	local liste = cibles(args)
+	if not liste then return false, S("Usage : /amebots suivre <bot|tous>") end
+	local n, non = 0, nil
+	for _, f in ipairs(liste) do
+		if amebots.etat.actif(amebots.e, f.nom) and amebots.presence.entite.objet(f.nom) then
+			amebots.esprit.vider(f.nom)
+			amebots.taches.annuler(f.nom)
+			local ok, raison = amebots.suite.partir(f.nom, nom, function(bien, pourquoi)
+				amebots.esprit.declencher(f.nom, 3, bien and "Tu as suivi la Reine jusqu'ici : regarde où tu es, et vois ce que "
+					.. "tu peux y faire." or "Tu suivais quelqu'un, et c'est fini : " .. amebots.aides.texte(tostring(pourquoi))
+					.. ".")
+			end)
+			if ok then n = n + 1 else non = raison end
+		end
+	end
+	if n == 0 then return false, non or S("Personne ne peut te suivre : ils sont absents, ou en pause.") end
+	return true, S("@1 bot(s) te suivent.", n)
+end
+
 -- Consignes permanentes (SPEC §9.5) : consigne <bot|tous> <texte> | consigne retirer <id> ; consignes [bot].
 function sous.consigne(nom, _, args)
 	local a, b = args:match("^(%S+)%s+(.+)$")
@@ -453,6 +474,7 @@ local AIDE = S("/amebots status [bot] | invoquer <bot|tous> | renvoyer <bot|tous
 	.. "zone ouvrir <bot> <type> <x,y,z> <x,y,z> [invités] | zone liste [bot] | zone fermer <id> | "
 	.. "repere <nom> <x,y,z> | repere retirer <nom> | repere liste | annuler <bot> <minutes> | "
 	.. "annuler_chantier <bot> <zone> | journal <bot> [nombre] | ordre <bot|tous> <texte> | rappel <bot> | "
+	.. "suivre <bot|tous> | "
 	.. "consigne <bot|tous> <texte> | consigne retirer <id> | consignes [bot] | liens [bot] | oublie <bot> | "
 	.. "carnet <bot> [effacer <numéro>] | soir <bot|tous> | commandes [bot] | charte [effacer <numéro>] | "
 	.. "ville [voir|suspendre|reprendre|abandonner|rouvrir <parcelle>] | validations | valider <id> | "

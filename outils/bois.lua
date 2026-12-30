@@ -14,6 +14,12 @@ local M = {}
 local S = core.get_translator("amebots")
 
 local RAYON, FEUILLES_MAX = 20, 8
+local LOIN = 120        -- pas d'arbre à RAYON blocs : il en cherche jusque-là, puis il y va à pied
+local VIERGES_MAX = 8   -- carrés jamais vus, créés pour cette recherche (en tâche de fond)
+local CHEMINS_MAX = 4   -- arbres essayés, s'il n'y a pas de chemin
+local TIGES = {}
+for n in pairs(bois.TIGES) do TIGES[#TIGES + 1] = n end
+table.sort(TIGES)
 local PORTEE = 4.3 -- un peu sous les 4,5 des actions : il n'arrive pas toujours pile
 local GRIMPE = 24  -- plus haut, il ne monte pas
 
@@ -75,10 +81,10 @@ local function trancher(bot, t, pos)
 	return "suivante", nom
 end
 
-local function compter(t, nom)
-	if not groupe(nom, "tree") then return end
+local function compter(t, nom, n)
+	if not groupe(nom, "tree") and not bois.TIGES[nom] then return end
 	t.troncs = t.troncs or {}
-	t.troncs[nom] = (t.troncs[nom] or 0) + 1
+	t.troncs[nom] = (t.troncs[nom] or 0) + (n or 1)
 end
 
 local function vegetal(pos)
@@ -100,6 +106,23 @@ local function couper(bot, t, e)
 	local quoi, nom = trancher(bot, t, e.pos)
 	if quoi == "suivante" then compter(t, nom) end
 	return quoi, nom
+end
+
+-- Étape : couper une tige au pied ; ce qui est au-dessus vient avec (corps/actions.lua, colonne).
+local function faucher(bot, t, e)
+	if core.get_node(e.pos).name ~= e.tige then return "suivante" end
+	local o = amebots.presence.entite.objet(bot)
+	if not o then return "echec", S("tu n'es pas là") end
+	if not est_la(o:get_pos(), e.depuis) then return "approcher" end
+	core.load_area(e.pos, { x = e.pos.x, y = e.pos.y + e.haut + 1, z = e.pos.z })
+	local quoi, nom = trancher(bot, t, e.pos)
+	if quoi ~= "suivante" then return quoi, nom end
+	local debout = 0
+	for y = e.pos.y, e.pos.y + e.haut - 1 do
+		if core.get_node({ x = e.pos.x, y = y, z = e.pos.z }).name == e.tige then debout = debout + 1 end
+	end
+	compter(t, e.tige, e.haut - debout)
+	return "suivante"
 end
 
 -- Perche : les blocs posés sous lui, gardés en mémoire du mod. Une coupe interrompue en l'air (/stop, redémarrage)
@@ -271,24 +294,33 @@ local function chez_lui(bot, arbre)
 	return true
 end
 
--- Troncs autour de c, groupés, du plus proche au plus lointain ; et les blocs posés par un bot.
-local function autour(c)
-	local p1 = { x = c.x - RAYON, y = c.y - 10, z = c.z - RAYON }
-	local p2 = { x = c.x + RAYON, y = c.y + 16, z = c.z + RAYON }
-	core.load_area(p1, p2)
-	local groupes = bois.groupes(core.find_nodes_in_area(p1, p2, { "group:tree" }))
-	table.sort(groupes, function(a, b)
-		local pa, pb = bois.pied(a), bois.pied(b)
+local function plus_proche(c, pied)
+	return function(a, b)
+		local pa, pb = pied(a), pied(b)
 		local da, db = vector.distance(pa, c), vector.distance(pb, c)
 		if da ~= db then return da < db end
 		if pa.x ~= pb.x then return pa.x < pb.x end
 		return pa.z < pb.z
-	end)
-	return groupes, amebots.annulation.poses_dans({ x = p1.x - 28, y = p1.y, z = p1.z - 28 },
-		{ x = p2.x + 28, y = p2.y + 60, z = p2.z + 28 })
+	end
 end
 
-local function aucun() return S("pas d'arbre sauvage à @1 blocs de là", RAYON) end
+-- Troncs autour de c, groupés, du plus proche au plus lointain ; les tiges de bambou, de même ; et les blocs posés par
+-- un bot. haut (facultatif) : de c, combien de blocs regarder vers le bas et vers le haut (relief, au loin).
+local function autour(c, bas, haut)
+	local p1 = { x = c.x - RAYON, y = c.y - (bas or 10), z = c.z - RAYON }
+	local p2 = { x = c.x + RAYON, y = c.y + (haut or 16), z = c.z + RAYON }
+	core.load_area(p1, p2)
+	local groupes = bois.groupes(core.find_nodes_in_area(p1, p2, { "group:tree" }))
+	table.sort(groupes, plus_proche(c, bois.pied))
+	local poses = amebots.annulation.poses_dans({ x = p1.x - 28, y = p1.y, z = p1.z - 28 },
+		{ x = p2.x + 28, y = p2.y + 60, z = p2.z + 28 })
+	local tiges = core.registered_nodes[TIGES[1]]
+		and bois.tiges(core.find_nodes_in_area(p1, p2, TIGES), lire, EST, poses) or {}
+	table.sort(tiges, plus_proche(c, function(a) return a.base end))
+	return groupes, poses, tiges
+end
+
+local function aucun(rayon) return S("pas d'arbre sauvage à @1 blocs de là", rayon or RAYON) end
 
 -- Trop haut même en grimpant : ce qu'il peut faire dépend de lui (SPEC §7.9). Un débrouillard pense à l'outil qu'il
 -- porte ; un autre, à demander de l'aide.
@@ -301,15 +333,19 @@ local function conseil(bot)
 	return " ; un collègue pourrait t'aider (commander, type aide)"
 end
 
--- Arbres à abattre à la hache près de c. Renvoie la liste (n au plus), ou {}, raison, trop hauts (vrai : c'est cela).
-function M.choisir(bot, c, n)
-	local groupes, poses = autour(c)
+-- Arbres à abattre à la hache près de c, sinon des bambous. Renvoie la liste (n au plus), ou {}, raison, trop hauts
+-- (vrai : c'est cela). bas, haut (facultatifs) : comme autour().
+function M.choisir(bot, c, n, bas, haut)
+	local groupes, poses, tiges = autour(c, bas, haut)
 	local fiche = amebots.fiches.par_nom[bot]
 	local t, raison, hauts = {}, nil, 0
-	for _, g in ipairs(groupes) do
-		if #t >= n then break end
-		local a = bois.arbre(g, lire, EST, poses)
-		if a and a.haut > GRIMPE then
+	local candidats = {}
+	for i, g in ipairs(groupes) do candidats[i] = g end
+	for _, tige in ipairs(tiges) do candidats[#candidats + 1] = tige end
+	for _, g in ipairs(candidats) do
+		if #t >= n or g.tige and t[1] and not t[1].tige then break end -- du bambou, s'il n'y a pas mieux
+		local a = g.tige and g or bois.arbre(g, lire, EST, poses)
+		if a and not a.tige and a.haut > GRIMPE then
 			hauts = hauts + 1
 		elseif a then
 			a.place = place_au_pied(a, c)
@@ -330,6 +366,59 @@ function M.choisir(bot, c, n)
 		return t, S("@1 arbre(s) par ici, trop hauts pour toi", hauts), true
 	end
 	return t, #t == 0 and (raison or aucun()) or nil
+end
+
+-- Pas d'arbre ici : le plus proche où aller à pied, jusqu'à LOIN blocs (administratrice, 2026-12-30 : « il pouvait
+-- marcher et trouver une forêt »). Un carré de carte à la fois, du plus près au plus loin, pour ne pas figer le
+-- serveur ; puis, s'il n'y a rien, ceux que personne n'a encore vus. suite(arbres), ou suite(nil, raison).
+local BAS, HAUT = 24, 32
+function M.chercher(bot, c, n, suite)
+	local lance, cote = amebots.esprit.generation(bot), 2 * RAYON
+	local carres, vierges, essais = {}, {}, 0
+	for dx = -math.floor(LOIN / cote), math.floor(LOIN / cote) do
+		for dz = -math.floor(LOIN / cote), math.floor(LOIN / cote) do
+			local q = { x = c.x + dx * cote, y = c.y, z = c.z + dz * cote }
+			if (dx ~= 0 or dz ~= 0) and amebots.presence.dans_territoire(q) then carres[#carres + 1] = q end
+		end
+	end
+	table.sort(carres, plus_proche(c, function(q) return q end))
+	local suivant
+	local function regarder(q)
+		local arbres = M.choisir(bot, q, n, BAS, HAUT)
+		if #arbres == 0 then return suivant() end
+		essais = essais + 1
+		local ici = amebots.aides.pieds(bot)
+		if not ici then return suite(nil, S("tu n'es pas là")) end
+		amebots.deplacement.eveiller(ici, arbres[1].place, "marche", function()
+			if amebots.esprit.generation(bot) ~= lance then return suite(nil, S("interrompu")) end
+			-- et de quoi revenir : une descente de quatre blocs ne se remonte pas (essai dans le moteur)
+			local la, depl = arbres[1].place, amebots.deplacement
+			if depl.chemin(bot, ici, la, "marche") and depl.chemin(bot, la, ici, "marche") then return suite(arbres) end
+			if essais >= CHEMINS_MAX then
+				return suite(nil, S("il y a des arbres plus loin, mais pas de chemin à pied"))
+			end
+			suivant()
+		end)
+	end
+	local i, creer = 0, false
+	function suivant()
+		core.after(0.2, function()
+			if amebots.esprit.generation(bot) ~= lance then return suite(nil, S("interrompu")) end
+			if not amebots.charge.calme() then return suivant() end -- le serveur peine : on attend
+			i = i + 1
+			if not creer and i > #carres then i, creer = 1, true end
+			local q = creer and vierges[i] or carres[i]
+			if creer and (not vierges[i] or i > VIERGES_MAX) then return suite(nil, aucun(LOIN)) end
+			core.load_area(q)
+			if not creer and not core.get_node_or_nil(q) then vierges[#vierges + 1] = q; return suivant() end
+			local fait -- la carte se lit en tâche de fond
+			core.emerge_area({ x = q.x - RAYON, y = q.y - BAS, z = q.z - RAYON },
+				{ x = q.x + RAYON, y = q.y + HAUT, z = q.z + RAYON }, function(_, _, reste)
+					if reste == 0 and not fait then fait = true; regarder(q) end
+				end)
+		end)
+	end
+	suivant()
 end
 
 -- L'arbre à couper à la tronçonneuse près de c, et ce qu'elle prendra. reste : arbres permis aujourd'hui.
@@ -371,8 +460,10 @@ local function bilan(bot, fini)
 		cc.bots[bot] = (cc.bots[bot] or 0) + (t and t.abattus or 0)
 		amebots.aides.ecrire("arbres", cc)
 		if #l == 0 then return fini(false, texte(tostring(pourquoi or (t and t.derniere) or "rien n'a été coupé"))) end
-		fini(ok, ("%d arbre(s) abattu(s) : %s%s%s"):format(t.abattus or 0, table.concat(l, ", "), (t.plantes or 0) > 0
-			and (" ; %d pousse(s) replantée(s)"):format(t.plantes) or " ; pas de pousse à replanter",
+		fini(ok, ("%d %s : %s%s%s%s"):format(t.abattus or 0, t.bambou and "bambou(s) coupé(s)" or "arbre(s) abattu(s)",
+			table.concat(l, ", "), t.la_bas and (" ; c'était en %s"):format(core.pos_to_string(t.la_bas)) or "",
+			(t.plantes or 0) > 0 and (" ; %d pousse(s) replantée(s)"):format(t.plantes)
+				or t.bambou and " ; ça fait du bois : fabriquer s'en sert" or " ; pas de pousse à replanter",
 			ok and "" or (" ; arrêté : " .. texte(tostring(pourquoi)))))
 	end
 end
@@ -398,13 +489,51 @@ local function a_la_tronconneuse(bot, c, reste, fini)
 	return { ok = true, resume = ("à la tronçonneuse : %d arbre(s)"):format(#x.coupe.arbres), duree = "tache" }
 end
 
+-- La coupe elle-même, à la hache. la_bas : il a fallu aller loin, il retiendra où.
+local function a_la_hache(bot, arbres, fini, la_bas)
+	local dehors = {}
+	for _, a in ipairs(arbres) do if not chez_lui(bot, a) then dehors[#dehors + 1] = a end end
+	if #dehors > 0 then
+		local b1, b2 = boite(dehors)
+		amebots.zones.ouvrir_bois(amebots.fiches.par_nom[bot], b1, b2)
+	end
+	local etapes = {}
+	for _, a in ipairs(arbres) do
+		if a.tige then
+			etapes[#etapes + 1] = { op = "abattre", pos = a.base, depuis = a.place, tige = a.tige, haut = a.haut,
+				faire = faucher }
+		else
+			for _, p in ipairs(a.troncs) do -- le pied d'abord, d'à côté ; puis il prend sa place, et monte
+				if p.y <= a.base.y + 1 then
+					etapes[#etapes + 1] = { op = "abattre", pos = p, depuis = a.place, faire = couper }
+				end
+			end
+			etapes[#etapes + 1] = { op = "grimper", pos = a.base, depuis = a.base, troncs = a.troncs, laisses = {},
+				faire = grimper }
+			etapes[#etapes + 1] = { op = "descendre", pos = a.base, faire = descendre }
+			for i = 1, pousse(bot) and 0 or math.min(FEUILLES_MAX, #a.feuilles) do
+				etapes[#etapes + 1] = { op = "abattre", pos = a.feuilles[i], feuille = true, faire = couper }
+			end
+		end
+		etapes[#etapes + 1] = { op = "abattre", pos = a.base, depuis = a.place, faire = replanter }
+	end
+	-- pied et cime restent chargés : une cime dans un bloc de carte endormi se lisait comme du vide (constaté au J8)
+	local tenir = {}
+	for _, a in ipairs(arbres) do
+		tenir[#tenir + 1] = { x = a.base.x, y = a.base.y + a.haut + 2, z = a.base.z }
+		tenir[#tenir + 1] = a.base
+	end
+	local t = amebots.taches.lancer(bot, "abattre", etapes, bilan(bot, fini))
+	t.tenir, t.bambou, t.la_bas = tenir, arbres[1].tige ~= nil, la_bas
+end
+
 M.liste = { "abattre" }
 
 M.defs = {
 	abattre = {
 		args = { lieu = { type = "lieu" }, arbres = { type = "number", min = 1, max = 4 },
 			avec = { type = "string", max = 80 } },
-		ligne = "abattre(lieu, arbres 1–4, avec) — couper des arbres sauvages près d'un lieu, et replanter",
+		ligne = "abattre(lieu, arbres 1–4, avec) — couper arbres ou bambous, même loin",
 		executer = function(bot, args, fini)
 			local c, inconnu = communs.lieu(bot, args.lieu or "ici")
 			if not c then return refus(inconnu) end
@@ -422,37 +551,19 @@ M.defs = {
 			if avec == scie.ID or (not avec and amebots.carnet.sait(bot, scie.ID) and scie.charge(bot) > 0) then
 				return a_la_tronconneuse(bot, c, reste, fini)
 			end
-			local arbres, non, hauts = M.choisir(bot, c, math.min(reste, math.floor(args.arbres or 1)))
-			if #arbres == 0 then return refus(texte(non) .. (hauts and conseil(bot) or "")) end
-			local dehors = {}
-			for _, a in ipairs(arbres) do if not chez_lui(bot, a) then dehors[#dehors + 1] = a end end
-			if #dehors > 0 then
-				local b1, b2 = boite(dehors)
-				amebots.zones.ouvrir_bois(amebots.fiches.par_nom[bot], b1, b2)
+			local n = math.min(reste, math.floor(args.arbres or 1))
+			local arbres, non, hauts = M.choisir(bot, c, n)
+			if #arbres > 0 then
+				a_la_hache(bot, arbres, fini)
+				return { ok = true, resume = ("%d %s à couper"):format(#arbres, arbres[1].tige and "bambou(s)" or "arbre(s)"),
+					duree = "tache" }
 			end
-			local etapes = {}
-			for _, a in ipairs(arbres) do
-				for _, p in ipairs(a.troncs) do -- le pied d'abord, d'à côté ; puis il prend sa place, et monte
-					if p.y <= a.base.y + 1 then
-						etapes[#etapes + 1] = { op = "abattre", pos = p, depuis = a.place, faire = couper }
-					end
-				end
-				etapes[#etapes + 1] = { op = "grimper", pos = a.base, depuis = a.base, troncs = a.troncs, laisses = {},
-					faire = grimper }
-				etapes[#etapes + 1] = { op = "descendre", pos = a.base, faire = descendre }
-				for i = 1, pousse(bot) and 0 or math.min(FEUILLES_MAX, #a.feuilles) do
-					etapes[#etapes + 1] = { op = "abattre", pos = a.feuilles[i], feuille = true, faire = couper }
-				end
-				etapes[#etapes + 1] = { op = "abattre", pos = a.base, depuis = a.place, faire = replanter }
-			end
-			-- pied et cime restent chargés : une cime dans un bloc de carte endormi se lisait comme du vide (constaté au J8)
-			local tenir = {}
-			for _, a in ipairs(arbres) do
-				tenir[#tenir + 1] = { x = a.base.x, y = a.base.y + a.haut + 2, z = a.base.z }
-				tenir[#tenir + 1] = a.base
-			end
-			amebots.taches.lancer(bot, "abattre", etapes, bilan(bot, fini)).tenir = tenir
-			return { ok = true, resume = ("%d arbre(s) à abattre"):format(#arbres), duree = "tache" }
+			if hauts then return refus(texte(non) .. conseil(bot)) end
+			M.chercher(bot, c, n, function(trouves, raison)
+				if not trouves then return fini(false, texte(raison)) end
+				a_la_hache(bot, trouves, fini, trouves[1].base)
+			end)
+			return { ok = true, resume = texte(non) .. " : tu en cherches plus loin, à pied", duree = "tache" }
 		end,
 	},
 }

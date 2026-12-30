@@ -18,5 +18,5 @@ Tes bêtes, tu les apprivoises : tu n'en achètes jamais.
 - Lait : un seau vide sur une vache. Laine : des ciseaux (deux lingots d'acier et un bâton) sur un mouton à toi.
   Œufs : les poules pondent, ramasse-les.
 - Tu ne frappes ni ne tues jamais une bête : lait, laine, œufs, c'est tout.
-- L'acier des seaux, des ciseaux et des binettes, commande-le aux mineurs.
+- L'acier des seaux et des ciseaux, commande-le aux mineurs ; en attendant, fais autre chose.
 - Archi veut une autre clôture : fabrique-la, puis construire_enclos au même endroit ; elle se refait poteau par poteau.

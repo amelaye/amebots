@@ -13,6 +13,7 @@ local S = core.get_translator("amebots")
 
 local LIMITE_MONDE = 30927
 local terrain = dofile(amebots.modpath .. "/plans/terrain.lua")
+local TIGES = dofile(amebots.modpath .. "/plans/bois.lua").TIGES -- le bambou se coupe comme un arbre
 
 -- Jamais creuser (sauf un bloc que le bot a lui-même posé et qui n'a pas changé depuis) : biens et repères d'autrui.
 local JAMAIS_CREUSER = { "^protector:", "_locked", "chest", "door", "sign", "^advtrains", "travelnet", "bedrock",
@@ -171,7 +172,8 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 	-- troncs et feuilles à prendre, pousses à planter ; et de quoi grimper : terre, pierre ou tronc, qu'il reprend
 	if zone.type == "bois" and not (op == "creuser" and a_lui) then
 		local g, pose = def.groups or {}, (core.registered_items[objet or ""] or {}).groups or {}
-		if not (op == "creuser" and ((g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.leafdecay_drop or 0) > 0))
+		if not (op == "creuser" and ((g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.leafdecay_drop or 0) > 0
+				or TIGES[node.name]))
 				and not (op == "placer" and ((pose.sapling or 0) > 0 or (pose.soil or 0) > 0 or (pose.stone or 0) > 0
 					or (pose.tree or 0) > 0)) then
 			return S("zone de coupe : des arbres seulement"), "leger"

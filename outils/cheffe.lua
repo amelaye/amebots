@@ -22,7 +22,9 @@ local function donner_le_ton(bot, args)
 	if not amebots.presence.dans_territoire(lieu) then return refus("hors du territoire des AmeBots") end
 	local ambiance = conception.ambiance(bot, args.ambiance)
 	if not ambiance then
-		return refus("tu ne connais pas cette ambiance : creer_style d'abord, ou une de ton carnet")
+		local connues = conception.ambiances(bot)
+		return refus("tu ne connais pas cette ambiance ; tu connais : " .. table.concat(connues, ", ", 1,
+			math.min(12, #connues)) .. " ; ou crée la tienne (creer_style)")
 	end
 	local nom = amebots.carnet.propre(args.nom, 24)
 	if nom == "" then return refus("il faut un nom au quartier") end

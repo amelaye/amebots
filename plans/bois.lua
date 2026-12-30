@@ -79,6 +79,33 @@ function M.arbre(g, lire, est, poses)
 	return { base = base, troncs = troncs, feuilles = feuilles, haut = y1 - base.y + 1 }
 end
 
+-- Le bambou (ethereal) : pas un tronc, mais du bois quand même (ses planchers font des blocs, du groupe wood). Coupé au
+-- pied, il tombe tout entier (default.dig_up ; garde.verifier_colonne). Son serveur, 2026-12-30 : leur base est dans
+-- une bambouseraie, et Sillon attendait qu'on lui apporte du bois.
+M.TIGES = { ["ethereal:bamboo"] = true }
+local TIGE_MIN = 3
+
+-- Tiges sauvages parmi ces positions : d'un seul tenant, sur de la terre, aucune posée par un bot. Même forme qu'un
+-- arbre (M.arbre), sans feuillage ; ordre stable.
+function M.tiges(positions, lire, est, poses)
+	local t = {}
+	for _, p in ipairs(positions) do
+		local nom = lire(p.x, p.y, p.z)
+		if nom ~= lire(p.x, p.y - 1, p.z) and est.terre(lire(p.x, p.y - 1, p.z) or "") then
+			local troncs, sauvage, y = {}, true, p.y
+			while lire(p.x, y, p.z) == nom do
+				table.insert(troncs, 1, { x = p.x, y = y, z = p.z })
+				sauvage = sauvage and not poses[cle(p.x, y, p.z)]
+				y = y + 1
+			end
+			if sauvage and #troncs >= TIGE_MIN and #troncs <= M.TRONC_MAX then
+				t[#t + 1] = { base = { x = p.x, y = p.y, z = p.z }, troncs = troncs, feuilles = {}, haut = #troncs, tige = nom }
+			end
+		end
+	end
+	return t
+end
+
 -- La tronçonneuse de technic (technic/tools/chainsaw.lua) : à partir d'un tronc, elle prend de proche en proche, à
 -- l'horizontale (8 voisins) et vers le haut, tout ce qui est tronc, feuille ou fruit, sans prévenir personne. Les mêmes
 -- règles ici, pour savoir AVANT ce qu'elle prendra. cout(nom) -> charge dépensée, ou nil (elle s'arrête là) ;

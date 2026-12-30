@@ -4,6 +4,9 @@ Dis son nom dans le chat, puis ce que tu veux : « Archi, bâtis-moi une petite 
 
 Les joueurs de confiance le sont aussi, après toi. Les autres reçoivent une phrase polie : « je suis occupé ».
 
+Tu veux l'emmener quelque part ? Dis-lui « suis-moi », ou tape **/amebots suivre** Sillon : il te suit à pied. Tous ensemble :
+**/amebots suivre tous**.
+
 ## Le bouton rouge
 À tout moment, pour un seul ou pour tous :
 

@@ -383,6 +383,27 @@ M.liste = { "concevoir_batiment", "construire_conception", "creer_style", "reten
 local CHAMPS_STYLE = {}
 for role in pairs(catalogue.ROLE_DE) do CHAMPS_STYLE[role] = { type = "string", max = 80 } end
 
+local function classes(role) return role == "accent" and { "blocs", "bois" } or { catalogue.ROLE_DE[role] } end
+
+-- Quelques matériaux qui conviennent à ce rôle, pris de loin en loin dans la liste, les plus proches de l'idée d'abord
+-- (son serveur, 2026-12-30 : « Lanterne ne convient pas », sans dire quoi, et Archi essayait au hasard).
+local CONSEILS = 6
+local function conseils(par, role, idee)
+	local tous, t, vus = {}, {}, {}
+	for _, classe in ipairs(classes(role)) do for _, x in ipairs(par[classe] or {}) do tous[#tous + 1] = x end end
+	local function ajouter(x)
+		local nom = amebots.savoir().nom(x)
+		if #t < CONSEILS and not vus[nom] then vus[nom], t[#t + 1] = true, nom end
+	end
+	for mot in amebots.normaliser(idee):gmatch("%a%a%a%a+") do
+		for _, x in ipairs(tous) do
+			if #t < CONSEILS / 2 and amebots.normaliser(amebots.savoir().nom(x)):find(mot, 1, true) then ajouter(x) end
+		end
+	end
+	for i = 0, CONSEILS - 1 do if tous[1] then ajouter(tous[1 + math.floor(i * #tous / CONSEILS)]) end end
+	return table.concat(t, ", ")
+end
+
 M.defs = {
 	concevoir_batiment = {
 		args = { brief = { type = "string", max = 300, requis = true }, lieu = { type = "lieu", requis = true },
@@ -474,19 +495,22 @@ M.defs = {
 			local cn = M.carnet(bot)
 			local nom = decision.nettoyer(args.nom, 24)
 			if nom == "" then return { ok = false, resume = "il faut un nom", duree = "instant" } end
-			local par, propres = tout(), {}
-			for role, n in pairs(args.materiaux) do
+			local par, propres, non, roles = tout(), {}, {}, {}
+			for role in pairs(args.materiaux) do roles[#roles + 1] = role end
+			table.sort(roles)
+			for _, role in ipairs(roles) do -- tout ce qui ne va pas, en une fois
+				local n = args.materiaux[role]
 				local id = construction.reel(n) or (amebots.savoir and amebots.savoir().resoudre(n))
 				local bon = false
-				for _, classe in ipairs(role == "accent" and { "blocs", "bois" } or { catalogue.ROLE_DE[role] }) do
+				for _, classe in ipairs(classes(role)) do
 					for _, x in ipairs(par[classe] or {}) do bon = bon or x == id end
 				end
-				if not bon then
-					return { ok = false, resume = ("« %s » ne convient pas pour %s"):format(decision.nettoyer(n, 60), role),
-						duree = "instant" }
+				if bon then propres[role] = id else
+					non[#non + 1] = ("« %s » ne convient pas pour %s, prends par exemple : %s"):format(decision.nettoyer(n, 60),
+						role, conseils(par, role, n))
 				end
-				propres[role] = id
 			end
+			if #non > 0 then return { ok = false, resume = table.concat(non, " ; "), duree = "instant" } end
 			if not next(propres) then return { ok = false, resume = "il faut des matériaux", duree = "instant" } end
 			if not cn.styles[nom] and compter(cn.styles) >= STYLES_MAX then retirer_la_moindre(cn.styles) end
 			cn.styles[nom] = { base = palettes.STYLES[args.inspiration or ""] and args.inspiration or nil,

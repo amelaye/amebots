@@ -80,6 +80,8 @@ une cible de déplacement (pas de filature).
 | `attendre` | `secondes` 5–600, `raison` | ne rien faire (aussi : « pas d'action ») | tâche |
 | `aller` | `cible` (lieu) | se déplacer selon ses moyens (marche, vol, noclip) ; à plus de 96 blocs, la carte du trajet est lue d'abord (256 au plus) ; « ville » : au bord de sa place ; une parcelle finie : devant sa façade ; refus si la cible est dans la zone d'un humain | tâche |
 | `rentrer` | — | retourner à sa base | tâche |
+| `suivre` | — | rejoindre et suivre à pied la Reine ou le joueur de confiance qui vient de le demander (SPEC §6.8) ; refus sinon | tâche |
+| `explorer` | `direction` nord\|est\|sud\|ouest, `distance` 20–160 (défaut 60) | vadrouiller à pied, même hors de ses zones, et dire ce qu'il a vu et où (SPEC §7.9) ; rien n'est touché | tâche |
 | `faire_lit` | — | fabrique son lit (vraie recette ; ce qui manque lui est donné ; Inge le reçoit tout fait) et le pose près de sa place, à la base (SPEC §4.7) | proposé seulement à qui n'a pas de lit ; zone `base` ouverte ; garde-fous sur les deux cases | tâche |
 | `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette : l'outil ne montre à chacun que les siens), `lieu`, `largeur`, `profondeur` 4–48 | ouvre une zone de travail centrée sur le lieu, protégée à son nom ; en hauteur, de 4 sous le lieu au plafond du type (une **mine** : du fond du monde à 8 au-dessus du lieu, l'entrée) ; repère « type:numéro » | tous les contrôles de `zones.refus_ouverture` : taille du type (SPEC §12.2), territoire, marge des humains, spawn, chevauchement, plafond de zones | instant |
 | `fermer_zone` | `zone` (numéro) | ferme une de **ses** zones (jamais la base, jamais celle d'un autre), et son repère | refus pendant une tâche en cours | instant |
@@ -100,7 +102,7 @@ une cible de déplacement (pas de filature).
 | `voir_commandes` | — | commandes reçues et passées, 5 au plus (à livrer, puis à accepter, puis les siennes) ; elles sont aussi dans le prompt | instant |
 | `partager` | `a` (bot), `objet`, `quantite` 1–99, `raison` ≤ 120 car. | donner à un collègue, sans commande (SPEC §7.9) : en main propre, sinon à l'entrepôt, réservé ; six par heure, pas de renvoi le jour même ; jamais ce qui est promis ni les fournitures d'Archi | tâche |
 | `envie` | `objet`, `quantite` 1–99 (défaut 1), `raison` ≤ 100 car. | dire ce qu'il aimerait avoir (trois au plus) : ceux qui en ont le voient | instant |
-| `abattre` | `lieu` (défaut : ici), `arbres` 1–4, `avec` (objet du sac, facultatif) | abattre des arbres sauvages à 20 blocs du lieu au plus, à la hache en grimpant, ou à la tronçonneuse de technic s'il sait s'en servir ; replanter (SPEC §7.9) | tâche |
+| `abattre` | `lieu` (défaut : ici), `arbres` 1–4, `avec` (objet du sac, facultatif) | abattre des arbres sauvages, sinon des bambous, à 20 blocs du lieu ; s'il n'y en a pas, les plus proches jusqu'à 120 blocs, à pied ; à la hache en grimpant, ou à la tronçonneuse de technic s'il sait s'en servir ; replanter (SPEC §7.9) | tâche |
 | `demander_validation` | `sujet` ≤ 80 car., `details` ≤ 300 car., `lieu` (facultatif) | demande à l'administratrice (SPEC §9.6) | instant |
 | `noter_consigne` | `texte` ≤ 200 car. | **seulement** quand le déclencheur est un message `[ADMIN]` ; sinon refus | instant |
 | `equiper` | `objet`, `retirer` (oui/non) | porte un objet de son inventaire (ou l'enlève) ; un seul par place (tête, doigt…), l'ancien revient au sac | seulement ce qui se porte (armures, bijoux) ; effets limités à ceux que le Corps sait reproduire sans risque (SPEC §3.8) | instant |

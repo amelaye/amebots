@@ -106,6 +106,29 @@ function M.manque(bot, objet)
 	return mieux
 end
 
+-- Du bois manque : où il s'en trouve, un fait (son serveur, 2026-12-30 : Sillon attendait qu'on lui en apporte).
+local BOIS = { ["group:wood"] = true, ["group:stick"] = true, ["group:tree"] = true, ["default:stick"] = true,
+	["default:wood"] = true, ["default:tree"] = true }
+local function du_bois(manque)
+	for _, e in ipairs(manque) do
+		if BOIS[e[1]] then return " ; le bois se coupe : abattre, puis fabriquer" end
+	end
+	return ""
+end
+
+-- Qui en a : l'entrepôt (ce qui n'attend personne), sinon le collègue qui en porte le plus.
+local function qui_en_a(bot, objet)
+	local libre = (amebots.coffre.contenu()[objet] or 0) - amebots.collab.reserve_pour_autrui(objet, bot)
+	if libre > 0 then return (" (l'entrepôt en a %d : coffre prendre)"):format(libre) end
+	local mieux, n = nil, 0
+	for _, f in ipairs(amebots.fiches.liste) do
+		local k = f.nom ~= bot and amebots.presence.entite.objet(f.nom) and amebots.actions.inventaire.porte(f.nom, objet)
+			or 0
+		if k > n then mieux, n = f, k end
+	end
+	return mieux and (" (%s en porte %d)"):format(mieux.surnom, n) or ""
+end
+
 M.liste = { "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire" }
 
 M.defs = {
@@ -163,7 +186,7 @@ M.defs = {
 			local s = M.savoir()
 			local id, err = s.resoudre(args.objet)
 			if not id then return { ok = false, resume = err, duree = "instant" } end
-			local voulu, fait, manque, autre = args.quantite or 1, 0, nil, nil
+			local voulu, fait, manque, autre, etapes = args.quantite or 1, 0, nil, nil, {}
 			for _ = 1, FABRIQUER_MAX do
 				if fait >= voulu then break end
 				local recette, plan
@@ -176,29 +199,42 @@ M.defs = {
 						autre = autre or s.type_lisible(r.type)
 					end
 				end
-				if not recette then break end
-				local nom, n = fabriquer_une(bot, recette, plan, id)
-				if not nom then
-					if fait == 0 then return { ok = false, resume = n, duree = "instant" } end
-					break
+				-- il porte de quoi en faire les ingrédients : il les fait d'abord
+				local suite = recette and { { recette = recette, plan = plan, nom = id } } or manque and s.enchainer(id, porte(bot))
+				if not suite then break end
+				local n, raison = 0, nil
+				for _, x in ipairs(suite) do
+					local nom, k = fabriquer_une(bot, x.recette, x.plan, x.nom)
+					if not nom then raison = k; break end
+					if x.nom == id then n = n + k elseif not etapes[x.nom] then
+						etapes[x.nom], etapes[#etapes + 1] = true, s.nom(x.nom)
+					end
 				end
 				fait = fait + n
+				if raison then
+					if fait == 0 then return { ok = false, resume = raison, duree = "instant" } end
+					break
+				end
 			end
 			if fait > 0 then
 				local phrase = ("tu as fabriqué %d × %s"):format(fait, s.nom(id))
+					.. (#etapes > 0 and (" (en passant par : %s)"):format(table.concat(etapes, ", ")) or "")
 				amebots.esprit.memoire.ajouter(bot, ("J'ai fabriqué %s (%s)."):format(s.nom(id), id))
 				return { ok = true, resume = phrase .. (fait < voulu and " (plus assez d'ingrédients)" or ""),
 					duree = "instant" }
 			end
 			if manque then
 				local l = {}
-				for _, e in ipairs(manque) do l[#l + 1] = ("%d × %s"):format(e[2], s.ingredient(e[1])) end
+				for _, e in ipairs(manque) do
+					l[#l + 1] = ("%d × %s"):format(e[2], s.ingredient(e[1]))
+						.. (core.registered_items[e[1]] and qui_en_a(bot, e[1]) or "")
+				end
 				-- ce qui lui manque lui fait envie : un collègue qui en a le verra (SPEC §7.9) ; pas Archi, qui se fournit
 				local spec = core.registered_items[manque[1][1]] and manque[1][1]
 				if spec and not core.check_player_privs(bot, { give = true }) then
 					amebots.carnet.envier(bot, spec, math.min(99, manque[1][2]), "pour fabriquer " .. s.nom(id))
 				end
-				return { ok = false, resume = "il te manque " .. table.concat(l, ", "), duree = "instant" }
+				return { ok = false, resume = "il te manque " .. table.concat(l, ", ") .. du_bois(manque), duree = "instant" }
 			end
 			return { ok = false, duree = "instant", resume = autre and
 				("%s ne se fabrique pas à l'établi (%s)"):format(s.nom(id), autre) or
