@@ -196,8 +196,11 @@ local function dehors(nom, priorite, meta)
 end
 -- Hors du serveur, il laisse du temps entre deux décisions (amebots_<service>_intervalle), sauf si un humain lui
 -- parle ou attend la suite de son ordre : ce qui arrive entre-temps attend dans la file, et compte dans la suivante.
+-- Une causerie a sa propre horloge : elle retardait d'autant la prochaine action, et des bots qui se parlaient
+-- restaient plantés là (son serveur, 2026-12-30).
+local function horloge(meta) return meta and (meta.causerie or meta.parole_seule) and "bavarde" or "decide" end
 local function souffle(nom, priorite, meta)
-	local d = b(nom).decide
+	local d = b(nom)[horloge(meta)]
 	return d ~= nil and rang(priorite, meta) > 1 and not (meta and meta.aparte)
 		and maintenant() - d < services.intervalle(nom)
 end
@@ -816,7 +819,7 @@ local function envoyer(a)
 	local seul = meta.parole_seule or meta.causerie -- il parle, sans agir : à côté de ses décisions
 	if not seul then b(nom).reflechit, b(nom).tour = a.distant or "ollama", (b(nom).tour or 0) + 1 end
 	local tour = b(nom).tour
-	b(nom).decide = maintenant()
+	b(nom)[horloge(meta)] = maintenant()
 
 	local function appeler(s, u, sc, rappel)
 		if service then return service.appeler(nom, s, u, sc, rappel) end
@@ -839,7 +842,7 @@ local function envoyer(a)
 		end
 		if not ok and a.distant then -- la même demande repart, pour un autre service, pour Ollama ou pour plus tard
 			entree.erreur, entree.resultat = contenu, "la demande repart"
-			b(nom).decide = nil -- rien n'est décidé : elle n'attend pas dix minutes de plus
+			b(nom)[horloge(meta)] = nil -- rien n'est décidé : elle n'attend pas dix minutes de plus
 			local suite = table.copy(meta)
 			if not service.bientot(nom, rang(a.priorite, meta)) then suite.essais = (meta.essais or 0) + 1 end
 			for i = #a.evenements, 1, -1 do
@@ -922,7 +925,7 @@ function M.causer(seuil, o) -- o (facultatif) : une pause (causerie.lua, M.lance
 		local nom = fi.nom
 		if pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
 				and not f.attente[nom] and not f.paroles[nom] and not amebots.sommeil.dort(nom)
-				and not souffle(nom, 4) then
+				and not souffle(nom, 4, { causerie = true }) then
 			local souvenirs, etrange = memoire.liste(nom), b(nom).etrange
 			if etrange and maintenant() - etrange.t > ETRANGE_OUBLI then etrange, b(nom).etrange = nil, nil end
 			if etrange and maintenant() - (etrange.parti or -math.huge) < DEBAT_REESSAI then etrange = nil end
@@ -975,7 +978,7 @@ function M.pas()
 			local la = pense(nom) and amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom)
 			if not la then
 				-- absent, en pause, en quarantaine : il reprendra son poste en revenant, sans attendre
-				e.en_poste, e.pause, e.decide = nil, nil, nil
+				e.en_poste, e.pause, e.decide, e.bavarde = nil, nil, nil, nil
 			elseif amebots.sommeil.dort(nom) then
 				e.prochaine = t + 60 -- levé, il aura une minute pour se réveiller
 			elseif not e.en_poste and amebots.installation.attend(nom) then -- luacheck: ignore

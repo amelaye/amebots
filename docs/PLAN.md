@@ -869,6 +869,9 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Un à-coup n'est plus du lag** (administratrice : « ok ») : sur son serveur, la sauvegarde d'advtrains arrête tout 2 s ; le lag
   maximal du moteur (2,6 s, moitié oubliée en une minute) dépassait 0,5 s pendant 2 min 30 à chaque fois : plus aucune décision
   d'eux-mêmes. L'Esprit suit maintenant la même moyenne que le Corps (`charge.frein`) : un vrai lag les arrête toujours.
+- 2026-12-30 — **Parler ne retarde plus d'agir** (« ils ne bougent pas pendant quelques minutes mais discutent », « ils étaient actifs avant
+  le patch ») : une causerie remettait à zéro le délai entre deux décisions ; le lag, qui les retenait aussi, le cachait. Deux horloges
+  dans `esprit.lua` (`horloge`). Le plafond d'appels par jour ne change pas.
 - 2026-12-29 — **Plantage au redémarrage** (administratrice : « répare ») : sans aucun repère, `core.write_json` écrivait la table vide « null »,
   et le serveur plantait à chaque démarrage. `zones.init` complète ce qui manque.
 - 2026-12-29 — **À faire après les essais de Sillon, du Chef et d'Inge : des meubles mesurés dans le registre** (accord de

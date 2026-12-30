@@ -419,7 +419,7 @@ Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du s
   toujours ; un collègue en laisse 15 %, le reste 30 %. `/amebots status` dit ce qui reste.
 - **Deux limites à elle** (2026-12-28, « ça fait beaucoup de requêtes »), dans `settingtypes.txt`. `amebots_groq_intervalle` (10 min) :
   temps entre deux décisions quand personne ne parle au bot ; ce qui arrive attend dans la file et compte dans la suivante, il
-  peut rêver entre-temps, il n'engage pas de causerie. Un humain et la suite de son ordre passent tout de suite.
+  peut rêver entre-temps. Les causeries ont le même délai, compté à part : parler ne retarde pas la prochaine action. Un humain et la suite de son ordre passent tout de suite.
   `amebots_groq_appels_bot` (40) : appels par bot de minuit à minuit, tout compris, avec les mêmes parts (28 seul, 34 avec un
   collègue, 40 avec un humain) ; atteint, le bot décide avec Ollama, au même rythme. 0 éteint l'une ou l'autre.
 - **Secrets** : la clé (`amebots_groq_cle`, dans `minetest.conf`) ne sort jamais du module : ni journal, ni statut, ni
