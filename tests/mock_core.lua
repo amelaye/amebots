@@ -354,7 +354,7 @@ function Mock.new(opts)
 		function obj.set_attach(o, parent, bone, position, rotation)
 			o._attach = { parent = parent, bone = bone, position = position, rotation = rotation }
 			parent._enfants = parent._enfants or {}
-			table.insert(parent._enfants, o)
+			if table.indexof(parent._enfants, o) < 1 then table.insert(parent._enfants, o) end -- raccroché : un seul
 		end
 		function obj.get_attach(o)
 			local a = o._attach

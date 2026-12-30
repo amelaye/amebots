@@ -136,6 +136,7 @@ amebots/                   -- le dépôt EST le mod
   corps/                   -- le « Corps » (déterministe)
     presence.lua           --   invocation, renvoi, base, entretien des corps (un par bot présent)
     entite.lua             --   entité amebots:corps : modèle, peau, nametag, animations, points de vie (jamais blessé par un joueur)
+    en_main.lua            --   ce qu'on lui voit en main : l'objet dont il se sert, puis l'outil de son métier ; son bras (SPEC §3.3)
     deplacement.lua        --   marche (find_path), vol, noclip, repères
     approche.lua           --   s'approcher de celui, ou du groupe, à qui l'on parle (SPEC §6.8)
     inventaire.lua         --   inventaire persistant, provenance des objets (fournitures, biens communs) ; faux joueur

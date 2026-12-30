@@ -201,7 +201,7 @@ local function cycle(bot, t, e)
 	local photo = amebots.sentinelle.avant_cycle(bot, c)
 	if not photo then return "arret", S("cycle refusé par la sentinelle") end
 	en_marche = bot
-	local faux = amebots.actions.inventaire.faux_joueur(bot, amebots.presence.entite.objet(bot):get_pos(), m.dir, 1)
+	local faux = amebots.actions.inventaire.faux_joueur(bot, amebots.presence.entite.objet(bot):get_pos(), m.dir)
 	local ok, erreur, _, code = pcall(moteur().execute_dig_cycle, m.controle, faux) -- (erreur : nouvelle position si ok)
 	local avance = ok and code == 0
 	if avance then

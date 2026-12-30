@@ -89,6 +89,7 @@ amebots.etabli = dofile(mp .. "/corps/etabli.lua") -- les objets de base d'un jo
 amebots.installation = dofile(mp .. "/corps/installation.lua") -- la base s'ouvre, chacun s'équipe
 amebots.lit = dofile(mp .. "/corps/lit.lua") -- chacun fabrique et pose le sien
 amebots.sommeil = dofile(mp .. "/corps/sommeil.lua") -- la nuit : son lit, sa page, puis au lit
+amebots.en_main = dofile(mp .. "/corps/en_main.lua") -- l'outil qu'on lui voit en main, et son bras qui travaille
 amebots.betes = dofile(mp .. "/corps/betes.lua")
 amebots.sante = dofile(mp .. "/sante.lua")
 amebots.humeur = dofile(mp .. "/humeur.lua")

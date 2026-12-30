@@ -40,6 +40,7 @@ core.register_globalstep(function(dtime)
 	if acc_sante >= 0.5 then
 		sante(acc_sante)
 		amebots.objets.pas()
+		amebots.en_main.pas()
 		amebots.telesiege.veiller()
 		amebots.voie.veiller()
 		acc_sante = 0

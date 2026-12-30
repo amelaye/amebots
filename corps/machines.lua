@@ -269,7 +269,7 @@ end
 
 M.autorise = autorise
 
-local function joueur(bot, pos) return amebots.actions.inventaire.faux_joueur(bot, pos, nil, 1) end
+local function joueur(bot, pos) return amebots.actions.inventaire.faux_joueur(bot, pos) end
 M.joueur = joueur
 
 -- Le menu d'une machine, comme si le bot l'avait rempli ; les champs viennent d'ici, jamais du modèle.

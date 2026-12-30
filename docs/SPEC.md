@@ -79,7 +79,9 @@ phase 1).
 ### 3.3 Corps
 - Entité `amebots:corps` : modèle `character.b3d` de `player_api`, peau propre à chaque bot (`amebots_<role>.png`,
   silhouette humaine, tenue de métier, **visage entièrement blanc** : `docs/PEAUX.md`),
-  nametag coloré au prénom du bot, comme dans le chat (son compte `AmeBot-…` se lit en le visant), animations de `player_api` (repos, marche, creuser, marche+creuser).
+  nametag coloré au prénom du bot, comme dans le chat (son compte `AmeBot-…` se lit en le visant), animations de `player_api` (repos, marche, creuser). **En main** (administratrice, 2026-12-30 ;
+  `corps/en_main.lua`) : l'objet dont il se sert, son bras qui travaille ; au repos, l'outil de son métier s'il l'a (pioche, binette,
+  hache, pelle, clé) ; rien au lit. Même prise que les joueurs quand `visible_wielditem` est là.
 - `static_save = false` : le mod recrée les corps au démarrage à partir de l'état sauvegardé (pas de doublon après un
   redémarrage ou un déchargement de bloc).
 - Points de vie (§7.6) : blessé par les chutes, la lave, le feu, la noyade et les bêtes, **jamais par un joueur**
@@ -337,7 +339,8 @@ serveur, ne recouche personne. Pages et images effacées après `amebots_soir_jo
 - **Au plus une demande en attente par bot** : un nouvel événement remplace l'ancien (fusion des événements) ; plus une causerie, à part.
   Les réflexions d'inactivité trop vieilles (> 2 min dans la file) sont abandonnées.
 - Plafond global `amebots_max_appels_minute` (défaut 3) ; au-delà, seules les priorités 0 et 1 passent.
-- **Soupape de charge** : si `core.get_server_max_lag()` dépasse `amebots_lag_max` (0,5 s), aucun nouvel appel (sauf
+- **Soupape de charge** : si la moyenne des derniers pas du serveur (`charge.lua`, §10.8) atteint `amebots_lag_max` (0,5 s ;
+  pas `core.get_server_max_lag()`, qui n'oublie un à-coup qu'en plusieurs minutes), aucun nouvel appel (sauf
   priorité 0) et budgets de blocs divisés par deux, jusqu'au retour sous le seuil.
 
 ### 5.3 Erreurs et mode dégradé

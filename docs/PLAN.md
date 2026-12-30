@@ -863,6 +863,12 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   remplacée par un livre qui s'ouvre : couverture, sommaire, signets, portraits écrits. Français seulement (« c'est pour moi »).
 - 2026-12-29 — **Prénoms** (administratrice) : au-dessus de leur tête et dans le chat, le prénom, dans leur couleur. Réserver ces prénoms aux bots,
   proposé, n'est pas retenu : un joueur qui en porte un les fait **réagir**, lui puis ses collègues (`homonymes.lua`, SPEC §6.9).
+- 2026-12-30 — **Premier lancement sur son serveur de test**, avec Mammouth. « Dommage, on ne voit pas les outils qu'ils ont en mains » : ils
+  se voient (`corps/en_main.lua`), avec la prise de `visible_wielditem`, vérifié dans le moteur. Constaté aussi : elle a cherché les bots
+  longtemps ; si le milieu du territoire est sous l'eau ou très haut, ils n'apparaissent pas et rien ne le dit. Pas réparé.
+- 2026-12-30 — **Un à-coup n'est plus du lag** (administratrice : « ok ») : sur son serveur, la sauvegarde d'advtrains arrête tout 2 s ; le lag
+  maximal du moteur (2,6 s, moitié oubliée en une minute) dépassait 0,5 s pendant 2 min 30 à chaque fois : plus aucune décision
+  d'eux-mêmes. L'Esprit suit maintenant la même moyenne que le Corps (`charge.frein`) : un vrai lag les arrête toujours.
 - 2026-12-29 — **Plantage au redémarrage** (administratrice : « répare ») : sans aucun repère, `core.write_json` écrivait la table vide « null »,
   et le serveur plantait à chaque démarrage. `zones.init` complète ce qui manque.
 - 2026-12-29 — **À faire après les essais de Sillon, du Chef et d'Inge : des meubles mesurés dans le registre** (accord de

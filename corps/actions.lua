@@ -281,7 +281,7 @@ function M.creuser(bot, pos, index)
 	if not ok then return false, entree_ou_raison end
 	local entree = entree_ou_raison
 	local def = core.registered_nodes[node.name] or {}
-	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), index or 1)
+	local faux = inventaire.faux_joueur(bot, position_du_bot(bot), direction(bot, pos), index)
 	local creuser, avant = def.on_dig or core.node_dig, inventaire.photo(bot)
 	entree.machine = amebots.machines.fiche(pos) ~= nil or nil -- remise par une annulation, elle est de nouveau à lui
 	creuser(pos, node, faux)

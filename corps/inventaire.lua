@@ -41,7 +41,11 @@ function M.sauver_tout()
 end
 
 -- Faux joueur du bot, tenant en main la case `index` de son inventaire principal (recréé avant chaque action).
+-- index absent : il n'a rien de particulier en main (un menu, une machine), et rien ne se voit (corps/en_main.lua).
 function M.faux_joueur(bot, pos, direction, index)
+	if index and amebots.en_main then
+		amebots.en_main.servir(bot, M.get(bot):get_stack("main", index):get_name())
+	end
 	return fakelib.create_player({ name = bot, position = pos, direction = direction or { x = 0, y = 0, z = 1 },
 		inventory = M.get(bot), wield_list = "main", wield_index = index or 1 })
 end

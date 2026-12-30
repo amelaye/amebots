@@ -1004,7 +1004,9 @@ function M.pas()
 			end
 		end
 	end
-	local lag = core.get_server_max_lag() > cfg.lag_max
+	-- La moyenne des derniers pas (charge.lua), pas core.get_server_max_lag() : le moteur garde le pire et met une minute
+	-- à en oublier la moitié ; une sauvegarde d'advtrains (2 s) les empêchait de penser (son serveur, 2026-12-30).
+	local lag = amebots.charge.frein() <= 0
 	if cfg.causerie > 0 and cfg.max_echanges_entre_bots > 0 and not veille then
 		prochaine_causerie = prochaine_causerie or t + cfg.causerie
 		if t >= prochaine_causerie and not lag then

@@ -165,7 +165,11 @@ local function miner(bot, t, e, n)
 			or S("rien ne creuse @1", lisible(n.name))
 	end
 	if not quota(bot, 1) then return "arret", S("assez creusé pour cette heure") end
-	if not t.minage or t.minage.cle ~= cle then t.minage = { cle = cle, fin = maintenant() + outil.temps } end
+	if not t.minage or t.minage.cle ~= cle then
+		t.minage = { cle = cle, fin = maintenant() + outil.temps }
+		amebots.en_main.servir(bot, amebots.actions.inventaire.get(bot):get_stack("main", outil.index):get_name(),
+			outil.temps + 0.5)
+	end
 	if maintenant() < t.minage.fin then return "patienter" end
 	t.minage = nil
 	-- lu AVANT de creuser : le moteur change aussitôt ce gravier en entité qui tombe, après il n'y a plus que de l'air
