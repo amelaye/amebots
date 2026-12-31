@@ -291,15 +291,13 @@ step("ville : une maison", function(next_step)
 	faire(ARCHI, "ville", { operation = "prendre", parcelle = p.id }, 5, function(ok, dit)
 		check(ok, "prise (" .. dit .. ")")
 		local lieu = "parcelle:" .. p.id
-		faire(ARCHI, "concevoir_batiment", { brief = "une petite maison de mineur", lieu = lieu, largeur = 30,
-			profondeur = 30 }, 60, function(ok2, dit2)
-			check(ok2, "conçue pour sa parcelle (" .. dit2 .. ")")
-			if not ok2 then return next_step() end
-			local id = tonumber(dit2:match("n° (%d+)"))
-			local c = amebots.ville.centre(p)
-			h.poser_corps(ARCHI, { x = c.x, y = c.y + 8, z = c.z })
+		-- une seule décision : dessinée et bâtie d'un trait (2026-12-31)
+		local c = amebots.ville.centre(p)
+		h.poser_corps(ARCHI, { x = c.x, y = c.y + 8, z = c.z })
+		core.after(0.5, function()
 			local n0 = journal(ARCHI)
-			faire(ARCHI, "construire_conception", { conception = id or 1, lieu = lieu }, 300, function(ok3, dit3)
+			faire(ARCHI, "concevoir_batiment", { brief = "une petite maison de mineur", lieu = lieu, largeur = 30,
+				profondeur = 30 }, 360, function(ok3, dit3)
 				local n, dehors = changes(ARCHI, n0, p)
 				check(ok3 and n > 200, "bâtie (" .. dit3 .. ")")
 				check(dehors == 0, ("%d blocs, %d hors de la parcelle"):format(n, dehors))

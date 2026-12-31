@@ -36,9 +36,8 @@ local function genre(id)
 	local g = genres[id]
 	if not g then
 		local d = core.registered_nodes[core.get_name_from_content_id(id)] or {}
-		local gr = d.groups or {}
 		if terrain.liquide(d) then g = "eau"
-		elseif not d.walkable or d.buildable_to or (gr.tree or 0) > 0 or (gr.leaves or 0) > 0 then g = "vide"
+		elseif not terrain.porte(d) then g = "vide"
 		else g = terrain.naturel(d) and "sol" or "bati" end
 		genres[id] = g
 	end
@@ -258,7 +257,7 @@ local function concevoir_ville(bot, args, fini, ctx)
 				if fondee then return end
 				if not ok then return fini(false, "ville impossible : " .. texte(contenu)) end
 				local lu, brut = pcall(core.parse_json, contenu)
-				local prog, err = decision.valider_args(gen.defs(mat, ambiances), lu and brut or nil)
+				local prog, err = decision.valider_args(gen.defs(mat, ambiances), lu and brut or nil, "souple")
 				if not prog then return fini(false, "programme refusé : " .. tostring(err)) end
 				prog = gen.possible(prog, amebots.ville.choix())
 				prog.nom = amebots.carnet.propre(prog.nom, 40)

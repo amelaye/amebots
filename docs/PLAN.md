@@ -866,6 +866,13 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Premier lancement sur son serveur de test**, avec Mammouth. « Dommage, on ne voit pas les outils qu'ils ont en mains » : ils
   se voient (`corps/en_main.lua`), avec la prise de `visible_wielditem`, vérifié dans le moteur. Constaté aussi : elle a cherché les bots
   longtemps ; si le milieu du territoire est sous l'eau ou très haut, ils n'apparaissent pas et rien ne le dit. Pas réparé.
+- 2026-12-31 — **Une idée, un bâtiment** (administratrice : « Archi parle mais ne pose rien », « quelles sont les interdictions ? enlève
+  les bloquantes ») : 42 vraies décisions du 28 et pas un bloc posé. Causes : chaque bambou pris pour une colline (`terrain.porte`) ;
+  un dessin refusé pour un matériau hors liste ou une taille ; cinq décisions de suite par bâtiment ; jusqu'à une heure à attendre
+  qu'Ollama regarde le dessin. Maintenant `concevoir_batiment` dessine et bâtit d'un trait (`outils/place.lua`), un chantier coupé se
+  reprend d'office (`reprendre_chantier`), une zone vide se ferme seule, un style accepte le matériau le plus proche. Un chemin
+  introuvable ou une place prise ne comptent plus vers la quarantaine (Sillon, bloqué toute une nuit pour dix pieds de blé trop
+  loin). Un mineur casse le pavé posé par un bot. Agir garde 90 % des appels, bavarder 60 %. Gardé : tout ce qui protège les humains.
 - 2026-12-31 — **L'entrepôt par rayons** (administratrice : « les mineurs jettent la roche au lieu de la remonter dans des coffres qui
   doivent être ordonnés ») : le pavé donné pour leurs premiers outils faisait refuser tout leur pavé à l'entrepôt ; un seul coffre pour
   tout ; une décision par sorte d'objet. Maintenant : un coffre par rayon, étiqueté et trié ; `coffre(deposer)` sans objet range tout ;

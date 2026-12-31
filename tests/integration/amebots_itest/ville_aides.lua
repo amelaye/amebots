@@ -34,22 +34,7 @@ local function paver(bot, p, suite) faire(bot, "paver", { parcelle = p.id }, 400
 local function batir(bot, p, suite)
 	local lieu = "parcelle:" .. p.id
 	local brief = ("%s pour la ville"):format(amebots.ville.dire(p))
-	faire(bot, "concevoir_batiment", { brief = brief, lieu = lieu, largeur = 32, profondeur = 32 }, 60, function(ok, dit)
-		if not ok then return suite(false, "conception : " .. dit) end
-		local n = tonumber(dit:match("n° (%d+)"))
-		local function construire(encore)
-			faire(bot, "construire_conception", { conception = n, lieu = lieu }, 400, function(ok2, dit2)
-				if ok2 or not encore or not dit2:find("terrasser", 1, true) then return suite(ok2, dit2) end
-				-- ce que dit le refus : aplanir d'abord, toute la parcelle (les mesures données en la prenant)
-				local a = { lieu = lieu, largeur = p.x1 - p.x0 + 1, profondeur = p.z1 - p.z0 + 1 }
-				faire(bot, "terrasser", a, 200, function(ok3, dit3)
-					if not ok3 then return suite(false, "terrassement : " .. dit3) end
-					construire(false)
-				end)
-			end)
-		end
-		construire(true)
-	end)
+	faire(bot, "concevoir_batiment", { brief = brief, lieu = lieu, largeur = 32, profondeur = 32 }, 460, suite)
 end
 
 A.paver, A.batir = paver, batir

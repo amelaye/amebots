@@ -1285,22 +1285,23 @@ step("conception générative (J6)", function(next_step)
 	local r = defs.concevoir_batiment.executer(ARCHI, { brief = "une petite maison d'essai", lieu = lieu, largeur = 11,
 		profondeur = 11 }, function(ok, raison) fin, pourquoi = ok, raison end)
 	check(r.ok and r.duree == "tache", "conception demandée (" .. plain(tostring(r.resume)) .. ")")
-	wait_for(function() return fin ~= nil end, 60, function()
+	wait_for(function() return fin ~= nil end, 240, function()
 		local id = tonumber(tostring(pourquoi):match("conception n° (%d+)"))
-		check(fin == true and id ~= nil,
-			"programme reçu, validé, compilé, noté, au carnet (" .. plain(tostring(pourquoi)) .. ")")
+		check(fin == true and id ~= nil and plain(tostring(pourquoi)):find("^bâti") ~= nil,
+			"programme reçu, validé, compilé, au carnet, et bâti d'un trait (" .. plain(tostring(pourquoi)) .. ")")
 		local entree = {}
 		for _, e in ipairs(amebots.journal.derniers(ARCHI, 5)) do -- (son regard sur le dessin vient après)
 			if e.sorte == "conception" then entree = e end
 		end
 		check(entree.sorte == "conception" and entree.brut ~= nil, "appel de conception au journal de décisions")
+		-- la même, une seconde fois au même endroit : la place est prise, elle s'en trouve une autre toute seule
 		local fin2, pourquoi2
 		local r2 = defs.construire_conception.executer(ARCHI, { conception = id or 0, lieu = lieu, orientation = "sud" },
 			function(ok, raison) fin2, pourquoi2 = ok, raison end)
 		check(r2.ok and r2.duree == "tache", "conception lancée (" .. plain(tostring(r2.resume)) .. ")")
 		wait_for(function() return fin2 ~= nil end, 180, function()
 			check(fin2 == true, "conception bâtie (" .. plain(tostring(pourquoi2)) .. ")")
-			local n = tonumber(tostring(r2.resume):match("chantier (%d+)"))
+			local n = tonumber(plain(tostring(pourquoi2)):match("chantier (%d+)"))
 			local insp = defs.inspecter_chantier.executer(ARCHI, { chantier = n or 0 })
 			local d = insp.donnees or {}
 			check(insp.ok and d.faits == d.total and d.flottantes == 0 and d.debord == 1,

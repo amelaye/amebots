@@ -292,8 +292,10 @@ function M.explorer(depart, rayon, voir, toujours, suite)
 	end)
 end
 
--- Chemin vers la cible, ou nil, raison. bloque : le précédent n'a pas mené au but. retour : il est dehors et rentre ;
--- les cases d'avant la première permise ne comptent pas.
+-- Chemin vers la cible, ou nil, raison, nil, vrai si c'est interdit (chez un humain, hors du territoire) et non un
+-- simple raté ; en troisième, vrai s'il laisse la place de sauter chaque marche. bloque : le
+-- précédent n'a pas mené au but. retour : il est dehors et rentre ; les cases d'avant la première permise ne comptent
+-- pas.
 -- trace : un chemin déjà trouvé (M.trace), à vérifier comme les autres.
 function M.chemin(bot, depart, cible, mode, bloque, retour, trace)
 	cible = vector.round(cible)
@@ -304,13 +306,15 @@ function M.chemin(bot, depart, cible, mode, bloque, retour, trace)
 		if en_visite then return amebots.voyage.en_visite(bot, p) end
 		return amebots.presence.dans_territoire(p)
 	end
-	if not permis(cible) then return nil, S("hors du territoire des AmeBots") end
+	if not permis(cible) then return nil, S("hors du territoire des AmeBots"), nil, true end
 	local qui = chez_un_humain(cible, en_visite)
-	if qui then return nil, S("c'est chez @1", qui) end
+	if qui then return nil, S("c'est chez @1", qui), nil, true end
 	if mode ~= "noclip" and not libre(cible) then return nil, S("la place est prise") end
-	local chemin
+	local chemin, sur
 	if mode == "marche" then
-		chemin = trace or bloque and prudent(depart, cible) or a_pied(depart, cible)
+		chemin = trace or bloque and prudent(depart, cible) or nil
+		sur = chemin ~= nil
+		chemin = chemin or a_pied(depart, cible)
 		if not chemin then return nil, S("pas de chemin à pied jusque-là") end
 	elseif mode == "vol" then
 		-- sous des arbres, par-dessus ne mène à rien : il suit alors le sol, comme à pied (constaté le 2026-12-23,
@@ -330,7 +334,7 @@ function M.chemin(bot, depart, cible, mode, bloque, retour, trace)
 		if sorti and not dehors then return nil, S("le chemin sort du territoire") end
 		if qui and not dehors then return nil, S("le chemin passe chez @1", qui) end
 	end
-	return chemin
+	return chemin, nil, sur
 end
 
 local function arreter(bot, ok, raison)
@@ -362,12 +366,16 @@ function M.aller(bot, cible, voulu, rappel, retour, trace)
 	if not en_visite and amebots.zones.a_des_zones(bot) and not amebots.zones.circule(bot, cible)
 			and not amebots.suite.permis(bot) then
 		local raison = S("hors de tes zones de travail")
-		amebots.disjoncteur.refus(bot, "leger", raison)
+		-- celui qui essaie de rentrer n'est pas en faute (essai du 2026-12-31 : dix essais, et la quarantaine)
+		if not retour then amebots.disjoncteur.refus(bot, "leger", raison) end
 		return false, raison
 	end
-	local chemin, raison = M.chemin(bot, obj:get_pos(), cible, mode, nil, retour, mode == "marche" and trace or nil)
+	local chemin, raison, _, interdit = M.chemin(bot, obj:get_pos(), cible, mode, nil, retour,
+		mode == "marche" and trace or nil)
 	if not chemin then
-		if not retour then amebots.disjoncteur.refus(bot, "leger", raison) end
+		-- ne pas trouver son chemin n'est pas une faute (son serveur, 2026-12-31 : dix pieds de blé trop loin, et Sillon en
+		-- quarantaine pour la nuit)
+		if interdit and not retour then amebots.disjoncteur.refus(bot, "leger", raison) end
 		return false, raison
 	end
 	if M.en_cours[bot] then arreter(bot, false, S("autre déplacement")) end
@@ -406,8 +414,14 @@ end
 
 -- Ce qui l'arrête, nommé : avec « bloqué en chemin » tout court, le modèle ne pouvait rien y faire (administratrice,
 -- 2026-12-31 : « pourquoi leur IA ne les dépatouille pas ? »).
-local function bloque_par(d)
+local function bloque_par(d, pos)
 	local p = d.chemin[d.i] or d.cible
+	local ici = depart_a_pied(pos)
+	local tete = { x = ici.x, y = ici.y + 2, z = ici.z }
+	if d.mode == "marche" and p.y > ici.y and solide(tete) then -- une marche à monter, et pas la place de sauter
+		return S("bloqué en chemin : @1 au-dessus de ta tête, en @2", amebots.aides.nom_de(core.get_node(tete).name),
+			core.pos_to_string(tete))
+	end
 	for y = 0, 1 do
 		local q = { x = p.x, y = p.y + y, z = p.z }
 		if solide(q) then
@@ -425,7 +439,7 @@ local function recalculer(bot, d, obj)
 		core.log("action", ("[amebots] %s bloqué en %s, vers %s (%s, au-dessus %s, dessous %s)"):format(bot,
 			core.pos_to_string(p, 1), core.pos_to_string(q), core.get_node(q).name,
 			core.get_node({ x = q.x, y = q.y + 1, z = q.z }).name, core.get_node({ x = q.x, y = q.y - 1, z = q.z }).name))
-		return arreter(bot, false, bloque_par(d))
+		return arreter(bot, false, bloque_par(d, p))
 	end
 	if M.loin(obj:get_pos(), d.cible) and not d.eveil then -- encore loin : sa carte s'est peut-être rendormie
 		d.eveil, d.t = "attendre", 0
@@ -433,8 +447,13 @@ local function recalculer(bot, d, obj)
 	end
 	if d.eveil == "attendre" then return end
 	d.eveil = nil
-	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode, true, d.retour)
-	if not chemin then return arreter(bot, false, bloque_par(d)) end
+	local chemin, _, sur = M.chemin(bot, obj:get_pos(), d.cible, d.mode, true, d.retour)
+	-- le même point, où il vient de buter : insister ne sert à rien (Pioche, vingt secondes à chaque essai)
+	local bute = d.chemin[d.i]
+	for i = 1, chemin and bute and not sur and d.mode == "marche" and math.min(3, #chemin) or 0 do
+		if chemin[i].x == bute.x and chemin[i].y == bute.y and chemin[i].z == bute.z then chemin = nil break end
+	end
+	if not chemin then return arreter(bot, false, bloque_par(d, obj:get_pos())) end
 	d.chemin, d.i, d.progres, d.t, d.essais = chemin, 1, math.huge, 0, d.essais + 1
 end
 

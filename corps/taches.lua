@@ -119,6 +119,24 @@ local function quota(bot, n, prendre)
 end
 function M.quota(bot, n) return quota(bot, n, true) end -- un cycle de tunnelier
 
+-- Sous terre, ce qui n'est pas du terrain et se casse quand même : ce qu'un bot a posé (une brèche bouchée, une
+-- marche), et les murs d'une oubliette du générateur, dans une mine. Sans cela, Pioche restait muré sous son propre
+-- pavé (son serveur, 2026-12-31 : « pas du terrain naturel (Pavé) », sans fin).
+local oubliettes
+local function a_nous(bot, pos, nom)
+	for _, f in ipairs(amebots.fiches.liste) do if amebots.annulation.pose_par(f.nom, pos) then return true end end
+	if not oubliettes then
+		oubliettes = { ["default:cobble"] = true, ["default:mossycobble"] = true }
+		for _, b in pairs(core.registered_biomes or {}) do
+			for _, k in ipairs({ "node_dungeon", "node_dungeon_alt", "node_dungeon_stair" }) do
+				if b[k] then oubliettes[b[k]] = true end
+			end
+		end
+	end
+	local z = oubliettes[nom] and amebots.zones.zone_de_travail(bot, pos)
+	return z and z.type == "mine" and pos.y < z.p2.y - 12 or false -- (une mine dépasse du sol de 8 blocs)
+end
+
 -- Miner un bloc (outils de mine, J7) : comme un joueur. Lave et eau, sur place ou à côté, sont bouchées d'abord
 -- (jamais dans la galerie) ; le meilleur outil du sac, en vrai temps de minage, ou un refus qui dit l'outil qu'il
 -- faudrait ; gravier ou sable au-dessus : il tombe dans le trou, on attend et on recreuse. "patienter" : le temps de
@@ -155,7 +173,8 @@ local function miner(bot, t, e, n)
 		end
 	end
 	t.bouchages = nil
-	if not terrain.naturel(core.registered_nodes[n.name]) and not (t.bouches or {})[cle] then
+	if not terrain.naturel(core.registered_nodes[n.name]) and not (t.bouches or {})[cle]
+			and not a_nous(bot, e.pos, n.name) then
 		return "echec", S("pas du terrain naturel (@1)", lisible(n.name))
 	end
 	local outil, besoin = amebots.actions.meilleur_outil(bot, n.name)
@@ -230,9 +249,10 @@ local function etape(bot, t, e)
 		return vector.distance(p, e.pos) <= 1.5 and "suivante" or "approcher"
 	end
 	local oeil = { x = p.x, y = p.y + 1.5, z = p.z }
-	if vector.distance(oeil, e.pos) > (e.portee or PORTEE) or (e.depuis and vector.distance(p, e.depuis) > 1.5) then
-		return "approcher"
-	end
+	-- miner : arrivé au plus près de son poste, il creuse, même un peu plus bas que prévu (son serveur, 2026-12-31 :
+	-- Galène, une marche sous son escalier, voulait remonter sur du vide)
+	local au_poste = not e.depuis or vector.distance(p, e.depuis) <= 1.5 or e.op == "miner" and t.arrive == e
+	if vector.distance(oeil, e.pos) > (e.portee or PORTEE) or not au_poste then return "approcher" end
 	local actions = amebots.actions
 	if e.op == "creuser" then
 		local ok, raison = actions.creuser(bot, e.pos)
@@ -277,9 +297,17 @@ local function approcher(bot, t, e)
 	local ou, non, attendre = poste(bot, e)
 	if not ou then return false, non, attendre and "patienter" or "arret" end
 	t.en_route = true
-	local ok, raison = amebots.deplacement.aller(bot, ou, "noclip", function(arrive, pourquoi)
+	-- loin (son champ, à cent blocs) : la carte d'abord, sinon il n'y a « pas de chemin »
+	local ici, depl = pieds(bot), amebots.deplacement
+	if ici and depl.loin(ici, ou) and t.lu ~= e then
+		t.lu = e
+		depl.eveiller(ici, ou, "marche", function() t.en_route = nil end)
+		return true
+	end
+	local ok, raison = depl.aller(bot, ou, "noclip", function(arrive, pourquoi)
 		t.en_route = nil
 		t.barrage = not arrive and pourquoi or nil -- dit au modèle s'il n'arrive pas à approcher
+		t.arrive = arrive and e or nil
 		if not arrive then t.refus, t.derniere = t.refus + 1, pourquoi end
 	end)
 	if not ok then
@@ -359,10 +387,14 @@ function M.pas(dtime)
 							core.get_translated_string("fr", tostring(r)),
 							core.get_translated_string("fr", tostring(t.derniere))))
 						finir(f.nom, false, S("le passage est bouché : creuse-le (creuser_galerie)"))
+					elseif not ok and e.op ~= "miner" and t.coupe == t.i - 1 and (t.bouche or 0) >= 2 then -- trois de suite
+						noter(f.nom, t, e, "arrêt", r)
+						finir(f.nom, false, S("tu ne peux pas y aller (@1)", r))
 					elseif not ok and e.op == "miner" and t.coupe == t.i - 1 then -- déjà la précédente : la galerie est coupée
 						noter(f.nom, t, e, "arrêt", r)
 						finir(f.nom, false, S("tu ne peux plus avancer (@1) : essaie ailleurs", r))
 					elseif not ok then
+						t.bouche = t.coupe == t.i - 1 and (t.bouche or 0) + 1 or 0
 						t.coupe = t.i
 						sauter(f.nom, t, e, r)
 					end

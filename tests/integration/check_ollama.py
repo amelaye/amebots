@@ -75,6 +75,7 @@ def main():
                "abattre",  # J8 : collaboration
                "faire_lit")  # SPEC §4.7 : personne n'a encore de lit dans cette partie
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
+             "reprendre_chantier",
              "concevoir_batiment", "construire_conception", "creer_style", "retenir_avis", "batir_enceinte", "voyager",
              "se_promener", "donner_le_ton", "tour_de_chantier", "diriger", "concevoir_ville")  # J10a, J10b
     mine = ("descendre", "creuser_galerie", "prospecter", "extraire_filon", "eclairer", "securiser", "remonter",

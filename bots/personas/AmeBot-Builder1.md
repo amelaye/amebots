@@ -6,7 +6,7 @@ genre: féminin
 metier: batisseuse
 privileges: interact, shout, give, fly, noclip, teleport
 deplacement: vol, noclip
-outils: communs, etudier_terrain, se_fournir, terrasser, construire_plan, construire_formes, concevoir_batiment, construire_conception, creer_style, retenir_avis, batir_enceinte, tracer_route, amenager_aeroport, voyager, se_promener, donner_le_ton, tour_de_chantier, diriger, decorer, inspecter_chantier, demolir_chantier, concevoir_ville, paver
+outils: communs, etudier_terrain, se_fournir, terrasser, construire_plan, construire_formes, concevoir_batiment, construire_conception, creer_style, retenir_avis, batir_enceinte, tracer_route, amenager_aeroport, voyager, se_promener, donner_le_ton, tour_de_chantier, diriger, decorer, inspecter_chantier, reprendre_chantier, demolir_chantier, concevoir_ville, paver
 competences: commun/*, metier/construction, metier/chantier, metier/cheffe-de-chantier, metier/usines-et-routes, metier/urbanisme
 modele: grand
 ollama: ministral-3:8b

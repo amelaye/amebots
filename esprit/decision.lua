@@ -133,8 +133,12 @@ function M.schema_de(defs, lieux) return schema_objet(defs, lieux or {}) end
 -- variantes } }. Un vecteur est arrondi et borné coordonnée par coordonnée ; un objet est validé contre ses champs ;
 -- une liste d'objets est bornée, chaque objet validé contre l'élément ou sa variante ; « textes » : une liste de
 -- phrases, max au plus, de long octets chacune.
+-- tolerant : « souple » pour un programme (bâtiment, ville) : un nombre trop grand est ramené à sa borne, une valeur
+-- inconnue ou un élément bancal est laissé de côté. Avant, un matériau hors de la liste du jour, ou « volume : 0 », et
+-- tout le dessin était perdu (vrais programmes du 2026-12-28, rejoués le 2026-12-31).
 -- Renvoie les arguments propres (seuls les arguments connus), ou nil, erreur.
 function M.valider_args(defs, args, tolerant)
+	local souple = tolerant == "souple"
 	if type(args) ~= "table" then return nil, "args doit être un objet" end
 	local propres = {}
 	for nom, d in pairs(defs) do
@@ -144,12 +148,15 @@ function M.valider_args(defs, args, tolerant)
 		elseif d.type == "number" then
 			if tolerant and type(v) == "string" then v = tonumber(v) or tonumber(v:match(":(%d+)$")) end -- « zone:6 »
 			if type(v) ~= "number" or v ~= v then return nil, nom .. " doit être un nombre" end
-			if d.serrer then v = math.max(d.min, math.min(d.max, v)) end -- une taille : la plus proche permise
+			if d.serrer or souple and d.min and d.max then -- une taille : la plus proche permise
+				v = math.max(d.min, math.min(d.max, v))
+			end
 			if (d.min and v < d.min) or (d.max and v > d.max) then
 				return nil, ("%s hors bornes (%s à %s)"):format(nom, tostring(d.min), tostring(d.max))
 			end
 			propres[nom] = math.floor(v + 0.5)
 		elseif d.type == "string" then
+			if souple and type(v) ~= "string" then v = "" end
 			if type(v) ~= "string" then return nil, nom .. " doit être un texte" end
 			propres[nom] = M.nettoyer(v, d.max or 120)
 		elseif d.type == "enum" then
@@ -194,6 +201,7 @@ function M.valider_args(defs, args, tolerant)
 				return nil, nom .. " doit être un repère, un bot, « ici » ou {x, y, z}"
 			end
 		elseif d.type == "bool" then
+			if souple and type(v) ~= "boolean" then v = v == 1 or v == "true" or v == "oui" end
 			if type(v) ~= "boolean" then return nil, nom .. " doit être vrai ou faux" end
 			propres[nom] = v
 		elseif d.type == "vec" then
@@ -209,22 +217,25 @@ function M.valider_args(defs, args, tolerant)
 			end
 			propres[nom] = p
 		elseif d.type == "objet" then
-			local propre, err = M.valider_args(d.champs, v)
-			if not propre then return nil, nom .. " : " .. err end
+			local propre, err = M.valider_args(d.champs, v, souple and tolerant or nil)
+			if not propre and (d.requis or not souple) then return nil, nom .. " : " .. err end
 			propres[nom] = propre
 		elseif d.type == "objets" then
-			if type(v) ~= "table" or #v == 0 then return nil, nom .. " : une liste non vide" end
-			if #v > d.max then return nil, ("%s : %d au plus"):format(nom, d.max) end
+			if souple and not d.requis and (type(v) ~= "table" or #v == 0) then v = nil end
+			if v ~= nil and (type(v) ~= "table" or #v == 0) then return nil, nom .. " : une liste non vide" end
+			if v and #v > d.max and not souple then return nil, ("%s : %d au plus"):format(nom, d.max) end
 			local liste = {}
-			for i, o in ipairs(v) do
+			for i, o in ipairs(v or {}) do
+				if souple and #liste >= d.max then break end
 				local variante = d.element or (type(o) == "table" and type(o[d.cle]) == "string" and d.variantes[o[d.cle]])
 				if not variante then return nil, ("%s n° %d : %s inconnu"):format(nom, i, tostring(d.cle)) end
-				local propre, err = M.valider_args(variante, o)
-				if not propre then return nil, ("%s n° %d : %s"):format(nom, i, err) end
-				if d.cle then propre[d.cle] = o[d.cle] end
-				liste[i] = propre
+				local propre, err = M.valider_args(variante, o, souple and tolerant or nil)
+				if not propre and not souple then return nil, ("%s n° %d : %s"):format(nom, i, err) end
+				if propre and d.cle then propre[d.cle] = o[d.cle] end
+				liste[#liste + 1] = propre
+				if souple and #liste == 0 and i == #v and d.requis then return nil, ("%s : %s"):format(nom, err) end
 			end
-			propres[nom] = liste
+			propres[nom] = v and liste or nil
 		end
 	end
 	return propres

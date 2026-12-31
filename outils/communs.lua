@@ -518,6 +518,9 @@ M.defs = {
 			local p2 = { x = x0 + l - 1, y = def.hauteur and (lieu.y + def.hauteur - 5) or (lieu.y + 8), z = z0 + pr - 1 }
 			local fiche = amebots.fiches.par_nom[bot]
 			local non = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
+			if non and texte(non):find("zones ouvertes", 1, true) and amebots.zones.liberer(bot) then -- une vide se ferme
+				non = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
+			end
 			if non then
 				local siens = types_ouvrables(fiche)
 				local autre = table.indexof(siens, args.type) < 0 and #siens > 0

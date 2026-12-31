@@ -16,7 +16,6 @@ local communs = dofile(mp .. "/outils/communs.lua")
 
 local M = {}
 local CONCEPTIONS_MAX, STYLES_MAX = 20, 24 -- carnet borné : les moins bien notées partent d'abord
-local MARGE = 4                            -- abords : l'emprise compilée peut dépasser la demande de si peu
 
 local texte = amebots.aides.texte
 
@@ -317,6 +316,8 @@ function M.dans_la_ville(p, v)
 	return table.concat(t, "\n")
 end
 
+local function classes(role) return role == "accent" and { "blocs", "bois" } or { catalogue.ROLE_DE[role] } end
+
 -- Fait écrire un programme par le modèle : rappel(programme validé), ou rappel(nil, raison). Sert à
 -- concevoir_batiment et
 -- à l'enceinte d'une usine (outils/enceinte.lua).
@@ -364,17 +365,60 @@ function M.inventer(bot, args, rappel)
 		function(ok, contenu)
 			if not ok then return rappel(nil, "conception impossible : " .. tostring(contenu)) end
 			local lu_ok, brut = pcall(core.parse_json, contenu)
-			local prog, err = decision.valider_args(defs, lu_ok and brut or nil)
+			local prog, err = decision.valider_args(defs, lu_ok and brut or nil, "souple")
 			if not prog then return rappel(nil, "programme refusé : " .. tostring(err)) end
+			-- un vrai bloc du serveur, à son rôle, mais hors de la liste du jour : elle y a droit
+			local par = tout()
+			for role, nom in pairs(type(brut.materiaux) == "table" and brut.materiaux or {}) do
+				for _, classe in ipairs(catalogue.ROLE_DE[role] and not (prog.materiaux or {})[role] and classes(role) or {}) do
+					if table.indexof(par[classe] or {}, nom) > 0 then
+						prog.materiaux = prog.materiaux or {}
+						prog.materiaux[role] = nom
+					end
+				end
+			end
 			rappel(prog)
 		end)
 	return { ok = true, resume = "je conçois (plusieurs minutes)", duree = "tache" }
 end
 M.palette_de, M.ambiances = palette_de, ambiances
 
--- Le nom exact d'une ambiance connue d'elle (un livre, ou son carnet), ou nil.
-function M.ambiance(bot, nom)
-	for _, n in ipairs((ambiances(bot))) do if amebots.normaliser(n) == amebots.normaliser(nom) then return n end end
+-- Le plan d'un programme ; trop grand, trop haut ou ne tenant pas (tient(plan), facultatif) : les abords s'en vont,
+-- puis un étage, puis deux blocs de côté, jusqu'à ce que ça aille. Le programme est modifié. Renvoie le plan, ou nil,
+-- raison.
+function M.a_la_mesure(prog, tient)
+	local dernier
+	for tour = 0, 14 do
+		local plan, err = conception.compiler(prog)
+		if plan and (not tient or tient(plan)) then return plan end
+		dernier = err or "trop grand pour sa parcelle"
+		if tour == 0 then
+			prog.abords = nil
+		else
+			for _, v in ipairs(prog.volumes) do
+				if tour % 2 == 1 and v.etages > 1 then
+					v.etages = v.etages - 1
+				else
+					v.largeur, v.profondeur = math.max(5, v.largeur - 2), math.max(5, v.profondeur - 2)
+					v.x, v.z = v.x and v.x * 0.85, v.z and v.z * 0.85
+				end
+			end
+		end
+	end
+	return nil, dernier
+end
+
+-- Le nom exact d'une ambiance connue d'elle (un livre, ou son carnet), ou nil ; proche : à défaut, celle dont un mot
+-- est dans ce nom (« Racines modernes » : moderne), sinon la dernière qu'elle a inventée, sinon le premier livre.
+function M.ambiance(bot, nom, proche)
+	local connues, siennes = ambiances(bot)
+	local n0 = amebots.normaliser(nom)
+	for _, n in ipairs(connues) do if amebots.normaliser(n) == n0 then return n end end
+	if not proche then return nil end
+	for _, n in ipairs(connues) do
+		for mot in amebots.normaliser(n):gmatch("%a%a%a%a+") do if n0:find(mot, 1, true) then return n end end
+	end
+	return siennes[#siennes] or connues[1]
 end
 
 M.liste = { "concevoir_batiment", "construire_conception", "creer_style", "retenir_avis" }
@@ -382,8 +426,6 @@ M.liste = { "concevoir_batiment", "construire_conception", "creer_style", "reten
 -- Matériaux d'une ambiance : des noms libres, vérifiés contre tout le registre (pas seulement le catalogue du jour).
 local CHAMPS_STYLE = {}
 for role in pairs(catalogue.ROLE_DE) do CHAMPS_STYLE[role] = { type = "string", max = 80 } end
-
-local function classes(role) return role == "accent" and { "blocs", "bois" } or { catalogue.ROLE_DE[role] } end
 
 -- Quelques matériaux qui conviennent à ce rôle, pris de loin en loin dans la liste, les plus proches de l'idée d'abord
 -- (son serveur, 2026-12-30 : « Lanterne ne convient pas », sans dire quoi, et Archi essayait au hasard).
@@ -401,7 +443,7 @@ local function conseils(par, role, idee)
 		end
 	end
 	for i = 0, CONSEILS - 1 do if tous[1] then ajouter(tous[1 + math.floor(i * #tous / CONSEILS)]) end end
-	return table.concat(t, ", ")
+	return t
 end
 
 M.defs = {
@@ -409,7 +451,8 @@ M.defs = {
 		args = { brief = { type = "string", max = 300, requis = true }, lieu = { type = "lieu", requis = true },
 			largeur = { type = "number", min = 7, max = 32, serrer = true, requis = true },
 			profondeur = { type = "number", min = 7, max = 32, serrer = true, requis = true } },
-		ligne = "concevoir_batiment(brief, lieu, largeur, profondeur ≤ 32) — inventer un bâtiment (long)",
+		ligne = "concevoir_batiment(brief, lieu, largeur, profondeur ≤ 32) — inventer un bâtiment et le bâtir, "
+			.. "place comprise",
 		executer = function(bot, args, fini)
 			local lieu, raison = communs.lieu(bot, args.lieu)
 			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
@@ -420,20 +463,14 @@ M.defs = {
 			end
 			return M.inventer(bot, args, function(prog, pourquoi)
 				if not prog then return fini(false, pourquoi) end
-				local plan, err2 = conception.compiler(prog)
-				if not plan then return fini(false, "programme impossible à bâtir : " .. err2) end
-				if parcelle then plan = construction.a_la_parcelle(plan, parcelle, parcelle.facade or "sud") end
-				if plan.largeur > args.largeur + MARGE or plan.profondeur > args.profondeur + MARGE then
-					return fini(false, ("« %s » fait %d × %d avec son toit et ses abords : trop grand pour %d × %d. "
-						.. "Ouvre une zone de cette taille, un peu plus, et redemande-le ainsi ; ou plus petit, sans débord "
-						.. "ni chemin"):format(prog.nom,
-						plan.largeur, plan.profondeur, args.largeur, args.profondeur))
+				-- trop de blocs, trop haut, trop grand pour sa parcelle : on le réduit, son idée n'est pas perdue
+				local function tient(p)
+					if not parcelle then return true end
+					return amebots.ville.plans.implanter(parcelle, construction.a_la_parcelle(p, parcelle, parcelle.facade
+						or "sud"), parcelle.facade or "sud", orienter.tourner)
 				end
-				local place, non = true, nil
-				if parcelle then
-					place, non = amebots.ville.plans.implanter(parcelle, plan, parcelle.facade or "sud", orienter.tourner)
-				end
-				if not place then return fini(false, ("« %s » est %s"):format(prog.nom, non)) end
+				local plan, err2 = M.a_la_mesure(prog, tient)
+				if not plan then return fini(false, "programme impossible à bâtir : " .. tostring(err2)) end
 				local palette = palette_ici(bot, prog, lieu)
 				local note, remarques = M.estimer(plan, palette)
 				local cn = M.carnet(bot)
@@ -446,18 +483,15 @@ M.defs = {
 				ecrire(bot, cn)
 				core.log("action", ("[amebots] %s : conception %d « %s » (%d × %d, note estimée %d/20)"):format(bot,
 					id, prog.nom, plan.largeur, plan.profondeur, note))
-				local function conclure(regard) fini(true,
-					("conception n° %d « %s » : %d × %d, note estimée %d/20%s%s ; construire_conception "
-					.. "pour la bâtir"):format(id, prog.nom, plan.largeur, plan.profondeur, note,
-					#remarques > 0 and (" (" .. table.concat(remarques, ", ") .. ")") or "",
-					(nouvelle and (" ; ton ambiance « %s » est au carnet"):format(nouvelle) or "")
-						.. (regard and " ; tu regardes ton dessin : " .. amebots.oeil.dire(regard) or "")))
-				end
-				-- son dessin sous les yeux avant de bâtir : ce qu'elle voit compte autant que les mesures
-				M.regarder_plan(bot, plan, prog, function(regard)
-					if regard then noter_regard(bot, id, regard) end
-					conclure(regard)
-				end, palette)
+				local dit = ("conception n° %d « %s », %d × %d, note estimée %d/20%s%s"):format(id, prog.nom, plan.largeur,
+					plan.profondeur, note, #remarques > 0 and (" (" .. table.concat(remarques, ", ") .. ")") or "",
+					nouvelle and (" ; ton ambiance « %s » est au carnet"):format(nouvelle) or "")
+				-- dessiné, donc bâti, d'un trait : elle regarde son ouvrage une fois debout. Avant, elle attendait qu'Ollama
+				-- regarde le dessin, jusqu'à une heure sur un processeur, puis devait redemander (son serveur, 2026-12-31).
+				local r = M.defs.construire_conception.executer(bot, { conception = id, lieu = args.lieu }, function(ok, quoi)
+					fini(ok, (ok and "bâti : " or "dessiné, pas bâti : ") .. dit .. " ; " .. texte(tostring(quoi)))
+				end)
+				if not r.ok then fini(false, "dessiné, pas bâti : " .. dit .. " ; " .. r.resume) end
 			end)
 		end,
 	},
@@ -472,10 +506,10 @@ M.defs = {
 			local c = M.carnet(bot).conceptions[tostring(args.conception)]
 			if not c then return { ok = false, resume = ("pas de conception n° %d"):format(args.conception),
 				duree = "instant" } end
-			local plan, err = conception.compiler(c.programme)
+			local plan, err = M.a_la_mesure(c.programme)
 			if not plan then return { ok = false, resume = err, duree = "instant" } end
 			local st = c.programme.nom_ambiance or c.programme.ambiance
-			return construction.lancer_chantier(bot, args, function(ok, raison)
+			return construction.batir(bot, args, function(ok, raison)
 				local cn = M.carnet(bot)
 				if ok and cn.styles[st or ""] then
 					cn.styles[st].bati = (cn.styles[st].bati or 0) + 1
@@ -505,19 +539,21 @@ M.defs = {
 				for _, classe in ipairs(classes(role)) do
 					for _, x in ipairs(par[classe] or {}) do bon = bon or x == id end
 				end
-				if bon then propres[role] = id else
-					non[#non + 1] = ("« %s » ne convient pas pour %s, prends par exemple : %s"):format(decision.nettoyer(n, 60),
-						role, conseils(par, role, n))
+				if bon then propres[role] = id else -- le plus proche prend sa place : son ambiance n'est pas perdue
+					local autres = conseils(par, role, n)
+					propres[role] = autres[1] and amebots.savoir().resoudre(autres[1]) or nil
+					non[#non + 1] = ("« %s » ne va pas pour %s%s"):format(decision.nettoyer(n, 60), role, propres[role]
+						and (" : %s à la place (ou : %s)"):format(autres[1], table.concat(autres, ", ", 2)) or "")
 				end
 			end
-			if #non > 0 then return { ok = false, resume = table.concat(non, " ; "), duree = "instant" } end
 			if not next(propres) then return { ok = false, resume = "il faut des matériaux", duree = "instant" } end
 			if not cn.styles[nom] and compter(cn.styles) >= STYLES_MAX then retirer_la_moindre(cn.styles) end
 			cn.styles[nom] = { base = palettes.STYLES[args.inspiration or ""] and args.inspiration or nil,
 				materiaux = propres, note = 10, bati = 0, t = os.time() }
 			ecrire(bot, cn)
 			return { ok = true, resume = ("ambiance « %s » gardée dans ton carnet : conçois avec elle, ou construire_plan "
-				.. "et construire_formes avec style_carnet = « %s »"):format(nom, nom), duree = "instant" }
+				.. "et construire_formes avec style_carnet = « %s »%s"):format(nom, nom, #non > 0 and " ; "
+				.. table.concat(non, " ; ") or ""), duree = "instant" }
 		end,
 	},
 	retenir_avis = {

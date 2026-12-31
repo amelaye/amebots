@@ -301,6 +301,26 @@ function M.ouvrir(fiche, type, p1, p2, invites, ouverte_par, parcelle)
 	return z
 end
 
+-- Trop de zones ouvertes : une des siennes se ferme, la plus vieille où aucun bot n'a rien posé ; bati : à défaut, le
+-- plus vieux de ses chantiers (le bâtiment reste, sur leur territoire). Renvoie vrai si une place s'est libérée.
+function M.liberer(bot, bati)
+	local vides, faites = {}, {}
+	for _, z in pairs(M.donnees.zones) do
+		if z.bot == bot and not HORS_COMPTE[z.type] and not z.parcelle and z.type ~= "mine" and z.type ~= "ferme" then
+			local p1 = { x = z.p1.x, y = math.max(z.p1.y, z.p2.y - 64), z = z.p1.z }
+			if next(amebots.annulation.poses_dans(p1, z.p2)) == nil then vides[#vides + 1] = z
+			elseif z.type == "chantier" then faites[#faites + 1] = z end
+		end
+	end
+	local liste = #vides > 0 and vides or bati and #faites > 1 and faites or {}
+	table.sort(liste, function(a, b) return a.id < b.id end)
+	local z = liste[1]
+	if not z then return false end
+	M.fermer(z.id)
+	M.repere(("%s:%d"):format(z.type, z.id), nil)
+	return true
+end
+
 function M.fermer(id)
 	local z = M.donnees.zones[tostring(id)]
 	if not z then return false end

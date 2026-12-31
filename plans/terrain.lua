@@ -38,6 +38,19 @@ function M.liquide(d)
 	return (g.water or 0) > 0 or (g.lava or 0) > 0 or (d and d.liquidtype ~= nil and d.liquidtype ~= "none")
 end
 
+-- Une tige debout (bambou, cactus) ou un buisson : on s'y cogne, mais ce n'est pas le sol. Dans une forêt de bambous,
+-- le haut de chaque tige passait pour une colline de douze blocs, et rien n'y était constructible (son serveur,
+-- 2026-12-31 : « Archi parle mais ne pose rien »).
+local PLANTES = { plantlike = true, allfaces_optional = true }
+function M.tige(d) return d ~= nil and (PLANTES[d.drawtype or ""] == true or (d.name or ""):find(":cactus$") ~= nil) end
+
+-- Ce qui porte : du sol, ou une construction.
+function M.porte(d)
+	local g = groupes(d)
+	return d ~= nil and d.walkable and not d.buildable_to and (g.tree or 0) == 0 and (g.leaves or 0) == 0
+		and not M.tige(d)
+end
+
 -- Surface d'une colonne : y du premier nœud praticable sous y_haut, ou nil (pas de sol jusqu'à y_bas, ou carte
 -- absente). Ne sont pas le sol : arbres, feuilles, et ce qu'on peut recouvrir en bâtissant (couche de neige : en
 -- forêt enneigée, elle couvre aussi la cime des sapins).
@@ -45,9 +58,7 @@ function M.surface(lire, def, x, z, y_haut, y_bas)
 	for y = y_haut, y_bas, -1 do
 		local n = lire(x, y, z)
 		if not n then return nil end
-		local d = def(n)
-		local g = groupes(d)
-		if d and d.walkable and not d.buildable_to and (g.tree or 0) == 0 and (g.leaves or 0) == 0 then return y end
+		if M.porte(def(n)) then return y end
 	end
 end
 
@@ -86,7 +97,8 @@ function M.etudier(lire, def, r, y_ref)
 				local n = lire(x, s, z)
 				sols[n] = (sols[n] or 0) + 1
 				if not M.naturel(def(n)) then e.bati = e.bati + 1 end
-				if (groupes(def(lire(x, s + 1, z) or "")).tree or 0) > 0 then e.arbres = e.arbres + 1 end
+				local pied = def(lire(x, s + 1, z) or "")
+				if (groupes(pied).tree or 0) > 0 or M.tige(pied) and pied.walkable then e.arbres = e.arbres + 1 end
 				for y = s + 1, y_ref + 12 do
 					local au_dessus = lire(x, y, z)
 					if not au_dessus then break end

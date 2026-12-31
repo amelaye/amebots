@@ -8,7 +8,9 @@
 local S = {}
 
 local JOUR = 86400
-local PART = { [0] = 0, [1] = 0, [2] = 0.15, [3] = 0.3, [4] = 0.3 } -- ce que chaque priorité laisse aux plus urgentes
+-- Ce que chaque priorité laisse aux plus urgentes. Agir passe avant bavarder (administratrice, 2026-12-31 : à 70 % de
+-- ses appels, un bot n'agissait plus, et bavardait encore) ; les humains, toujours.
+local PART = { [0] = 0, [1] = 0, [2] = 0.4, [3] = 0.1, [4] = 0.1 }
 local COUT = 4500        -- jetons d'un appel, au plus, avant de le connaître
 local COUT_MINUTE = 4000 -- le même, au plus juste : deux décisions tiennent dans une minute
 local REFLEXION = 700    -- jetons en plus de la réponse, pour un modèle qui réfléchit avant
@@ -27,13 +29,13 @@ function S.remplir(r, t, appels_jour, jetons_jour)
 end
 
 function S.assez(r, priorite, appels_jour, jetons_jour)
-	local part = PART[priorite] or 0.3
+	local part = PART[priorite] or 0.1
 	return r.appels - 1 >= part * appels_jour and r.jetons - COUT >= part * jetons_jour
 end
 
 -- Plafond du jour, par bot (amebots_<service>_appels_bot ; pur) : encore un appel de cette priorité ? 0 : sans plafond.
 function S.permis(faits, priorite, plafond)
-	return plafond == 0 or faits + 1 <= plafond * (1 - (PART[priorite] or 0.3))
+	return plafond == 0 or faits + 1 <= plafond * (1 - (PART[priorite] or 0.1))
 end
 
 -- Pseudos ------------------------------------------------------------------------------------------------------------

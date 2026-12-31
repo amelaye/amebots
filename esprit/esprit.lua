@@ -17,6 +17,7 @@ local communs = dofile(mp .. "/outils/communs.lua")
 local construction = dofile(mp .. "/outils/construction.lua")
 local conception = dofile(mp .. "/outils/conception.lua")
 local savoir = dofile(mp .. "/outils/savoir.lua")
+construction.batir = dofile(mp .. "/outils/place.lua").init(construction).batir
 local mine = dofile(mp .. "/outils/mine.lua")
 local digtron = dofile(mp .. "/outils/digtron.lua").init(mine)
 local ferme = dofile(mp .. "/outils/ferme.lua")
@@ -68,7 +69,8 @@ M.INACTIF = "Rien de prévu depuis un moment. Que fais-tu ? Si tu ne sais pas : 
 M.REVE_DE_VILLE = "Il n'y a pas encore de ville ici. En fonder une (concevoir_ville) est un beau projet, et il ne "
 	.. "demande aucun accord : ne donne pas de « cote »."
 M.FONDER = "Rien de prévu depuis un moment, et votre peuple n'a pas encore de ville. Si le cœur t'en dit, fonde-la : "
-	.. "cherche un beau terrain (etudier_terrain), puis concevoir_ville. Tu n'as rien à demander à personne."
+	.. "concevoir_ville la dessine là où tu dis. Ou commence par un bâtiment : concevoir_batiment le dessine et le bâtit "
+	.. "d'un trait. Tu n'as rien à demander à personne."
 
 local function a_l_outil(nom, outil)
 	for _, o in ipairs(amebots.fiches.par_nom[nom].outils) do if o == outil then return true end end
@@ -216,7 +218,10 @@ local function local_pret(nom) return ollama.modele_pret(amebots.cfg.modeles[nom
 -- Pas tout entière : après quelques actions, il reprend son rythme (VITE ; son serveur, 2026-12-30 : un ordre lui
 -- coûtait quinze appels en huit minutes, et sa part du jour y passait).
 local VITE = 4
-local function rang(priorite, meta) return meta and meta.ordre and not meta.lent and 1 or priorite end
+local function rang(priorite, meta)
+	if meta and meta.ordre and not meta.lent then return 1 end
+	return meta and priorite > 1 and (meta.causerie or meta.aparte) and 2 or priorite -- des mots, pas du travail
+end
 local function dehors(nom, priorite, meta)
 	if meta and (meta.essais or 0) >= services.nombre(nom) and local_pret(nom) then return nil end
 	local s = services.choisir(nom, rang(priorite, meta))
@@ -386,6 +391,14 @@ local function reprendre_la_routine(nom)
 	end
 	local suite = suites.prochaine(nom)
 	return suite ~= nil and agir(nom, suite, "rien de prévu, une routine l'attend")
+end
+
+-- Un bâtiment coupé en route se finit d'abord : ni choix ni appel au modèle (son serveur redémarre chaque nuit).
+local function finir_un_chantier(nom)
+	if amebots.cfg.suites <= 0 or not disponible(nom) or not a_l_outil(nom, "reprendre_chantier")
+			or #amebots.consignes.pour(nom) > 0 then return false end
+	local id = construction.a_reprendre(nom)
+	return id ~= nil and agir(nom, { outil = "reprendre_chantier", args = { chantier = id } }, "un chantier à finir")
 end
 
 noter_recent = function(nom, ligne)
@@ -1021,7 +1034,7 @@ function M.pas()
 				-- priorité 3 (événement de tâche) : au démarrage, sept premiers appels lents se suivent, et une demande
 				-- de priorité 4 serait abandonnée après 2 minutes dans la file
 				e.en_poste, e.prochaine = true, t + cfg.reflexion_inactif
-				file_mod.ajouter(f, nom, 3, M.prise_de_poste(nom), t)
+				if not finir_un_chantier(nom) then file_mod.ajouter(f, nom, 3, M.prise_de_poste(nom), t) end
 			elseif e.pause then
 				-- la fin d'une pause attend que le serveur respire
 				if t >= e.pause.fin and not e.occupe and not amebots.deplacement.en_cours[nom] and amebots.charge.calme() then
@@ -1035,7 +1048,7 @@ function M.pas()
 				if ordre_en_cours(nom) then
 					local quoi = rappel_ordre(e)
 					file_mod.ajouter(f, nom, 3, quoi, t, suite_ordre(e))
-				elseif not reprendre_la_routine(nom) then
+				elseif not finir_un_chantier(nom) and not reprendre_la_routine(nom) then
 					amebots.humeur.evenement(nom, "inactif")
 					file_mod.ajouter(f, nom, 4, M.inactif(nom), t)
 				end

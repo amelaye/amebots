@@ -516,7 +516,7 @@ end
 
 -- Ce qui l'attend en ville quand il n'a rien de prévu, ou nil.
 local COMMENT = {
-	chantier = "concevoir_batiment puis construire_conception, lieu « parcelle:%d »", route = "paver(%d)",
+	chantier = "concevoir_batiment, lieu « parcelle:%d »", route = "paver(%d)",
 	atelier = "concevoir_installation, lieu « parcelle:%d »",
 	ferme = "amenager_champ ou construire_enclos, lieu « parcelle:%d »",
 	mine = "aller à « parcelle:%d », puis descendre en colimaçon : tes galeries passeront sous la ville",

@@ -416,13 +416,13 @@ Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du s
   attente de moins de 90 s (limite de la minute) se fait sur place. Sans Ollama, le bot vit avec Groq seul.
 - **Réserve** (offre gratuite, par modèle : 100 appels et 200 000 jetons par jour, 8 000 jetons par minute) : elle se remplit
   en continu, comme chez Groq ; elle est gardée au redémarrage. L'administratrice et les joueurs de confiance passent
-  toujours ; un collègue en laisse 15 %, le reste 30 %. `/amebots status` dit ce qui reste.
+  toujours ; agir seul en laisse 10 %, bavarder entre bots 40 % (2026-12-31 : agir passe avant bavarder). `/amebots status` dit ce qui reste.
 - **Après un ordre**, quatre actions s'enchaînent sans attendre, puis il reprend son rythme (`VITE`, 2026-12-30 : un ordre coûtait quinze
   appels en huit minutes) ; l'ordre lui est redit jusqu'au bout.
 - **Deux limites à elle** (2026-12-28, « ça fait beaucoup de requêtes »), dans `settingtypes.txt`. `amebots_groq_intervalle` (10 min) :
   temps entre deux décisions quand personne ne parle au bot ; ce qui arrive attend dans la file et compte dans la suivante, il
   peut rêver entre-temps. Les causeries ont le même délai, compté à part : parler ne retarde pas la prochaine action. Un humain et la suite de son ordre passent tout de suite.
-  `amebots_groq_appels_bot` (40) : appels par bot de minuit à minuit, tout compris, avec les mêmes parts (28 seul, 34 avec un
+  `amebots_groq_appels_bot` (40) : appels par bot de minuit à minuit, tout compris, avec les mêmes parts (36 pour agir seul, 24 pour bavarder avec un
   collègue, 40 avec un humain) ; atteint, le bot décide avec Ollama, au même rythme. 0 éteint l'une ou l'autre.
 - **Secrets** : la clé (`amebots_groq_cle`, dans `minetest.conf`) ne sort jamais du module : ni journal, ni statut, ni
   réglages lus, ni mod storage. Un autre mod du serveur peut lire `minetest.conf` : une clé à part pour ce jeu, sans carte bancaire.

@@ -6,6 +6,12 @@ local M = { refus_recents = {} } -- [bot] = { graves = { t… }, legers = { t…
 local MAX_INCIDENTS = 200
 local S = core.get_translator("amebots")
 
+-- De simples ratés, sans rien de défendu : notés par la tâche, jamais comptés vers une quarantaine (administratrice,
+-- 2026-12-31 : « enlève les bloquantes »).
+local RATES = { [S("la place est prise")] = true, [S("rien à creuser ici")] = true,
+	[S("carte pas encore chargée ici")] = true, [S("trop loin")] = true,
+	[S("trop haut : tu ne voles pas")] = true }
+
 -- Incidents persistants : { t = horodatage, bot = nom|nil, quoi = texte court } (les plus récents en dernier).
 function M.init(stockage)
 	M.stockage = stockage
@@ -92,6 +98,7 @@ end
 
 -- Un refus des garde-fous. gravite : "grave" | "leger".
 function M.refus(bot, gravite, raison)
+	if gravite ~= "grave" and RATES[raison] then return end
 	local r = M.refus_recents[bot] or { graves = {}, legers = {} }
 	M.refus_recents[bot] = r
 	local cfg = amebots.cfg

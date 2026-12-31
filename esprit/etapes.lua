@@ -66,7 +66,8 @@ local function ingenieur(bot)
 end
 
 local function batisseuse()
-	return "Un terrain (etudier_terrain), une idée à toi (concevoir_batiment) : de quoi manque la base, ou un collègue ?"
+	return "Une idée à toi : concevoir_batiment la dessine et la bâtit d'un trait, près du lieu que tu dis ; la place, la "
+		.. "zone et le terrain se préparent seuls. De quoi manquent la base, ou un collègue ?"
 end
 
 -- Le métier se lit à ses outils, comme partout.
