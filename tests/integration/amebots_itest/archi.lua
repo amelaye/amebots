@@ -277,14 +277,14 @@ end)
 step("archi : terrassement à plusieurs", function(next_step)
 	for _, z in pairs(table.copy(amebots.zones.zones())) do if z.type ~= "base" then amebots.zones.fermer(z.id) end end
 	local P = { x0 = -46, z0 = -106, x1 = -23, z1 = -95 }
-	core.emerge_area({ x = -48, y = 0, z = -110 }, { x = -18, y = 40, z = -90 }, function(_, _, reste)
+	tape("itest_admin", "/amebots reprendre Pioche")
+	core.after(3, core.emerge_area, { x = -48, y = 0, z = -110 }, { x = -18, y = 40, z = -90 }, function(_, _, reste)
 		if reste > 0 then return end
 		for x = P.x0 - 2, P.x1 + 2 do for z = P.z0 - 2, P.z1 + 2 do for y = 7, 30 do
 			local sol = x < -34 and x >= P.x0 and z >= P.z0 and z <= P.z1 and 10 or x >= -34 and x <= P.x1 and z >= P.z0
 				and z <= P.z1 and 7 or 8
 			core.set_node({ x = x, y = y, z = z }, { name = y <= sol and "default:dirt" or "air" })
 		end end end
-		tape("itest_admin", "/amebots reprendre Pioche")
 		local dit = tape("itest_admin", "/amebots zone ouvrir Archi chantier -47,3,-107 -20,30,-92")
 		check(dit:find("ouverte", 1, true) ~= nil, "terrain ouvert à Archi")
 		local zone
@@ -322,6 +322,7 @@ step("archi : cheffe de chantier", function(next_step)
 	local SILLON, charte = h.SILLON, amebots.charte
 	for _, z in pairs(table.copy(amebots.zones.zones())) do if z.type ~= "base" then amebots.zones.fermer(z.id) end end
 	tape("itest_admin", "/amebots reprendre Sillon")
+	core.after(3, function() -- le temps qu'il reprenne corps
 	clairiere(CHANTIER, 14)
 	clairiere(ATELIER, 12)
 	h.poser_corps(ARCHI, { x = CHANTIER.x, y = 12, z = CHANTIER.z - 12 })
@@ -385,6 +386,7 @@ step("archi : cheffe de chantier", function(next_step)
 				end)
 			end)
 		end)
+	end)
 	end)
 end)
 

@@ -136,6 +136,7 @@ core.after(0, function()
 	amebots.esprit.conception.prechauffer()
 	amebots.oeil.prechauffer()
 	amebots.zones.assurer_territoire()
+	amebots.zones.oublier_les_vides()
 	if not amebots.cfg.territoire then return end
 	for _, qui in ipairs(amebots.cfg.invoques) do
 		local liste = amebots.normaliser(qui) == "tous" and amebots.fiches.liste or { amebots.trouver(qui) }

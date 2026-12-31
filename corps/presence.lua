@@ -43,6 +43,8 @@ end
 
 local function sol(x, z)
 	local c = centre()
+	-- personne à la base : la carte s'est rendormie, et il n'y aurait « plus de base » (moteur, 2026-12-31)
+	core.load_area({ x = x, y = c.y - 47, z = z }, { x = x, y = c.y + 49, z = z })
 	for y = c.y + 47, c.y - 47, -1 do
 		local def = core.registered_nodes[core.get_node({ x = x, y = y, z = z }).name]
 		local dessus = core.registered_nodes[core.get_node({ x = x, y = y + 1, z = z }).name]
@@ -63,14 +65,13 @@ local function place_a_la_base(i)
 	if not base_prete then return nil end
 	local c = centre()
 	local x, z = c.x + ((i - 1) % 4) * 2 - 3, c.z + math.floor((i - 1) / 4) * 2 - 1
-	local nom, dehors = amebots.fiches.liste[i].nom, nil
+	local dehors
 	for r = 0, RAYON_BASE - 4 do -- la place prévue, sinon la plus proche autour (eau, falaise…)
 		for dx = -r, r do
 			for dz = -r, r do
 				if math.max(math.abs(dx), math.abs(dz)) == r then
 					local p = sol(x + dx, z + dz)
-					-- dans une de ses zones, s'il en a : posé juste dehors, il y serait ramené sans fin
-					if p and (not amebots.zones.a_des_zones(nom) or amebots.zones.circule(nom, p)) then return p end
+					if p and dans_territoire(p) then return p end -- posé juste dehors, il y serait ramené sans fin
 					dehors = dehors or p
 				end
 			end
@@ -96,7 +97,6 @@ function M.renvoyer(fiche)
 	entite.retirer(fiche.nom)
 	carte.liberer(fiche.nom)
 	amebots.voyage.oublier(fiche.nom)
-	amebots.suite.oublier(fiche.nom)
 	amebots.sauver()
 	core.log("action", "[amebots] renvoyé : " .. fiche.nom)
 end
@@ -127,22 +127,16 @@ function M.tenir(nom, obj)
 		amebots.taches.tenir(nom))
 end
 
--- Frontières (demandes de l'administratrice) : un bot reste dans SES ZONES de travail (la sienne, une où il est
--- invité, la base) ; il n'en sort que pour aller de l'une à l'autre (déplacement en cours). Sans aucune zone, le
--- territoire en tient lieu. Et jamais, même en route, il ne sort du territoire. S'il arrive au bord (poussé, chute,
+-- Frontière (demandes de l'administratrice) : un bot va partout dans le territoire, et n'en sort jamais, même en
+-- route (2026-12-31 : plus de zone à chacun, le territoire est à tous). S'il arrive au bord (poussé, chute,
 -- élan), il fait demi-tour ; s'il est quand même dehors, il rentre à pied (jamais de téléport : administratrice,
 -- 2026-12-28). Dehors, les garde-fous lui refusent tout.
 -- Incident noté. Appelé à chaque pas, pour chaque bot qui a un corps.
 local dernier_dedans = {} -- [bot] = dernière position à l'intérieur
 
-local function dedans(nom, p, en_route)
+local function dedans(nom, p)
 	if amebots.voyage.visite(nom) then return amebots.voyage.en_visite(nom, p), "promenade" end -- Archi en voyage
-	if not dans_territoire(p) then return false, "territoire" end
-	-- au lit, il ne travaille pas et ne bouge pas : la base lui est ouverte, même sans zone de ce nom (sommeil.lua)
-	if en_route or amebots.sommeil.dort(nom) or amebots.suite.permis(nom) or not amebots.zones.a_des_zones(nom) then
-		return true
-	end
-	return amebots.zones.circule(nom, p), "zone de travail"
+	return dans_territoire(p), "territoire"
 end
 local REGARD = 0.6 -- secondes d'élan regardées devant
 local RENTRER = 30   -- secondes entre deux départs, si le premier n'a pas suffi
@@ -152,8 +146,7 @@ function M.frontiere(nom, obj)
 	local p = obj:get_pos()
 	local route = amebots.deplacement.en_cours[nom]
 	if route and route.retour then return end
-	local en_route = route ~= nil
-	local ok, quoi = dedans(nom, p, en_route)
+	local ok, quoi = dedans(nom, p)
 	if not ok then
 		amebots.deplacement.annuler(nom)
 		if not amebots.etat.actif(amebots.e, nom) then return end -- en pause ou en quarantaine, il ne bouge pas
@@ -161,11 +154,9 @@ function M.frontiere(nom, obj)
 		if core.get_us_time() < (rentre[nom] or 0) then return end
 		rentre[nom] = core.get_us_time() + RENTRER * 1e6
 		local retour = dernier_dedans[nom]
-		-- sa zone vient peut-être de se fermer sous ses pieds : ce point-là n'est plus dedans non plus
 		if not retour or not dedans(nom, retour) then retour = M.place_base(nom) end
 		local part = retour and amebots.deplacement.aller(nom, retour, nil, nil, true)
-		if part and amebots.suite.finie(nom) then return end -- on l'avait mené là (corps/suite.lua)
-		amebots.disjoncteur.incident(nom, "hors de sa " .. quoi .. (part and " : il rentre à pied"
+		amebots.disjoncteur.incident(nom, "hors de " .. (quoi == "promenade" and "sa " or "son ") .. quoi .. (part and " : il rentre à pied"
 			or " : pas de chemin pour rentrer (/amebots rappel)"))
 		return
 	end
@@ -173,11 +164,11 @@ function M.frontiere(nom, obj)
 	rentre[nom] = nil
 	local v = obj:get_velocity()
 	local devant = { x = p.x + v.x * REGARD, y = p.y, z = p.z + v.z * REGARD }
-	local ok2, quoi2 = dedans(nom, devant, en_route)
+	local ok2, quoi2 = dedans(nom, devant)
 	if not ok2 then
 		amebots.deplacement.annuler(nom)
 		obj:set_velocity({ x = -v.x, y = v.y, z = -v.z }) -- demi-tour
-		amebots.disjoncteur.incident(nom, "bord de sa " .. quoi2 .. " atteint : demi-tour")
+		amebots.disjoncteur.incident(nom, "bord de " .. (quoi2 == "promenade" and "sa " or "son ") .. quoi2 .. " atteint : demi-tour")
 	end
 end
 

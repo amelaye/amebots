@@ -132,6 +132,9 @@ function M.posable(objet)
 		and not cache(objet)
 end
 
+-- Opérations qui changent le bloc visé, ou ce qui s'y trouve.
+local SUR_LE_BLOC = { creuser = true, placer = true, labourer = true, puiser = true, forer = true }
+
 -- sans_budget : une position parmi celles d'un cycle, qui ne compte que pour une opération.
 -- noeud (facultatif) : le nœud que posera cet objet, s'il n'a pas le même nom (un seau d'eau, une carotte à planter).
 local function controles(bot, op, pos, objet, sans_budget, noeud)
@@ -144,10 +147,10 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 	end
 	local node = core.get_node_or_nil(pos)
 	if not node or node.name == "ignore" then return S("carte pas encore chargée ici"), "leger" end
-	-- 3. territoire, puis zone de travail
+	-- 3. territoire ; en ville, sa parcelle
 	if not amebots.presence.dans_territoire(pos) then return S("hors du territoire des AmeBots"), "grave" end
 	local zone = zones.zone_de_travail(bot, pos)
-	if not zone then return S("hors de tes zones de travail"), "leger" end
+	if not zone then return S("en ville, seulement sur ta parcelle"), "leger" end
 	local dessous = zone.type == "mine" and amebots.ville and amebots.ville.refus_mine(pos, zone)
 	if dessous then return dessous, "leger" end
 	-- 4. spawn
@@ -166,22 +169,17 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 	local owner = core.get_meta(pos):get_string("owner")
 	local commun = op == "inventaire" and amebots.coffre.est_entrepot(pos) -- posé par un bot, ouvert à tous les bots
 	if owner ~= "" and owner ~= bot and not commun then return S("appartient à @1", owner), "grave" end
-	if zone.type == "cueillette" and (op ~= "creuser" or not terrain.plante(def)) then
-		return S("zone de cueillette : des plantes seulement"), "leger"
-	end
-	-- troncs et feuilles à prendre, pousses à planter ; et de quoi grimper : terre, pierre ou tronc, qu'il reprend
-	if zone.type == "bois" and not (op == "creuser" and a_lui) then
-		local g, pose = def.groups or {}, (core.registered_items[objet or ""] or {}).groups or {}
-		if not (op == "creuser" and ((g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.leafdecay_drop or 0) > 0
-				or TIGES[node.name]))
-				and not (op == "placer" and ((pose.sapling or 0) > 0 or (pose.soil or 0) > 0 or (pose.stone or 0) > 0
-					or (pose.tree or 0) > 0)) then
-			return S("zone de coupe : des arbres seulement"), "leger"
-		end
+	-- la zone commune est à tous, l'ouvrage de chacun reste à lui (sauf dans un emplacement à lui, ou où il est invité) ;
+	-- les autres opérations ont leur propre règle, plus sévère
+	local autre = zone.type == "commune" and SUR_LE_BLOC[op] and not a_lui and amebots.annulation.auteur(pos)
+	if autre and autre ~= bot then
+		return S("c'est l'ouvrage de @1", amebots.fiches.par_nom[autre].surnom), "leger"
 	end
 	if op == "creuser" then
-		-- un équipement de la ville ne se fait de place que dans la terre : jamais dans l'ouvrage d'un autre
-		if zone.type == "equipement" and not a_lui and not terrain.naturel(def) then
+		-- hors de ses emplacements, et pour équiper la ville : dans la terre seulement, jamais dans un ouvrage
+		if (zone.type == "equipement" or zone.type == "commune") and not a_lui and node.name ~= "air"
+				and not terrain.naturel(def) and not terrain.plante(def) and not TIGES[node.name]
+				and ((def.groups or {}).leafdecay_drop or 0) == 0 then
 			return S("pas du terrain naturel (@1)", node.name), "leger"
 		end
 		if node.name == "air" then return S("rien à creuser ici"), "leger" end
@@ -239,10 +237,8 @@ local function controles(bot, op, pos, objet, sans_budget, noeud)
 			return S("ça prendrait feu : trop de choses brûlent autour"), "leger"
 		end
 	elseif op == "puiser" then
-		if zone.type ~= "ferme" then return S("l'eau se puise dans ta zone de ferme"), "leger" end
 		if (def.groups or {}).water == nil or def.liquidtype ~= "source" then return S("pas d'eau ici"), "leger" end
 	elseif op == "labourer" then
-		if zone.type ~= "ferme" then return S("un champ se laboure dans une zone de ferme"), "leger" end
 		if (def.groups or {}).soil ~= 1 or not def.soil then return S("ça ne se laboure pas (@1)", node.name), "leger" end
 	elseif op == "forer" then
 		-- la face d'un tunnelier : du vide ou du terrain naturel, jamais un liquide, un coffre, une construction
@@ -328,7 +324,7 @@ function M.verifier_siege(bot, op, siege)
 		return refuser(S("ce n'est pas à toi"), "grave")
 	end
 	local zone = amebots.zones.zone_de_travail(bot, siege.roue)
-	if not zone or zone.bot ~= maitre then return refuser(S("hors de tes zones de travail"), "leger") end
+	if not zone or zone.bot ~= maitre then return refuser(S("ce n'est pas à toi"), "leger") end
 	local proche, qui = amebots.zones.humain_proche(siege.pos)
 	if proche then return refuser(S("trop près de chez @1", qui or "?"), "grave") end
 	if op ~= "poser" and siege.passager then return refuser(S("quelqu'un est assis dessus"), "leger") end
@@ -375,7 +371,7 @@ function M.verifier_train(bot, op, t)
 			if not amebots.presence.dans_territoire(pos) then return refuser(S("hors du territoire des AmeBots"), "grave") end
 			local zone = amebots.zones.zone_de_travail(bot, pos)
 			if not zone or zone.type ~= "couloir" or zone.bot ~= bot then
-				return refuser(S("hors de tes zones de travail"), "leger")
+				return refuser(S("ce n'est pas à toi"), "leger")
 			end
 			local proche, qui = amebots.zones.humain_proche(pos)
 			if proche then return refuser(S("trop près de chez @1", qui or "?"), "grave") end
@@ -391,12 +387,20 @@ end
 -- comme s'il était creusé, en plusieurs fois (de à a), puis la coupe entière est autorisée : seulement si TOUS l'ont
 -- été, et à la suite. Renvoie vrai, ou nil, raison.
 local coupes = {} -- [bot] = { positions, vus }
+local function est_du_bois(pos)
+	local nom = core.get_node(pos).name
+	local g = (core.registered_nodes[nom] or {}).groups or {}
+	return (g.tree or 0) > 0 or (g.leaves or 0) > 0 or (g.leafdecay_drop or 0) > 0 or TIGES[nom] ~= nil
+end
 function M.verifier_coupe(bot, positions, de, a)
 	if de == 1 then coupes[bot] = { positions = positions, vus = 0 } end
 	local c = coupes[bot]
 	if not c or c.positions ~= positions or c.vus ~= de - 1 then return nil, S("opération inconnue") end
 	for i = de, a do
 		local raison, gravite = controles(bot, "creuser", positions[i], nil, true)
+		if not raison and not est_du_bois(positions[i]) then
+			raison, gravite = S("ce n'est pas du bois (@1)", core.get_node(positions[i]).name), "leger"
+		end
 		if raison then
 			coupes[bot] = nil
 			amebots.disjoncteur.refus(bot, gravite, raison)

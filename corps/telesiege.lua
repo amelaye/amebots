@@ -100,13 +100,6 @@ function M.oublier(l)
 	M.sauver()
 end
 
--- La ligne à laquelle appartient cette zone, ou nil.
-function M.de_la_zone(id)
-	for _, l in ipairs(M.lignes()) do
-		for _, z in ipairs(l.zones) do if z == id then return l end end
-	end
-end
-
 -- Pour /amebots carnet.
 function M.registre(bot)
 	local t = {}
@@ -677,6 +670,10 @@ function M.descendre(bot)
 		if amebots.deplacement.libre(q) then but = q; break end
 	end
 	o:set_pos({ x = but.x, y = but.y - 0.4, z = but.z })
+	-- il retombe : sa pesanteur pouvait être coupée depuis un vol ou un travail en l'air, et il flottait là, sans plus
+	-- pouvoir marcher nulle part (moteur, 2026-12-31)
+	o:set_velocity({ x = 0, y = 0, z = 0 })
+	o:set_acceleration({ x = 0, y = -9.81, z = 0 })
 	amebots.presence.entite.animer(bot, "stand")
 end
 

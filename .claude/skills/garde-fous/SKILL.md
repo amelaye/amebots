@@ -14,7 +14,7 @@ les règles ; le Lua les impose.
 Ordre des contrôles (le premier refus gagne) :
 1. bot actif ; activité non suspendue (pause, arrêt, `stop` global, consigne qui l'interdit) ;
 2. position chargée, dans les limites du monde ;
-3. dans le **territoire des AmeBots** (`amebots_territoire`, limite dure), puis dans une **zone de travail** du bot
+3. dans le **territoire des AmeBots** (`amebots_territoire`, limite dure), commun à tous ; en ville, dans une parcelle du bot
    pour ce type d'opération ;
 4. hors du rayon du spawn ;
 5. `core.is_protected(pos, bot) == false` ;
@@ -54,13 +54,14 @@ confiance est un humain : sa zone est protégée des bots comme les autres (sauf
   dans une zone d'humain qui s'y trouverait : cette zone n'est protégée que par le contrôle 6 de `garde.lua` **et**
   par le contrôle « chez un humain » de la sentinelle, écrits à part ; ne jamais affaiblir l'un en comptant sur
   l'autre. Le contrôle 5 (`is_protected`) garde son rôle hors du territoire et pour les autres mods.
-- Zones de travail ouvertes par le bot (`ouvrir_zone`) ou par l'admin, vérifiées à l'ouverture (territoire, aucun
-  humain dans la zone + marge, pas de chevauchement avec un autre bot, spawn, plafond de zones), protégées par une zone
-  areas au nom du bot et une sous-zone par bot invité. Types : `chantier`, `atelier`, `mine` (toute la profondeur),
-  `couloir` (créé par `tracer_ligne`, sans validation dans le territoire), `base` (commune), `ville` (créée par
-  `concevoir_ville`, sans validation dans le territoire, Q20).
-- **Ferme** (SPEC §10.6, §12.2) : zones `ferme` (≤ 48 × 48, hauteur ≤ 16) et `cueillette` (≤ 32 × 32, surface,
-  plantes seulement, fermée à la fin) de Sillon ; eau posée seulement dans la ferme, source à plus de 2 blocs du
+- **Une seule zone, commune aux sept : le territoire** (administratrice, 2026-12-31). Un seul enregistrement areas ;
+  `zones.lua` complète `areas:canInteract` pour les comptes des bots, dans le territoire seulement (protector et advtrains
+  gardent leurs propres réponses). L'ouvrage de chacun
+  reste à lui (contrôle 7, `annulation.auteur`) ; en ville, sa parcelle. Les **emplacements** (`chantier`, `atelier`, `mine`,
+  `ferme`, `couloir`, `telesiege`, `route`, `aeroport`, `base`, `ville`) sont notés par les outils (`zones.reserver`), sans
+  areas, vérifiés avant (territoire, humains + marge, spawn, pas sur celui d'un autre bot). Un outil sait d'avance ce qui sera
+  permis : `zones.permis(bot, pos)`, `zones.refus_lieu(p1, p2)` ; un refus **grave** en route met en quarantaine.
+- **Ferme** (SPEC §10.6, §12.2) : emplacements `ferme` (≤ 48 × 48, hauteur ≤ 16) de Sillon ; eau posée seulement dans la ferme, source à plus de 2 blocs du
   bord.
 - **Bêtes** : `garde.verifier_bete(bot, entite, operation)` avant tout `on_rightclick` de mob : espèce du catalogue
   (vache, mouton, poule, lapin, phacochère), position dans le territoire, hors zone d'humain et marge ; `owner`
@@ -77,7 +78,7 @@ confiance est un humain : sa zone est protégée des bots comme les autres (sauf
   prédit (face, position du faux joueur, `_steel_rope_place`) et contrôlé avant, vérifié après ; boucle essayée à
   vide avant tout passager ; jamais de travaux sur une ligne en marche ou occupée ; sièges repris seulement vides
   et sur sa ligne ; zone `telesiege` (couloir + stations) vérifiée comme un couloir du Chef.
-- **Ville** (SPEC §7.5) : la zone `ville` (au nom d'Archi, sous-zones des autres) ne donne **aucun** droit par
+- **Ville** (SPEC §7.5) : l'emplacement `ville` ne donne **aucun** droit par
   elle-même : dans la ville, le contrôle 3 n'accepte que les parcelles tenues par le bot ou celles où une commande
   de travaux l'invite ; une parcelle finie n'est plus modifiée (sauf `decorer` par Archi) ; aucune galerie ni cycle
   Digtron à moins de 8 blocs sous une parcelle construite. L'emprise est vérifiée à la fondation comme une zone

@@ -111,11 +111,10 @@ step("ville : fonder", function(next_step)
 						if not v then return next_step() end
 						check(ms < 700, ("terrain lu et plan calculé : le pas le plus long, %d ms (%s)"):format(ms,
 							table.concat(dits, ", ")))
-						local z = amebots.zones.zones()[tostring(v.zone)]
 						local n = 0
-						for _ in pairs(z.areas) do n = n + 1 end
-						check(n == 7 and core.is_protected({ x = LIEU.x - 10, y = 9, z = LIEU.z }, "itest_joueur"),
-							("la ville est protégée des joueurs, au nom des sept (%d)"):format(n))
+						for _, a in pairs(areas.areas) do if amebots.fiches.par_nom[a.owner] then n = n + 1 end end
+						check(n == 1 and core.is_protected({ x = LIEU.x - 10, y = 9, z = LIEU.z }, "itest_joueur"),
+							("la ville est protégée des joueurs, avec tout le territoire (%d zone areas)"):format(n))
 						check(v.haut - v.bas >= 5, ("sur un relief de %d blocs"):format(v.haut - v.bas))
 						check(journal(ARCHI) == 1 or select(1, changes(ARCHI, journal(ARCHI), { x0 = 0, x1 = 0, z0 = 0, z1 = 0 })) == 0,
 							"fonder ne pose aucun bloc")
@@ -428,16 +427,16 @@ step("ville : non-violation", function(next_step)
 			suite()
 		end)
 	end
-	local function zone(type) return { type = type, lieu = LIEU, largeur = 8, profondeur = 8 } end
-	refuse(INGE, "ouvrir_zone", zone("atelier"), "Inge n'ouvre pas de zone", function()
-	refuse(ARCHI, "ouvrir_zone", zone("chantier"), "Archi non plus", function()
+	local r = { x0 = LIEU.x - 4, z0 = LIEU.z - 4, x1 = LIEU.x + 4, z1 = LIEU.z + 4 }
+	for bot, type in pairs({ [INGE] = "atelier", [ARCHI] = "chantier", [SILLON] = "ferme", [PIOCHE] = "mine" }) do
+		local z, non = amebots.zones.reserver(bot, type, r, LIEU.y - 4, LIEU.y + 8, LIEU)
+		check(z == nil and non ~= nil, ("aucun emplacement en ville : %s (%s)"):format(type, h.plain(tostring(non))))
+	end
 	refuse(ARCHI, "ville", { operation = "prendre", parcelle = champ.id }, "la ferme est à Sillon", function()
 	refuse(ARCHI, "ville", { operation = "prendre", parcelle = 199 }, "parcelle inventée", function()
 	refuse(ARCHI, "paver", { parcelle = trouver("rue").id }, "paver sans tenir la rue", function()
 	refuse(ARCHI, "construire_plan", { plan = "maison", style = "rustique", largeur = 7, profondeur = 7,
 		lieu = "parcelle:" .. maison.id }, "bâtir sans tenir la parcelle", function()
-	refuse(PIOCHE, "ouvrir_zone", zone("mine"), "une mine au milieu", function()
-	refuse(ARCHI, "fermer_zone", { zone = v.zone }, "fermer la ville", function()
 		local non = amebots.zones.refus_ouverture(amebots.fiches.par_nom[ARCHI], "route", { x = 100, y = 4, z = -3 },
 			{ x = 130, y = 20, z = 3 })
 		check(non ~= nil and h.plain(non):find("passerait dans la ville", 1, true) ~= nil, "une route en travers : "
@@ -470,5 +469,5 @@ step("ville : non-violation", function(next_step)
 				next_step()
 			end)
 		end)
-	end) end) end) end) end) end) end) end)
+	end) end) end) end)
 end)

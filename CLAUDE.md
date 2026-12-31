@@ -21,7 +21,7 @@ connaissent les mods et les recettes, et **collaborent**. Les décisions sont pr
 
 Territoire des AmeBots : x -5637 → -4596, z 6228 → 7389, profondeur illimitée, vide de constructions de joueurs ;
 mise en service sur un carré d'essai de 200 × 200 au centre (x -5216 → -5017, z 6709 → 6908) ; tracés de train
-libres à l'intérieur ; le territoire **appartient aux bots** (zone areas à leur nom : les humains n'y construisent
+libres à l'intérieur ; le territoire **appartient aux bots** (une seule zone areas, commune aux sept : les humains n'y construisent
 pas) ; un bot n'en sort jamais (demi-tour à la frontière), sauf Archi en voyage, qui regarde sans rien toucher
 (`docs/SPEC.md` §12, §12.6). **Autonomes** : sans instruction, Archi peut fonder une ville que les sept
 remplissent parcelle par parcelle (`docs/SPEC.md` §7.5) ; l'administratrice essaie chaque version sur son serveur de
@@ -72,7 +72,7 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
    serveur de production sans autorisation écrite (ssh/scp/rsync : toujours demander).
 3. Aucune commande destructive (`rm -rf` hors dossiers générés, `git reset --hard`, `git clean`).
 4. **Toute modification du monde par un bot passe par les garde-fous** (`garde.lua`, skill `garde-fous`) : territoire,
-   zone de travail du bot,
+   ouvrage de chacun, parcelles de la ville,
    `core.is_protected(pos, nom_du_bot)`, marge autour des humains, rayon du spawn, listes d'objets, budgets, journal
    d'annulation. Aucun outil n'appelle `core.set_node`, `place_node`, `dig_node` ou un `on_place` en direct.
 5. **Rien de ce qui appartient à un humain n'est touché** : zones areas/protector, coffres, portes, machines dont la
@@ -153,7 +153,7 @@ amebots/                   -- le dépôt EST le mod
     voie.lua               --   lignes du Chef : carnet, pose des rails, trains, veille (ils freinent) (SPEC §10.6)
     objets.lua             --   objets portés et utilisés : effets reproduits sans toucher aux privilèges (SPEC §3.8)
     voyage.lua             --   voyages d'Archi hors du territoire : à pied, sans rien toucher (SPEC §12.6)
-    suite.lua              --   suivre la Reine à pied, vadrouiller : le droit de sortir de ses zones un moment (SPEC §6.8)
+    suite.lua              --   suivre la Reine ou un joueur de confiance à pied (SPEC §6.8)
     installation.lua       --   à l'arrivée : la base s'ouvre, chacun se fait outils, torches, four, lit (SPEC §3.9)
     etabli.lua             --   leurs vraies recettes, étape par étape ; la matière qui manque est donnée
     lit.lua                --   le lit de chaque bot : fabriqué, posé à la base (SPEC §4.7)
@@ -165,7 +165,7 @@ amebots/                   -- le dépôt EST le mod
   annulation.lua           -- journal d'annulation (mod storage) ; SEUL module qui écrit directement le monde
   sentinelle.lua           -- soupape indépendante : jetons, on_placenode/on_dignode, contrôle après étape et cycle Digtron
   disjoncteur.lua          -- refus graves/légers, quarantaine, signalements, alertes, incidents
-  zones.lua                -- zones allouées par l'admin, repères, zones areas des bots
+  zones.lua                -- la zone commune (le territoire, à tous), les emplacements des ouvrages, les repères (SPEC §12.2)
   esprit/                  -- l'« Esprit » (Ollama)
     esprit.lua             --   orchestrateur : déclencheurs, file, prompt, appel, décision, outil, résultat
     ollama.lua             --   client HTTP, délais, erreurs, suspension, vérification des modèles

@@ -354,7 +354,7 @@ local function arreter(bot, ok, raison)
 	if d and d.rappel then d.rappel(ok, raison) end
 end
 
--- Part vers la cible ; rappel(ok, raison) à l'arrivée ou à l'échec. retour : hors de ses zones, il y rentre
+-- Part vers la cible ; rappel(ok, raison) à l'arrivée ou à l'échec. retour : hors du territoire, il y rentre
 -- (presence.lua, frontiere). Renvoie true | false, raison (refus immédiat).
 function M.aller(bot, cible, voulu, rappel, retour, trace)
 	if not amebots.etat.actif(amebots.e, bot) then return false, S("tu es en pause") end
@@ -362,14 +362,6 @@ function M.aller(bot, cible, voulu, rappel, retour, trace)
 	if not obj then return false, S("tu n'es pas là") end
 	local en_visite = amebots.voyage.visite(bot) ~= nil
 	local mode = en_visite and "marche" or M.mode(bot, voulu) -- en ville, on marche
-	-- Destination dans ses zones de travail (demande de l'administratrice) ; sans zone, le territoire.
-	if not en_visite and amebots.zones.a_des_zones(bot) and not amebots.zones.circule(bot, cible)
-			and not amebots.suite.permis(bot) then
-		local raison = S("hors de tes zones de travail")
-		-- celui qui essaie de rentrer n'est pas en faute (essai du 2026-12-31 : dix essais, et la quarantaine)
-		if not retour then amebots.disjoncteur.refus(bot, "leger", raison) end
-		return false, raison
-	end
 	local chemin, raison, _, interdit = M.chemin(bot, obj:get_pos(), cible, mode, nil, retour,
 		mode == "marche" and trace or nil)
 	if not chemin then
@@ -382,7 +374,7 @@ function M.aller(bot, cible, voulu, rappel, retour, trace)
 	M.en_cours[bot] = { chemin = chemin, i = 1, mode = mode, cible = vector.round(cible), rappel = rappel,
 		progres = math.huge, t = 0, essais = 1, retour = retour }
 	obj:set_properties({ physical = mode ~= "noclip" })
-	if mode ~= "marche" then obj:set_acceleration({ x = 0, y = 0, z = 0 }) end
+	obj:set_acceleration({ x = 0, y = mode == "marche" and -9.81 or 0, z = 0 }) -- à pied, on a les pieds par terre
 	amebots.presence.entite.animer(bot, "walk")
 	return true
 end

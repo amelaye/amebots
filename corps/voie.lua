@@ -101,12 +101,6 @@ function M.oublier(l)
 	M.sauver()
 end
 
-function M.de_la_zone(id)
-	for _, l in ipairs(M.lignes()) do
-		for _, z in ipairs(l.zones) do if z == id then return l end end
-	end
-end
-
 local function zones_ouvertes(l)
 	for _, id in ipairs(l.zones) do if not amebots.zones.zones()[tostring(id)] then return false end end
 	return true

@@ -18,8 +18,16 @@ local function enregistrer(bot, e)
 	stockage:set_string(cle(bot, e.n), core.write_json(e))
 end
 
+-- Qui a touché chaque position en dernier : [position] = { bot, date }. Le journal compte des dizaines de milliers
+-- d'entrées ; chaque geste d'un bot demande à qui est le bloc.
+local derniers = {}
+local function retenir(bot, e)
+	local k = core.hash_node_position(e.pos)
+	if not derniers[k] or derniers[k].t <= e.t then derniers[k] = { bot = bot, t = e.t } end
+end
+
 function M.init(fiches, st)
-	stockage = st
+	stockage, derniers = st, {}
 	for _, f in ipairs(fiches.liste) do
 		local fin = stockage:get_int(cle(f.nom, "n"))
 		local debut = math.max(1, stockage:get_int(cle(f.nom, "debut")))
@@ -27,6 +35,7 @@ function M.init(fiches, st)
 		for n = debut, fin do
 			local lu = stockage:get_string(cle(f.nom, n))
 			j[n] = lu ~= "" and core.parse_json(lu) or { n = n, t = 0, pos = { x = 0, y = 0, z = 0 }, annulee = true }
+			if not j[n].annulee then retenir(f.nom, j[n]) end
 		end
 		M.entrees[f.nom] = j
 	end
@@ -73,6 +82,7 @@ function M.noter(bot, pos, zone_id, operation)
 		pos = { x = pos.x, y = pos.y, z = pos.z }, ancien = { name = ancien.name, param2 = ancien.param2 },
 		meta = meta_table(pos) }
 	j[e.n], j.fin = e, e.n
+	retenir(bot, e)
 	enregistrer(bot, e)
 	stockage:set_int(cle(bot, "n"), e.n)
 	return e
@@ -132,6 +142,13 @@ function M.pose_par(bot, pos)
 			return e.nouveau ~= nil and encore(pos, e.nouveau) and e or nil
 		end
 	end
+end
+
+-- Le bot dont c'est l'ouvrage à cette position : il y a posé un bloc, qui y est encore. Ou nil.
+function M.auteur(pos)
+	local d = derniers[core.hash_node_position(pos)]
+	local e = d and M.pose_par(d.bot, pos)
+	return e and e.nouveau ~= "air" and d.bot or nil
 end
 
 -- Blocs posés par un bot (n'importe lequel) dans cette boîte : { ["x,y,z"] = true }. Une pousse replantée n'en est

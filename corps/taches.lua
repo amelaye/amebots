@@ -59,14 +59,11 @@ local POSTES = { { 0, 2, 0 }, { 1, 2, 0 }, { -1, 2, 0 }, { 0, 2, 1 }, { 0, 2, -1
 	{ -1, 1, 0 }, { 0, 1, 1 }, { 0, 1, -1 }, { 1, 1, 1 }, { -1, 1, -1 }, { 1, 1, -1 }, { -1, 1, 1 }, { 2, 1, 0 },
 	{ -2, 1, 0 }, { 0, 1, 2 }, { 0, 1, -2 }, { 1, 2, 1 }, { -1, 2, -1 }, { 1, 2, -1 }, { -1, 2, 1 } }
 
--- Au bord d'une zone, le poste reste dedans : un pas dehors serait refusé, et dix refus mettent en quarantaine
--- (constaté au bout d'une route, 2026-12-24). Renvoie p lui-même s'il est déjà dans une zone du bot.
-local function au_bord(bot, p, e)
-	local zones = amebots.zones
-	if zones.circule(bot, p) then return p end
-	local z = zones.zone_de_travail(bot, e.pos)
-	if not z then return p end
-	return { x = math.max(z.p1.x, math.min(z.p2.x, p.x)), y = p.y, z = math.max(z.p1.z, math.min(z.p2.z, p.z)) }
+-- Au bord du territoire, le poste reste dedans : un pas dehors serait refusé (constaté au bout d'une route, 2026-12-24).
+local function au_bord(p)
+	local t = amebots.cfg.territoire
+	if not t or amebots.presence.dans_territoire(p) then return p end
+	return { x = math.max(t.x1, math.min(t.x2, p.x)), y = p.y, z = math.max(t.z1, math.min(t.z2, p.z)) }
 end
 
 -- Point d'où travailler : le point « depuis » de l'étape (porte : devant ; les pieds du bot y sont, à 1,5 près),
@@ -76,14 +73,14 @@ local function poste(bot, e)
 	if e.depuis then return e.depuis end
 	if e.poste then
 		local p, non, attendre = e.poste(bot, e)
-		if p then return au_bord(bot, p, e) end
+		if p then return au_bord(p) end
 		-- la recherche continue au pas suivant : surtout pas un poste au hasard, il serait en l'air (constaté le
 		-- 2026-12-24, Treuil au pied d'un versant)
 		if non or attendre then return nil, non, attendre end
 	end
 	for _, d in ipairs(POSTES) do
 		local p = { x = e.pos.x + d[1], y = e.pos.y + d[2], z = e.pos.z + d[3] }
-		if amebots.deplacement.libre(p) and au_bord(bot, p, e) == p then return p end
+		if amebots.deplacement.libre(p) and au_bord(p) == p then return p end
 	end
 	return { x = e.pos.x, y = e.pos.y + 2, z = e.pos.z }
 end

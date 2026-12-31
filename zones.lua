@@ -1,7 +1,11 @@
--- Zones de travail et repères (docs/SPEC.md §12.2, §12.3), et détection des humains proches (contrôle 6 de garde.lua).
--- Une zone est ouverte seulement si elle est entièrement dans le territoire, loin de tout humain (zone areas ou bloc
--- de protection, marge comprise), sans chevauchement avec la zone d'un autre bot, hors du spawn, dans le plafond de
--- zones du bot. Elle est alors protégée par une zone areas au nom du bot, et une sous-zone par bot invité.
+-- La zone commune, les emplacements et les repères (docs/SPEC.md §12.2, §12.3), et la détection des humains proches
+-- (contrôle 6 de garde.lua).
+-- UNE SEULE zone pour les sept : le territoire (administratrice, 2026-12-31 : « pourquoi ne pas faire la même zone
+-- pour chaque bot ? »). Ils y travaillent partout, sans rien ouvrir ; dans le mod areas, un seul enregistrement.
+-- Les « zones » de ce module sont des emplacements : ce que les outils notent d'un chantier, d'une mine, d'un champ,
+-- d'une ligne, pour que deux ouvrages ne se marchent pas dessus. Personne ne les voit, aucun bot n'a à y penser. Un
+-- emplacement est entièrement dans le territoire, loin de tout humain (zone areas ou bloc de protection, marge
+-- comprise), hors du spawn, et ne chevauche pas celui d'un autre bot.
 local M = {}
 local S = core.get_translator("amebots")
 
@@ -11,8 +15,6 @@ M.TYPES = {
 	atelier = { cote = 32, hauteur = 32 }, -- (16 jusqu'au 2026-12-24 : une usine a un toit et une cheminée)
 	mine = { cote = 48, hauteur = nil },
 	ferme = { cote = 48, hauteur = 16 },
-	cueillette = { cote = 32, hauteur = 8 },
-	bois = { cote = 32, hauteur = 40 }, -- ouverte par l'outil `abattre`, à tous les bots (outils/bois.lua)
 	telesiege = { cote = 104, hauteur = 96 }, -- ouvertes par `tracer_telesiege` seulement (outils/telesieges.lua)
 	couloir = { cote = 54, hauteur = 64 }, -- ouvertes par `tracer_ligne` seulement (outils/rail.lua)
 	route = { cote = 128, hauteur = 48 }, -- ouvertes par `tracer_route` seulement (outils/routes.lua) : longues, étroites
@@ -27,11 +29,11 @@ M.TYPES = {
 }
 -- Le type d'une zone découle des outils du bot (docs/OUTILS.md §10) ; la base commune est à tous.
 local OUTIL_DU_TYPE = { chantier = "terrasser", atelier = "poser_machine", mine = "creuser_galerie",
-	ferme = "amenager_champ", cueillette = "cueillir", telesiege = "tracer_telesiege",
+	ferme = "amenager_champ", telesiege = "tracer_telesiege",
 	couloir = "tracer_ligne", route = "tracer_route", aeroport = "amenager_aeroport", ville = "concevoir_ville",
 	equipement = "equiper_ville" }
--- Ne comptent pas dans le plafond de zones d'un bot : elles ont leurs propres limites.
-local HORS_COMPTE = { base = true, bois = true, telesiege = true, couloir = true, route = true, aeroport = true,
+-- Rouvrir le même se refuse, sauf ceux-ci : leurs outils ont leurs propres règles.
+local A_PART = { base = true, telesiege = true, couloir = true, route = true, aeroport = true,
 	ville = true, equipement = true }
 M.PROTECTEURS = { "protector:protect", "protector:protect2", "protector:protect_hidden" }
 local FOND_DU_MONDE = -31000
@@ -57,7 +59,6 @@ end
 function M.types_du_bot(fiche)
 	local t = { base = true }
 	for _, outil in ipairs(fiche.outils) do
-		if outil == "communs" then t.bois = true end
 		for type, o in pairs(OUTIL_DU_TYPE) do if outil == o then t[type] = true end end
 	end
 	return t
@@ -83,6 +84,13 @@ function M.init(stockage)
 	local d = lu ~= "" and core.parse_json(lu) or {}
 	-- core.write_json écrit une table vide « null » : sans repère, le serveur plantait à chaque redémarrage (2026-12-29)
 	d.suivant, d.zones, d.reperes = d.suivant or 1, d.zones or {}, d.reperes or {}
+	for id, z in pairs(table.copy(d.zones)) do -- zones de cueillette et de coupe : il n'y en a plus (2026-12-31)
+		if not M.TYPES[z.type] then
+			d.zones[id], d.reperes[("%s:%s"):format(z.type, id)] = nil, nil
+		else
+			d.zones[id].areas = nil
+		end
+	end
 	M.donnees = d
 	M.cache_protecteurs = {}
 	-- Un bloc de protection posé ou retiré invalide le cache du contrôle 6.
@@ -102,11 +110,11 @@ function M.cle(p) return p.x .. "," .. p.y .. "," .. p.z end
 
 function M.zones() return M.donnees.zones end
 
--- Zones (ouvertes) où ce bot peut travailler à cette position : la sienne, une où il est invité, la base.
--- Une zone de cueillette ou de coupe passe après les autres : on n'y prend que des plantes, que des arbres (garde.lua).
+-- Où ce bot travaille-t-il à cette position : un emplacement à lui, un où il est invité, la base ; sinon la zone
+-- commune (M.commune). nil : hors du territoire, ou en ville, où l'on ne bâtit que sur sa parcelle.
 -- Là où plusieurs se recouvrent (la gare d'une ville et le couloir de sa ligne, une mine sous des parcelles) : la plus
 -- récente, toujours la même. Une ville n'en est jamais une (SPEC §7.5).
-local RANG = { bois = 1, cueillette = 1, mine = 2, base = 3 }
+local RANG = { mine = 2, base = 3 }
 -- Une zone d'équipement n'existe qu'aux cases de son plan.
 local function au_plan(z, pos) return z.type ~= "equipement" or (z.cases or {})[M.cle(vector.round(pos))] == true end
 local function a_lui(z, bot) return z.bot == bot or z.type == "base" or (z.invites or {})[bot] == true end
@@ -118,19 +126,25 @@ function M.zone_de_travail(bot, pos)
 			if not choix or a > b or a == b and z.id > choix.id then choix = z end
 		end
 	end
-	return choix
+	return choix or M.commune(bot, pos)
 end
 
--- Une de ses zones de ce type est-elle là, même sous une autre qui passe avant ? (cueillir dans la base)
-function M.en_zone(bot, pos, type)
+-- La zone commune, vue d'ici : de quoi travailler autour de pos, sans sortir du territoire. L'ouvrage des autres y
+-- reste à eux (garde.lua, contrôle 7). nil : hors du territoire, ou en ville.
+local AUTOUR = 24
+function M.commune(bot, pos)
+	if not amebots.presence.dans_territoire(pos) then return nil end
 	for _, z in pairs(M.donnees.zones) do
-		if z.type == type and M.dedans(pos, z.p1, z.p2) and a_lui(z, bot) then return true end
+		if z.type == "ville" and M.dedans(pos, z.p1, z.p2) then return nil end
 	end
-	return false
+	local t = amebots.cfg.territoire
+	return { id = 0, type = "commune", bot = bot,
+		p1 = { x = math.max(t.x1, pos.x - AUTOUR), y = pos.y - AUTOUR, z = math.max(t.z1, pos.z - AUTOUR) },
+		p2 = { x = math.min(t.x2, pos.x + AUTOUR), y = pos.y + AUTOUR, z = math.min(t.z2, pos.z + AUTOUR) } }
 end
 
--- Dans une de ses zones, à l'horizontale seulement (frontière des déplacements : sauter ou tomber dans sa zone
--- n'en fait pas sortir ; les actions, elles, sont vérifiées en 3D par garde.lua).
+-- Peut-il travailler dans cette colonne, à une hauteur ou une autre ? (l'emprise d'un ouvrage ; garde.lua vérifie
+-- ensuite chaque bloc, en 3D)
 function M.dans_ses_zones_xz(bot, pos)
 	for _, z in pairs(M.donnees.zones) do
 		if z.type ~= "ville" and z.type ~= "equipement" and a_lui(z, bot) and pos.x >= z.p1.x and pos.x <= z.p2.x
@@ -138,29 +152,44 @@ function M.dans_ses_zones_xz(bot, pos)
 			return true
 		end
 	end
-	return false
+	return M.commune(bot, pos) ~= nil
 end
 
--- Là où il peut se tenir : ses zones, et les rues de la ville, où chacun se promène sans rien y toucher.
-function M.circule(bot, pos)
-	if M.dans_ses_zones_xz(bot, pos) then return true end
+-- Là où il peut se tenir : tout le territoire. Les chemins contournent la maison des joueurs (corps/deplacement.lua).
+function M.circule(_, pos) return amebots.presence.dans_territoire(pos) end
+
+-- Peut-il toucher à ce qui est là ? Ce que garde.lua permettra, su d'avance par les outils : jamais un refus en route.
+function M.permis(bot, pos)
+	local z = M.zone_de_travail(bot, pos)
+	if not z or M.humain_proche(pos) then return false end
+	local autre = z.id == 0 and amebots.annulation.auteur(pos)
+	return not autre or autre == bot
+end
+
+-- L'emplacement d'un autre bot (chantier, ferme, atelier…) à cette position, où il n'est pas invité ; ou nil. Une mine
+-- n'en est pas : en surface, il n'y a que son entrée.
+function M.chez_un_autre(bot, pos)
 	for _, z in pairs(M.donnees.zones) do
-		if z.type == "ville" and a_lui(z, bot) and pos.x >= z.p1.x and pos.x <= z.p2.x and pos.z >= z.p1.z
-				and pos.z <= z.p2.z then
-			return true
+		if z.type ~= "mine" and z.type ~= "ville" and not a_lui(z, bot) and M.dedans(pos, z.p1, z.p2) then return z end
+	end
+end
+
+-- Où il est, pour lui : « une mine à toi », « un chantier de Archi », « la base » ; nil : nulle part de particulier.
+local LA = { chantier = "un chantier", atelier = "un atelier", mine = "une mine", ferme = "une ferme",
+	telesiege = "le couloir d'un télésiège", couloir = "le couloir d'une voie de train", route = "une route",
+	aeroport = "l'aéroport" }
+function M.ici(bot, pos)
+	local choix, rang
+	for _, z in pairs(M.donnees.zones) do
+		if (LA[z.type] or z.type == "base") and M.dedans(pos, z.p1, z.p2) then
+			local r = (RANG[z.type] or 4) + (z.bot == bot and 10 or 0)
+			if not choix or r > rang or r == rang and z.id > choix.id then choix, rang = z, r end
 		end
 	end
-	return false
-end
-
--- Le bot a-t-il au moins une zone où travailler (la sienne, une où il est invité, la base) ? La ville n'en est pas
--- une : elle ne donne aucun droit, et y être invité ne doit pas enfermer un bot sans zone dans ses rues.
-function M.a_des_zones(bot)
-	for _, z in pairs(M.donnees.zones) do
-		if z.type ~= "ville" and z.type ~= "equipement"
-				and (z.bot == bot or z.type == "base" or (z.invites or {})[bot]) then return true end
-	end
-	return false
+	if not choix then return nil end
+	if choix.type == "base" then return "la base" end
+	return LA[choix.type] .. (choix.bot == bot and " à toi" or " de " .. amebots.fiches.par_nom[choix.bot].surnom)
+		.. (choix.parcelle and (", parcelle %d"):format(choix.parcelle) or "")
 end
 
 -- Humains (contrôle 6) -------------------------------------------------------------------------------------------
@@ -211,14 +240,6 @@ function M.humain_proche(pos)
 end
 
 -- Ouverture -------------------------------------------------------------------------------------------------------
-local function compte_zones(bot)
-	local n = 0
-	for _, z in pairs(M.donnees.zones) do
-		if z.bot == bot and not HORS_COMPTE[z.type] and not z.parcelle then n = n + 1 end -- une ville a sa propre limite
-	end
-	return n
-end
-
 -- Une zone déjà ouverte à cet endroit gêne-t-elle ? parcelle : la zone est celle d'une parcelle, dont le plan de la
 -- ville garantit la place (plans/ville.lua) ; seule une zone venue d'ailleurs peut encore la gêner.
 local function gene(bot, type, p1, p2, z, parcelle, par_admin)
@@ -232,24 +253,22 @@ local function gene(bot, type, p1, p2, z, parcelle, par_admin)
 		if parcelle or par_admin then return nil end
 		return amebots.ville.refus_zone(z, bot, type, p1, p2)
 	end
-	if parcelle and (z.parcelle or z.type == "bois" or z.type == "cueillette") then return nil end
+	if parcelle and z.parcelle then return nil end
 	if z.parcelle and type == "mine" then return nil end -- elle passe dessous (garde.lua, « sous la ville »)
 	if z.bot ~= bot and not (z.invites or {})[bot] then return S("chevauche une zone de @1", z.bot) end
 	-- la même, déjà ouverte (vrai Ollama, 2026-12-28 : Sillon, deux fois le même champ) ; plus grande : il s'étend. Les
 	-- couloirs, routes et autres (HORS_COMPTE) ont leurs propres règles.
-	if z.bot == bot and z.type == type and not HORS_COMPTE[type] and not par_admin and M.dedans(p1, z.p1, z.p2)
+	if z.bot == bot and z.type == type and not A_PART[type] and not par_admin and M.dedans(p1, z.p1, z.p2)
 			and M.dedans(p2, z.p1, z.p2) then
 		return S("tu as déjà une zone ici : @1, sers-t'en", ("%s:%d"):format(type, z.id))
 	end
 end
 
--- Refus d'ouverture : nil si tout va bien, sinon la raison. Une mine va jusqu'au fond du monde ; pour elle, les
--- blocs de protection ne sont cherchés que près de la surface (le contrôle 6 de chaque opération voit les autres).
-function M.refus_ouverture(fiche, type, p1, p2, par_admin, parcelle)
+-- Cette boîte est-elle dans le territoire, loin du spawn et de tout humain ? nil si oui, sinon la raison. creux : elle
+-- descend jusqu'au fond du monde (une mine) ; les blocs de protection ne sont alors cherchés que près de la surface
+-- (le contrôle 6 de chaque opération voit les autres).
+function M.refus_lieu(p1, p2, creux)
 	local cfg = amebots.cfg
-	if not par_admin and not M.types_du_bot(fiche)[type] then return S("ce type de zone n'est pas pour toi") end
-	local ok, raison = M.taille_ok(type, p1, p2)
-	if not ok then return raison end
 	for _, coin in ipairs({ p1, p2 }) do
 		if not amebots.presence.dans_territoire(coin) then return S("hors du territoire des AmeBots") end
 	end
@@ -262,36 +281,32 @@ function M.refus_ouverture(fiche, type, p1, p2, par_admin, parcelle)
 	local h = areas_humaines(m1, m2)
 	if #h > 0 then return S("trop près de la zone de @1", h[1].owner) end
 	local s1, s2 = m1, m2
-	if type == "mine" then s1, s2 = { x = m1.x, y = p2.y - 48, z = m1.z }, m2 end
+	if creux then s1, s2 = { x = m1.x, y = p2.y - 48, z = m1.z }, m2 end
 	local pr = protecteurs_humains(s1, s2)
 	if #pr > 0 then return S("trop près d'un bloc de protection de @1", pr[1].owner) end
+end
+
+-- Cet emplacement peut-il se noter ? nil si oui, sinon la raison.
+function M.refus_ouverture(fiche, type, p1, p2, par_admin, parcelle)
+	if not par_admin and not M.types_du_bot(fiche)[type] then return S("ce type de zone n'est pas pour toi") end
+	local ok, raison = M.taille_ok(type, p1, p2)
+	if not ok then return raison end
+	raison = M.refus_lieu(p1, p2, type == "mine")
+	if raison then return raison end
 	for _, z in pairs(M.donnees.zones) do
 		local non = M.chevauche(p1, p2, z.p1, z.p2) and gene(fiche.nom, type, p1, p2, z, parcelle, par_admin)
 		if non then return non end
 	end
-	if not HORS_COMPTE[type] and not parcelle and compte_zones(fiche.nom) >= cfg.max_zones_bot then
-		return S("déjà @1 zones ouvertes : fermes-en une", cfg.max_zones_bot)
-	end
 end
 
--- Ouvre la zone (contrôles faits) : zone areas au nom du bot, sous-zone par invité. Renvoie la zone. parcelle :
--- numéro de la parcelle de la ville qu'elle ouvre.
+-- Note l'emplacement (contrôles faits) et le renvoie. parcelle : numéro de la parcelle de la ville qu'il ouvre.
 function M.ouvrir(fiche, type, p1, p2, invites, ouverte_par, parcelle)
 	p1, p2 = M.trier(p1, p2)
 	if type == "mine" then p1 = { x = p1.x, y = FOND_DU_MONDE, z = p1.z } end
 	local z = { id = M.donnees.suivant, type = type, bot = fiche.nom, p1 = p1, p2 = p2, invites = {},
-		ouverte_par = ouverte_par, date = os.time(), areas = {}, parcelle = parcelle }
+		ouverte_par = ouverte_par, date = os.time(), parcelle = parcelle }
 	M.donnees.suivant = M.donnees.suivant + 1
 	for _, inv in ipairs(invites or {}) do z.invites[inv] = true end
-	if areas then
-		local nom = ("AmeBots : %s %d"):format(type, z.id)
-		local id = areas:add(fiche.nom, nom, p1, p2, nil)
-		z.areas[fiche.nom] = id
-		for _, inv in ipairs(invites or {}) do
-			z.areas[inv] = areas:add(inv, nom, p1, p2, id)
-		end
-		areas:save()
-	end
 	M.donnees.zones[tostring(z.id)] = z
 	sauver()
 	core.log("action", ("[amebots] zone %d ouverte (%s, %s) %s → %s par %s"):format(z.id, type, fiche.nom,
@@ -301,33 +316,50 @@ function M.ouvrir(fiche, type, p1, p2, invites, ouverte_par, parcelle)
 	return z
 end
 
--- Trop de zones ouvertes : une des siennes se ferme, la plus vieille où aucun bot n'a rien posé ; bati : à défaut, le
--- plus vieux de ses chantiers (le bâtiment reste, sur leur territoire). Renvoie vrai si une place s'est libérée.
-function M.liberer(bot, bati)
-	local vides, faites = {}, {}
+-- L'emplacement d'un ouvrage : { x0, z0, x1, z1 } au sol, y1 à y2, serré à la taille du type. Renvoie celui qu'il a
+-- déjà là, s'il en a un ; sinon nil, la raison d'un refus (nil : la place est libre), et ses deux coins.
+function M.essayer(bot, type, r, y1, y2)
+	local fiche, def, t = amebots.fiches.par_nom[bot], M.TYPES[type], amebots.cfg.territoire
+	local x0, z0 = math.max(t.x1, r.x0), math.max(t.z1, r.z0)
+	local p1 = { x = x0, y = y1, z = z0 }
+	local p2 = { x = math.min(t.x2, r.x1, x0 + def.cote - 1), y = math.min(y2, y1 + (def.hauteur or math.huge) - 1),
+		z = math.min(t.z2, r.z1, z0 + def.cote - 1) }
 	for _, z in pairs(M.donnees.zones) do
-		if z.bot == bot and not HORS_COMPTE[z.type] and not z.parcelle and z.type ~= "mine" and z.type ~= "ferme" then
-			local p1 = { x = z.p1.x, y = math.max(z.p1.y, z.p2.y - 64), z = z.p1.z }
-			if next(amebots.annulation.poses_dans(p1, z.p2)) == nil then vides[#vides + 1] = z
-			elseif z.type == "chantier" then faites[#faites + 1] = z end
-		end
+		if z.type == type and z.bot == bot and M.dedans(p1, z.p1, z.p2) and M.dedans(p2, z.p1, z.p2) then return z end
 	end
-	local liste = #vides > 0 and vides or bati and #faites > 1 and faites or {}
-	table.sort(liste, function(a, b) return a.id < b.id end)
-	local z = liste[1]
-	if not z then return false end
-	M.fermer(z.id)
-	M.repere(("%s:%d"):format(z.type, z.id), nil)
-	return true
+	return nil, M.refus_ouverture(fiche, type, p1, p2), p1, p2
+end
+
+-- Le note, avec son repère « type:numéro » en lieu. Renvoie l'emplacement ; ou nil et la raison, si la place est prise.
+function M.reserver(bot, type, r, y1, y2, lieu)
+	local z, non, p1, p2 = M.essayer(bot, type, r, y1, y2)
+	if z or non then return z, non end
+	z = M.ouvrir(amebots.fiches.par_nom[bot], type, p1, p2, {}, bot)
+	M.repere(("%s:%d"):format(type, z.id), { x = lieu.x, y = lieu.y, z = lieu.z })
+	return z
+end
+
+-- Au démarrage : les emplacements où rien n'a été bâti depuis un jour (un chantier refusé, une idée laissée) sont
+-- oubliés, sinon ils gêneraient les autres pour toujours. Plus vieux que le journal d'annulation, on ne sait plus : ils
+-- restent.
+local JOUR, OUBLIABLES = 86400, { chantier = true, atelier = true, ferme = true }
+function M.oublier_les_vides()
+	local t, vides = os.time(), {}
+	for _, z in pairs(M.donnees.zones) do
+		local age = t - (z.date or 0)
+		if OUBLIABLES[z.type] and not z.parcelle and age > JOUR and age < amebots.cfg.annulation_jours * JOUR
+				and next(amebots.annulation.poses_dans(z.p1, z.p2)) == nil then vides[#vides + 1] = z end
+	end
+	for _, z in ipairs(vides) do
+		M.fermer(z.id)
+		M.repere(("%s:%d"):format(z.type, z.id), nil)
+	end
+	return #vides
 end
 
 function M.fermer(id)
 	local z = M.donnees.zones[tostring(id)]
 	if not z then return false end
-	if areas then
-		for _, aid in pairs(z.areas or {}) do if areas.areas[aid] then areas:remove(aid) end end
-		areas:save()
-	end
 	M.donnees.zones[tostring(id)] = nil
 	sauver()
 	core.log("action", ("[amebots] zone %d fermée (%s, %s)"):format(z.id, z.type, z.bot))
@@ -335,28 +367,14 @@ function M.fermer(id)
 	return true
 end
 
--- Zone de coupe d'un bot (contrôles faits) : une seule, la précédente se ferme.
-function M.ouvrir_bois(fiche, p1, p2)
-	local vieilles = {}
-	for _, z in pairs(M.donnees.zones) do
-		if z.type == "bois" and z.bot == fiche.nom then vieilles[#vieilles + 1] = z.id end
-	end
-	for _, id in ipairs(vieilles) do M.fermer(id) end
-	return M.ouvrir(fiche, "bois", p1, p2, {}, fiche.nom)
-end
-
--- Un bot travaille chez un autre le temps d'une commande de travaux (collab.lua) : invité, avec sa sous-zone areas.
+-- Un bot travaille chez un autre le temps d'une commande de travaux (collab.lua) : il peut alors
+-- toucher à l'ouvrage qui s'y trouve.
 function M.inviter(id, bot)
 	local z = M.donnees.zones[tostring(id)]
 	if not z or z.bot == bot then return false end
 	z.invites = z.invites or {}
 	if z.invites[bot] then return true end
 	z.invites[bot] = true
-	if areas then
-		z.areas = z.areas or {}
-		z.areas[bot] = areas:add(bot, ("AmeBots : %s %d"):format(z.type, z.id), z.p1, z.p2, z.areas[z.bot])
-		areas:save()
-	end
 	sauver()
 	core.log("action", ("[amebots] zone %d (%s) : %s invité"):format(z.id, z.type, bot))
 	return true
@@ -366,44 +384,59 @@ function M.desinviter(id, bot)
 	local z = M.donnees.zones[tostring(id)]
 	if not z or not (z.invites or {})[bot] then return false end
 	z.invites[bot] = nil
-	local aid = (z.areas or {})[bot]
-	if areas and aid then
-		if areas.areas[aid] then areas:remove(aid) end
-		z.areas[bot] = nil
-		areas:save()
-	end
 	sauver()
 	core.log("action", ("[amebots] zone %d (%s) : %s n'est plus invité"):format(z.id, z.type, bot))
 	return true
 end
 
 -- Territoire au nom des bots (décision de l'administratrice, 2026-12-15) ----------------------------------------
--- Une zone areas couvre tout le territoire, toute la hauteur, au nom du premier bot, avec une sous-zone pour chacun
--- des autres : les humains ne peuvent plus y construire ni y créer de zone (areas refuse une zone qui chevauche celle
--- d'un autre) ; l'administratrice (privilège areas) garde la main. Une zone d'humain déjà présente est signalée, et
--- le contrôle 6 de garde.lua la protège toujours. Refaite si le territoire ou la liste des bots change.
+-- UN enregistrement areas couvre tout le territoire, toute la hauteur, au nom du premier bot : les humains ne peuvent
+-- plus y construire ni y créer de zone (areas refuse une zone qui chevauche celle d'un autre) ; l'administratrice
+-- (privilège areas) garde la main. areas ne connaît qu'un propriétaire par zone : pour les autres bots, c'est sa
+-- réponse (areas:canInteract, d'où vient core.is_protected) qui est complétée ici, dans le territoire seulement. Et
+-- elle seule : les autres protections de la chaîne (protector, voies d'advtrains) voient le vrai nom du bot (constaté
+-- dans le moteur, 2026-12-31 : le Chef ne pouvait plus poser un rail). Avant, il y avait sept enregistrements, et un
+-- par bot pour chaque chantier : ils s'affichaient tous à la fois.
+local NOM_TERRITOIRE = "Territoire des AmeBots"
+if areas and areas.canInteract then
+	local repondre = areas.canInteract
+	function areas.canInteract(soi, pos, nom) -- luacheck: ignore 122
+		return repondre(soi, pos, nom) or nom ~= nil and est_bot(nom) and amebots.presence.dans_territoire(pos)
+			and repondre(soi, pos, amebots.fiches.liste[1].nom) or false
+	end
+end
+
+-- Les anciens enregistrements de ce mod, sauf `garde` ; jamais celui d'un humain. Renvoie leur nombre.
+local function menage(garde)
+	local vieux = {}
+	for id, a in pairs(areas.areas) do
+		local nom = a.name or ""
+		if id ~= garde and est_bot(a.owner) and (nom == NOM_TERRITOIRE or nom:find("^AmeBots : %l+ %d+$")) then
+			vieux[#vieux + 1] = id
+		end
+	end
+	for _, id in ipairs(vieux) do areas:remove(id) end
+	return #vieux
+end
+
+-- Une zone d'humain déjà présente est signalée, et le contrôle 6 de garde.lua la protège toujours. Refait si le
+-- territoire ou le premier bot change.
 function M.assurer_territoire()
 	if not areas then return end
-	local d = M.donnees.territoire or {}
+	local d, chef = M.donnees.territoire or {}, amebots.fiches.liste[1].nom
 	local t = amebots.cfg.territoire
 	local voulu = amebots.cfg.territoire_areas and t ~= nil
 	local cle = t and ("%d,%d,%d,%d"):format(t.x1, t.z1, t.x2, t.z2)
-	local intact = voulu and d.cle == cle and d.ids ~= nil
-	for _, f in ipairs(amebots.fiches.liste) do
-		local id = (d.ids or {})[f.nom]
-		if not id or not areas.areas[id] then intact = false end
-	end
-	if intact then return end
-	for _, id in pairs(d.ids or {}) do if areas.areas[id] then areas:remove(id) end end
-	M.donnees.territoire = nil
-	if voulu then
+	local id = d.id or (d.ids or {})[chef]
+	local a = id and areas.areas[id]
+	local intact = voulu and d.cle == cle and a ~= nil and a.owner == chef and a.name == NOM_TERRITOIRE
+	local n = menage(intact and id or nil)
+	if intact and n == 0 then return end
+	if n > 0 then core.log("action", ("[amebots] areas : %d ancienne(s) zone(s) des bots retirée(s)"):format(n)) end
+	M.donnees.territoire = voulu and { cle = cle, id = intact and id or nil } or nil
+	if voulu and not intact then
 		local p1, p2 = { x = t.x1, y = FOND_DU_MONDE, z = t.z1 }, { x = t.x2, y = -FOND_DU_MONDE, z = t.z2 }
-		local liste, ids = amebots.fiches.liste, {}
-		ids[liste[1].nom] = areas:add(liste[1].nom, "Territoire des AmeBots", p1, p2, nil)
-		for i = 2, #liste do
-			ids[liste[i].nom] = areas:add(liste[i].nom, "Territoire des AmeBots", p1, p2, ids[liste[1].nom])
-		end
-		M.donnees.territoire = { cle = cle, ids = ids }
+		M.donnees.territoire.id = areas:add(chef, NOM_TERRITOIRE, p1, p2, nil)
 		core.log("action", "[amebots] territoire au nom des bots (areas) : " .. cle)
 		for _, h in ipairs(areas_humaines(p1, p2)) do
 			amebots.disjoncteur.alerter(nil, ("zone areas %d de %s dans le territoire des AmeBots : gardée et "

@@ -323,10 +323,16 @@ step("monde de test (humains)", function(next_step)
 	next_step()
 end)
 
+-- Une ligne essayée s'oublie : son emplacement, ses repères (ses blocs ont été annulés avant).
+local function oublier(carnet, l)
+	for _, z in ipairs(l.zones) do amebots.zones.fermer(z) end
+	carnet.oublier(l)
+end
+
 step("territoire au nom des bots", function(next_step)
 	local n = 0
 	for _, a in pairs(areas.areas) do if a.name == "Territoire des AmeBots" then n = n + 1 end end
-	check(n == #amebots.fiches.liste, ("zone areas du territoire : une par bot (%d)"):format(n))
+	check(n == 1, ("une seule zone areas pour les sept (%d)"):format(n))
 	local libre = { x = -40, y = 9, z = 40 }
 	check(core.is_protected(libre, "itest_joueur"), "un humain ne construit pas dans le territoire")
 	check(not core.is_protected(libre, PIOCHE) and not core.is_protected(libre, ARCHI), "les bots, si")
@@ -337,7 +343,8 @@ step("territoire au nom des bots", function(next_step)
 	next_step()
 end)
 
-step("zones de travail", function(next_step)
+-- Leurs emplacements (chantier, mine, atelier) ; hors de là, la zone commune est à tous.
+step("emplacements et zone commune", function(next_step)
 	local function ouvrir(args) return tape("itest_admin", "/amebots zone ouvrir " .. args) end
 	check(ouvrir("Archi chantier -20,5,-20 -5,25,-5"):find("ouverte", 1, true) ~= nil, "chantier d'Archi ouvert")
 	check(ouvrir("Archi base -4,0,-4 4,20,4"):find("ouverte", 1, true) ~= nil, "base commune ouverte")
@@ -356,11 +363,28 @@ step("zones de travail", function(next_step)
 	check(amebots.zones.refus_ouverture(amebots.fiches.par_nom[PIOCHE], "chantier", { x = -40, y = 5, z = -40 },
 		{ x = -30, y = 10, z = -30 }, false) ~= nil, "un bot n'ouvre pas un type de zone qui n'est pas le sien")
 	check(not core.is_protected({ x = -12, y = 10, z = -12 }, ARCHI), "Archi libre dans son chantier")
+	local leurs = 0
+	for _, a in pairs(areas.areas) do if amebots.fiches.par_nom[a.owner] then leurs = leurs + 1 end end
+	check(leurs == 1, ("toujours une seule zone areas à eux, avec quatre emplacements (%d)"):format(leurs))
 	amebots.actions.inventaire.get(PIOCHE):add_item("main", "default:stone")
-	poser_corps(PIOCHE, { x = -12, y = 9.5, z = -14 })
-	local okp, rp = amebots.actions.placer(PIOCHE, { x = -12, y = 10, z = -12 }, "default:stone")
-	check(not okp and plain(rp or ""):find("zones de travail", 1, true) ~= nil,
-		"Pioche refusé dans le chantier d'Archi par garde.lua (" .. plain(tostring(rp)) .. ")")
+	-- l'ouvrage d'Archi reste à elle ; à côté, chacun travaille
+	local MUR = { x = 7, y = 9, z = -8 }
+	core.set_node(MUR, { name = "air" })
+	amebots.actions.inventaire.get(ARCHI):add_item("main", "default:brick")
+	poser_corps(ARCHI, { x = 7, y = 9.5, z = -10 })
+	check(amebots.actions.placer(ARCHI, MUR, "default:brick") and noeud(MUR) == "default:brick",
+		"Archi pose une brique sans rien ouvrir")
+	poser_corps(PIOCHE, { x = 8, y = 9.5, z = -10 })
+	local okp, rp = amebots.actions.creuser(PIOCHE, MUR)
+	check(not okp and noeud(MUR) == "default:brick" and plain(rp or ""):find("l'ouvrage de Archi", 1, true) ~= nil,
+		"Pioche n'y touche pas (" .. plain(tostring(rp)) .. ")")
+	local A_COTE = { x = 9, y = 9, z = -8 }
+	core.set_node(A_COTE, { name = "air" })
+	check(amebots.actions.placer(PIOCHE, A_COTE, "default:stone") and noeud(A_COTE) == "default:stone",
+		"à côté, sans rien ouvrir, il travaille")
+	check(amebots.actions.creuser(PIOCHE, A_COTE), "et reprend sa pierre")
+	poser_corps(ARCHI, { x = 7, y = 9.5, z = -10 })
+	check(amebots.actions.creuser(ARCHI, MUR), "Archi reprend sa brique")
 	poser_corps(PIOCHE, { x = 2, y = 9.5, z = -2 })
 	check(not core.is_protected({ x = 0, y = 10, z = 0 }, PIOCHE), "base commune ouverte à tous les bots")
 	next_step()
@@ -381,8 +405,6 @@ step("poser et creuser", function(next_step)
 	check(amebots.actions.creuser(ARCHI, A) and noeud(A) == "air", "pierre creusée")
 	check(inv:contains_item("main", "default:cobble"), "la pierre creusée (pierre taillée) est dans son inventaire")
 	poser_corps(ARCHI, { x = -6, y = 9.5, z = -6 })
-	local _, r1 = amebots.actions.placer(ARCHI, { x = -6, y = 10, z = -3 }, "default:stone")
-	check(r1 and r1:find("zones de travail", 1, true) ~= nil, "refus hors de ses zones (" .. tostring(r1) .. ")")
 	local _, r2 = amebots.actions.placer(ARCHI, { x = -19, y = 10, z = -19 }, "default:stone")
 	check(r2 and r2:find("loin", 1, true) ~= nil, "refus hors de portée (" .. tostring(r2) .. ")")
 	local _, r3 = amebots.actions.placer(ARCHI, { x = -6, y = 20, z = -6 }, "default:stone")
@@ -391,12 +413,12 @@ step("poser et creuser", function(next_step)
 end)
 
 step("un humain s'installe ensuite à côté", function(next_step)
-	-- La zone d'alice recouvre un coin du chantier : areas laisse Archi agir (elle possède aussi une zone ici),
-	-- le contrôle 6, indépendant, refuse.
+	-- La zone d'alice recouvre un coin du chantier : areas laisse Archi agir (le territoire est aussi à elle), le
+	-- contrôle 6, indépendant, refuse.
 	local id = areas:add("alice", "coin d'alice", { x = -8, y = 0, z = -8 }, { x = -5, y = 20, z = -5 }, nil)
 	areas:save()
 	local P = { x = -6, y = 10, z = -7 }
-	check(not core.is_protected(P, ARCHI), "areas : Archi « peut » agir (elle a aussi une zone ici)")
+	check(not core.is_protected(P, ARCHI), "areas : Archi « peut » agir (le territoire est à elle)")
 	poser_corps(ARCHI, { x = -9, y = 9.5, z = -9 })
 	local ok, raison = amebots.actions.placer(ARCHI, P, "default:stone")
 	check(not ok and noeud(P) == "air", "refus : contrôle 6 indépendant (" .. plain(tostring(raison)) .. ", "
@@ -509,8 +531,7 @@ step("marche", function(next_step)
 end)
 
 step("refus de déplacement", function(next_step)
-	local ok, r = amebots.deplacement.aller(PIOCHE, { x = 10, y = 9, z = 10 }, "marche")
-	check(not ok and plain(r):find("zones de travail", 1, true) ~= nil, "cible hors de ses zones refusée")
+	local ok, r
 	local _, r1 = amebots.deplacement.chemin(PIOCHE, pos_de(PIOCHE), { x = 25, y = 9, z = 25 }, "marche")
 	check(r1 and plain(r1):find("chez alice", 1, true) ~= nil, "cible chez alice refusée (" .. plain(tostring(r1)) .. ")")
 	local _, r2 = amebots.deplacement.chemin(PIOCHE, pos_de(PIOCHE), { x = 60, y = 9, z = 0 }, "marche")
@@ -590,36 +611,40 @@ step("/stop coupe un déplacement", function(next_step)
 	end)
 end)
 
-step("frontière de la zone de travail : demi-tour", function(next_step)
-	-- Mine de Pioche : x et z de -40 à -25. Élan vers l'est près du bord. La mine a pu être déchargée pendant le vol
-	-- d'Inge (bloc inconnu : aucune place libre trouvée, constaté le 2026-12-21) : la recharger d'abord.
-	core.load_area({ x = -40, y = 0, z = -40 }, { x = -20, y = 20, z = -20 })
-	local depart = place_libre(-27, -40, -26, -26)
-	if not depart then
-		check(false, "frontière : aucune place libre au bord est de la mine")
-		return next_step()
-	end
-	poser_corps(PIOCHE, { x = depart.x, y = 9.5, z = depart.z })
-	core.after(2.5, function()
+step("frontière du territoire : demi-tour", function(next_step)
+	-- Un couloir plat à cheval sur le bord est ; élan vers l'est, puis poussé dehors.
+	local bord = amebots.cfg.territoire.x2
+	core.load_area({ x = bord - 16, y = 0, z = -46 }, { x = bord + 12, y = 24, z = -32 })
+	for x = bord - 12, bord + 8 do for z = -44, -36 do
+		core.set_node({ x = x, y = 8, z = z }, { name = "default:stone" })
+		for y = 9, 13 do core.set_node({ x = x, y = y, z = z }, { name = "air" }) end
+	end end
+	local function ou()
 		local o = amebots.presence.entite.objet(PIOCHE)
-		o:set_velocity({ x = 6, y = 0, z = 0 })
+		return o and o:get_pos()
+	end
+	poser_corps(PIOCHE, { x = bord - 3, y = 9.5, z = -40 })
+	core.after(2.5, function()
+		amebots.presence.entite.objet(PIOCHE):set_velocity({ x = 6, y = 0, z = 0 })
 		core.after(1.5, function()
-			local p = pos_de(PIOCHE)
-			check(p.x <= -25, ("élan vers le bord de sa mine : demi-tour, toujours dedans (x = %.1f)"):format(p.x))
+			local p = ou() or { x = 999 }
+			check(p.x <= bord, ("élan vers le bord du territoire : demi-tour, toujours dedans (x = %.1f, bord %d)")
+				:format(p.x, bord))
 			-- Poussé dehors malgré tout : il rentre à pied, jamais d'un coup (administratrice, 2026-12-28).
-			local ailleurs = place_libre(-14, -40, -8, -26) or { x = -10, y = 9, z = depart.z }
-			o:set_pos({ x = ailleurs.x, y = ailleurs.y + 0.5, z = ailleurs.z })
+			local o = amebots.presence.entite.objet(PIOCHE)
+			o:set_pos({ x = bord + 4, y = 9.5, z = -40 })
 			local pas, avant = 0, o:get_pos()
 			wait_for(function()
-				local q = pos_de(PIOCHE)
+				local q = ou()
+				if not q then return nil end
 				pas, avant = math.max(pas, vector.distance(q, avant)), q
-				return q.x <= -25 or nil
-			end, 25, function()
-				local q = pos_de(PIOCHE)
-				check(q.x <= -25 and pas < 4, ("poussé hors de sa mine : rentré à pied (x = %.1f, %.1f blocs d'un coup au plus)")
+				return q.x <= bord or nil
+			end, 45, function()
+				local q = ou() or { x = 999 }
+				check(q.x <= bord and pas < 4, ("poussé dehors : rentré à pied (x = %.1f, %.1f blocs d'un coup au plus)")
 					:format(q.x, pas))
 				local inc = amebots.disjoncteur.derniers(3, PIOCHE)
-				check(#inc > 0 and inc[1].quoi:find("zone de travail", 1, true) ~= nil, "incident noté")
+				check(#inc > 0 and inc[1].quoi:find("territoire", 1, true) ~= nil, "incident noté")
 				next_step()
 			end)
 		end)
@@ -738,10 +763,11 @@ step("construction d'une maison (J6)", function(next_step)
 	poser_corps(ARCHI, { x = -12, y = 9.5, z = -12 })
 	local outil = amebots.esprit.outils(amebots.fiches.par_nom[ARCHI]).defs.construire_plan
 	check(outil ~= nil, "Archi a l'outil construire_plan")
-	local hors = outil.executer(ARCHI, { plan = "maison", style = "rustique", lieu = { x = 30, y = 9, z = 30 } },
-		function() end)
-	check(not hors.ok and plain(hors.resume):find("zones", 1, true) ~= nil,
-		"refus avant le premier bloc : hors de ses zones (" .. plain(tostring(hors.resume)) .. ")")
+	local direct = amebots.esprit.construction
+	local hors = direct.lancer_chantier(ARCHI, { style = "rustique", lieu = { x = 60, y = 9, z = 30 } }, function() end,
+		direct.plan("maison", { largeur = 7, profondeur = 5, etages = 1 }, "rustique"), { plan = "maison" })
+	check(not hors.ok and plain(hors.resume):find("territoire", 1, true) ~= nil,
+		"refus avant le premier bloc : hors du territoire (" .. plain(tostring(hors.resume)) .. ")")
 	local function graves() return #((amebots.disjoncteur.refus_recents[ARCHI] or {}).graves or {}) end
 	local graves0 = graves()
 	local fin, pourquoi
@@ -807,9 +833,9 @@ step("terrain et inspection (J6)", function(next_step)
 	local etude = defs.etudier_terrain.executer(ARCHI, { lieu = { x = -12, y = 9, z = -6 }, largeur = 9, profondeur = 3 })
 	check(etude.ok and etude.donnees.constructible == true,
 		"étude de la bande libre : constructible (" .. plain(tostring(etude.resume)) .. ")")
-	local dehors = defs.etudier_terrain.executer(ARCHI, { lieu = { x = -12, y = 9, z = -30 } })
-	check(dehors.ok and dehors.donnees.constructible == false and plain(dehors.resume):find("zones", 1, true) ~= nil,
-		"étude hors de ses zones : pas constructible (" .. plain(tostring(dehors.resume)) .. ")")
+	local dehors = defs.etudier_terrain.executer(ARCHI, { lieu = { x = 14, y = 9, z = 14 } })
+	check(dehors.ok and dehors.donnees.constructible == false and plain(dehors.resume):find("alice", 1, true) ~= nil,
+		"étude à côté de chez alice : pas constructible (" .. plain(tostring(dehors.resume)) .. ")")
 	local avant = core.get_node({ x = -12, y = 12, z = -12 }).name
 	local sur_maison = defs.terrasser.executer(ARCHI, { lieu = { x = -12, y = 9, z = -12 }, largeur = 3, profondeur = 3,
 		niveau = 0 }, function() end)
@@ -932,8 +958,9 @@ step("fontaine (J6)", function(next_step)
 				if p.x < o.x + 1 or p.x > o.x + 3 or p.z < o.z + 1 or p.z > o.z + 3 then dehors = dehors + 1 end
 			end
 			check(ch ~= nil and dehors == 0, ("pas une goutte hors de la margelle (%d)"):format(dehors))
-			local pris = outil.executer(ARCHI, { plan = "kiosque", style = "medieval", largeur = 5, profondeur = 5,
-				lieu = { x = 14, y = 9, z = -14 } }, function() end)
+			local chantier = amebots.esprit.construction
+			local pris = chantier.lancer_chantier(ARCHI, { style = "medieval", lieu = { x = 14, y = 9, z = -14 } },
+				function() end, chantier.plan("kiosque", { largeur = 5, profondeur = 5, etages = 1 }, "medieval"), { plan = "kiosque", largeur = 5, profondeur = 5, etages = 1 })
 			check(not pris.ok and plain(pris.resume):find("place est prise", 1, true) ~= nil,
 				"un plan sur la fontaine : refusé d'avance (" .. plain(tostring(pris.resume)) .. ")")
 			next_step()
@@ -1002,7 +1029,7 @@ FERME.preparer = function(z1, z2, piles)
 	end
 	core.set_timeofday(0.4)
 	if not FERME.sain() then tape("itest_admin", "/amebots reprendre Sillon") end
-	if not amebots.zones.zone_de_travail(FERME.bot, { x = X1, y = Y, z = FERME.z1 }) then
+	if amebots.zones.zone_de_travail(FERME.bot, { x = X1, y = Y, z = FERME.z1 }).id == 0 then
 		check(tape("itest_admin", ("/amebots zone ouvrir Sillon ferme %d,4,%d %d,19,%d"):format(X1, FERME.z1, X2, FERME.z2))
 			:find("ouverte", 1, true) ~= nil, "zone de ferme ouverte")
 	end
@@ -1321,7 +1348,7 @@ step("décision valide (consultation)", function(next_step)
 	wait_for(function() local e = depuis(PIOCHE, n0); return e[2] and e[2].decision end, 15, function()
 		local e = depuis(PIOCHE, n0)
 		local d1 = e[1] and e[1].decision or { action = {} }
-		check(d1.action.outil == "observer" and (e[1].resultat or ""):find("ta zone", 1, true) ~= nil,
+		check(d1.action.outil == "observer" and (e[1].resultat or ""):find("à toi", 1, true) ~= nil,
 			"décision valide exécutée : observer (" .. tostring(e[1] and e[1].resultat) .. ")")
 		check(e[2] ~= nil and e[2].evenements[1]:find("résultat de observer", 1, true) == 1
 			and e[2].decision.action.outil == "attendre", "le résultat revient au modèle, qui choisit d'attendre")
@@ -2361,9 +2388,7 @@ step("abattre un arbre (J8)", function(next_step)
 				"redescendu, rien laissé en l'air")
 			check(core.get_item_group(noeud(choix.base), "sapling") > 0, "une pousse à la place du pied ("
 				.. noeud(choix.base) .. ")")
-			local z = amebots.zones.zone_de_travail(PIOCHE, choix.base)
-			check(z ~= nil and z.type == "bois" and (amebots.e.bots[PIOCHE] or {}).quarantaine == nil,
-				"dans une zone de coupe à lui, sans quarantaine")
+			check((amebots.e.bots[PIOCHE] or {}).quarantaine == nil, "sans rien ouvrir, sans quarantaine")
 			local chez_alice = false
 			for _, a in ipairs(amebots.esprit.bois.choisir(PIOCHE, { x = 25, y = 9, z = 25 }, 4)) do
 				chez_alice = chez_alice or amebots.zones.humain_proche(a.base) == true
@@ -2460,7 +2485,7 @@ step("tronçonneuse et coup de main (J8)", function(next_step)
 end)
 
 partie(3)
--- Travaux chez un collègue : l'invitation ouvre une sous-zone areas, et la referme avec la commande.
+-- Travaux chez un collègue : l'invitation permet de toucher à son ouvrage, et finit avec la commande.
 step("travaux chez un collègue (J8)", function(next_step)
 	local z
 	for _, x in pairs(amebots.zones.zones()) do if x.bot == PIOCHE and x.type == "mine" then z = x end end
@@ -2472,14 +2497,13 @@ step("travaux chez un collègue (J8)", function(next_step)
 		function(ok, dit)
 		local id = tonumber(dit:match("n° (%d+)")) or 0
 		faire(ARCHI, "repondre_commande", { id = id, accepte = true }, 5, function(ok2)
-			local aid = z.areas[ARCHI]
-			check(ok and ok2 and avant == nil and aid ~= nil and areas.areas[aid].owner == ARCHI
-				and amebots.zones.zone_de_travail(ARCHI, lieu) == z, "Archi invitée dans la mine de Pioche, sous-zone areas créée")
+			check(ok and ok2 and avant.type == "commune" and amebots.zones.zone_de_travail(ARCHI, lieu) == z,
+				"Archi invitée dans la mine de Pioche")
 			faire(ARCHI, "livrer", { id = id }, 5, function(ok3, dit3)
 				check(not ok3, "« c'est fini » refusé : rien n'a été fait (" .. dit3 .. ")")
 				faire(PIOCHE, "repondre_commande", { id = id, accepte = false }, 5, function(ok4)
-					check(ok4 and areas.areas[aid] == nil and amebots.zones.zone_de_travail(ARCHI, lieu) == nil,
-						"commande annulée : l'invitation et sa sous-zone disparaissent")
+					check(ok4 and amebots.zones.zone_de_travail(ARCHI, lieu).type == "commune",
+						"commande annulée : l'invitation disparaît")
 					next_step()
 				end)
 			end)
@@ -2896,8 +2920,10 @@ step("ascenseur (J9)", function(next_step)
 	end
 	local args = { lieu = lieu, etages = n, hauteur = h, mur = mur, cabine = "dos_vitre", portes = "verre",
 		orientation = "sud" }
-	faire(INGE, "installer_ascenseur", args, 5, function(ok0, d0)
-		check(not ok0 and d0:find("sort de ta zone", 1, true), "trop haut pour son atelier : refusé d'avance (" .. d0 .. ")")
+	local bord = table.copy(args)
+	bord.lieu = { x = amebots.cfg.territoire.x2 - 1, y = 9, z = -40 }
+	faire(INGE, "installer_ascenseur", bord, 5, function(ok0, d0)
+		check(not ok0, "à cheval sur la frontière : refusé d'avance (" .. d0 .. ")")
 		for _, z in pairs(table.copy(amebots.zones.zones())) do if z.bot == INGE then amebots.zones.fermer(z.id) end end
 		tape("itest_admin", "/amebots zone ouvrir Inge chantier 8,5,-28 28,36,-8")
 		local debit = amebots.cfg.blocs_par_seconde
@@ -3836,9 +3862,9 @@ do
 					{ "group:lift_steel_rope", L.POTEAU, L.BRAS, L.BOUT, L.ROUE, "group:shaft" })
 				check(reste == 0, "tout annulé : il reste " .. reste .. " bloc(s) de télésiège")
 				check(not l.batie and not l.motorisee, "le carnet le sait")
-				local r = outils_de(TREUIL).fermer_zone.executer(TREUIL, { zone = l.zones[1] })
-				check(r.ok and #ts.lignes(TREUIL) == 0 and amebots.zones.reperes()["telesiege:" .. l.id] == nil,
-					"tracé abandonné : zones et repères fermés (" .. plain(tostring(r.resume)) .. ")")
+				oublier(ts, l)
+				check(#ts.lignes(TREUIL) == 0 and amebots.zones.reperes()["telesiege:" .. l.id] == nil,
+					"tracé oublié : son emplacement et ses repères aussi")
 				next_step()
 			end)
 		end)
@@ -3867,7 +3893,7 @@ do
 				sans_souci("équerre")
 				exporter("telesiege_equerre_j9b", { x = -30, y = 7, z = -45 }, { x = -4, y = 20, z = -20 })
 				for _, z in ipairs(l.zones) do tape("itest_admin", ("/amebots annuler_chantier Treuil %d"):format(z)) end
-				check(defs.fermer_zone.executer(TREUIL, { zone = l.zones[1] }).ok, "annulée, puis abandonnée")
+				oublier(ts, l)
 				next_step()
 			end)
 		end)
@@ -4264,7 +4290,6 @@ do
 		if sans_train(next_step) then return end
 		local l = la_ligne()
 		if not l then return next_step() end
-		dit_non("fermer_zone", { zone = l.zones[1] }, "demande à la Reine", "une ligne posée ne s'abandonne pas")
 		local plan = voie.plan(l)
 		vider()
 		amebots.annulation.annuler(CHEF, 0)
@@ -4284,11 +4309,10 @@ do
 			("le train est rentré au sac (%d, %d)"):format(#l.trains, inv.porte(CHEF, LOCO)))
 		check(advtrains.interlocking.db.get_tcb(plan.rails[1]) == nil and advtrains.interlocking.db.get_tcb(
 			plan.rails[#plan.rails]) == nil and next(advtrains.atc.controllers) == nil, "ni heurtoir ni programme oublié")
-		local r = outils_de(CHEF).fermer_zone.executer(CHEF, { zone = l.zones[1] })
+		oublier(voie, l)
 		local couloirs = 0
 		for _, z in pairs(amebots.zones.zones()) do if z.type == "couloir" then couloirs = couloirs + 1 end end
-		check(r.ok and couloirs == 0 and #voie.lignes(CHEF) == 0,
-			"le couloir se referme (" .. plain(tostring(r.resume)) .. ")")
+		check(couloirs == 0 and #voie.lignes(CHEF) == 0, "le couloir se referme")
 		sans_souci("annulation")
 		next_step()
 	end)

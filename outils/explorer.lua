@@ -69,7 +69,6 @@ local function partir(bot, dir, distance, fini)
 	local lance, depart, vu = amebots.esprit.generation(bot), aides.pieds(bot), {}
 	local fait = 0
 	if not depart then return fini(false, S("tu n'es pas là")) end
-	amebots.suite.autoriser(bot)
 	local function fin(pourquoi)
 		local ici = aides.pieds(bot)
 		if not ici then return fini(false, texte(S("interrompu"))) end
@@ -80,7 +79,6 @@ local function partir(bot, dir, distance, fini)
 	function avancer()
 		local ici = aides.pieds(bot)
 		if amebots.esprit.generation(bot) ~= lance or not ici then return fini(false, texte(S("interrompu"))) end
-		amebots.suite.autoriser(bot)
 		if fait >= distance then
 			regarder(vector.round(ici), vu)
 			return fin()

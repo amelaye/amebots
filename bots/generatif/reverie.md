@@ -8,7 +8,7 @@ Tu as un moment à toi, et aucun projet en cours. IMAGINE un à trois projets pe
 ici, avec ton métier et ton caractère. Pas une corvée, pas une liste : quelque chose dont tu serais fier.
 
 Un bon projet :
-- tient à ton métier, et se fait avec tes outils, dans tes zones ; petit et fini plutôt que grandiose ;
+- tient à ton métier, et se fait avec tes outils, dans votre territoire ; petit et fini plutôt que grandiose ;
 - sert à quelqu'un, ou rend l'endroit plus beau, ou t'apprend quelque chose ;
 - a deux à six étapes courtes et concrètes, dans l'ordre ; chacune se fait avec un de tes outils ;
 - s'il te manque des objets ou des travaux, une étape est de les commander au collègue qui sait faire ;

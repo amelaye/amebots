@@ -63,12 +63,10 @@ end
 local function monde(bot, lieu, orientation)
 	lieu = vector.round(lieu)
 	local zone = amebots.zones.zone_de_travail(bot, lieu)
-	if not zone or zone.type == "cueillette" or zone.type == "bois" then
-		return nil, S("hors de tes zones de travail : ouvre un atelier (ouvrir_zone)")
-	end
+	if not zone then return nil, S("pas ici : hors du territoire, ou en ville sans parcelle") end
 	local r = installations.PORTEE + 8
 	core.load_area(vector.subtract(lieu, r), vector.add(lieu, r))
-	local vus = {} -- le même bloc est relu des centaines de fois pendant un tracé
+	local vus, permis = {}, {} -- le même bloc est relu des centaines de fois pendant un tracé
 	local climat = core.get_biome_data and core.get_biome_data(lieu)
 	local siens -- ce que ce bot a posé autour, relu une fois
 	local terres = {}
@@ -112,9 +110,20 @@ local function monde(bot, lieu, orientation)
 			return siens[installations.reseaux.cle(p)] == true
 		end,
 		permis = function(p)
-			local z = amebots.zones.zone_de_travail(bot, p)
-			return z ~= nil and z.id == zone.id and amebots.presence.dans_territoire(p)
+			local k = installations.reseaux.cle(p)
+			if permis[k] == nil then permis[k] = amebots.zones.permis(bot, p) end
+			return permis[k]
 		end }
+end
+
+-- L'atelier se note quand on y pose quelque chose : personne ne vient bâtir ou semer entre les machines. Renvoie la
+-- raison si la place est à un autre.
+local ATELIER = 8
+local function noter_atelier(bot, lieu)
+	if amebots.zones.zone_de_travail(bot, lieu).id > 0 then return nil end
+	lieu = vector.round(lieu)
+	return select(2, amebots.zones.reserver(bot, "atelier", { x0 = lieu.x - ATELIER, z0 = lieu.z - ATELIER,
+		x1 = lieu.x + ATELIER, z1 = lieu.z + ATELIER }, lieu.y - 4, lieu.y + 24, lieu))
 end
 
 -- Ce qui manque dans le sac pour ces besoins : « 3 × Câble LV, … », ou nil.
@@ -545,7 +554,7 @@ local function installer_ascenseur(bot, args, fini)
 	local besoins, a_batir = {}, {}
 	local function verifier(p, bati)
 		if not m.permis(p) then
-			return S("l'ascenseur sort de ta zone (il monte à @1 blocs au-dessus du premier palier)", plan.haut)
+			return S("l'ascenseur déborde sur la ville ou hors du territoire (il monte à @1 blocs)", plan.haut)
 		end
 		local n = m.lire(p)
 		if not n then return S("carte pas chargée là-bas") end
@@ -570,6 +579,8 @@ local function installer_ascenseur(bot, args, fini)
 	plan.murs = a_batir
 	local absent = manque(bot, besoins)
 	if absent then return refus("il te manque " .. absent) end
+	non = noter_atelier(bot, lieu)
+	if non then return refus(non) end
 	local etapes, controleur = etapes_ascenseur(bot, plan, monde_de, mur, etages, hauteur)
 	local t = amebots.taches.lancer(bot, "installer_ascenseur", etapes, function(ok, r, t)
 		if ok and t.sautees > 0 then ok, r = false, t.derniere end
@@ -803,6 +814,8 @@ M.defs = {
 				programmes = C.CATALOGUE[args.machine] and C.CATALOGUE[args.machine].programme
 					and { { element = args.machine } } or nil }, m)
 			if not r then return refus(err) end
+			non = noter_atelier(bot, lieu)
+			if non then return refus(non) end
 			r.programmes = {} -- un contrôleur posé seul se programme ensuite (programmer)
 			local nom, ou = C.CATALOGUE[args.machine].nom, en_clair(r.poses[1].pos)
 			return lancer(bot, "poser_machine", r, fini, function() return ("posé : %s, en %s"):format(nom, ou) end)
@@ -1040,7 +1053,7 @@ M.defs = {
 			local defs = M.defs_installation(filiere)
 			local systeme = PROMPT[filiere] .. "\n\n# Catalogue\n" .. catalogue_texte(filiere)
 			local utilisateur = table.concat({ "# Brief\n" .. decision.nettoyer(args.brief, 300),
-				"# Place\n" .. ("%d machine(s) encore permise(s) dans cette zone"):format(math.max(0, m.place_machines)),
+				"# Place\n" .. ("%d machine(s) encore permise(s) ici"):format(math.max(0, m.place_machines)),
 				"# Ton sac\n" .. communs.defs.inventaire.executer(bot).resume,
 				"Réponds par l'installation en JSON, seule." }, "\n\n")
 			amebots.esprit.generatif.demander(bot, "installation", systeme, utilisateur, decision.schema_de(defs),
@@ -1076,6 +1089,8 @@ M.defs = {
 			if not m then return refus(non) end
 			local r, err = installations.compiler(preparer(f.programme), m)
 			if not r then return refus(err) end
+			non = noter_atelier(bot, f.lieu)
+			if non then return refus(non) end
 			local function finir(ok, raison)
 				local c = M.carnet(bot)
 				local x = c.liste[tostring(f.id)]

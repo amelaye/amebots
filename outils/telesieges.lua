@@ -41,8 +41,8 @@ local function etudier(bot, args)
 	local a2, k2 = hors_des_autres(bot, a, coude and petit or vector.multiply(dir, -1),
 		{ derriere = 3, devant = 3, cote = 4 })
 	if not a2 then return nil, S("pas de place pour une station à l'arrivée") end
-	if k1 > 0 then remarques[#remarques + 1] = ("départ avancé de %d blocs, au bord de la zone"):format(k1) end
-	if k2 > 0 then remarques[#remarques + 1] = ("arrivée avancée de %d blocs, au bord de la zone"):format(k2) end
+	if k1 > 0 then remarques[#remarques + 1] = ("départ avancé de %d blocs, à côté de ce qui est déjà là"):format(k1) end
+	if k2 > 0 then remarques[#remarques + 1] = ("arrivée avancée de %d blocs, à côté de ce qui est déjà là"):format(k2) end
 	local plan, raison = plans.compiler(de2, a2, ts.monde(de2, a2))
 	if not plan then return nil, raison end
 	if plan.decalage > 0 then
@@ -98,6 +98,25 @@ local function electricien(bot)
 	end
 end
 
+-- Rien de cette ligne n'est bâti ? Renvoie faux si un bout de câble ou un pylône est là.
+local function jamais_batie(l)
+	for _, x in ipairs(ts.plan(l).pieces) do
+		core.load_area(x.pos)
+		if core.get_node(x.pos).name:find("^chair_lift:") then return false end
+	end
+	return true
+end
+
+-- Trop de lignes : le plus vieux tracé jamais bâti, qu'un nouveau remplace ; ou nil.
+local function de_trop(bot)
+	for _, l in ipairs(ts.lignes(bot)) do if jamais_batie(l) then return l end end
+end
+
+local function oublier(l)
+	for _, z in ipairs(l.zones) do amebots.zones.fermer(z) end
+	ts.oublier(l)
+end
+
 M.liste = { "etudier_trace", "tracer_telesiege", "construire_telesiege", "motoriser", "piloter_telesiege",
 	"poser_sieges", "retirer_sieges", "entretenir", "inspecter_telesiege" }
 
@@ -119,13 +138,15 @@ M.defs = {
 		ligne = "tracer_telesiege(depart, arrivee, nom) — arrêter le tracé, ouvrir son couloir",
 		executer = function(bot, args)
 			local n = #ts.lignes(bot)
-			if n >= amebots.cfg.max_telesieges then
+			local vieux = n >= amebots.cfg.max_telesieges and de_trop(bot)
+			if n >= amebots.cfg.max_telesieges and not vieux then
 				return refus(("déjà %d télésiège(s) à toi : c'est le maximum"):format(n))
 			end
 			local nom = amebots.carnet.propre(args.nom, 40) -- il ira dans la commande à Inge, donc dans son prompt
 			if nom == "" then return refus("il lui faut un nom") end
 			local plan, r = etudier(bot, args)
 			if not plan then return refus(r) end
+			if vieux then oublier(vieux) end
 			local fiche, ids = amebots.fiches.par_nom[bot], {}
 			for i, z in ipairs(plan.zones) do ids[i] = amebots.zones.ouvrir(fiche, "telesiege", z[1], z[2], {}, bot).id end
 			local l = ts.noter(bot, nom, plan, ids)
@@ -362,7 +383,7 @@ M.defs = {
 			local par = l.essayee_par and amebots.fiches.par_nom[l.essayee_par]
 			t[#t + 1] = not l.essayee and "pas encore essayée : personne ne monte"
 				or par and ("essayée par %s : on peut monter"):format(par.surnom) or "essayée à vide : on peut monter"
-			if not zones_ouvertes(l) then t[#t + 1] = "sa zone a été fermée" end
+			if not zones_ouvertes(l) then t[#t + 1] = "son couloir a été fermé" end
 			return fait(table.concat(t, " ; "))
 		end,
 	},
@@ -394,23 +415,6 @@ function M.faire_un_tour(bot, c, fini)
 		ts.desinviter(l, bot)
 	end
 	return { ok = true, duree = "tache", resume = ("tu vas t'asseoir sur le télésiège de %s"):format(hote) }
-end
-
--- Fermer la zone d'une ligne (outil fermer_zone) : seulement si rien n'y est bâti ; la ligne est alors oubliée. Renvoie
--- vrai, ou nil, raison ; rien du tout si cette zone n'est pas celle d'un télésiège.
-function M.abandonner(bot, id)
-	local l = ts.de_la_zone(id)
-	if not l or l.bot ~= bot then return end
-	local plan = ts.plan(l)
-	for _, x in ipairs(plan.pieces) do
-		core.load_area(x.pos)
-		if core.get_node(x.pos).name:find("^chair_lift:") then
-			return nil, S("ton télésiège « @1 » y est bâti : pour le démonter, demande à la Reine", l.nom)
-		end
-	end
-	for _, z in ipairs(l.zones) do amebots.zones.fermer(z) end
-	ts.oublier(l)
-	return true
 end
 
 return M

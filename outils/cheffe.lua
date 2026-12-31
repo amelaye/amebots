@@ -96,8 +96,8 @@ local function diriger(bot, args)
 		chef = true })
 	if not c then return refus(non) end
 	return fait(c.statut == "acceptee" and ("%s s'en charge (ordre n° %d)"):format(autre.surnom, c.id)
-		or ("ordre n° %d donné ; ce lieu n'est ni à %s ni à toi : une zone doit y être ouverte"):format(c.id,
-			autre.surnom))
+		or ("ordre n° %d donné ; ce lieu est en ville, et la parcelle n'est ni à %s ni à toi : il doit d'abord en "
+			.. "prendre une"):format(c.id, autre.surnom))
 end
 
 M.liste = { "donner_le_ton", "tour_de_chantier", "diriger" }

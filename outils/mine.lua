@@ -54,7 +54,7 @@ local function ecrire_chemin(bot, c) amebots.aides.ecrire(cle(bot), c) end
 
 -- Rejoindre sa mine : c'est de la routine, le modèle n'y pense pas (vrai Ollama, J11 : Pioche prospectait sans fin à la
 -- base, sans jamais ouvrir de mine). Il va à la sienne, à pied ; s'il n'en a pas, il s'éloigne de la base et en ouvre
--- une au premier bon endroit où ses jambes le mènent, par les mêmes contrôles qu'ouvrir_zone.
+-- une au premier bon endroit où ses jambes le mènent.
 local COTE = 32                 -- celui d'une mine : droit ou en colimaçon, l'escalier y tient
 local ECART, ECART_MIN = 20, 6  -- blocs entre la base et l'entrée ; à défaut (une corniche), au moins ceci
 local RAYON = 46                -- jusqu'où il cherche : au-delà, le moteur ne trouve plus de chemin pour revenir
@@ -73,9 +73,11 @@ local function sa_mine(bot)
 end
 
 -- trouve(entrée, milieu de la mine), ou trouve(nil).
+-- Loin de la base, c'est là où il se tient : s'il y est allé, c'est qu'il le voulait.
 local function chercher_mine(bot, depart, toujours, trouve)
 	local fiche, vus, chemins, refus_vus = amebots.fiches.par_nom[bot], {}, 0, {}
-	local function loin(p) return math.max(math.abs(p.x - depart.x), math.abs(p.z - depart.z)) end
+	local base = amebots.zones.reperes().base or amebots.presence.centre()
+	local function loin(p) return math.max(math.abs(p.x - base.x), math.abs(p.z - base.z)) end
 	-- la mine s'étend à l'opposé de la base ; renvoie son milieu, ou nil
 	local function milieu(p)
 		local d = terrain.naturel(core.registered_nodes[core.get_node({ x = p.x, y = p.y - 1, z = p.z }).name])
@@ -88,14 +90,14 @@ local function chercher_mine(bot, depart, toujours, trouve)
 			refus_vus["trop près de l'eau"] = true
 			return nil
 		end
-		local dx, dz = p.x - depart.x, p.z - depart.z
+		local dx, dz = p.x - base.x, p.z - base.z
 		local m = { x = p.x, y = p.y, z = p.z }
 		if math.abs(dx) >= math.abs(dz) then
 			m.x = p.x + (dx < 0 and -12 or 12)
 		else
 			m.z = p.z + (dz < 0 and -12 or 12)
 		end
-		local x0, z0 = m.x - math.floor((COTE - 1) / 2), m.z - math.floor((COTE - 1) / 2) -- comme ouvrir_zone
+		local x0, z0 = m.x - math.floor((COTE - 1) / 2), m.z - math.floor((COTE - 1) / 2)
 		local non = amebots.zones.refus_ouverture(fiche, "mine", { x = x0, y = p.y - 4, z = z0 },
 			{ x = x0 + COTE - 1, y = p.y + 8, z = z0 + COTE - 1 })
 		if non then refus_vus[texte(non)] = true return nil end
@@ -130,6 +132,14 @@ local function chercher_mine(bot, depart, toujours, trouve)
 	end)
 end
 
+-- Une mine à lui, centrée sur `milieu` : du fond du monde à 8 blocs au-dessus du sol. Renvoie la mine, ou nil, raison.
+function M.ouvrir(bot, milieu, entree)
+	local m = vector.round(milieu)
+	local x0, z0 = m.x - math.floor((COTE - 1) / 2), m.z - math.floor((COTE - 1) / 2)
+	return amebots.zones.reserver(bot, "mine", { x0 = x0, z0 = z0, x1 = x0 + COTE - 1, z1 = z0 + COTE - 1 }, m.y - 4,
+		m.y + 8, entree)
+end
+
 -- suite(ok, raison) une fois, quand il est dans sa mine. Un arrêt en route : suite(false).
 local function rejoindre(bot, suite)
 	local lance = amebots.esprit.generation(bot)
@@ -150,10 +160,9 @@ local function rejoindre(bot, suite)
 	chercher_mine(bot, pieds(bot), toujours, function(entree, milieu)
 		if not toujours() then return suite(false) end
 		if not entree then return suite(false, S("pas de bon endroit pour une mine où tu puisses aller à pied")) end
-		local r = communs.defs.ouvrir_zone.executer(bot, { type = "mine", lieu = milieu, largeur = COTE, profondeur = COTE })
-		z = r.ok and sa_mine(bot)
-		if not z then return suite(false, r.resume) end
-		amebots.zones.repere("mine:" .. z.id, { x = entree.x, y = entree.y, z = entree.z })
+		local non
+		z, non = M.ouvrir(bot, milieu, entree)
+		if not z then return suite(false, non) end
 		aller(entree, amebots.deplacement.trace(entree))
 	end)
 end
@@ -253,7 +262,7 @@ local function percer(bot, fini, troncon, venu)
 	local p = pieds(bot)
 	local z = p and mine_de(bot, p)
 	if not z then return refus(S("tu ne sais plus où est l'entrée de ta mine")) end
-	-- une mine ouverte par l'administratrice n'a pas ce repère : elle dépasse de 8 blocs du sol (ouvrir_zone)
+	-- une mine ouverte par l'administratrice n'a pas ce repère : elle dépasse de 8 blocs du sol
 	local haut = amebots.zones.reperes()["mine:" .. z.id] or { y = z.p2.y - 8 }
 	local choix, vers
 	for _, d in ipairs(DIRECTIONS) do
@@ -449,7 +458,7 @@ M.defs = {
 			end, function(q) return core.get_node_light(q) end, 6)
 			local etapes = {}
 			for _, q in ipairs(places) do
-				if mine_de(bot, q) or amebots.zones.zone_de_travail(bot, q) then
+				if amebots.zones.permis(bot, q) then
 					etapes[#etapes + 1] = { op = "placer", pos = q, nom = mine.TORCHE, param2 = mine.SOL }
 				end
 			end

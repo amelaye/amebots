@@ -285,13 +285,14 @@ local function boite(arbres, marge)
 	return { x = p1.x - marge, y = p1.y - 3, z = p1.z - marge }, { x = p2.x + marge, y = p2.y + 4, z = p2.z + marge }
 end
 
--- Tout l'arbre est-il dans une zone où ce bot travaille déjà ? (une ancienne zone de coupe ne compte pas : elle ferme)
-local function chez_lui(bot, arbre)
+-- Peut-il couper cet arbre ? nil si oui, sinon la raison : chez quelqu'un, ou en ville hors de sa parcelle.
+local function refus_coupe(bot, arbre, marge)
 	for _, p in ipairs(arbre.troncs) do
-		local z = amebots.zones.zone_de_travail(bot, p)
-		if not z or z.type == "bois" or z.type == "cueillette" then return false end
+		if not amebots.zones.zone_de_travail(bot, p) then return S("en ville, seulement sur ta parcelle") end
 	end
-	return true
+	local z = amebots.zones.chez_un_autre(bot, arbre.base or arbre.troncs[1])
+	if z then return S("cet arbre est chez @1", amebots.fiches.par_nom[z.bot].surnom) end
+	return amebots.zones.refus_lieu(boite({ arbre }, marge))
 end
 
 local function plus_proche(c, pied)
@@ -337,7 +338,6 @@ end
 -- (vrai : c'est cela). bas, haut (facultatifs) : comme autour().
 function M.choisir(bot, c, n, bas, haut)
 	local groupes, poses, tiges = autour(c, bas, haut)
-	local fiche = amebots.fiches.par_nom[bot]
 	local t, raison, hauts = {}, nil, 0
 	local candidats = {}
 	for i, g in ipairs(groupes) do candidats[i] = g end
@@ -349,17 +349,8 @@ function M.choisir(bot, c, n, bas, haut)
 			hauts = hauts + 1
 		elseif a then
 			a.place = place_au_pied(a, c)
-			if not a.place then
-				raison = raison or S("pas de place au pied de l'arbre")
-			elseif chez_lui(bot, a) then
-				t[#t + 1] = a
-			else
-				local essai = { a }
-				for _, x in ipairs(t) do essai[#essai + 1] = x end
-				local b1, b2 = boite(essai)
-				local non = amebots.zones.refus_ouverture(fiche, "bois", b1, b2)
-				if non then raison = raison or non else t[#t + 1] = a end
-			end
+			local non = not a.place and S("pas de place au pied de l'arbre") or refus_coupe(bot, a)
+			if non then raison = raison or non else t[#t + 1] = a end
 		end
 	end
 	if #t == 0 and hauts > 0 then
@@ -439,9 +430,8 @@ function M.choisir_coupe(bot, c, reste)
 			if coupe then
 				local tout = { place }
 				for i, p in ipairs(coupe.positions) do tout[i + 1] = p end
-				local b1, b2 = boite({ { troncs = tout } }, 1)
-				non = amebots.zones.refus_ouverture(amebots.fiches.par_nom[bot], "bois", b1, b2)
-				if not non then return { arbre = a, place = place, coupe = coupe, p1 = b1, p2 = b2 } end
+				non = refus_coupe(bot, { troncs = tout }, 1)
+				if not non then return { arbre = a, place = place, coupe = coupe } end
 			end
 			raison = raison or non
 		end
@@ -480,7 +470,6 @@ local function a_la_tronconneuse(bot, c, reste, fini)
 	end
 	local x, non = M.choisir_coupe(bot, c, reste)
 	if not x then return refus(non) end
-	amebots.zones.ouvrir_bois(amebots.fiches.par_nom[bot], x.p1, x.p2)
 	local etapes = { { op = "tronconneuse", pos = x.arbre.base, depuis = x.place, faire = scie.etape, coupe = x.coupe } }
 	for _, pied in ipairs(x.coupe.arbres) do
 		etapes[#etapes + 1] = { op = "abattre", pos = pied, faire = replanter, deja_compte = true }
@@ -491,12 +480,6 @@ end
 
 -- La coupe elle-même, à la hache. la_bas : il a fallu aller loin, il retiendra où.
 local function a_la_hache(bot, arbres, fini, la_bas)
-	local dehors = {}
-	for _, a in ipairs(arbres) do if not chez_lui(bot, a) then dehors[#dehors + 1] = a end end
-	if #dehors > 0 then
-		local b1, b2 = boite(dehors)
-		amebots.zones.ouvrir_bois(amebots.fiches.par_nom[bot], b1, b2)
-	end
 	local etapes = {}
 	for _, a in ipairs(arbres) do
 		if a.tige then

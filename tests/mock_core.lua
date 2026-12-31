@@ -146,6 +146,9 @@ function Mock.new(opts)
 	function core.register_chatcommand(name, def) core.registered_chatcommands[name] = def end
 	function core.register_privilege(name, def) core.registered_privileges[name] = def end
 	function core.register_entity(name, def) core.registered_entities[name] = def end
+	function core.hash_node_position(p)
+		return (p.z + 32768) * 65536 * 65536 + (p.y + 32768) * 65536 + p.x + 32768
+	end
 	function core.get_us_time() return math.floor(env.time * 1e6) end
 	function core.get_translator(domain)
 		return function(s, ...)
@@ -406,6 +409,7 @@ function Mock:load()
 		distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end,
 	}
 	_G.dump = function(v) return tostring(v) end
+	_G.vector.offset = function(v, x, y, z) return { x = v.x + x, y = v.y + y, z = v.z + z } end
 	_G.vector.round = function(p)
 		local function rond(x) return x >= 0 and math.floor(x + 0.5) or math.ceil(x - 0.5) end -- loin de zéro
 		return { x = rond(p.x), y = rond(p.y), z = rond(p.z) }

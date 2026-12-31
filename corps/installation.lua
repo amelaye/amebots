@@ -30,7 +30,6 @@ end
 -- Pose l'objet du sac en pos. Renvoie vrai, ou faux et la raison.
 local function poser(bot, objet, pos)
 	if not pos then return false, S("pas de place à ta base") end
-	if not amebots.zones.zone_de_travail(bot, pos) then return false, S("hors de tes zones de travail") end
 	return amebots.actions.placer(bot, pos, objet, 0)
 end
 

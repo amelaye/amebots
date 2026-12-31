@@ -164,15 +164,16 @@ end
 -- sol, ou carte pas générée).
 local function surface(x, z, y_haut, y_bas) return terrain.surface(lire_noeud, def_noeud, x, z, y_haut, y_bas) end
 
--- Rectangle au sol (coins) dans le territoire, dans ses zones de travail et loin des humains : nil, ou la raison.
+-- Rectangle au sol (coins) dans le territoire, hors de la ville et loin des humains : nil, ou la raison.
 local function refus_rectangle(bot, r, y)
 	for _, c in ipairs({ { r.x0, r.z0 }, { r.x1, r.z0 }, { r.x0, r.z1 }, { r.x1, r.z1 } }) do
 		local p = { x = c[1], y = y, z = c[2] }
 		if not amebots.presence.dans_territoire(p) then return S("le chantier sort du territoire") end
-		if not amebots.zones.dans_ses_zones_xz(bot, p) then return S("le chantier sort de tes zones de travail") end
-		local proche, qui = amebots.zones.humain_proche(p)
-		if proche then return S("trop près de chez @1", qui or "?") end
+		if not amebots.zones.dans_ses_zones_xz(bot, p) then
+			return S("le chantier déborde sur la ville : il lui faut une parcelle")
+		end
 	end
+	return amebots.zones.refus_lieu({ x = r.x0, y = y - 12, z = r.z0 }, { x = r.x1, y = y + terrain.HAUT, z = r.z1 })
 end
 
 -- Remblai : ce que donne le sol dominant quand on le creuse (de la terre pour de l'herbe), s'il s'agit d'un terrain
@@ -309,14 +310,16 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 	local az = plan.ancre and plan.ancre.z or (plan.profondeur - 1) / 2
 	local cx, cz = orienter.tourner(orientation, ax, az)
 	local ox, oz = math.floor(lieu.x - cx + 0.5), math.floor(lieu.z - cz + 0.5)
-	-- d'abord l'emprise (abords compris) : dans ses zones et dans le territoire, sinon rien n'est regardé
+	-- d'abord l'emprise (abords compris) : dans le territoire et hors de la ville, sinon rien n'est regardé
 	local e = plan.emprise
 	local xs, zs = {}, {}
 	for _, c in ipairs({ { e.x0, e.z0 }, { e.x1, e.z0 }, { e.x0, e.z1 }, { e.x1, e.z1 } }) do
 		local wx, wz = orienter.tourner(orientation, c[1], c[2])
 		local p = { x = ox + wx, y = lieu.y, z = oz + wz }
 		if not amebots.presence.dans_territoire(p) then return nil, S("le chantier sort du territoire") end
-		if not amebots.zones.dans_ses_zones_xz(bot, p) then return nil, S("le chantier sort de tes zones de travail") end
+		if not amebots.zones.dans_ses_zones_xz(bot, p) then
+			return nil, S("le chantier déborde sur la ville : il lui faut une parcelle")
+		end
 		xs[#xs + 1], zs[#zs + 1] = p.x, p.z
 	end
 	core.load_area({ x = math.min(unpack(xs)), y = lieu.y - 8, z = math.min(unpack(zs)) },
@@ -389,14 +392,14 @@ function M.preparer(bot, args, lieu, plan, palette_donnee)
 			end
 		end
 	end
-	-- tout le chantier dans ses zones, dans le territoire, loin des humains (garde.lua revérifie chaque bloc)
+	-- tout le chantier dans le territoire, loin des humains (garde.lua revérifie chaque bloc)
 	local min, max = { x = math.huge, y = math.huge, z = math.huge }, { x = -math.huge, y = -math.huge, z = -math.huge }
 	local occupe = {}
 	for _, n in ipairs(noeuds) do
 		local p = n.pos
 		if not amebots.presence.dans_territoire(p) then return nil, S("le chantier sort du territoire") end
 		local zone = amebots.zones.zone_de_travail(bot, p)
-		if not zone then return nil, S("le chantier sort de tes zones de travail") end
+		if not zone then return nil, S("le chantier déborde sur la ville : il lui faut une parcelle") end
 		if amebots.garde.source_eau_au_bord(n.nom, p, zone) then return nil, S("eau trop près du bord de la zone") end
 		-- la place est libre : air, terrain naturel, ce qu'on recouvre en bâtissant, ou déjà le bon bloc (reprise)
 		local la = core.get_node_or_nil(p)
@@ -506,6 +509,13 @@ local function lancer_chantier(bot, args, fini, plan, fiche, palette)
 	if charte and palette then palette, fiche.charte = M.imposer(palette, charte.materiaux), charte.materiaux end
 	local prep, err = M.preparer(bot, args, lieu, plan, palette)
 	if not prep then return { ok = false, resume = texte(err), duree = "instant" } end
+	-- sa place est notée : personne d'autre ne vient bâtir, creuser ou semer là
+	if (amebots.zones.zone_de_travail(bot, prep.origine) or { id = 0 }).id == 0 then
+		local a, b = prep.emprise[1], prep.emprise[2]
+		local _, non = amebots.zones.reserver(bot, "chantier", { x0 = a.x - 1, z0 = a.z - 1, x1 = b.x + 1, z1 = b.z + 1 },
+			a.y - 4, b.y + 4, prep.origine)
+		if non then return { ok = false, resume = texte(non), duree = "instant" } end
+	end
 	local premier = not charte and fiche.plan ~= "aeroport" and fiche.plan ~= "formes" and amebots.charte
 		and amebots.charte.d_office(bot, vector.round(lieu), tostring(fiche.style or args.style),
 			fiche.ambiance or args.style_carnet or args.style or "la sienne", palette)
@@ -694,8 +704,7 @@ function M.chercher_place(bot, lieu, larg, prof)
 		end end
 		local non = amebots.zones.refus_ouverture(amebots.fiches.par_nom[bot], "chantier",
 			{ x = r.x0, y = haut - 4, z = r.z0 }, { x = r.x1, y = haut + 27, z = r.z1 })
-		-- trop de zones ouvertes : la place est bonne, elle en fermera une
-		if non and not texte(non):find("zones ouvertes", 1, true) then return false end
+		if non then return false end
 		return haut, haut - bas, arrondi(somme / n)
 	end
 	for _, pente_max in ipairs({ PENTE_MAX, PENTE_TERRASSABLE }) do
@@ -852,9 +861,15 @@ M.defs = {
 				return { ok = false, resume = texte(S("trop de terre à remuer (@1 blocs, @2 au plus) : terrasse plus petit",
 					stats.creuses + stats.remblais, VOLUME_TERRASSEMENT)), duree = "instant" }
 			end
+			if amebots.zones.zone_de_travail(bot, { x = r.x0, y = cible, z = r.z0 }).id == 0 then -- sa place est notée
+				local _, non = amebots.zones.reserver(bot, "chantier", r, cible - 8, cible + 39,
+					{ x = arrondi(lieu.x), y = cible + 1, z = arrondi(lieu.z) })
+				if non then return { ok = false, resume = texte(non), duree = "instant" } end
+			end
 			for _, e in ipairs(etapes) do
 				if not amebots.zones.zone_de_travail(bot, e.pos) then
-					return { ok = false, resume = texte(S("le chantier sort de tes zones de travail")), duree = "instant" }
+					return { ok = false, duree = "instant",
+						resume = texte(S("le chantier déborde sur la ville : il lui faut une parcelle")) }
 				end
 			end
 			core.log("action", ("[amebots] %s : terrassement en y = %d (%d creusés, %d remblayés) autour de %s"):format(

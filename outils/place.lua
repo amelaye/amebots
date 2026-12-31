@@ -1,6 +1,6 @@
 -- La place d'un chantier d'Archi (docs/OUTILS.md §5.11 ; administratrice, 2026-12-31 : « Archi parle mais ne pose
 -- rien », « enlève les bloquantes »). Elle dit quoi bâtir, et près d'où ; le reste est de la routine, le modèle n'y
--- pense pas : le terrain libre le plus proche, la zone à la bonne taille, l'aplanissement, puis le chantier. Avant, il
+-- pense pas : le terrain libre le plus proche, l'aplanissement, puis le chantier. Avant, il
 -- fallait cinq ou six décisions de suite, et la première erreur de taille faisait tout perdre (42 vraies décisions le
 -- 2026-12-28, pas un bloc posé). Chaque bloc passe par garde.lua, comme toujours.
 local orienter = dofile(amebots.modpath .. "/plans/orienter.lua")
@@ -14,7 +14,7 @@ local MARGE = 1                    -- blocs autour du bâtiment
 local LOIN = 60                    -- rien autour du lieu demandé : on cherche à cette distance, dans huit directions
 local HUIT = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }
 local PENTE_DOUCE = 3              -- au-delà, elle aplanit avant de bâtir
-local SOUS, HAUT = 10, 47          -- la zone : sous le sol, et sa hauteur en tout moins un
+local SOUS, HAUT = 10, 47          -- l'emplacement : sous le sol, et sa hauteur en tout moins un
 local COTE_MAX = 32
 
 local construction
@@ -35,26 +35,13 @@ local function lieu_pour(plan, orientation, c)
 	return { x = c.x - mx + cx, y = c.y, z = c.z - mz + cz }
 end
 
--- Ouvre une zone de chantier autour de c. Trop de zones : une vieille, où rien n'est bâti, se ferme. Renvoie vrai, ou
--- faux et la raison.
-local function ouvrir(bot, c, larg, prof)
-	local fiche = amebots.fiches.par_nom[bot]
+-- Note l'emplacement du chantier autour de c. Renvoie vrai, ou faux et la raison.
+local function noter(bot, c, larg, prof)
 	local l, p = math.min(COTE_MAX, larg + 2 * MARGE), math.min(COTE_MAX, prof + 2 * MARGE)
 	local x0, z0 = c.x - math.floor((l - 1) / 2), c.z - math.floor((p - 1) / 2)
-	local p1 = { x = x0, y = c.y - SOUS, z = z0 }
-	local p2 = { x = x0 + l - 1, y = c.y - SOUS + HAUT, z = z0 + p - 1 }
-	for _ = 1, 8 do
-		local non = amebots.zones.refus_ouverture(fiche, "chantier", p1, p2)
-		if not non then
-			local z = amebots.zones.ouvrir(fiche, "chantier", p1, p2, {}, bot)
-			amebots.zones.repere(("chantier:%d"):format(z.id), { x = c.x, y = c.y, z = c.z })
-			return true
-		end
-		non = texte(non)
-		if non:find("sers-t'en", 1, true) then return true end -- déjà ouverte
-		if not non:find("zones ouvertes", 1, true) or not amebots.zones.liberer(bot, true) then return false, non end
-	end
-	return false, "pas de zone libre"
+	local z, non = amebots.zones.reserver(bot, "chantier", { x0 = x0, z0 = z0, x1 = x0 + l - 1, z1 = z0 + p - 1 },
+		c.y - SOUS, c.y - SOUS + HAUT, c)
+	return z ~= nil, non and texte(non)
 end
 
 -- Le terrain libre le plus proche de `lieu`, de plus en plus loin, une recherche par pas du serveur. suite(place, nil).
@@ -122,7 +109,7 @@ function M.batir(bot, args, fini, plan, fiche, palette)
 			return fini(false, ("aucun terrain libre pour %d × %d à moins de %d blocs%s"):format(larg, prof, LOIN + 40,
 				raison and (" (" .. raison .. ")") or ""))
 		end
-		local ok, non = ouvrir(bot, p, larg, prof)
+		local ok, non = noter(bot, p, larg, prof)
 		if not ok then return fini(false, non) end
 		core.log("action", ("[amebots] %s : place trouvée pour %d × %d en %s, pente de %d"):format(bot, larg, prof,
 			core.pos_to_string(p), p.pente))

@@ -1,6 +1,6 @@
 # Outils des bots — contrat entre l'Esprit (Ollama) et le Corps (Lua)
 
-Version 0.5 du 2026-12-15 (territoire, `ouvrir_zone`, Digtron ; `tracer_ligne` sans validation dans le territoire ;
+Version 0.5 du 2026-12-15 (territoire, Digtron ; `tracer_ligne` sans validation dans le territoire ;
 outils génératifs : `concevoir_batiment`, `creer_style`, `concevoir_installation`, `projet` ; `se_fournir` sans
 liste blanche ; ville : `concevoir_ville`, `ville`, lieu `parcelle:<id>` ; Sillon le fermier §9 ; Treuil et les télésièges §10). Implémenté jalon par jalon (`docs/PLAN.md`). Ce document est la **source de vérité** : le schéma envoyé à
 Ollama, le catalogue injecté dans le prompt et la validation en Lua en seront dérivés. Procédure pour ajouter ou
@@ -57,7 +57,7 @@ Chaque outil renvoie au Corps, et le prompt suivant montre au modèle :
 - `duree = "tache"` (ex. `creuser_galerie`) : `resume = "commencé"`, puis un événement `tache_terminee`,
   `tache_echouee (raison)` ou `bloque (raison)` déclenche la décision suivante.
 - Un refus des garde-fous a toujours `ok = false` et une raison compréhensible (« zone protégée de quelqu'un
-  d'autre », « hors de ta zone », « interdit : lave »). Le modèle ne doit pas réessayer la même action (compétence
+  d'autre », « c'est l'ouvrage de Archi », « interdit : lave »). Le modèle ne doit pas réessayer la même action (compétence
   `commun/securite`) ; un même refus deux fois de suite pour le même bot → `attendre` forcé 60 s.
 
 ## 3. Désigner un lieu
@@ -66,8 +66,7 @@ Paramètre `lieu` (et `cible`, `de`, `a`) : dans l'ordre de préférence
 1. un **repère** : `"entrepot"`, `"base"` (la base du bot), `"chantier-nord"`, `"chantier:12"`, `"parcelle:12"` (parcelle de la ville, SPEC §7.5) ;
 2. un **bot** : `"Pioche"`, `"AmeBot-Inge1"` (sa position actuelle) ;
 3. `"ici"` (position du bot) ou relatif : `{ "devant": 5 }`, `{ "nord": 10, "haut": 2 }` ;
-4. une coordonnée `{ "x": …, "y": …, "z": … }` — acceptée **seulement** dans le territoire des AmeBots (SPEC §12.1),
-   et pour agir, dans une zone du bot.
+4. une coordonnée `{ "x": …, "y": …, "z": … }` — acceptée **seulement** dans le territoire des AmeBots (SPEC §12.1).
 Toute cible hors du territoire est refusée (sauf `rentrer`).
 
 Orientation : `"nord" | "sud" | "est" | "ouest"` (façade principale ou sens de marche). Les humains ne sont jamais
@@ -81,11 +80,9 @@ une cible de déplacement (pas de filature).
 | `aller` | `cible` (lieu) | se déplacer selon ses moyens (marche, vol, noclip) ; à plus de 96 blocs, la carte du trajet est lue d'abord (256 au plus) ; « ville » : au bord de sa place ; une parcelle finie : devant sa façade ; refus si la cible est dans la zone d'un humain | tâche |
 | `rentrer` | — | retourner à sa base | tâche |
 | `suivre` | — | rejoindre et suivre à pied la Reine ou le joueur de confiance qui vient de le demander (SPEC §6.8) ; refus sinon | tâche |
-| `explorer` | `direction` nord\|est\|sud\|ouest, `distance` 20–160 (défaut 60) | vadrouiller à pied, même hors de ses zones, et dire ce qu'il a vu et où (SPEC §7.9) ; rien n'est touché | tâche |
+| `explorer` | `direction` nord\|est\|sud\|ouest, `distance` 20–160 (défaut 60) | vadrouiller à pied dans le territoire, et dire ce qu'il a vu et où (SPEC §7.9) ; rien n'est touché | tâche |
 | `faire_lit` | — | fabrique son lit (vraie recette ; ce qui manque lui est donné ; Inge le reçoit tout fait) et le pose près de sa place, à la base (SPEC §4.7) | proposé seulement à qui n'a pas de lit ; zone `base` ouverte ; garde-fous sur les deux cases | tâche |
-| `ouvrir_zone` | `type` (chantier, atelier, mine, ferme, cueillette : l'outil ne montre à chacun que les siens), `lieu`, `largeur`, `profondeur` 4–48 | ouvre une zone de travail centrée sur le lieu, protégée à son nom ; en hauteur, de 4 sous le lieu au plafond du type (une **mine** : du fond du monde à 8 au-dessus du lieu, l'entrée) ; repère « type:numéro » | tous les contrôles de `zones.refus_ouverture` : taille du type (SPEC §12.2), territoire, marge des humains, spawn, chevauchement, plafond de zones | instant |
-| `fermer_zone` | `zone` (numéro) | ferme une de **ses** zones (jamais la base, jamais celle d'un autre), et son repère | refus pendant une tâche en cours | instant |
-| `observer` | `rayon` 4–16 | description : biome, relief, nœuds notables **visibles**, bots et joueurs proches, zones protégées proches, repères | instant |
+| `observer` | `rayon` 4–16 | description : biome, relief, nœuds notables **visibles**, bots et joueurs proches, ouvrages (« un chantier de Archi »), repères | instant |
 | `regarder` | `lieu`, `question` ≤ 120 car. | prend du recul et **voit** l'endroit : photo faite par le mod, lue par un modèle qui voit (SPEC §4.5) ; réponse : ce qui se voit, ce qui est bien, ce qui est à reprendre, note sur 10 | lecture seule ; `amebots_vue_heure` regards par heure ; dans le territoire, ou en voyage | tâche |
 | `pelleter` | | aide à aplanir le grand terrain commun (aéroport) : prend une parcelle de 12 × 12, puis la suivante, un quart d'heure durant | proposé seulement tant qu'un terrain est ouvert ; bots invités par Archi ; sans `give`, seulement une parcelle dont il a la terre ; terrain naturel seulement | tâche |
 | `inventaire` | — | contenu résumé : chaque objet sous le nom qu'un joueur voit en jeu (traduit s'il existe une traduction), quantités, objets portés, outil en main et usure | instant |
@@ -97,7 +94,7 @@ une cible de déplacement (pas de filature).
 | `cuire` | `objet` (nom en jeu ou identifiant), `quantite` 1–99 (défaut 1), `combustible` (facultatif : sinon celui du sac qui suffit en gaspillant le moins) | le vrai four du bot à sa base, en vrai temps : s'il n'en a pas, il pose celui de son sac à côté de sa place ; il charge, attend la cuisson, reprend tout. Ce qu'une cuisson coupée (`/stop`) a laissé dans le four est repris au `cuire` suivant. Seulement le four qu'il a posé (`corps/four.lua`, garde-fou « inventaire ») | tâche |
 | `coffre` | `operation` voir\|deposer\|prendre, `objet` (identifiant ou nom en jeu), `quantite` 1–999 (défaut : tout) ; déposer sans `objet` : **tout ranger** en une fois (le bot garde outils, torches, cinq portions, 40 pavés contre la lave, et ce qu'on lui a remis) | l'**entrepôt des AmeBots**, qui est aussi le garde-manger : des coffres à la base, un **rayon** chacun, étiquetés et triés : vivres et divers (le premier, repères `entrepot` et `garde-manger`), minerais et métaux, roche et terre, bois et plantes ; six au plus par rayon, alignés, posés par celui qui dépose. Ce qui traîne dans le premier coffre rejoint son rayon. Le premier bot qui dépose pose le coffre de son sac (`corps/coffre.lua`, coffre fermé d'abord : un joueur ne s'y sert pas), ou l'administratrice en désigne un (`/amebots repere entrepot x,y,z`). Jamais le coffre d'un humain ; jamais les fournitures d'Archi (ses déblais, si) ; ce qui attend un collègue qui l'a commandé n'est pas à prendre, et un dépôt qui répond à une commande acceptée la livre (J8) ; un coffre plein n'est jamais défait par une annulation | voir : instant ; sinon tâche |
 | `commander` | `a` (bot), `type` objets\|travaux\|aide, `objet`+`quantite` 1–999 (défaut 1) **ou** `travaux` (≤ 160 car.) + `lieu` ; aide : `objet` à lui montrer, ou `travaux` (+ `lieu`), `raison` ≤ 120 car. | crée une commande (SPEC §7.1) : l'autre est prévenu, et elle reste dans les deux prompts tant qu'elle est ouverte ; refus : objet inconnu, lieu hors du territoire, demande en double, 5 déjà en cours, ou même demande refusée depuis moins d'une demi-heure | instant |
-| `repondre_commande` | `id`, `accepte` bool, `raison` ≤ 120 car. | accepter ou refuser une commande reçue ; pour **la sienne**, `accepte` = non l'annule. Des travaux ne s'acceptent que dans une de ses zones, à la base, ou dans une zone du client, qui l'y **invite** le temps de la commande | instant |
+| `repondre_commande` | `id`, `accepte` bool, `raison` ≤ 120 car. | accepter ou refuser une commande reçue ; pour **la sienne**, `accepte` = non l'annule. Des travaux s'acceptent partout dans le territoire ; en ville, sur sa parcelle ou celle du client ; sur un ouvrage du client, celui-ci l'invite du même coup à y toucher | instant |
 | `livrer` | `id`, `quantite` (défaut : tout ce qui manque) | porter les objets : en main propre si le client est présent, à 64 blocs au plus et là où le livreur peut aller, sinon à l'entrepôt, où ils lui sont **réservés** ; jamais les fournitures d'Archi ni ce qu'elle en a fabriqué. Pour des travaux : dire qu'ils sont finis, refusé si le bot n'a rien changé à moins de 24 blocs du lieu depuis qu'il a accepté (instant) | tâche |
 | `voir_commandes` | — | commandes reçues et passées, 5 au plus (à livrer, puis à accepter, puis les siennes) ; elles sont aussi dans le prompt | instant |
 | `partager` | `a` (bot), `objet`, `quantite` 1–99, `raison` ≤ 120 car. | donner à un collègue, sans commande (SPEC §7.9) : en main propre, sinon à l'entrepôt, réservé ; six par heure, pas de renvoi le jour même ; jamais ce qui est promis ni les fournitures d'Archi | tâche |
@@ -419,7 +416,7 @@ seulement si advtrains est là. `endroit` : `depart`, `arrivee`, `gare1`, `gare2
   0,5 s, le mod regarde devant ceux du Chef : quelqu'un, freinage d'urgence, puis il repart une fois la voie libre. Le Chef
   en pause, arrêté ou en quarantaine : ses trains s'arrêtent aussi. Rien de tout cela ne passe par le modèle.
 - Démonter une ligne posée : par l'administratrice (`/amebots annuler_chantier` sur ses zones, ou `/amebots annuler`) ; le
-  train rentre au sac, advtrains oublie les rails. Un simple tracé s'abandonne avec `fermer_zone`.
+  train rentre au sac, advtrains oublie les rails. Un tracé jamais posé est oublié quand un nouveau le remplace (au-delà d'`amebots_max_lignes`).
 - **Gare perchée** : une gare peut se trouver jusqu'à deux blocs au-dessus du sol (la voie s'élève avant un pont). Le remblai
   descend alors en marches derrière chaque bout de la ligne, pour les voyageurs et pour le Chef ; elles comptent dans le
   matériel de `poser_voie`. Une gare **en route** perchée n'a pas de marches.
@@ -438,7 +435,7 @@ seulement si advtrains est là. `endroit` : `depart`, `arrivee`, `gare1`, `gare2
 | `creuser_galerie` | `direction` (nord, sud, est, ouest), `longueur` 1–32, `section` (1x2, 2x2, 2x3, 3x3 ; défaut 1x2) | galerie depuis les pieds du bot, du haut vers le bas de chaque tranche, une torche au sol tous les 8 blocs (si le sac en a) | zone `mine` ; vrai outil, vrai temps ; lave et eau bouchées avant ; `amebots_minage_heure` |
 | `prospecter` | `rayon` 4–8 | minerais **visibles** (une face que son regard atteint en ligne droite, depuis sa place, sans traverser la roche) : nom en jeu, nombre, le plus proche et sa position ; plus les minerais que le générateur place à cette hauteur (`core.registered_ores`) | **aucune vision à travers la roche** |
 | `extraire_filon` | `lieu` (un minerai visible) | mine le bloc, puis ses voisins du même minerai **à mesure qu'ils deviennent visibles** (64 blocs au plus) | zone `mine` ; jamais de bloc enfoui deviné |
-| `eclairer` | — | jusqu'à 6 torches sur le sol, là où il fait sombre (lumière < 7) dans un rayon de 8, à 6 blocs au moins les unes des autres | torches en inventaire ; dans ses zones |
+| `eclairer` | — | jusqu'à 6 torches sur le sol, là où il fait sombre (lumière < 7) dans un rayon de 8, à 6 blocs au moins les unes des autres | torches en inventaire |
 | `securiser` | — | bouche (pavé d'abord) la lave et l'eau qui touchent l'air dans un rayon de 4 ; signale le gravier et le sable suspendus au-dessus du vide | pierre en inventaire ; zone `mine` |
 | `remonter` | — | retour à l'entrée par les marches de son escalier (`descendre`) | il faut être descendu par un escalier |
 | `assembler_digtron` | `modele` (tunnelier_3x3, tunnelier_5x5), `orientation` | creuse la place devant le bot puis monte le tunnelier pièce par pièce, avec les composants de l'inventaire (liste de ce qui manque sinon) ; modèles dans `plans/digtron.lua` | zone `mine` ; face ≤ `amebots_digtron_section_max` (5 par défaut) ; un tunnelier par bot ; jamais de contrôleur automatique ; pas de 10×10 : un mineur ne vole pas, il ne peut pas poser des têtes à 10 blocs de haut |
@@ -459,11 +456,11 @@ acier existe pour les matériaux tendres).
 
 | Outil | Arguments | Effet | Garde-fous particuliers |
 |---|---|---|---|
-| `cueillir` | `lieu`, `rayon` 4–16 (défaut 8), `quoi` (tout, graines, legumes, fleurs) | arrache les plantes les plus proches, 48 au plus : hautes herbes qui donnent des graines, légumes sauvages et champignons, fleurs, ou tout cela ; dit ce que le sac a gagné et ce qu'il peut semer ; rien ici : dit ce qui pousse à 32 blocs autour, et où | zone `ferme` ou `cueillette` (là, `garde.lua` n'accepte que des plantes) ; jamais le sol, un arbre, ni une plante sur une terre labourée (la culture de quelqu'un) ; sa zone peut être dans la base |
-| `amenager_champ` | `lieu`, `largeur`, `profondeur` 3–16 | aplanit (2 blocs d'écart au plus), creuse les rigoles (une rangée d'eau pour 3 rangées de chaque côté), y verse un seau d'eau par rigole, laboure à la houe, pose l'épouvantail et la clôture **si le sac les a** ; renvoie le numéro du champ (repère `champ:<n>`) | zone `ferme`, clôture comprise ; houe et seau exigés ; eau d'un seau plein, sinon puisée à la source à l'air libre la plus proche **de sa zone** ; source à plus de 2 blocs du bord ; refus : arbre au-dessus, eau qui s'échapperait, sol qui ne se laboure pas (la terre enneigée, par exemple) ; terrain pris ou en pente : le refus dit la place la plus proche qui convient, dans sa ferme ou ailleurs (16 blocs), sinon le plus grand champ qui y tient |
+| `cueillir` | `lieu`, `rayon` 4–16 (défaut 8), `quoi` (tout, graines, legumes, fleurs) | arrache les plantes les plus proches, 48 au plus : hautes herbes qui donnent des graines, légumes sauvages et champignons, fleurs, ou tout cela ; dit ce que le sac a gagné et ce qu'il peut semer ; rien tout près : va là où ça pousse, à 32 blocs au plus | jamais une plante posée par un collègue ou dans son emplacement ; jamais le sol, un arbre, ni une plante sur une terre labourée (la culture de quelqu'un) |
+| `amenager_champ` | `lieu`, `largeur`, `profondeur` 3–16 | aplanit (2 blocs d'écart au plus), creuse les rigoles (une rangée d'eau pour 3 rangées de chaque côté), y verse un seau d'eau par rigole, laboure à la houe, pose l'épouvantail et la clôture **si le sac les a** ; renvoie le numéro du champ (repère `champ:<n>`) | houe et seau exigés ; terrain pris, en pente, dans la base, ou eau qui s'échapperait : **il prend tout seul le pré le plus proche** qui convient (40 blocs), sinon un champ plus petit, et dit où ; en ville, sur sa parcelle seulement ; eau d'un seau plein, sinon puisée à la source à l'air libre la plus proche (48 blocs) ; l'emplacement est noté |
 | `semer` | `champ`, `culture` (graine ou légume, nom en jeu ou identifiant) | sème case par case (vraie pose), arrache les mauvaises herbes, relaboure une terre redevenue sèche | graines dans le sac ; pas les plantes à tuteur (haricot, raisin, cacao) |
 | `recolter` | `champ` | récolte ce qui est mûr, replante aussitôt | son champ |
-| `soigner` | `a` (bot) | porte à manger à un collègue blessé, avec ce que le sac contient, jusqu'à 20/20 | seulement là où Sillon a le droit d'aller (la base, ses zones) : un mineur blessé au fond de sa mine se soigne au garde-manger en rentrant |
+| `soigner` | `a` (bot) | porte à manger à un collègue blessé, avec ce que le sac contient, jusqu'à 20/20 | dans le territoire ; un mineur blessé au fond de sa mine se soigne au garde-manger en rentrant |
 | `construire_enclos` | `lieu`, `largeur`, `profondeur` 5–16, `espece` | sur un enclos ou un champ à lui : refait la clôture avec celle du quartier (charte d'Archi), poteau par poteau, bêtes dedans ; ailleurs : clôture et portillon (fermé : Sillon enjambe, les bêtes non), qui suivent le terrain (3 blocs d'écart au plus ; chaque poteau dépasse le sol de ses voisins) ; dit combien de bêtes sauvages sont dedans ; renvoie le numéro de l'enclos (repère `enclos:<n>`) | zone `ferme` ; refus si une bête d'autrui est dans le pré, si le tracé rencontre un arbre, de l'eau ou une construction ; clôtures (d'une seule sorte) et portillon dans le sac |
 | `apprivoiser` | `espece` (vache, mouton, poule, lapin, phacochere), `rayon` 8–32 (défaut 16) | nourrit la bête **sauvage** adulte la plus proche jusqu'à l'apprivoiser (8 repas, 4 pour un lapin), deux par appel au plus ; les bêtes choisies l'attendent sur place, le temps de la tâche | dans ses zones, loin des humains ; jamais une bête qui a un maître, ni une bête apprivoisée sans maître connu ; plafonds du troupeau ; assez de nourriture dans le sac |
 | `conduire` | `espece`, `enclos` | va chercher ses bêtes restées dehors (à 16 blocs, quatre au plus) ; chacune suit ses pas jusque dans l'enclos | ses bêtes seulement (`owner` = lui) ; elles sont relâchées si la tâche est coupée |
@@ -483,7 +480,7 @@ acier existe pour les matériaux tendres).
   2. **`conduire`** une bête apprivoisée ailleurs : le Corps la déplace lui-même sur la trace de Sillon, car
      mobs_redo refuse la capture par un faux joueur (`is_player` exige un userdata, `api.lua:269`) et les bêtes ne
      suivent que les vrais joueurs. Vérifié dans le moteur au J7b (`make itest`, « les bêtes »).
-  3. **Clôturer autour** d'une bête apprivoisée, là où elle est, dans sa zone `ferme` : `construire_enclos` accepte
+  3. **Clôturer autour** d'une bête apprivoisée, là où elle est : `construire_enclos` accepte
      ses bêtes comme les sauvages.
 - **Jamais** de `punch` sur une bête ; ni monnaie, ni boutique, ni animalerie : Sillon n'achète rien.
 - Cuisine et fours : outils communs `fabriquer` et `cuire` (vraies recettes de farming : farine, pain…).
@@ -518,7 +515,7 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
   (`_steel_rope_place`), et vérifie que la boucle se ferme avant la première pose.
 - **Veille** : tant qu'une ligne tourne, un câble rompu ou un siège tombé coupe le moteur, sans passer par le modèle.
 - Démonter une ligne bâtie : par l'administratrice (`/amebots annuler_chantier Treuil <zone>`), sièges rendus à Treuil. Un
-  simple tracé s'abandonne avec `fermer_zone`.
+  tracé jamais bâti est oublié quand un nouveau le remplace (au-delà d'`amebots_max_telesieges`).
 
 ### 10.2 Les équipements de la ville (décision de l'administratrice, 2026-12-24)
 
@@ -559,9 +556,9 @@ comment s'en sortir n'est écrit nulle part dans son prompt (SPEC §3.8).
 | `cueillir`, `amenager_champ`, `semer`, `recolter`, `soigner`, `construire_enclos`, `apprivoiser`, `conduire`, `nourrir_betes`, `recolter_betes`, `inspecter_ferme` | | | | | | ✓ | |
 | `etudier_trace`, `tracer_telesiege`, `construire_telesiege`, `motoriser`, `piloter_telesiege`, `poser_sieges`, `retirer_sieges`, `entretenir`, `inspecter_telesiege`, `equiper_ville` | | | | | | | ✓ |
 
-`ouvrir_zone` est commun, mais le **type** dépend du métier : chantier (Archi), atelier (Inge), mine (Pioche,
-Galène), ferme et cueillette (Sillon) ; le Chef et Treuil n'ont pas cet outil (ses zones `couloir` naissent de `tracer_ligne`). La zone `telesiege` naît de
-`tracer_telesiege`. La zone `ville` naît de `concevoir_ville` ; dans la ville, chacun travaille sur les parcelles prises avec `ville`.
+Aucun outil n'ouvre ni ne ferme de zone (administratrice, 2026-12-31) : le territoire est à tous (SPEC §12.2). Les
+outils notent eux-mêmes l'emplacement de ce qu'ils bâtissent : chantier (Archi), atelier (Inge), mine (Pioche, Galène),
+ferme (Sillon), couloir (le Chef), télésiège (Treuil). En ville, chacun travaille sur les parcelles prises avec `ville`.
 
 Les privilèges (`give`, `fly`, `noclip`, advtrains) sont vérifiés **à l'usage** : un outil reste dans l'enum même si
 l'admin révoque le privilège, et il est alors refusé avec la raison « privilège retiré par l'administratrice ».

@@ -98,14 +98,12 @@ local function decrire(r, cote)
 	return "Hauteur moyenne par secteur, le nord en haut :\n" .. table.concat(t, "\n")
 end
 
--- Zones déjà ouvertes dans l'emprise : la ville les contourne.
+-- Emplacements déjà pris dans l'emprise : la ville les contourne.
 local function deja_pris(x0, z0)
 	local l = {}
 	for _, z in pairs(amebots.zones.zones()) do
-		if z.type ~= "bois" and z.type ~= "cueillette" then
-			l[#l + 1] = { x0 = z.p1.x - x0 - MARGE, z0 = z.p1.z - z0 - MARGE, x1 = z.p2.x - x0 + MARGE,
-				z1 = z.p2.z - z0 + MARGE }
-		end
+		l[#l + 1] = { x0 = z.p1.x - x0 - MARGE, z0 = z.p1.z - z0 - MARGE, x1 = z.p2.x - x0 + MARGE,
+			z1 = z.p2.z - z0 + MARGE }
 	end
 	return function(a, b, c, d)
 		local q = { x0 = a, z0 = b, x1 = c, z1 = d }
@@ -275,7 +273,7 @@ local function concevoir_ville(bot, args, fini, ctx)
 				local pris = deja_pris(x0, z0) -- une zone a pu s'ouvrir pendant que la ville se dessinait
 				for _, p in ipairs(plan.parcelles) do
 					if pris(p.x0, p.z0, p.x1, p.z1) then
-						return fini(false, "quelqu'un vient d'ouvrir une zone sur le tracé : recommence, elle sera contournée")
+						return fini(false, "quelqu'un vient de s'installer sur le tracé : recommence, il sera contourné")
 					end
 				end
 				local retirees, remarques = #plan.retirees, plan.remarques

@@ -14,28 +14,8 @@
    "motif": "MINE_1",
    "max": 1,
    "decision": {
-    "pensee": "(scénario) ouvrir_zone",
-    "dire": "J'ouvre la mine.",
-    "a": "",
-    "action": {
-     "outil": "ouvrir_zone",
-     "args": {
-      "type": "mine",
-      "lieu": "mine_essai_centre",
-      "largeur": 44,
-      "profondeur": 14
-     }
-    },
-    "memoire": ""
-   }
-  },
-  {
-   "bot": "Tu es Pioche ",
-   "motif": "# Événement\\nrésultat de ouvrir_zone",
-   "max": 1,
-   "decision": {
     "pensee": "(scénario) aller",
-    "dire": "",
+    "dire": "J'ouvre la mine.",
     "a": "",
     "action": {
      "outil": "aller",

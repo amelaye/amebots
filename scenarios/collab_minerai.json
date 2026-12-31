@@ -162,26 +162,6 @@
    "motif": "# Événement\\n(tâche terminée :|résultat de) repondre_commande",
    "max": 1,
    "decision": {
-    "pensee": "(scénario) ouvrir_zone",
-    "dire": "",
-    "a": "",
-    "action": {
-     "outil": "ouvrir_zone",
-     "args": {
-      "type": "mine",
-      "lieu": "mine_essai_centre",
-      "largeur": 44,
-      "profondeur": 14
-     }
-    },
-    "memoire": ""
-   }
-  },
-  {
-   "bot": "Tu es Pioche ",
-   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
-   "max": 1,
-   "decision": {
     "pensee": "(scénario) aller",
     "dire": "",
     "a": "",

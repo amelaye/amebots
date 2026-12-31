@@ -62,8 +62,10 @@ local function preparer(bot, args)
 	local a2, k1 = communs.hors_des_autres(bot, a, dir, place)
 	local b2, k2 = communs.hors_des_autres(bot, b, vector.multiply(dir, -1), place)
 	if not a2 or not b2 then return nil, S("pas de place pour une gare") end
-	return { a = a2, b = b2, remarques = { k1 > 0 and ("départ avancé de %d blocs, au bord de la zone"):format(k1) or nil,
-		k2 > 0 and ("arrivée avancée de %d blocs, au bord de la zone"):format(k2) or nil } }
+	local remarques = {}
+	if k1 > 0 then remarques[1] = ("départ avancé de %d blocs, à côté de ce qui est déjà là"):format(k1) end
+	if k2 > 0 then remarques[#remarques + 1] = ("arrivée avancée de %d blocs, à côté de ce qui est déjà là"):format(k2) end
+	return { a = a2, b = b2, remarques = remarques }
 end
 
 -- Étape : chercher le tracé, un morceau de travail par pas du serveur (carte, profil d'un candidat, ouvrages).
@@ -122,6 +124,10 @@ local function etape_tracer(bot, t, e)
 			e.raison = non
 			return "patienter"
 		end
+	end
+	if e.vieux then -- le tracé qu'il remplace
+		for _, z in ipairs(e.vieux.zones) do amebots.zones.fermer(z) end
+		voie.oublier(e.vieux)
 	end
 	local ids = {}
 	for i, z in ipairs(plan.zones) do ids[i] = amebots.zones.ouvrir(fiche, "couloir", z[1], z[2], {}, bot).id end
@@ -200,6 +206,18 @@ local function style_du_quartier(pos)
 	return pied and core.get_item_group(pied, "wood") + core.get_item_group(pied, "tree") > 0 and "bois" or "pierre"
 end
 
+-- Trop de lignes : le plus vieux tracé dont aucun rail n'est posé, qu'un nouveau remplace ; ou nil.
+local function de_trop(bot)
+	for _, l in ipairs(voie.lignes(bot)) do
+		local posee = false
+		for _, r in ipairs(voie.plan(l).rails) do
+			core.load_area(r)
+			if voie.est_rail(core.get_node(r).name) then posee = true break end
+		end
+		if not posee then return l end
+	end
+end
+
 M.liste = { "tracer_ligne", "poser_voie", "poser_element", "retirer_element", "mettre_en_service", "programmer_atc",
 	"programmer_luaatc", "inspecter_ligne" }
 
@@ -213,12 +231,16 @@ M.defs = {
 			.. "style) — étudier, ouvrir le couloir",
 		executer = function(bot, args, fini)
 			local n = #voie.lignes(bot)
-			if n >= amebots.cfg.max_lignes then return refus(("déjà %d ligne(s) à toi : c'est le maximum"):format(n)) end
+			local vieux = n >= amebots.cfg.max_lignes and de_trop(bot) or nil
+			if n >= amebots.cfg.max_lignes and not vieux then
+				return refus(("déjà %d ligne(s) à toi : c'est le maximum"):format(n))
+			end
 			local nom = amebots.carnet.propre(args.nom, 40)
 			if nom == "" then return refus("il lui faut un nom") end
 			local p, raison = preparer(bot, args)
 			if not p then return refus(raison) end
 			lancer(bot, "tracer_ligne", { { op = "tracer", pos = p.a, a = p.a, b = p.b, nom = nom, faire = etape_tracer,
+				vieux = vieux,
 				deux = (args.trains or 1) >= 2,
 				options = { vitesse = math.floor(args.vitesse or 8), passages = math.floor(args.gares or 0),
 					style = args.style or style_du_quartier(p.a),
@@ -512,21 +534,5 @@ M.defs = {
 		end,
 	},
 }
-
--- Fermer le couloir d'une ligne (outil fermer_zone) : seulement si aucun rail n'y est posé ; le tracé est oublié.
--- Renvoie vrai, ou nil, raison.
-function M.abandonner(bot, id)
-	local l = voie.de_la_zone(id)
-	if not l or l.bot ~= bot then return nil, S("ce n'est pas à toi") end
-	for _, r in ipairs(voie.plan(l).rails) do
-		core.load_area(r)
-		if voie.est_rail(core.get_node(r).name) then
-			return nil, S("ta ligne « @1 » y est posée : pour la démonter, demande à la Reine", l.nom)
-		end
-	end
-	for _, z in ipairs(l.zones) do amebots.zones.fermer(z) end
-	voie.oublier(l)
-	return true
-end
 
 return M

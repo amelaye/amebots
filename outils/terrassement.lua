@@ -106,10 +106,10 @@ end
 local function pelleter(bot, fini)
 	local d = lire()
 	if not d then return { ok = false, resume = "pas de grand terrain à aplanir", duree = "instant" } end
-	local z = amebots.zones.zones()[tostring(d.zone)]
-	if not z or (z.bot ~= bot and not (z.invites or {})[bot]) then
-		return { ok = false, resume = "tu n'es pas invité sur ce terrain", duree = "instant" }
+	if not amebots.zones.zones()[tostring(d.zone)] then
+		return { ok = false, resume = "ce terrain n'est plus à aplanir", duree = "instant" }
 	end
+	amebots.zones.inviter(d.zone, bot) -- qui prend sa pelle est le bienvenu : il touche à la terre que l'autre a remuée
 	local donne = core.check_player_privs(bot, { give = true })
 	local debut, faites = os.time(), 0
 	local function suivante()

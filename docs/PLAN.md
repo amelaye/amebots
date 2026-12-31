@@ -866,6 +866,15 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Premier lancement sur son serveur de test**, avec Mammouth. « Dommage, on ne voit pas les outils qu'ils ont en mains » : ils
   se voient (`corps/en_main.lua`), avec la prise de `visible_wielditem`, vérifié dans le moteur. Constaté aussi : elle a cherché les bots
   longtemps ; si le milieu du territoire est sous l'eau ou très haut, ils n'apparaissent pas et rien ne le dit. Pas réparé.
+- 2026-12-31 — **Une seule zone pour les sept** (administratrice : « pourquoi ouvrir des zones pour chaque bot ? Pourquoi ne pas
+  faire la même zone pour chaque bot, t'as vu le nombre de zones que ça fait à chaque fois ? ») : le territoire est commun, un
+  seul enregistrement `areas` au lieu de sept plus un par bot et par chantier ; `areas:canInteract` complété pour les
+  comptes des bots (areas ne connaît qu'un propriétaire) ; anciens enregistrements retirés au démarrage. Plus d'outil
+  `ouvrir_zone` / `fermer_zone`, plus de zones de coupe ni de cueillette, plus de plafond (`amebots_max_zones_bot`), plus de
+  frontière autour de chacun. En échange, `garde.lua` protège l'ouvrage de chacun (terrain naturel ou à soi). Les outils notent
+  l'emplacement de ce qu'ils bâtissent, sans que le modèle y pense. Dans la foulée : `amenager_champ` prend tout seul le
+  pré le plus proche, `cueillir` va jusqu'où ça pousse, une mine s'ouvre là où le mineur est allé, un tracé jamais
+  bâti cède la place au suivant, un minerai commandé devient ce qui en sort (Treuil attendait des blocs de minerai). SPEC §12.2.
 - 2026-12-31 — **Une idée, un bâtiment** (administratrice : « Archi parle mais ne pose rien », « quelles sont les interdictions ? enlève
   les bloquantes ») : 42 vraies décisions du 28 et pas un bloc posé. Causes : chaque bambou pris pour une colline (`terrain.porte`) ;
   un dessin refusé pour un matériau hors liste ou une taille ; cinq décisions de suite par bâtiment ; jusqu'à une heure à attendre

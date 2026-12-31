@@ -132,7 +132,7 @@ local function partir(bot, centre, r, rdv, arrive, lui)
 	local zones, essais = amebots.zones, 0
 	for _, p in ipairs(M.autour(centre, ici, r)) do
 		if essais >= ESSAIS then return false end
-		if (not zones.a_des_zones(bot) or zones.circule(bot, p)) and not prise(bot, p)
+		if zones.circule(bot, p) and not prise(bot, p)
 				and (not lui or vector.distance(p, lui) <= PRES) then
 			essais = essais + 1
 			if amebots.deplacement.chemin(bot, ici, p, "marche") then
@@ -207,7 +207,7 @@ function M.a_table(bot, centre, arrive)
 		local essais = 0
 		for _, p in ipairs(not occupe(bot) and M.autour(centre, ici, PAS) or {}) do
 			if essais >= ESSAIS then break end
-			if (not amebots.zones.a_des_zones(bot) or amebots.zones.circule(bot, p)) and not prise(bot, p) then
+			if amebots.zones.circule(bot, p) and not prise(bot, p) then
 				essais = essais + 1
 				if amebots.deplacement.chemin(bot, ici, p, "marche")
 						and amebots.deplacement.aller(bot, p, "marche", arrive) then return end

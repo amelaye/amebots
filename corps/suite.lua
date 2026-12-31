@@ -1,46 +1,23 @@
 -- Suivre quelqu'un à pied (docs/SPEC.md §6.8 ; administratrice, 2026-12-30 : « je lui ai même dit de venir me suivre,
 -- il ne l'a pas fait »). Seulement la Reine ou un joueur de confiance, qui l'a demandé (outils/communs.lua, suivre ;
--- /amebots suivre). Il sort alors de ses zones de travail, jamais du territoire, et n'entre pas chez un joueur : le
--- chemin est refusé (corps/deplacement.lua). Il ne touche à rien : hors de ses zones, garde.lua refuse tout. Arrivé, il
--- a un moment pour ouvrir une zone là où on l'a mené ; sinon il rentre à pied (corps/presence.lua, frontiere).
+-- /amebots suivre). Jamais hors du territoire, et il n'entre pas chez un joueur : le chemin est refusé
+-- (corps/deplacement.lua). Arrivé, il y travaille s'il a à faire.
 local M = {}
 local S = core.get_translator("amebots")
 
 local DUREE = 900     -- secondes à suivre, au plus
 local SUR_PLACE = 45  -- la personne ne bouge plus : il est arrivé
-local REPIT = 600     -- secondes où il peut rester là-bas ensuite
 local PRES = 4        -- blocs
 local ECART = 2       -- secondes entre deux calculs de chemin
 local ECHECS_MAX = 15 -- chemins introuvables de suite
 
-local suites = {} -- [bot] = { joueur, fin (à suivre), permis (jusqu'à quand il peut être hors de ses zones) }
 local maintenant, pieds = amebots.aides.maintenant, amebots.aides.pieds
-
--- Peut-il être hors de ses zones, parce qu'on l'a mené là ?
-function M.permis(bot)
-	local s = suites[bot]
-	return s ~= nil and maintenant() < s.permis
-end
-
--- Sa promenade est finie et il rentre : dit une fois (ce n'est pas un incident).
-function M.finie(bot)
-	local s = suites[bot]
-	if not s or maintenant() < s.permis then return false end
-	suites[bot] = nil
-	return true
-end
-
-function M.oublier(bot) suites[bot] = nil end
-
--- Il vadrouille (outils/explorer.lua) : le même droit, le temps d'aller et de s'y mettre.
-function M.autoriser(bot) suites[bot] = { permis = maintenant() + REPIT } end
 
 local function etape(bot, _, e)
 	local t, joueur, moi = maintenant(), core.get_player_by_name(e.joueur), pieds(bot)
 	if not joueur then return "arret", S("@1 n'est plus là", e.joueur) end
 	if not moi then return "arret", S("tu n'es pas là") end
 	if t > e.fin then return "suivante" end
-	suites[bot].permis = t + REPIT
 	local lui = joueur:get_pos()
 	if not amebots.presence.dans_territoire(lui) then
 		return "arret", S("@1 est sorti de votre territoire : tu t'arrêtes à la frontière", e.joueur)
@@ -88,7 +65,6 @@ function M.partir(bot, nom, fini)
 		amebots.deplacement.eveiller(pieds(bot), la:get_pos(), "marche", function() -- de loin, la carte d'abord
 			if amebots.esprit.generation(bot) ~= lance then return fini(false, S("interrompu")) end
 			local t = maintenant()
-			suites[bot] = { joueur = nom, permis = t + REPIT }
 			amebots.taches.lancer(bot, "suivre", { { op = "suivre", pos = vector.round(pieds(bot) or la:get_pos()),
 				joueur = nom, fin = t + DUREE, faire = etape } }, fini)
 			core.log("action", ("[amebots] %s suit %s"):format(bot, nom))

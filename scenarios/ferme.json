@@ -15,28 +15,8 @@
    "motif": "FERME_1",
    "max": 1,
    "decision": {
-    "pensee": "(scénario) ouvrir_zone",
-    "dire": "Bonne terre, ici. J'ouvre la ferme.",
-    "a": "",
-    "action": {
-     "outil": "ouvrir_zone",
-     "args": {
-      "type": "ferme",
-      "lieu": "pre_centre",
-      "largeur": 46,
-      "profondeur": 20
-     }
-    },
-    "memoire": ""
-   }
-  },
-  {
-   "bot": "Tu es Sillon ",
-   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
-   "max": 1,
-   "decision": {
     "pensee": "(scénario) aller",
-    "dire": "",
+    "dire": "Bonne terre, ici. Je m'installe.",
     "a": "",
     "action": {
      "outil": "aller",

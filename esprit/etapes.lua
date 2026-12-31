@@ -18,8 +18,8 @@ local function fermier(bot)
 			.. "bambous (même loin, tu marches jusqu'à eux), puis fabriquer. En chemin, cueillir des graines."
 	end
 	if #champs == 0 then
-		return "Tu as ta binette, pas encore de champ : trouve un pré (ouvrir_zone, ferme), puis amenager_champ ; des "
-			.. "graines, ça se trouve (cueillir)."
+		return "Tu as ta binette, pas encore de champ : amenager_champ trouve le pré le plus proche ; des graines, ça se "
+			.. "trouve (cueillir)."
 	end
 	return ("Tu as %d champ(s) : inspecter_ferme dit ce qui est mûr (recolter) ou libre (semer) ; il manque des "
 		.. "graines : cueillir. Des bêtes sauvages s'apprivoisent (apprivoiser), puis se clôturent "
@@ -66,8 +66,8 @@ local function ingenieur(bot)
 end
 
 local function batisseuse()
-	return "Une idée à toi : concevoir_batiment la dessine et la bâtit d'un trait, près du lieu que tu dis ; la place, la "
-		.. "zone et le terrain se préparent seuls. De quoi manquent la base, ou un collègue ?"
+	return "Une idée à toi : concevoir_batiment la dessine et la bâtit d'un trait, près du lieu que tu dis ; la place "
+		.. "et le terrain se préparent seuls. De quoi manquent la base, ou un collègue ?"
 end
 
 -- Le métier se lit à ses outils, comme partout.

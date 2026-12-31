@@ -66,7 +66,7 @@ end
 
 function M.fiche(bot, quoi, id) return M.carnet(bot)[quoi][tostring(math.floor(id))] end
 
--- Zone de ferme du bot qui contient tout le rectangle (hauteurs y1 à y2), ou nil.
+-- Sa ferme (l'emplacement noté, ou sa parcelle) qui contient tout le rectangle, hauteurs y1 à y2 ; ou nil.
 function M.zone_ferme(bot, r, y1, y2)
 	for _, z in pairs(amebots.zones.zones()) do
 		if z.type == "ferme" and (z.bot == bot or (z.invites or {})[bot])
@@ -148,23 +148,26 @@ end
 -- Eau ---------------------------------------------------------------------------------------------------------
 local SEAU_VIDE, SEAU_PLEIN = "bucket:bucket_empty", "bucket:bucket_water"
 
--- La source d'eau à l'air libre la plus proche, dans une zone de ferme du bot, et d'où la prendre ; hors des rigoles.
-local function source_proche(bot, centre)
+-- La source d'eau à l'air libre la plus proche de `vers`, dans un carré autour de centre, et d'où la prendre ; hors des
+-- rigoles, jamais près de chez quelqu'un.
+local EAU_LOIN = 48
+local function source_proche(bot, centre, rayon, vers)
 	local mieux, d, champs = nil, nil, M.fiches(bot, "champs")
-	for _, z in pairs(amebots.zones.zones()) do
-		if z.type == "ferme" and z.bot == bot then
-			core.load_area(z.p1, z.p2)
-			for _, p in ipairs(core.find_nodes_in_area_under_air(z.p1, z.p2, EAU)) do
-				local dq, pris = vector.distance(centre, p), false
-				for _, c in ipairs(champs) do pris = pris or touche({ x0 = p.x, x1 = p.x, z0 = p.z, z1 = p.z }, c.r) end
-				if not pris and (not d or dq < d) then mieux, d = p, dq end
-			end
+	local a = { x = centre.x - rayon, y = centre.y - 16, z = centre.z - rayon }
+	local b = { x = centre.x + rayon, y = centre.y + 16, z = centre.z + rayon }
+	core.load_area(a, b)
+	for _, p in ipairs(core.find_nodes_in_area_under_air(a, b, EAU)) do
+		local dq = vector.distance(vers, p)
+		if not d or dq < d then
+			local pris = not amebots.zones.permis(bot, p)
+			for _, c in ipairs(champs) do pris = pris or touche({ x0 = p.x, x1 = p.x, z0 = p.z, z1 = p.z }, c.r) end
+			if not pris then mieux, d = p, dq end
 		end
 	end
 	if not mieux then return nil end
-	for rayon = 1, 2 do
-		for dx = -rayon, rayon do
-			for dz = -rayon, rayon do
+	for ecart = 1, 2 do
+		for dx = -ecart, ecart do
+			for dz = -ecart, ecart do
 				for dy = 1, 0, -1 do
 					local q = { x = mieux.x + dx, y = mieux.y + dy, z = mieux.z + dz }
 					local dessous = def_de(lire(q.x, q.y - 1, q.z) or "")
@@ -176,6 +179,38 @@ local function source_proche(bot, centre)
 			end
 		end
 	end
+end
+
+-- Pas d'eau tout près : la mare qu'il connaît (repère « mare »), sinon les huit carrés de carte d'à côté, l'un après
+-- l'autre, la carte d'abord. suite(source, d'où la prendre), ou suite(nil).
+local function chercher_une_mare(bot, c, toujours, suite)
+	local connue, carres = amebots.zones.reperes().mare, {}
+	if connue and vector.distance(connue, c) <= 4 * EAU_LOIN then carres[1] = { m = connue, r = 6, d = 0 } end
+	for i = -1, 1 do for j = -1, 1 do
+		local m = { x = c.x + 2 * EAU_LOIN * i, y = c.y, z = c.z + 2 * EAU_LOIN * j }
+		if (i ~= 0 or j ~= 0) and amebots.presence.dans_territoire(m) then
+			carres[#carres + 1] = { m = m, r = EAU_LOIN, d = math.abs(i) + math.abs(j) }
+		end
+	end end
+	table.sort(carres, function(a, b)
+		if a.d ~= b.d then return a.d < b.d end
+		if a.m.x ~= b.m.x then return a.m.x < b.m.x end
+		return a.m.z < b.m.z
+	end)
+	local function essayer(k)
+		local e = carres[k]
+		if not e or not toujours() then return suite(nil) end
+		core.emerge_area(vector.offset(e.m, -e.r, -16, -e.r), vector.offset(e.m, e.r, 16, e.r), function(_, _, reste)
+			if reste > 0 then return end
+			core.after(0, function()
+				local source, bord = source_proche(bot, e.m, e.r, c)
+				if not source then return essayer(k + 1) end
+				amebots.zones.repere("mare", bord)
+				suite(source, bord)
+			end)
+		end)
+	end
+	essayer(1)
 end
 
 -- Étape « puiser » : remplir un seau vide, sauf s'il en a déjà un plein.
@@ -411,9 +446,6 @@ function M.a_lui_laisser(bot, autre)
 	return #l > 0 and table.concat(l, ", ", 1, math.min(#l, ESPECES_DITES)) or nil
 end
 
--- Un fait, pour qui s'entête sur un terrain pris ou en pente : où un champ de cette taille tiendrait, dans une de ses
--- fermes d'abord, sinon ailleurs ; nulle part : le plus grand qui tient. À lui d'y aller ou non.
-local PLACE = 16
 -- Le sol d'une colonne s'il se laboure et que rien ne pousse au-dessus, ou faux. Chaque colonne n'est lue qu'une fois,
 -- et les arbres d'un seul coup : la recherche arrêtait le serveur 0,2 s (moteur, 2026-12-29).
 local function colonnes(sol, r, y)
@@ -433,76 +465,177 @@ local function colonnes(sol, r, y)
 		return lues[k]
 	end
 end
--- La place la plus proche : la fin de la phrase, ou nil. sol, bon : hauteurs déjà lues ; terre : de quoi aplanir.
-local function chercher_place(bot, c, larg, prof, sol, bon, terre)
-	local function champ(x, z) -- hauteur du champ, son tour ; ou nil
-		local r = terrain.rectangle(x, z, larg, prof)
-		local bas, haut, somme = nil, nil, 0
-		for px = r.x0, r.x1 do for pz = r.z0, r.z1 do -- d'abord le moins cher : le sol, sa pente, la terre à trouver
-			local s = bon(px, pz)
-			if not s then return nil end
-			bas, haut, somme = math.min(bas or s, s), math.max(haut or s, s), somme + s
-			if haut - bas > ferme.PENTE_CHAMP then return nil end
-		end end
-		if relief(r, sol) * larg * prof - somme > terre then return nil end
-		local y, _, manque = preparer(r, sol)
-		local tour = M.agrandir(r, 1)
-		if y and manque <= terre and etanche(r, y) and not M.occupe(bot, tour) then return y, tour end
-	end
-	local fermes = {}
-	for _, z in pairs(amebots.zones.zones()) do if z.type == "ferme" and z.bot == bot then fermes[#fermes + 1] = z end end
-	local function chez_lui(x, z) -- ce champ et son tour tiendraient-ils dans une de ses fermes ?
-		local r = M.agrandir(terrain.rectangle(x, z, larg, prof), 1)
-		for _, f in ipairs(fermes) do
-			if r.x0 >= f.p1.x and r.x1 <= f.p2.x and r.z0 >= f.p1.z and r.z1 <= f.p2.z then return true end
+
+-- Un champ de cette taille tiendrait-il là ? { r, tour, y, etapes }, ou nil et la raison. sol : hauteurs déjà lues.
+local function essai(bot, c, larg, prof, sol)
+	local r = terrain.rectangle(c.x, c.z, larg, prof)
+	local tour = M.agrandir(r, 1)
+	for _, z in pairs(amebots.zones.zones()) do
+		if z.type == "base" and touche(tour, { x0 = z.p1.x, x1 = z.p2.x, z0 = z.p1.z, z1 = z.p2.z }) then
+			return nil, "c'est la base : un champ y gênerait tout le monde"
 		end
-		return false
 	end
-	local dehors
-	for d = 0, PLACE do
-		for dx = -d, d do for dz = -d, d do
-			local x, z = c.x + dx, c.z + dz
-			-- une place dehors est déjà trouvée : on ne regarde plus que chez lui
-			if math.max(math.abs(dx), math.abs(dz)) == d and (not dehors or chez_lui(x, z)) then
-				local y, tour = champ(x, z)
-				local ou = y and ("{x=%d, y=%d, z=%d}"):format(x, y + 1, z)
-				if y and M.zone_ferme(bot, tour, y - 1, y + 2) then
-					return (" ; dans ta ferme, il y a la place pour %d × %d en %s"):format(larg, prof, ou)
-				elseif y and not dehors then
-					local non = amebots.zones.refus_ouverture(amebots.fiches.par_nom[bot], "ferme",
-						{ x = tour.x0, y = y - 3, z = tour.z0 }, { x = tour.x1, y = y + 12, z = tour.z1 })
-					-- trop de zones ouvertes : la place est bonne, il en fermera une
-					if not non or texte(non):find("zones ouvertes", 1, true) then
-						dehors = (" ; pas de place pour %d × %d dans ta ferme ; la plus proche : %s, à %d blocs : ouvre là une "
-							.. "zone de ferme de %d × %d au moins"):format(larg, prof, ou, math.floor(math.sqrt(dx * dx + dz * dz) + 0.5),
-							larg + 2, prof + 2)
-					end
-				end
+	local y, etapes, manque = preparer(r, sol or M.sols(tour, c.y))
+	if not y then return nil, etapes end
+	local deja = M.occupe(bot, tour)
+	if deja then return nil, "ça empiète sur " .. deja end
+	if not etanche(r, y) then return nil, "l'eau s'échapperait par le bord" end
+	local terre = M.sac(bot)["default:dirt"] or 0
+	if manque > terre then
+		return nil, ("il te manque %d × %s pour aplanir"):format(manque - terre, nom_de("default:dirt"))
+	end
+	local chez_lui = M.zone_ferme(bot, tour, y - 1, y + 2)
+	if chez_lui then
+		for _, s in ipairs(ferme.champ(r, y, {}).sources) do
+			if amebots.garde.source_eau_au_bord("water_source", s, chez_lui) then
+				return nil, "l'eau serait trop près du bord de ta ferme"
 			end
-		end end
+		end
+	else
+		local la, non = amebots.zones.essayer(bot, "ferme", M.agrandir(tour, 1), y - 3, y + 12)
+		if not la and non then return nil, texte(non) end
 	end
-	return dehors
+	return { r = r, tour = tour, y = y, etapes = etapes }
 end
 
-local function place_libre(bot, c, larg, prof)
+-- Pas là : le pré le plus proche où ça tient, sinon un champ plus petit. C'est de la routine, le modèle n'y pense pas
+-- (ses vraies décisions, 2026-12-31 : quarante-six demandes de zone, pas un champ). La carte d'abord, à part ;
+-- puis quelques millisecondes de recherche par pas du serveur. En ville : sur sa parcelle seulement.
+-- suite(place, c, larg, prof), ou suite(nil).
+-- Blocs autour ; tout près, chaque case est essayée, plus loin une sur deux ; microsecondes par pas du serveur.
+local PLACE, PRES, BUDGET = 40, 12, 8000
+local function chercher_un_pre(bot, c, larg, prof, toujours, suite)
 	local pre = terrain.rectangle(c.x, c.z, 2 * PLACE + larg + 4, 2 * PLACE + prof + 4)
-	local sol = M.sols(pre, c.y)
-	local bon, terre = colonnes(sol, pre, c.y), M.sac(bot)["default:dirt"] or 0
-	local dit = chercher_place(bot, c, larg, prof, sol, bon, terre)
-	if dit then return dit end
-	-- le plus grand qui tient, par moitiés : cinq recherches au plus, jamais une par taille
-	local trop, assez = 0, math.max(larg, prof) - 3 -- blocs à retirer
-	local function moins(n) return math.max(3, larg - n), math.max(3, prof - n) end
-	local plus_petit, n = nil, assez
-	while n > trop do
-		local l, p = moins(n)
-		local trouve = chercher_place(bot, c, l, p, sol, bon, terre)
-		if trouve then assez, plus_petit = n, trouve elseif n == assez then break else trop = n end
-		if assez - trop <= 1 then break end
-		n = math.floor((trop + assez) / 2)
+	local parcelle = amebots.zones.zone_de_travail(bot, c)
+	parcelle = parcelle and parcelle.parcelle and parcelle
+	local tailles, l, p = {}, larg, prof
+	while true do
+		tailles[#tailles + 1] = { l, p }
+		if l <= 3 and p <= 3 then break end
+		l, p = math.max(3, l - 1), math.max(3, p - 1)
 	end
-	return (" ; aucune place pour %d × %d à moins de %d blocs%s"):format(larg, prof, PLACE,
-		plus_petit and " ; plus petit, oui" .. plus_petit or " : va voir plus loin")
+	local places = {}
+	for dx = -PLACE, PLACE do for dz = -PLACE, PLACE do
+		local q, loin = { x = c.x + dx, y = c.y, z = c.z + dz }, math.max(math.abs(dx), math.abs(dz)) > PRES
+		if not (loin and (dx % 2 == 1 or dz % 2 == 1))
+				and (not parcelle or amebots.zones.dedans(q, parcelle.p1, parcelle.p2)) then
+			places[#places + 1] = { q = q, d = dx * dx + dz * dz }
+		end
+	end end
+	table.sort(places, function(a, b)
+		if a.d ~= b.d then return a.d < b.d end
+		if a.q.x ~= b.q.x then return a.q.x < b.q.x end
+		return a.q.z < b.q.z
+	end)
+	local sol, bon
+	-- d'abord le moins cher : le sol se laboure-t-il partout, sans arbre, à peu près plat ?
+	local function plat(q, lg, pr)
+		local r, bas, haut = terrain.rectangle(q.x, q.z, lg, pr), nil, nil
+		for _, k in ipairs({ { r.x0, r.z0 }, { r.x1, r.z1 }, { r.x0, r.z1 }, { r.x1, r.z0 } }) do
+			if not bon(k[1], k[2]) then return nil end
+		end
+		for x = r.x0, r.x1 do for z = r.z0, r.z1 do
+			local s = bon(x, z)
+			if not s then return nil end
+			bas, haut = math.min(bas or s, s), math.max(haut or s, s)
+			if haut - bas > ferme.PENTE_CHAMP then return nil end
+		end end
+		return bas
+	end
+	local t, i = 1, 0
+	local function chercher()
+		if not toujours() then return suite(nil) end
+		if not sol then
+			sol = M.sols(pre, c.y)
+			bon = colonnes(sol, pre, c.y)
+		end
+		local fin = core.get_us_time() + BUDGET
+		while core.get_us_time() < fin do
+			i = i + 1
+			if not places[i] then t, i = t + 1, 1 end
+			local taille = tailles[t]
+			if not taille or not places[i] then return suite(nil) end
+			local q = places[i].q
+			if plat(q, taille[1], taille[2]) then
+				local ici = essai(bot, q, taille[1], taille[2], sol)
+				if ici then return suite(ici, { x = q.x, y = ici.y + 1, z = q.z }, taille[1], taille[2]) end
+			end
+		end
+		core.after(0, chercher)
+	end
+	core.emerge_area({ x = pre.x0 - 2, y = c.y - 14, z = pre.z0 - 2 }, { x = pre.x1 + 2, y = c.y + 18, z = pre.z1 + 2 },
+		function(_, _, reste) if reste == 0 then core.after(0, chercher) end end)
+end
+
+-- Le champ lui-même : aplanir, labourer, amener l'eau, clôturer si le sac a de quoi. source, bord : l'eau, s'il a fallu
+-- la chercher. Renvoie le résultat de l'outil.
+local amenager
+function amenager(bot, c, ici, fini, source, bord)
+	local r, tour, y, etapes = ici.r, ici.tour, ici.y, ici.etapes
+	local sol, sac = M.sols(tour, c.y), M.sac(bot)
+	local epouvantail = (sac["farming:scarecrow_bottom"] or 0) > 0
+	local plan = ferme.champ(r, y, { epouvantail = epouvantail })
+	-- l'eau : un seau plein par rigole, sinon un seau vide rempli à la source la plus proche
+	local pleins = sac[SEAU_PLEIN] or 0
+	if pleins < #plan.sources and not source then
+		if (sac[SEAU_VIDE] or 0) + pleins == 0 then return refus("il te faut un seau (pour l'eau des rigoles)") end
+		source, bord = source_proche(bot, c, EAU_LOIN, c)
+		if not source then
+			local lance = amebots.esprit.generation(bot)
+			local function toujours() return amebots.etat.actif(amebots.e, bot) and amebots.esprit.generation(bot) == lance end
+			chercher_une_mare(bot, c, toujours, function(s, b)
+				if not toujours() then return fini(false, texte(S("interrompu"))) end
+				if not s then
+					return fini(false, ("pas d'eau à puiser à %d blocs autour : il te faut %d seau(x) d'eau"):format(
+						3 * EAU_LOIN, #plan.sources))
+				end
+				local r2 = amenager(bot, c, ici, fini, s, b)
+				if not r2.ok then fini(false, r2.resume) end
+			end)
+			return { ok = true, duree = "tache",
+				resume = "la place est bonne, mais il n'y a pas d'eau tout près : tu cherches une mare" }
+		end
+	end
+	if not M.zone_ferme(bot, tour, y - 1, y + 2) then -- sa place est notée : personne n'y vient bâtir
+		local la, non = amebots.zones.reserver(bot, "ferme", M.agrandir(tour, 1), y - 3, y + 12,
+			{ x = c.x, y = y + 1, z = c.z })
+		if not la then return refus(texte(non)) end
+	end
+	for _, e in ipairs(plan.etapes) do
+		if e.nom == SEAU_PLEIN and source then
+			etapes[#etapes + 1] = { op = "puiser", pos = source, depuis = bord, faire = puiser }
+		end
+		etapes[#etapes + 1] = e
+	end
+	-- la clôture, si le sac a de quoi la faire toute (contre les bêtes ; un champ sans clôture pousse aussi)
+	local note = ""
+	local porte = M.choisir(bot, M.est_portillon)
+	local function aplani(x, z) -- le sol une fois aplani
+		if x >= r.x0 and x <= r.x1 and z >= r.z0 and z <= r.z1 then return y end
+		return sol(x, z)
+	end
+	local bois, nb = M.choisir_cloture(bot, c, (ferme.cloture(tour, aplani) or { clotures = 0 }).clotures)
+	local cl, pente = ferme.cloture(tour, aplani, bois, porte)
+	if cl and bois and porte and nb >= cl.clotures then
+		for _, e in ipairs(cl.etapes) do etapes[#etapes + 1] = e end
+	else
+		note = cl and (" ; sans clôture : il faudrait %d clôtures et un portillon"):format(cl.clotures)
+			.. select(2, M.cloture_voulue(c))
+			or (" ; sans clôture : " .. tostring(pente))
+	end
+	amebots.taches.lancer(bot, "champ", etapes, M.fin(fini, function(ok, t)
+		local labourees = 0
+		for _, k in ipairs(plan.cases) do
+			if groupe(lire(k.x, y, k.z) or "", "soil") >= 2 then labourees = labourees + 1 end
+		end
+		if labourees == 0 then return t and "rien de labouré" end
+		local id = M.noter(bot, "champs", { r = r, y = y, epouvantail = epouvantail or nil })
+		amebots.zones.repere("champ:" .. id, { x = c.x, y = y + 1, z = c.z })
+		return ("champ n° %d%s : %d case(s) labourée(s) sur %d, %d rigole(s)%s ; sème vite"):format(id,
+			ok and "" or " (inachevé)", labourees, #plan.cases, #plan.sources, note)
+	end))
+	return { ok = true, duree = "tache", resume = ("champ de %d × %d : %d cases à labourer, %d rigole(s)"):format(
+		r.x1 - r.x0 + 1, r.z1 - r.z0 + 1, #plan.cases, #plan.sources) }
 end
 
 local BOTS = {}
@@ -514,31 +647,33 @@ M.defs = {
 	cueillir = {
 		args = { lieu = { type = "lieu", requis = true }, rayon = { type = "number", min = 4, max = 16 },
 			quoi = { type = "enum", valeurs = { "tout", "graines", "legumes", "fleurs" }, requis = true } },
-		ligne = "cueillir(lieu, rayon 4–16, quoi tout|graines|legumes|fleurs) — en zone de cueillette ou de ferme",
+		ligne = "cueillir(lieu, rayon 4–16, quoi tout|graines|legumes|fleurs) — ramasser ce qui pousse",
 		executer = function(bot, args, fini)
 			local c, raison = communs.lieu(bot, args.lieu)
 			if not c then return refus(raison) end
 			c = vector.round(c)
-			local plantes = {}
-			for _, p in ipairs(sauvages(c, args.rayon or 8, args.quoi)) do
-				-- sa zone peut être dans la base, qui passe avant : garde.lua contrôle quand même chaque plante
-				if #plantes < CUEILLETTE_MAX and (amebots.zones.en_zone(bot, p.pos, "cueillette")
-						or amebots.zones.en_zone(bot, p.pos, "ferme")) then
-					plantes[#plantes + 1] = { op = "creuser", pos = p.pos }
+			local plantes, presque = {}, nil
+			for _, r in ipairs({ args.rayon or 8, LOIN }) do -- rien tout près : il va là où ça pousse
+				for _, p in ipairs(#plantes == 0 and sauvages(c, r, args.quoi) or {}) do
+					if #plantes >= CUEILLETTE_MAX then break end
+					if amebots.zones.permis(bot, p.pos) and not amebots.zones.chez_un_autre(bot, p.pos) then
+						plantes[#plantes + 1] = { op = "creuser", pos = p.pos }
+					else
+						presque = true
+					end
 				end
 			end
 			if #plantes == 0 then
-				local loin = plus_loin(c, args.quoi)
-				return refus("rien de tel à cueillir ici dans tes zones" .. (loin and (" ; ça pousse là : %s : ouvre une zone "
-					.. "de cueillette à cet endroit (ouvrir_zone, avec ce x, y, z)"):format(loin) or
-					(", ni à %d blocs autour%s : va voir plus loin"):format(LOIN, rien_en_vue(c))))
+				return refus(presque and "ce qui pousse par ici est à quelqu'un, ou en ville : va voir plus loin"
+					or ("rien de tel à %d blocs autour%s : va voir plus loin"):format(LOIN, rien_en_vue(c)))
 			end
 			local avant = M.sac(bot)
 			amebots.taches.lancer(bot, "cueillir", plantes, M.fin(fini, function()
 				local semer = semables(bot)
 				return "cueilli : " .. (M.gagne(bot, avant) or "rien") .. (semer and " ; " .. semer or "")
 			end))
-			return { ok = true, resume = ("%d plante(s) à cueillir"):format(#plantes), duree = "tache" }
+			return { ok = true, duree = "tache", resume = ("%d plante(s) à cueillir, la première en %s"):format(#plantes,
+				core.pos_to_string(plantes[1].pos)) }
 		end,
 	},
 	amenager_champ = {
@@ -549,77 +684,26 @@ M.defs = {
 		executer = function(bot, args, fini)
 			local c, raison = communs.lieu(bot, args.lieu)
 			if not c then return refus(raison) end
+			if not amebots.actions.houe(bot) then return refus("il te faut une binette") end
 			c = vector.round(c)
 			local larg, prof = math.floor(args.largeur), math.floor(args.profondeur)
-			local r = terrain.rectangle(c.x, c.z, larg, prof)
-			local tour = M.agrandir(r, 1)
-			local sol = M.sols(tour, c.y)
-			local function pas_ici(motif) return refus(motif .. place_libre(bot, c, larg, prof)) end
-			local y, etapes, manque = preparer(r, sol)
-			if not y then return pas_ici(etapes) end
-			local zone = M.zone_ferme(bot, tour, y - 1, y + 2)
-			if not zone then return refus("ce champ (clôture comprise) n'est pas entièrement dans ta zone de ferme : "
-				.. "ouvre-la d'abord (ouvrir_zone, type ferme), avec deux blocs de plus que le champ") end
-			local deja = M.occupe(bot, tour)
-			if deja then return pas_ici("ça empiète sur " .. deja) end
-			if not etanche(r, y) then return pas_ici("l'eau s'échapperait par le bord") end
-			local sac = M.sac(bot)
-			if manque > (sac["default:dirt"] or 0) then
-				return refus(("il te manque %d × %s pour aplanir"):format(manque - (sac["default:dirt"] or 0),
-					nom_de("default:dirt")))
-			end
-			if not amebots.actions.houe(bot) then return refus("il te faut une binette") end
-			local epouvantail = (sac["farming:scarecrow_bottom"] or 0) > 0
-			local plan = ferme.champ(r, y, { epouvantail = epouvantail })
-			for _, s in ipairs(plan.sources) do
-				if amebots.garde.source_eau_au_bord("water_source", s, zone) then
-					return refus("l'eau serait trop près du bord de ta zone")
+			local ici, motif = essai(bot, c, larg, prof)
+			if ici then return amenager(bot, c, ici, fini) end
+			local lance = amebots.esprit.generation(bot)
+			local function toujours() return amebots.etat.actif(amebots.e, bot) and amebots.esprit.generation(bot) == lance end
+			chercher_un_pre(bot, c, larg, prof, toujours, function(place, ou, l, p)
+				if not toujours() then return fini(false, texte(S("interrompu"))) end
+				if not place then
+					return fini(false, ("%s ; et aucun pré à %d blocs autour : va voir plus loin"):format(motif, PLACE))
 				end
-			end
-			-- l'eau : un seau plein par rigole, sinon un seau vide rempli à la source la plus proche de sa ferme
-			local pleins, source, bord = sac[SEAU_PLEIN] or 0, nil, nil
-			if pleins < #plan.sources then
-				if (sac[SEAU_VIDE] or 0) + pleins == 0 then return refus("il te faut un seau (pour l'eau des rigoles)") end
-				source, bord = source_proche(bot, c)
-				if not source then
-					return refus(("pas d'eau à puiser dans ta ferme : il te faut %d seau(x) d'eau"):format(#plan.sources))
-				end
-			end
-			for _, e in ipairs(plan.etapes) do
-				if e.nom == SEAU_PLEIN and source then
-					etapes[#etapes + 1] = { op = "puiser", pos = source, depuis = bord, faire = puiser }
-				end
-				etapes[#etapes + 1] = e
-			end
-			-- la clôture, si le sac a de quoi la faire toute (contre les bêtes ; un champ sans clôture pousse aussi)
-			local note = ""
-			local porte = M.choisir(bot, M.est_portillon)
-			local function aplani(x, z) -- le sol une fois aplani
-				if x >= r.x0 and x <= r.x1 and z >= r.z0 and z <= r.z1 then return y end
-				return sol(x, z)
-			end
-			local bois, nb = M.choisir_cloture(bot, c, (ferme.cloture(tour, aplani) or { clotures = 0 }).clotures)
-			local cl, pente = ferme.cloture(tour, aplani, bois, porte)
-			if cl and bois and porte and nb >= cl.clotures then
-				for _, e in ipairs(cl.etapes) do etapes[#etapes + 1] = e end
-			else
-				note = cl and (" ; sans clôture : il faudrait %d clôtures et un portillon"):format(cl.clotures)
-					.. select(2, M.cloture_voulue(c))
-					or (" ; sans clôture : " .. tostring(pente))
-			end
-			amebots.taches.lancer(bot, "champ", etapes, M.fin(fini, function(ok, t)
-				local labourees = 0
-				for _, k in ipairs(plan.cases) do
-					if groupe(lire(k.x, y, k.z) or "", "soil") >= 2 then labourees = labourees + 1 end
-				end
-				if labourees == 0 then return t and "rien de labouré" end
-				local id = M.noter(bot, "champs", { r = r, y = y, epouvantail = epouvantail or nil })
-				amebots.zones.repere("champ:" .. id, { x = c.x, y = y + 1, z = c.z })
-				return ("champ n° %d%s : %d case(s) labourée(s) sur %d, %d rigole(s)%s ; sème vite"):format(id,
-					ok and "" or " (inachevé)", labourees, #plan.cases, #plan.sources, note)
-			end))
-			return { ok = true, duree = "tache", resume = ("champ de %d × %d : %d cases à labourer, %d rigole(s)"):format(
-				r.x1 - r.x0 + 1, r.z1 - r.z0 + 1, #plan.cases, #plan.sources) }
+				core.log("action", ("[amebots] %s : champ de %d × %d en %s (%s)"):format(bot, l, p, core.pos_to_string(ou),
+					motif))
+				local r = amenager(bot, ou, place, function(ok, dit)
+					fini(ok, ("%s ; il est en %s, %d × %d (%s)"):format(dit, core.pos_to_string(ou), l, p, motif))
+				end)
+				if not r.ok then fini(false, r.resume) end
+			end)
+			return { ok = true, duree = "tache", resume = motif .. " ; tu cherches le pré le plus proche" }
 		end,
 	},
 	semer = {
@@ -696,7 +780,7 @@ M.defs = {
 			if pv >= 20 then return refus(("%s n'est pas blessé"):format(qui.surnom)) end
 			if not amebots.sante.repas(bot) then return refus("tu n'as rien à manger dans ton sac") end
 			if not amebots.zones.circule(bot, cible) then
-				return refus(("%s (%d/20) est hors de tes zones : garnis le garde-manger, il y mangera en rentrant"):format(
+				return refus(("%s (%d/20) est hors du territoire : garnis le garde-manger, il y mangera en rentrant"):format(
 					qui.surnom, pv))
 			end
 			local donnes = 0

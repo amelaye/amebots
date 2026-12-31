@@ -1,5 +1,5 @@
 {
- "description": "Luffy0805 demande à Inge d'éclairer son atelier la nuit : il ouvre son atelier, conçoit l'installation (cellule solaire, inverseur, deux lampes), voit qu'il lui manque un inverseur, le fabrique, monte le tout ; les lampes s'allument à la nuit et s'éteignent au jour. Puis il veut trois générateurs : le plafond de machines de la zone (2 ici) arrête le troisième (jalon J9).",
+ "description": "Luffy0805 demande à Inge d'éclairer son atelier la nuit : il conçoit l'installation (cellule solaire, inverseur, deux lampes), voit qu'il lui manque un inverseur, le fabrique, monte le tout ; les lampes s'allument à la nuit et s'éteignent au jour. Puis il veut trois générateurs : le plafond de machines (2 ici) arrête le troisième (jalon J9).",
  "exigences": "PLAN J9 (éclairage automatique, plafond de machines) ; SPEC §4.4, §10.1 (contrôle 9), §10.6",
  "bots": [
   "Inge"
@@ -20,28 +20,8 @@
    "motif": "# Événement\\n.*Inge, tu peux éclairer ton atelier",
    "max": 1,
    "decision": {
-    "pensee": "(scénario) ouvrir_zone",
-    "dire": "Bien sûr ! Un capteur, quelques lampes, et la nuit n'a qu'à bien se tenir.",
-    "a": "Luffy0805",
-    "action": {
-     "outil": "ouvrir_zone",
-     "args": {
-      "type": "atelier",
-      "lieu": "atelier_essai",
-      "largeur": 22,
-      "profondeur": 16
-     }
-    },
-    "memoire": ""
-   }
-  },
-  {
-   "bot": "Tu es Inge ",
-   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
-   "max": 1,
-   "decision": {
     "pensee": "(scénario) aller",
-    "dire": "",
+    "dire": "Bien sûr ! Un capteur, quelques lampes, et la nuit n'a qu'à bien se tenir.",
     "a": "",
     "action": {
      "outil": "aller",
@@ -324,7 +304,7 @@
     }
    },
    "delai": 60,
-   "nom": "le troisième générateur est refusé : plafond de la zone"
+   "nom": "le troisième générateur est refusé : plafond de machines"
   },
   {
    "monde": [

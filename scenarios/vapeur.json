@@ -21,28 +21,8 @@
    "motif": "# Événement\\n.*Inge, il me faut du gravier",
    "max": 1,
    "decision": {
-    "pensee": "(scénario) ouvrir_zone",
-    "dire": "Du gravier ? À la vapeur, alors. Ça va souffler !",
-    "a": "Luffy0805",
-    "action": {
-     "outil": "ouvrir_zone",
-     "args": {
-      "type": "atelier",
-      "lieu": "atelier_essai",
-      "largeur": 22,
-      "profondeur": 16
-     }
-    },
-    "memoire": ""
-   }
-  },
-  {
-   "bot": "Tu es Inge ",
-   "motif": "# Événement\\n(tâche terminée :|résultat de) ouvrir_zone",
-   "max": 1,
-   "decision": {
     "pensee": "(scénario) aller",
-    "dire": "",
+    "dire": "Du gravier ? À la vapeur, alors. Ça va souffler !",
     "a": "",
     "action": {
      "outil": "aller",

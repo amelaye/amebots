@@ -68,11 +68,11 @@ def main():
     # J5 : une variante par outil (anyOf), arguments typés, lieux du bot en liste fermée
     enums = {tuple(v["properties"]["outil"]["enum"][0] for v in r["format"]["properties"]["action"]["anyOf"])
              for r in decisions}
-    communs = ("attendre", "aller", "rentrer", "inventaire", "jeter", "coffre", "observer", "regarder", "ouvrir_zone", "fermer_zone", "equiper", "utiliser",
+    communs = ("attendre", "aller", "rentrer", "suivre", "inventaire", "jeter", "coffre", "observer", "regarder", "equiper", "utiliser",
                "noter_consigne", "demander_validation",
                "parcourir_objets", "chercher_recette", "chercher_savoir", "fabriquer", "cuire",  # J6b : savoir et objets ; J7 : fonte
                "commander", "repondre_commande", "livrer", "voir_commandes", "partager", "envie", "projet",
-               "abattre",  # J8 : collaboration
+               "abattre", "explorer",  # J8 : collaboration
                "faire_lit")  # SPEC §4.7 : personne n'a encore de lit dans cette partie
     archi = ("etudier_terrain", "se_fournir", "terrasser", "construire_plan", "construire_formes", "inspecter_chantier",
              "reprendre_chantier",

@@ -137,7 +137,7 @@ local function placer(e, el, dx, dy, dz)
 	end
 	if el.def.mur then return nil, ("aucun mur pour y accrocher %s"):format(el.id) end
 	if dy > 0 then return nil, ("rien pour porter %s à cette hauteur : mets y = 0"):format(el.id) end
-	return nil, ("pas de place libre pour %s (sol, dans ta zone)"):format(el.id)
+	return nil, ("pas de place libre pour %s ici, au sol"):format(el.id)
 end
 
 -- Les nœuds d'un élément : lui seul, ou les pièces de son assemblage : { { pos, noeud, param2, cases } }.
@@ -206,7 +206,7 @@ local function placer_assemblage(e, el, vises, sens)
 	end
 	if sombre then return nil, ("%s a besoin de voir le ciel : rien au-dessus de ses panneaux"):format(el.id) end
 	if sans_terre then return nil, ("%s se bâtit sur de la terre, bien à plat"):format(el.id) end
-	return nil, ("pas de place à plat pour %s : %d pièces d'un seul tenant, dans ta zone"):format(el.id,
+	return nil, ("pas de place à plat pour %s : %d pièces d'un seul tenant"):format(el.id,
 		#el.def.pieces)
 end
 
@@ -838,7 +838,7 @@ function M.compiler(prog, monde)
 		end
 	end
 	if lourdes > (monde.place_machines or math.huge) then
-		return nil, ("trop de machines dans cette zone : %d de plus, il reste %d place(s)"):format(lourdes,
+		return nil, ("trop de machines ici : %d de plus, il reste %d place(s)"):format(lourdes,
 			math.max(0, monde.place_machines))
 	end
 	for _, f in ipairs(e.poses_fils) do

@@ -51,9 +51,9 @@ API de test visée : `T.env{ bots = {…}, zones = {…}, humains = {…}, ollam
 - **Mémoire, collaboration** : souvenirs bornés et triés ; consignes toujours présentes ; commande → acceptation →
   livraison ; travaux hors zone refusés.
 - **Corps** : forceload compté et libéré ; reprise après redémarrage ; temps de minage réel ; annulation exacte.
-- **Territoire** : toute position hors `amebots_territoire` refusée (pose, fouille, déplacement, `ouvrir_zone`) ; une
+- **Territoire** : toute position hors `amebots_territoire` refusée (pose, fouille, déplacement, emplacement) ; une
   zone d'humain **dans** le territoire reste intouchable même si une zone areas des bots la recouvrait (contrôle 6
-  indépendant du contrôle 5) ; `ouvrir_zone` refusée si humain dans la zone ou la marge, chevauchement, plafond.
+  indépendant du contrôle 5) ; `zones.reserver` refusé si humain dans l'emplacement ou la marge, chevauchement.
 - **Soupapes** (`test_disjoncteur`, `test_sentinelle`) : 3 refus graves → quarantaine, file vidée, retour à la base,
   alerte ; 10 légers → quarantaine ; un joueur de confiance ne lève pas une quarantaine, l'admin oui ; modification
   au nom d'un bot **sans jeton** (simulée en appelant directement l'API) → quarantaine immédiate + restauration ;

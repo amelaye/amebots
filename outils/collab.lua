@@ -20,6 +20,19 @@ local pieds = aides.position
 local BOTS = {}
 for _, f in ipairs(amebots.fiches.liste) do BOTS[#BOTS + 1] = f.surnom end
 
+-- Un minerai se commande tel qu'il sort de la mine : le bloc « minerai de fer » ne se ramasse pas, il donne du fer brut
+-- (vraie commande de Treuil, 2026-12-31 : quatre blocs que personne ne pouvait livrer).
+local function tel_qu_il_sort(id)
+	for _, m in pairs(core.registered_ores or {}) do
+		if m.ore == id then
+			local d = (core.registered_nodes[id] or {}).drop
+			local n = type(d) == "string" and ItemStack(d):get_name() or ""
+			return core.registered_items[n] and n or id
+		end
+	end
+	return id
+end
+
 local function commander(bot, args)
 	local autre = amebots.trouver(args.a)
 	if not autre or autre.nom == bot then return refus("une commande se passe à un collègue") end
@@ -28,7 +41,7 @@ local function commander(bot, args)
 		if not args.objet then return refus("quel objet ?") end
 		local id, err = amebots.savoir().resoudre(args.objet)
 		if not id then return refus(err) end
-		c.objet, c.quantite = id, math.floor(args.quantite or 1)
+		c.objet, c.quantite = tel_qu_il_sort(id), math.floor(args.quantite or 1)
 	elseif args.type == "aide" then -- lui montrer un outil (objet), ou faire ce qu'il n'arrive pas à faire
 		c.travaux = propre(args.travaux or args.raison, 160)
 		if args.objet then

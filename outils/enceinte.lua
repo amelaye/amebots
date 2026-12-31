@@ -74,7 +74,7 @@ local function batir(bot, zone, prog, lieu, r, mes, fini)
 		if not plan then return nil, err end
 		local ox, oz = lieu.x - plan.ancre.x, lieu.z - plan.ancre.z
 		plan = commun.rogner(plan, zone.p1.x - ox, zone.p1.z - oz, zone.p2.x - ox, zone.p2.z - oz)
-		return plan, not plan and "elle sortirait de la zone" or nil
+		return plan, not plan and "elle n'a pas la place" or nil
 	end
 	local plan, err = compiler()
 	while not plan and usines.alleger(prog) do plan, err = compiler() end
@@ -105,7 +105,7 @@ M.defs = {
 			if not lieu then return refus(raison) end
 			lieu = vector.round(lieu)
 			local zone = amebots.zones.zone_de_travail(bot, lieu)
-			if not zone then return refus("ce n'est dans aucune de tes zones : accepte d'abord sa commande") end
+			if not zone then return refus("ce n'est pas à toi d'y bâtir : accepte d'abord sa commande") end
 			core.load_area(vector.subtract(lieu, 20), vector.add(lieu, 20))
 			local r, err = M.relever(lieu)
 			if not r then return refus(err) end
@@ -121,7 +121,7 @@ M.defs = {
 			end
 			local libre, plafond = place(zone, centre.x - dl, centre.x + dl, centre.z - dp, centre.z + dp, r.y0)
 			for _, f in ipairs(FACADES) do
-				if libre[f] < 1 then return refus("les murs sortiraient de la zone : qu'on l'agrandisse, ou ailleurs") end
+				if libre[f] < 1 then return refus("pas la place pour les murs ici") end
 			end
 			-- en ville, le portail donne sur la rue
 			local parcelle = zone.parcelle and amebots.ville.parcelle(zone.parcelle)

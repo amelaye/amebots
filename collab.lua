@@ -229,13 +229,13 @@ end
 
 local function evenement(bot, texte) amebots.esprit.declencher(bot, 3, texte) end
 
--- Des travaux ne s'acceptent que là où il a le droit de travailler : sa zone, la base, ou une zone du client, qui
--- l'y invite du même coup. Renvoie vrai (et la zone où l'inviter), ou nil, raison.
+-- Des travaux s'acceptent partout dans le territoire ; en ville, sur sa parcelle ou celle du client. Sur un ouvrage du
+-- client, celui-ci l'invite du même coup à y toucher. Renvoie vrai (et l'emplacement où l'inviter), ou nil, raison.
 local function peut_travailler(c)
-	if amebots.zones.zone_de_travail(c.pour, c.pos) then return true end
-	local z = amebots.zones.zone_de_travail(c.de, c.pos)
-	if z and z.bot == c.de then return true, z.id end
-	return nil, S("ce lieu n'est dans aucune de tes zones : ouvres-en une là-bas (ouvrir_zone), puis accepte")
+	local sienne, z = amebots.zones.zone_de_travail(c.pour, c.pos), amebots.zones.zone_de_travail(c.de, c.pos)
+	if z and z.id > 0 and z.bot == c.de and (not sienne or sienne.type == "commune") then return true, z.id end
+	if sienne then return true end
+	return nil, S("ce lieu est en ville : il y faut une parcelle à toi, ou à qui te le demande")
 end
 
 -- Outil commander : c comme dans M.ajouter. Renvoie la commande, ou nil, raison.
@@ -255,7 +255,7 @@ function M.commander(c)
 		end
 		evenement(c.pour, ("ORDRE DE CHANTIER n° %d de %s, cheffe de chantier : %s. %s ; si c'est impossible, "
 			.. "repondre_commande (non) et dis pourquoi."):format(c.id, NOMS.surnom(c.de), M.quoi(c, NOMS), peut
-			and "Fais-le avec tes outils, puis livrer" or "Ouvre une zone là-bas, accepte, fais-le, puis livrer"))
+			and "Fais-le avec tes outils, puis livrer" or "Prends une parcelle, accepte, fais-le, puis livrer"))
 		return ok
 	end
 	evenement(c.pour, ("COMMANDE n° %d de %s : %s%s. Accepte ou refuse : repondre_commande."):format(c.id,

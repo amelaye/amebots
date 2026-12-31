@@ -59,7 +59,7 @@ local bots = {} -- [nom] = { prochaine, generation, occupe, dernier_refus, en_po
 -- Événement de prise de poste : dès qu'un bot est lâché (invoqué, de retour d'une pause ou d'une quarantaine, serveur
 -- redémarré), il se met au travail sans attendre sa première réflexion d'inactivité (demande de l'administratrice).
 M.PRISE_DE_POSTE = "PRISE DE POSTE : tu arrives au travail. Mets-toi au travail tout de suite : choisis une action "
-	.. "utile de ton métier, dans tes zones."
+	.. "utile de ton métier."
 -- Initiative (J6b) : sans instruction, un bot feuillette les objets de son métier, en choisit un, cherche sa recette et
 -- le fabrique, comme un joueur avec unified_inventory.
 M.INACTIF = "Rien de prévu depuis un moment. Que fais-tu ? Si tu ne sais pas : feuillette les objets de ton métier "
@@ -193,8 +193,6 @@ function M.outils(fiche)
 			end
 		end
 	end
-	t.defs.ouvrir_zone = t.defs.ouvrir_zone and communs.zone_de(fiche)
-	if not t.defs.ouvrir_zone and voulus.communs then table.remove(t.liste, table.indexof(t.liste, "ouvrir_zone")) end
 	-- de métier
 	for _, famille in ipairs({ construction, conception, enceinte, routes, routes.feux, aeroport, voyages, cheffe,
 		ville.fonder, ville.voirie,
@@ -439,7 +437,7 @@ function M.engin(nom)
 end
 
 local function etat_texte(nom)
-	local t, ou = {}, {}
+	local t, ou = {}, {} -- ou : lignes sur l'endroit, dites après la santé
 	local obj = amebots.presence.entite.objet(nom)
 	local mods = prompt.mods_metier(amebots.fiches.par_nom[nom])
 	if #mods > 0 then t[#t + 1] = "Mods de ton métier sur ce serveur : " .. table.concat(mods, ", ") .. "." end
@@ -455,14 +453,15 @@ local function etat_texte(nom)
 		end
 		ou[1] = ("Position : %s%s."):format(core.pos_to_string(p),
 			proche and (", à %d blocs du repère « %s »"):format(math.floor(d + 0.5), proche) or "")
-		local z = amebots.zones.zone_de_travail(nom, p)
+		local z = amebots.zones.ici(nom, p)
 		local v = amebots.voyage.visite(nom)
-		ou[2] = v and ("Tu es en voyage à %s : à pied, sans rien toucher ; rentrer pour revenir."):format(v.nom)
-			or z and ("Tu es dans ta zone %d (%s%s)."):format(z.id, z.type, z.parcelle and ", parcelle " .. z.parcelle or "")
-			or "Tu es hors de tes zones."
+		if v or z then
+			ou[2] = v and ("Tu es en voyage à %s : à pied, sans rien toucher ; rentrer pour revenir."):format(v.nom)
+				or ("Ici : %s."):format(z)
+		end
 		t[#t + 1] = amebots.ville.etat(nom)
 		if not v and amebots.charte then t[#t + 1] = amebots.charte.etat(nom, p) end -- le ton donné par Archi
-		if not v and a_l_outil(nom, "cueillir") and ferme.disponible() then ou[3] = ferme.autour(nom, p) end
+		if not v and a_l_outil(nom, "cueillir") and ferme.disponible() then ou[#ou + 1] = ferme.autour(nom, p) end
 	end
 	t[#t + 1] = ("Santé : %d/20."):format(amebots.sante.pv(nom))
 	for _, l in ipairs(ou) do t[#t + 1] = l end
@@ -518,7 +517,7 @@ local function ordre_en_cours(nom)
 	return o ~= nil and o.n > 0 and services.choisir(nom, 1) ~= nil
 end
 local PRODUIT = { fabriquer = true, commander = true, repondre_commande = true, livrer = true, projet = true,
-	donner = true, se_fournir = true, ouvrir_zone = true, creer_style = true, donner_le_ton = true, diriger = true,
+	donner = true, se_fournir = true, creer_style = true, donner_le_ton = true, diriger = true,
 	ville = true }
 local TACHE_COURTE, COURTES_MAX = 10, 3 -- tâche finie en moins de 10 s ; 3 de suite : répit
 local SANS_GLOIRE = { aller = true, rentrer = true, suivre = true } -- se déplacer n'est pas un travail dont on est fier

@@ -386,7 +386,7 @@ M.feux.defs = {
 			local c = M.carnet().carrefours[tostring(args.carrefour)]
 			if not c then return refus(("pas de carrefour n° %d"):format(args.carrefour)) end
 			if not amebots.zones.zone_de_travail(bot, c.controleur.pos) then
-				return refus("ce carrefour n'est pas dans tes zones : accepte d'abord la commande d'Archi")
+				return refus("tu n'as pas le droit d'y toucher : accepte d'abord la commande d'Archi")
 			end
 			core.load_area(vector.subtract(c.controleur.pos, 20), vector.add(c.controleur.pos, 20))
 			local manque = {}

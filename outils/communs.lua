@@ -56,7 +56,7 @@ function M.hors_des_autres(bot, p, dir, place)
 		for _, z in pairs(amebots.zones.zones()) do
 			if z.type == "ville" then -- on passe par sa propre parcelle, et là où il n'y a rien
 				if amebots.ville.gene(z, bot, a, b) then libre = false end
-			elseif (z.bot ~= bot or z.type == "base") and z.type ~= "bois" and not z.parcelle
+			elseif (z.bot ~= bot or z.type == "base") and not z.parcelle
 					and amebots.zones.chevauche(a, b, z.p1, z.p2) then
 				libre = false
 			end
@@ -73,34 +73,7 @@ function M.sens(a, b)
 end
 
 M.liste = { "attendre", "aller", "rentrer", "suivre", "inventaire", "jeter", "coffre", "observer", "regarder",
-	"ouvrir_zone",
-	"fermer_zone",
 	"equiper", "utiliser", "noter_consigne", "demander_validation" }
-
--- Types de zone qu'un bot ouvre avec ouvrir_zone (la base est celle de l'administratrice, les autres naissent de leur
--- propre outil : tracer_ligne, amenager_aeroport…) ; ceux de son métier, si sa fiche est donnée.
-local OUVRABLES = { "atelier", "chantier", "cueillette", "ferme", "mine" }
-local function types_ouvrables(fiche)
-	if not fiche then return OUVRABLES end
-	local t, siens = {}, amebots.zones.types_du_bot(fiche)
-	for _, n in ipairs(OUVRABLES) do if siens[n] then t[#t + 1] = n end end
-	return t
-end
-
--- Ce qui se fait dans chaque type de zone : un fait, à lui de choisir (vrai Ollama, 2026-12-28 : Sillon rouvrait sa
--- zone de cueillette sans jamais cueillir).
-local SERVENT = {
-	atelier = { "poser_machine", "concevoir_installation" },
-	chantier = { "concevoir_batiment", "construire_plan" },
-	cueillette = { "cueillir" },
-	ferme = { "amenager_champ", "semer", "construire_enclos", "cueillir" },
-	mine = { "descendre", "prospecter", "creuser_galerie", "extraire_filon" },
-}
-local function y_servent(fiche, type)
-	local t, defs = {}, amebots.esprit.outils(fiche).defs
-	for _, nom in ipairs(SERVENT[type] or {}) do if defs[nom] then t[#t + 1] = nom end end
-	return #t > 0 and " ; tes outils qui y servent : " .. table.concat(t, ", ") or ""
-end
 
 -- Objet du sac désigné par son identifiant ou son nom en jeu (exact, sinon un morceau unique), ou nil, raison.
 function M.dans_le_sac(liste, texte_objet)
@@ -310,17 +283,6 @@ function M.coffre(bot, args, fini)
 	end)
 end
 
--- Ses zones ouvertes : « 2 (ferme de 6 × 8), 6 (cueillette de 8 × 12) ».
-function M.ses_zones(bot)
-	local l = {}
-	for _, z in pairs(amebots.zones.zones()) do if z.bot == bot and z.type ~= "base" then l[#l + 1] = z end end
-	table.sort(l, function(a, b) return a.id < b.id end)
-	for i, z in ipairs(l) do
-		l[i] = ("%d (%s de %d × %d)"):format(z.id, z.type, z.p2.x - z.p1.x + 1, z.p2.z - z.p1.z + 1)
-	end
-	return table.concat(l, ", ")
-end
-
 M.defs = {
 	attendre = {
 		args = { secondes = { type = "number", min = 5, max = 600, serrer = true, requis = true },
@@ -333,7 +295,7 @@ M.defs = {
 	},
 	aller = {
 		args = { cible = { type = "lieu", requis = true } },
-		ligne = "aller(cible) — aller à un repère, la base, un bot, ou {x,y,z} de tes zones",
+		ligne = "aller(cible) — aller à un repère, la base, un bot, ou {x,y,z}",
 		executer = function(bot, args, fini)
 			local pos, raison = M.lieu(bot, args.cible)
 			if not pos then return { ok = false, resume = texte(raison), duree = "instant" } end
@@ -378,7 +340,7 @@ M.defs = {
 			local qui = meta.statut and meta.statut ~= "BOT" and meta.interlocuteur or meta.demandeur
 			if not qui then return { ok = false, resume = "personne ne t'a demandé de venir", duree = "instant" } end
 			local ok, raison = amebots.suite.partir(bot, qui, function(bien, pourquoi)
-				fini(bien, bien and "tu es arrivé avec qui tu suivais ; ici, ouvre une zone si tu as à faire" or pourquoi)
+				fini(bien, bien and "tu es arrivé avec qui tu suivais ; si tu as à faire ici, fais-le" or pourquoi)
 			end)
 			if not ok then return { ok = false, resume = texte(raison), duree = "instant" } end
 			return { ok = true, resume = "tu y vas", duree = "tache" }
@@ -453,7 +415,7 @@ M.defs = {
 	},
 	observer = {
 		args = { rayon = { type = "number", min = 4, max = 16 } },
-		ligne = "observer(rayon 4–16) — regarder autour : bots, joueurs, zone, repères",
+		ligne = "observer(rayon 4–16) — regarder autour : bots, joueurs, ouvrages, repères",
 		executer = function(bot, args)
 			local p = pos_bot(bot)
 			if not p then return { ok = false, resume = "tu n'es pas là", duree = "instant" } end
@@ -466,13 +428,13 @@ M.defs = {
 			for _, j in ipairs(core.get_connected_players()) do
 				if vector.distance(p, j:get_pos()) <= r then t[#t + 1] = "joueur " .. j:get_player_name() end
 			end
-			local z = amebots.zones.zone_de_travail(bot, p)
-			t[#t + 1] = z and ("tu es dans ta zone %d (%s)"):format(z.id, z.type) or "tu es hors de tes zones"
+			t[#t + 1] = amebots.zones.ici(bot, p)
 			for nom, q in pairs(amebots.zones.reperes()) do
 				if vector.distance(p, q) <= r * 2 then t[#t + 1] = "repère " .. nom end
 			end
 			table.sort(t)
-			return { ok = true, resume = table.concat(t, " ; "), duree = "instant" }
+			return { ok = true, duree = "instant",
+				resume = #t > 0 and table.concat(t, " ; ") or "rien ni personne autour de toi" }
 		end,
 	},
 	-- Regarder pour de vrai (docs/SPEC.md §4.5) : une photo de l'endroit, lue par un modèle qui voit. Lecture seule.
@@ -495,77 +457,6 @@ M.defs = {
 					fini(true, "tu vois : " .. amebots.oeil.dire(r))
 				end)
 			return { ok = true, resume = "tu prends du recul pour regarder (quelques minutes)", duree = "tache" }
-		end,
-	},
-	-- Ouvrir une zone de travail (docs/OUTILS.md §4, SPEC §12.2) : tous les contrôles de zones.refus_ouverture
-	-- (type permis par ses outils, taille, territoire, marge des humains, spawn, chevauchement, plafond de zones).
-	-- Rectangle centré sur le lieu ; en hauteur, de 4 sous le lieu au plafond du type (une mine : jusqu'au fond du
-	-- monde, et 8 au-dessus pour l'entrée). Un repère « type:numéro » au lieu.
-	ouvrir_zone = {
-		args = { type = { type = "enum", valeurs = types_ouvrables(), requis = true },
-			lieu = { type = "lieu", requis = true },
-			largeur = { type = "number", min = 4, max = 48, serrer = true, requis = true },
-			profondeur = { type = "number", min = 4, max = 48, serrer = true, requis = true } },
-		ligne = "ouvrir_zone(type, lieu, largeur, profondeur) — ouvrir une zone de travail à toi",
-		executer = function(bot, args)
-			local lieu, raison = M.lieu(bot, args.lieu)
-			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
-			lieu = vector.round(lieu)
-			local def = amebots.zones.TYPES[args.type]
-			local l, pr = math.floor(args.largeur), math.floor(args.profondeur)
-			local x0, z0 = lieu.x - math.floor((l - 1) / 2), lieu.z - math.floor((pr - 1) / 2)
-			local p1 = { x = x0, y = lieu.y - 4, z = z0 }
-			local p2 = { x = x0 + l - 1, y = def.hauteur and (lieu.y + def.hauteur - 5) or (lieu.y + 8), z = z0 + pr - 1 }
-			local fiche = amebots.fiches.par_nom[bot]
-			local non = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
-			if non and texte(non):find("zones ouvertes", 1, true) and amebots.zones.liberer(bot) then -- une vide se ferme
-				non = amebots.zones.refus_ouverture(fiche, args.type, p1, p2)
-			end
-			if non then
-				local siens = types_ouvrables(fiche)
-				local autre = table.indexof(siens, args.type) < 0 and #siens > 0
-				local pleines = texte(non):find("fermes-en une", 1, true) and M.ses_zones(bot)
-				local deja = texte(non):find("sers-t'en", 1, true)
-				return refus(texte(non) .. (autre and " ; les tiens : " .. table.concat(siens, ", ") or "")
-					.. (pleines and " (fermer_zone) : " .. pleines or "") .. (deja and y_servent(fiche, args.type) or ""))
-			end
-			local z = amebots.zones.ouvrir(fiche, args.type, p1, p2, {}, bot)
-			amebots.zones.repere(("%s:%d"):format(args.type, z.id), lieu)
-			-- un fait : le toit et le chemin comptent (vrai Groq, 2026-12-28 : des chantiers de 5 × 5)
-			local petit = args.type == "chantier" and math.min(l, pr) < 13
-				and " ; petit : un bâtiment de 7 × 7 prend 11 × 15 avec son toit et son chemin" or ""
-			return { ok = true, duree = "instant", resume = ("zone n° %d ouverte : %s de %d × %d, repère « %s:%d »"):format(
-				z.id, args.type, l, pr, args.type, z.id) .. petit .. y_servent(fiche, args.type) }
-		end,
-	},
-	fermer_zone = {
-		args = { zone = { type = "number", min = 1, max = 1000000, requis = true } },
-		ligne = "fermer_zone(zone) — fermer une de tes zones",
-		executer = function(bot, args)
-			local z = amebots.zones.zones()[tostring(math.floor(args.zone))]
-			if not z or z.bot ~= bot or z.type == "base" then
-				return { ok = false, resume = "ce n'est pas une de tes zones", duree = "instant" }
-			end
-			if amebots.taches.en_cours[bot] then
-				return { ok = false, resume = "finis d'abord ta tâche en cours", duree = "instant" }
-			end
-			if z.type == "ville" then return refus("une ville ne se ferme pas : c'est à la Reine d'en décider") end
-			if z.parcelle then
-				return refus(("c'est la parcelle %d de la ville : ville(terminer) ou ville(rendre)"):format(z.parcelle))
-			end
-			if z.type == "telesiege" then -- la ligne entière, si rien n'est bâti
-				local ok, raison = amebots.esprit.telesieges.abandonner(bot, z.id)
-				if not ok then return refus(raison) end
-				return { ok = true, resume = "tracé abandonné, son couloir est fermé", duree = "instant" }
-			end
-			if z.type == "couloir" then -- de même, une ligne de train
-				local ok, raison = amebots.esprit.rail.abandonner(bot, z.id)
-				if not ok then return refus(raison) end
-				return { ok = true, resume = "tracé abandonné, son couloir est fermé", duree = "instant" }
-			end
-			amebots.zones.fermer(z.id)
-			amebots.zones.repere(("%s:%d"):format(z.type, z.id), nil)
-			return { ok = true, resume = ("zone n° %d fermée"):format(z.id), duree = "instant" }
 		end,
 	},
 	-- Porter, se servir (corps/objets.lua, SPEC §3.8) : comme un joueur qui essaie ce qu'il a trouvé.
@@ -651,20 +542,6 @@ function M.lancer(bot, nom, etapes, fini, bilan)
 		if ok and t.sautees > 0 then ok, raison = false, t.derniere end
 		fini(ok, ok and bilan(t) or texte(raison))
 	end)
-end
-
--- L'outil ouvrir_zone de ce bot : les types de son métier, écrits en clair (vrai Ollama, 2026-12-28 : Sillon demandait
--- un « chantier » pour son champ, trois fois de suite). nil : son métier n'en ouvre aucune ainsi (le Chef, Treuil).
-local de_bot = {}
-function M.zone_de(fiche)
-	if de_bot[fiche.nom] == nil then
-		local siens, d = types_ouvrables(fiche), table.copy(M.defs.ouvrir_zone)
-		d.args.type.valeurs = siens
-		d.ligne = ("ouvrir_zone(type %s, lieu, largeur, profondeur) — ouvrir une zone de travail à toi"):format(
-			table.concat(siens, "|"))
-		de_bot[fiche.nom] = #siens > 0 and d
-	end
-	return de_bot[fiche.nom] or nil
 end
 
 return M

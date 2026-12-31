@@ -581,13 +581,12 @@ Le Lua s'en charge (`corps/approche.lua`) ; le modèle n'a rien à demander.
   la base commune ; sinon, ou à plus de 16 blocs, ils se parlent de loin.
 - **Jamais au prix d'un travail** : qui est occupé ne bouge pas et ne se détourne pas ; une action qui commence met fin
   au trajet. Hors causerie, seul s'approche celui qui n'a rien d'autre à faire (action `attendre`).
-- Toutes les règles de déplacement s'appliquent (§10.5) : territoire, zones de travail, jamais chez un humain, `/stop`.
+- Toutes les règles de déplacement s'appliquent (§10.5) : territoire, jamais chez un humain, `/stop`.
   Le chemin est vérifié avant de partir : une rencontre impossible ne compte pas comme un refus.
 - Entre bots seulement : un bot ne s'approche pas d'un joueur, sauf s'il le lui demande.
 - **« Suis-moi », « viens »** (administratrice, 2026-12-30 ; `corps/suite.lua`) : outil `suivre`, ou `/amebots suivre <bot|tous>`
-  sans passer par le modèle. La Reine ou un joueur de confiance seulement, celui qui le demande. À pied, hors de ses zones s'il le
-  faut, jamais hors du territoire. Elle ne bouge plus depuis 45 s : il est arrivé, et a dix minutes pour ouvrir une zone là ;
-  sinon il rentre à pied.
+  sans passer par le modèle. La Reine ou un joueur de confiance seulement, celui qui le demande. À pied, jamais
+  hors du territoire. Elle ne bouge plus depuis 45 s : il est arrivé, et travaille là s'il a à faire.
 
 ### 6.9 Un joueur porte leur prénom (administratrice, 2026-12-29 : « ils pourraient réagir justement à ça », « voire le groupe ! »)
 Rien n'est interdit à un joueur qui s'appelle « Archi », « le_chef » ou « Pioche_59 » : ils réagissent (`homonymes.lua`).
@@ -608,8 +607,8 @@ Mod storage, liste bornée (100 entrées, purge des terminées après 24 h) :
 - Créée par `commander`, traitée par `repondre_commande` et `livrer` (`docs/OUTILS.md`). Le destinataire est notifié
   (événement, priorité 3). Les commandes ouvertes qui concernent un bot sont dans son prompt : c'est ce qui garantit
   que les bots **se comprennent** même si leurs phrases sont fleuries.
-- Une commande de travaux n'est acceptable que si le lieu est dans une zone du destinataire, à la base, ou dans une zone
-  du client : accepter l'y **invite** (sous-zone areas), et l'invitation finit avec la commande.
+- Une commande de travaux s'accepte partout dans le territoire ; en ville, sur une parcelle du destinataire ou du client.
+  Sur un ouvrage du client, accepter **invite** à y toucher, et l'invitation finit avec la commande.
 - Bornes (J8, `collab.lua`) : 5 commandes en cours par bot, pas de doublon, une demi-heure avant de redemander ce qui
   vient d'être refusé ; sans nouvelle pendant trois jours, une commande est annulée.
 - `/amebots commandes [bot]` : le tableau, pour l'administratrice et les joueurs de confiance.
@@ -661,9 +660,8 @@ il lit la parcelle suivante.
   avec toute zone d'humain. Plan en mod storage (`ville.lua`) :
   `{ id, nom, x0, z0, cote, trace, rues, parcelles = { { id, quartier, x0, z0, x1, z1, niveau, facade, fonction, style,
   bot, zone, etat } }, sol, etat }`.
-- **Zone `ville`** (§12.2) : une zone areas au nom d'Archi sur l'emprise, du sol −16 à +48, avec une sous-zone
-  pour chacun des six autres ; elle protège la ville des joueurs. Elle ne donne **aucun droit** : chacun y circule, et
-  c'est tout. Prendre une parcelle (au plus `amebots_ville_parcelles_bot`, 2) ouvre dessus une zone ordinaire du type de son
+- **Zone `ville`** (§12.2) : l'emprise, du sol −16 à +48. La zone commune s'arrête à son bord : chacun y circule, et
+  c'est tout. Prendre une parcelle (au plus `amebots_ville_parcelles_bot`, 2) y note un emplacement du type de son
   métier (`chantier`, `atelier`, `ferme`, `mine`, `couloir`, `telesiege`) : tous ses outils y marchent comme ailleurs, sous
   les mêmes garde-fous. La finir referme la zone, sauf ce qui vit encore (ferme, atelier, mine, gare, station). Aucune autre
   zone ne s'ouvre dans la ville, sauf par l'administratrice ; une ligne, un câble ou une route y passe où il n'y a ni rue ni
@@ -711,8 +709,7 @@ des **points de vie**, et la nourriture de Sillon les soigne.
   la lave ou de l'eau), avec la moitié de ses points de vie, et rentre à la base à pied (§3.7) ; sa tâche est annulée (le chantier reprendra) ; son inventaire reste avec lui (rien ne tombe : pas
   de pillage en l'attirant dans la lave). Incident journalisé ; trop de malaises → pause et alerte (§10.7, point 9).
 - **Sillon** : cueillette, champs, cuisine, élevage (§10.6, `docs/OUTILS.md` §9) ; garnit le garde-manger, porte à
-  manger aux blessés ; `inspecter_ferme` lui montre la santé des autres. Il ne va que là où il a le droit d'aller
-  (la base, ses zones) : un mineur blessé au fond de sa mine n'est pas soigné sur place, il mange au garde-manger en
+  manger aux blessés ; `inspecter_ferme` lui montre la santé des autres. Un mineur blessé au fond de sa mine n'est pas soigné sur place, il mange au garde-manger en
   rentrant.
 - Santé et sécurité sont indépendantes : un bot blessé obéit à `/stop` comme les autres, et aucune soupape ni aucun
   garde-fou ne dépend des points de vie.
@@ -780,7 +777,7 @@ Six émotions de 0 à 100 par bot (`humeur.lua`) : peur, colère (agacement), tr
   redescend dès qu'il est libre. Douze arbres par bot et par jour réel (`amebots_arbres_jour`). Le **bambou** d'ethereal compte comme du
   bois, s'il n'y a pas d'arbre. Rien à 20 blocs : il cherche jusqu'à 120, et y va s'il y a un chemin aller et retour.
 - **Vadrouiller** (outil `explorer`, `outils/explorer.lua` ; « en vadrouillant, le bois, il pouvait le trouver », 2026-12-30), à tous :
-  20 à 160 blocs dans une direction, à pied, même hors de ses zones ; il dit ce qu'il a vu et où (arbres, plantes, eau).
+  20 à 160 blocs dans une direction, à pied ; il dit ce qu'il a vu et où (arbres, plantes, eau).
 - **Chacun son étape** (`esprit/etapes.lua`) : sans rien à faire, chaque métier lit ce qui lui manque et la suite concrète, comme les
   mineurs. Et un **collègue coincé** (la réponse de son outil) est signalé à un bot libre, un seul à la fois.
 - **Fabriquer** fait lui-même les étapes (bambou, planches, bâtons, binette) et dit qui a ce qui manque.
@@ -921,15 +918,15 @@ tournent, un signet par personnage ; une seule page à la fois dans l'interface 
 Dans cet ordre, le premier refus gagne, la raison est renvoyée au bot et journalisée :
 1. Bot actif (ni pause, ni arrêt, ni arrêt d'urgence global) ; activité non suspendue par l'admin.
 2. Position chargée (pas `ignore`) et dans les limites du monde.
-3. Position **dans le territoire des AmeBots** (§12), puis **dans une zone de travail du bot** pour ce type
-   d'opération (`chantier`, `atelier`, `mine`, `couloir`, `base`) ou, dans la ville, dans une parcelle qu'il
-   tient ou où il est invité (§7.5) ; une mine, jamais à moins de 8 blocs sous le sol de la ville.
+3. Position **dans le territoire des AmeBots** (§12), zone commune aux sept (§12.2) ; dans la ville, dans une parcelle
+   qu'il tient ou où il est invité (§7.5) ; un rail, dans le couloir d'une de ses lignes ; une mine, jamais à moins de 8 blocs sous le sol de la ville.
 4. Hors du rayon du spawn (`amebots_rayon_spawn`, défaut 200, autour de `static_spawnpoint`) — redondant si le
    territoire est loin du spawn, gardé par prudence.
 5. `core.is_protected(pos, bot) == false` (chaîne areas → protector → protection des voies d'advtrains).
 6. Aucune zone areas d'un humain ni bloc de protection d'un humain à moins de `amebots_marge_humains` (défaut 12)
    blocs, sauf zone explicitement validée par l'admin avec cette proximité.
-7. Nœud existant : pas de meta `owner` différente du bot ; pas d'inventaire non vide (sauf coffres du bot et
+7. Nœud existant : hors de ses emplacements, seulement du terrain naturel ou ce qu'il a posé, jamais l'ouvrage d'un
+   autre bot (`annulation.auteur`) ; pas de meta `owner` différente du bot ; pas d'inventaire non vide (sauf coffres du bot et
    entrepôt) ; pas dans la liste « jamais creuser » (portes verrouillées, coffres, rails d'autrui, panneaux…).
 8. Objet posé : pas dans la liste noire (lave, **corium**, **chernobylite**, TNT, blocs de protection, source
    d'eau à moins de 2 blocs du bord d'une zone, nœuds `not_in_creative` non prévus).
@@ -939,8 +936,7 @@ Dans cet ordre, le premier refus gagne, la raison est renvoyée au bot et journa
 10. Écriture dans le **journal d'annulation** (ancien nœud, param2, résumé de meta) avant la modification.
 
 Opérations de la ferme (J7b), aux mêmes contrôles :
-- `labourer` et `puiser` : seulement dans une zone `ferme` ; de la terre non labourée, une source d'eau ;
-- dans une zone `cueillette`, seulement creuser, et seulement une plante ;
+- `labourer` et `puiser` : de la terre non labourée, une source d'eau ; jamais l'ouvrage d'un autre ;
 - `inventaire` : outre le four et le tunnelier du bot, l'entrepôt des AmeBots, qui est commun à tous, et ses machines (J9) ;
 - `garde.verifier_bete(bot, op, bete)` pour nourrir, traire, tondre et mener : bot actif, espèce de ferme, dans le
   territoire, loin des humains, budget. Une bête sauvage peut seulement être nourrie ; celle d'un autre, ou une bête
@@ -999,10 +995,8 @@ l'administratrice) sont effacées au démarrage puis chaque heure. Chaque chanti
 nœud actuel est encore celui posé par le bot** (on n'écrase jamais une modification ultérieure d'un humain).
 
 ### 10.5 Noclip et vol (Archi, Inge)
-Sauf quand il vadrouille ou suit la Reine (§6.8, §7.9), un bot reste dans **ses zones de travail** (la sienne, celles où il est invité, la base ; à l'horizontale) : sa
-destination y est toujours ; il n'en sort que pour aller de l'une à l'autre ; à leur bord il fait demi-tour, et
-dehors malgré tout il y rentre à pied (demande de l'administratrice, 2026-12-15 ; sans aucune zone, le territoire en
-tient lieu). En forêt : la marche ne coupe pas les coins entre deux troncs, le vol monte et descend par des colonnes
+Un bot va **partout dans le territoire** (administratrice, 2026-12-31 ; avant, il était tenu dans ses zones) et n'en sort
+jamais : au bord il fait demi-tour, et dehors malgré tout il rentre à pied. En forêt : la marche ne coupe pas les coins entre deux troncs, le vol monte et descend par des colonnes
 dégagées, un bot coincé recalcule son chemin (3 essais) avant d'abandonner.
 Un bot n'entre **jamais** dans la zone d'un humain (zone areas ou cube d'un bloc de protection), même pour passer :
 cible et chaque point du chemin sont vérifiés (plus strict que la règle du serveur). Noclip : traverser la roche
@@ -1056,7 +1050,7 @@ stationnaire au-dessus de la zone d'un humain.
   parages, sauf pour les moutons ; sans joueur, `nourrir_betes` le dit et ne gaspille pas la nourriture. Jamais de
   coup ni d'abattage (§10.2). Il n'achète rien : monnaie, boutiques, distributeurs et
   animalerie sont hors de ses outils et refusés à tous les bots (§10.2).
-- **Sillon, champs** : zones `ferme` et `cueillette` (§12.2) ; `cueillir` n'enlève que des plantes (hautes herbes,
+- **Sillon, champs** : emplacements `ferme` (§12.2) ; `cueillir` n'enlève que des plantes (hautes herbes,
   fleurs, plantes sauvages ; jamais le sol, un arbre ni la culture d'un autre) ; eau posée seulement dans sa zone
   `ferme`, source à plus de 2 blocs du bord.
 - **Treuil, télésièges** (Q24 : « un ingé spécialisé dans chair_lift et ses dépendances ») : son savoir vient du
@@ -1087,7 +1081,7 @@ stationnaire au-dessus de la zone d'un humain.
     sur une ligne dont la roue est à lui (`garde.verifier_siege`), et seulement s'il l'a posé lui-même : le mod ne note
     pas à qui est un siège, le carnet retient donc l'identifiant de chacun (`get_guid`). Celui d'un joueur reste. Un
     joueur déconnecté pendant qu'il était assis libère son siège. Jamais un élément chair_lift ou power_generators hors
-    de ses zones.
+    de sa ligne.
   - Le câble part toujours du nœud que prévoit le plan ; autrement le mod écrirait ailleurs. Après chaque pose, la
     sentinelle compare les cases voisines : une autre case changée vaut quarantaine.
   - **Courant** : Treuil commande le raccordement à Inge, qui l'accepte et se trouve invité dans la zone du moteur ; il ne
@@ -1126,7 +1120,7 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
 1. **Disjoncteur par bot** (`disjoncteur.lua`). Chaque refus des garde-fous est classé :
    - *grave* : hors territoire, zone ou marge d'un humain, spawn, objet de la liste noire, bien d'autrui (owner,
      coffre, train), don hors des règles (§10.6), code libre, outil d'un autre métier ;
-   - *léger* : budget, argument hors bornes, ingrédient manquant, zone de travail absente.
+   - *léger* : budget, argument hors bornes, ingrédient manquant, parcelle d'un autre, ouvrage d'un autre.
    3 refus graves en 30 min (`amebots_disjoncteur_graves`) ou 10 légers en 10 min (`amebots_disjoncteur_legers`)
    → **quarantaine** : tâche annulée, file vidée, retour à la base, aucun appel au modèle, alerte. Seule
    l'administratrice lève une quarantaine (`/amebots reprendre <bot>`). Exception (sa décision, 2026-12-31) : celle
@@ -1215,12 +1209,15 @@ Les bots ne doivent pas se sentir. `charge.lua` lisse la durée réelle des pas 
   le territoire), réglage `amebots_territoire = -5216,6709,-5017,6908` ; on passe au territoire complet par simple
   changement du réglage et redémarrage.
 - Aucune construction de joueur dans le territoire aujourd'hui (Q15). **Le territoire appartient aux bots**
-  (décision de l'administratrice, 2026-12-15 ; réglage `amebots_territoire_areas`, vrai par défaut) : une zone
-  areas couvre tout le territoire, toute la hauteur, au nom du premier bot, avec une sous-zone pour chacun des
-  autres. Les humains ne peuvent plus y construire, ni y poser de bloc de protection, ni y créer de zone (areas
+  (décision de l'administratrice, 2026-12-15 ; réglage `amebots_territoire_areas`, vrai par défaut) : **un seul**
+  enregistrement areas couvre tout le territoire, toute la hauteur, au nom du premier bot. areas ne connaît qu'un
+  propriétaire par zone : `zones.lua` complète sa réponse (`areas:canInteract`), pour qu'elle soit ouverte aux sept comptes
+  `AmeBot-*` (et à eux seuls ; dans le territoire seulement ; les protections de protector et d'advtrains restent entières). Jusqu'au 2026-12-31 il y en avait sept, plus une par bot
+  pour chaque chantier : tout s'affichait à la fois (« t'as vu le nombre de zones que ça fait ? ») ; ces anciens
+  enregistrements sont retirés au démarrage, jamais ceux d'un humain.
+  Les humains ne peuvent plus y construire, ni y poser de bloc de protection, ni y créer de zone (areas
   refuse une zone qui chevauche celle d'un autre) ; ils peuvent s'y promener ; l'administratrice (privilège
-  areas) garde la main. Conséquence voulue : areas ne distingue plus les bots entre eux dans le territoire — c'est
-  `garde.lua` (contrôle 3, zones de travail) qui le fait. Conséquence à connaître : une zone d'humain qui s'y
+  areas) garde la main. Conséquence à connaître : une zone d'humain qui s'y
   trouverait quand même (créée par l'admin, ou antérieure) n'est plus protégée des bots par areas ; elle l'est par
   deux contrôles écrits à part : le contrôle 6 de `garde.lua` et celui de la sentinelle (vérifié dans le moteur).
   Une telle zone est signalée par une alerte à la création du territoire.
@@ -1228,34 +1225,34 @@ Les bots ne doivent pas se sentir. `charge.lua` lisse la durée réelle des pas 
   au-dessus de l'eau, voies harmonieuses), **sauf** l'accord préalable pour chaque circuit de train : l'administratrice
   autorise d'avance les tracés du Chef dans le territoire (Q14). Hors territoire : rien, jamais.
 
-### 12.2 Zones de travail
-- **Zone** : `{ nom, pos1, pos2, type, bot, invites, ouverte_par, date }`. Ouverte par le bot lui-même
-  (`ouvrir_zone`, `docs/OUTILS.md`) ou par l'admin (`/amebots zone …`).
-| Type | Qui l'ouvre | Taille | Remarque |
+### 12.2 La zone commune et les emplacements
+- **Une seule zone, le territoire, commune aux sept** (administratrice, 2026-12-31 : « pourquoi ne pas faire la même zone
+  pour chaque bot ? »). Chacun y travaille partout, sans rien ouvrir ; aucun outil ne parle de zone. Deux limites :
+  l'**ouvrage de chacun reste à lui** (`garde.lua`, contrôle 7 : un bot ne creuse que du terrain naturel ou ce qu'il a
+  posé ; ce qu'un collègue a posé, il n'y touche pas, sauf invité par une commande de travaux) ; **en ville**, on ne
+  bâtit que sur sa parcelle (§7.5). Tout ce qui protège les humains est inchangé (contrôles 4 à 7, §10.2).
+- **Emplacements** : `{ type, pos1, pos2, bot, invites, ouverte_par, date }`, tenus par `zones.lua` seul, sans aucun
+  enregistrement areas. L'outil note lui-même la place de ce qu'il bâtit, pour que deux ouvrages ne se marchent pas dessus ;
+  pas de plafond ; l'administratrice les voit (`/amebots zone liste`), en ouvre ou en ferme (`/amebots zone …`).
+| Type | Qui le note | Taille | Remarque |
 |---|---|---|---|
 | `chantier` | Archi | ≤ 32 × 32 au sol, hauteur ≤ 48 (la cime des arbres à abattre) | plus grand : validation |
 | `atelier` | Inge | ≤ 32 × 32 au sol, hauteur ≤ 32 (16 jusqu'au 2026-12-24 : Archi y bâtit les murs) | machines plafonnées par zone |
-| `route` | Archi (`tracer_route`) | ≤ 128 de long, la largeur de la route et un bloc de chaque côté, hauteur ≤ 48 | hors du plafond de zones |
+| `route` | Archi (`tracer_route`) | ≤ 128 de long, la largeur de la route et un bloc de chaque côté, hauteur ≤ 48 | |
 | `aeroport` | Archi (`amenager_aeroport`) | ≤ 240 × 240, hauteur ≤ 64 | un seul ; après validation de la Reine |
 | `mine` | Pioche, Galène | ≤ 48 × 48 au sol, **toute la profondeur** sous la surface | entrée en surface comprise |
 | `ferme` | Sillon | ≤ 48 × 48 au sol, hauteur ≤ 16 | champs, rigoles, enclos ; grange par commande à Archi |
-| `telesiege` | Treuil | un couloir de 9 blocs de large par jambe de la ligne, du sol à 5 blocs au-dessus du câble, et la place du moteur derrière la roue (11 × 15) | créées par `tracer_telesiege` si tout passe les contrôles ; hors du plafond de zones du bot ; sans validation dans le territoire (Q24) |
-| `cueillette` | Sillon | ≤ 32 × 32 au sol, surface seulement | plantes seulement ; fermée à la fin de la cueillette |
-| `couloir` | le Chef | largeur 7, du pied des ouvrages à 6 blocs au-dessus des rails, en plusieurs zones le long du tracé ; hors du plafond de zones du bot | créé par `tracer_ligne` si tout le couloir passe les contrôles (Q14 : sans validation dans le territoire) |
-| `bois` | tous, par l'outil `abattre` | ≤ 32 × 32 au sol, hauteur ≤ 40 | une par bot, hors du plafond ; troncs, feuilles, pousses, et de quoi grimper (§7.9) |
-| `ville` | Archi (`concevoir_ville`) | emprise ≤ `amebots_ville_cote_max` (128) de côté, du sol −16 à +48 | une seule ; sans validation dans le territoire (Q20) ; hors du plafond de zones ; dedans, on n'agit que sur ses parcelles (§7.5) |
-| `equipement` | Treuil (`equiper_ville`) | la boîte des cases du plan, 128 × 128 × 96 au plus | le temps du travail ; **seulement les cases du plan** ; creuse dans le terrain naturel, rien d'autre ; hors du plafond de zones (§7.5) |
+| `telesiege` | Treuil | un couloir de 9 blocs de large par jambe de la ligne, du sol à 5 blocs au-dessus du câble, et la place du moteur derrière la roue (11 × 15) | créées par `tracer_telesiege` si tout passe les contrôles ; sans validation dans le territoire (Q24) |
+| `couloir` | le Chef | largeur 7, du pied des ouvrages à 6 blocs au-dessus des rails, en plusieurs zones le long du tracé | créé par `tracer_ligne` si tout le couloir passe les contrôles (Q14 : sans validation dans le territoire) |
+| `ville` | Archi (`concevoir_ville`) | emprise ≤ `amebots_ville_cote_max` (128) de côté, du sol −16 à +48 | une seule ; sans validation dans le territoire (Q20) ; dedans, on n'agit que sur ses parcelles (§7.5) |
+| `equipement` | Treuil (`equiper_ville`) | la boîte des cases du plan, 128 × 128 × 96 au plus | le temps du travail ; **seulement les cases du plan** ; creuse dans le terrain naturel, rien d'autre (§7.5) |
 | `base` | admin (ou première invocation, au repère `base`) | ≤ 32 × 32 | entrepôt, four, coffres communs ; partagée par les sept ; le garde-manger y est |
-- À l'ouverture : entièrement dans le territoire ; aucune zone areas ni bloc de protection d'un humain dans la zone
-  **et** la marge ; pas de chevauchement avec la zone d'un autre bot (sauf invitation) ; hors spawn ; au plus
-  `amebots_max_zones_bot` (4) zones ouvertes par bot. Puis création d'une zone `areas` au nom du bot, et d'une
-  sous-zone au nom de chaque bot invité (ainsi `core.is_protected` est faux pour eux, vrai pour tous les autres).
-  Comportement d'`areas:canInteract` pour les sous-zones à vérifier dans `../Awards/.audit_src/areas/api.lua`.
-- Fermeture : un bot ferme une zone vide de chantier en cours ; l'admin peut retirer toute zone.
+- Pour être noté : entièrement dans le territoire ; aucune zone areas ni bloc de protection d'un humain dedans **et** dans
+  la marge ; pas de chevauchement avec l'emplacement d'un autre bot (sauf invitation) ; hors spawn.
 ### 12.3 Repères
 Positions nommées (`entrepot`, `base`, `mine-est`, `chantier-nord`…) créées par l'admin ou automatiquement
 (`chantier:<id>`, `mine:<id>`). Le modèle désigne les lieux par repère ; une coordonnée n'est acceptée que dans le
-territoire, et pour agir, que dans une zone du bot.
+territoire.
 
 ### 12.6 Voyages d'Archi (décision de l'administratrice, 2026-12-24)
 Seule exception à « un bot ne sort jamais du territoire » : **Archi**, avec le privilège `teleport`, vers les
@@ -1289,7 +1286,6 @@ ou un joueur de confiance le lui demande (2026-12-28) : elle y arrive par télé
 | `amebots_admins` | `amelaye` | autorité absolue (en plus du privilège `server`) |
 | `amebots_joueurs_confiance` | `Luffy0805,tanavit,turrican,Eolink` | joueurs auxquels les bots obéissent (§9.1), casse exacte |
 | `amebots_territoire` | `-5637,6228,-4596,7389` | x1,z1,x2,z2 du territoire, toute la hauteur (§12.1) ; mise en service : carré d'essai `-5216,6709,-5017,6908` |
-| `amebots_max_zones_bot` | 4 | zones de travail ouvertes par bot |
 | `amebots_ollama_url` | `http://127.0.0.1:11434` | Ollama |
 | `amebots_ollama_modele_grand` / `amebots_ollama_modele_petit` | (vides) | modèle imposé à tout un gabarit (essais) ; vides : le modèle de chaque fiche (§5.4) |
 | `amebots_ollama_modele_<surnom>` | (modèle de la fiche, recopié) | réglé dans minetest.conf, remplace le modèle de ce bot, avant tout le reste (§5.4) |

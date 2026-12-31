@@ -171,9 +171,6 @@ M.defs = {
 					return F.refus("quelque chose est déjà bâti sur le tracé de la clôture")
 				end
 			end
-			if not F.zone_ferme(bot, r, bas - 1, haut) then
-				return F.refus("cet enclos n'est pas entièrement dans ta zone de ferme")
-			end
 			local deja = F.occupe(bot, r)
 			if deja then return F.refus("ça empiète sur " .. deja) end
 			if not porte or not bois or nb < plan.clotures then
@@ -181,6 +178,11 @@ M.defs = {
 					plan.clotures, nb, porte and "tu l'as" or "il te manque") .. select(2, F.cloture_voulue(c)))
 			end
 			local y = sol(c.x, c.z)
+			if not F.zone_ferme(bot, r, bas - 1, haut) then -- sa place est notée : personne n'y vient bâtir
+				local la, non = amebots.zones.reserver(bot, "ferme", F.agrandir(r, 1), bas - 3, haut + 8,
+					{ x = c.x, y = y + 1, z = c.z })
+				if not la then return F.refus(core.get_translated_string("fr", non)) end
+			end
 			local recensement = amebots.betes.recenser(bot, { r = r, y = y, suite = function(betes, t)
 				for _, b in ipairs(betes) do
 					if b.maitre == "autrui" then
@@ -248,8 +250,7 @@ M.defs = {
 				amebots.betes.attirer(t, choisies)
 				if #etapes > 0 then return etapes end
 				if vues > 0 then
-					return nil, ("%s en vue, sauvage(s), mais hors de tes zones : ouvre une zone de ferme là où elles sont")
-						:format(combien(vues, args.espece))
+					return nil, ("%s en vue, sauvage(s), mais chez quelqu'un ou en ville"):format(combien(vues, args.espece))
 				end
 				return nil, ("aucune bête sauvage de cette espèce à %d blocs%s"):format(rayon,
 					autrui > 0 and " (il y en a, mais elles ont un maître)" or "")
@@ -285,7 +286,8 @@ M.defs = {
 				local etapes = {}
 				for _, b in ipairs(betes) do
 					if b.espece == args.espece and b.maitre == "a_lui" and not enclos_de(bot, b.pos) then
-						if vues < MENER_MAX and amebots.zones.dans_ses_zones_xz(bot, b.pos) then
+						if vues < MENER_MAX and amebots.zones.dans_ses_zones_xz(bot, b.pos)
+								and not amebots.zones.humain_proche(b.pos) then
 							vues = vues + 1
 							amebots.betes.attirer(t, { b.ent }) -- elle attend son tour
 							etapes[#etapes + 1] = amebots.betes.etape("mener", { ent = b.ent, vers = centre })
@@ -307,7 +309,7 @@ M.defs = {
 						if b.espece == args.espece and b.maitre == "a_lui" and dans(f.r, b.pos) then rentrees = rentrees + 1 end
 					end
 					if not t.menees and rentrees == 0 then
-						return nil, ("aucune bête à toi dehors, à 16 blocs de toi et dans tes zones (%s)"):format(args.espece)
+						return nil, ("aucune bête à toi dehors, à 16 blocs de toi (%s)"):format(args.espece)
 					elseif not t.menees then
 						t.note = ("rien à ramener : %s déjà dans ton enclos"):format(combien(rentrees, args.espece))
 					end
