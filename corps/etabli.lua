@@ -10,6 +10,18 @@ local GROUPES = { ["group:wood"] = "default:wood", ["group:stick"] = "default:st
 	["group:stone"] = "default:cobble", ["group:tree"] = "default:tree", ["group:wool"] = "wool:white",
 	["group:coal"] = "default:coal_lump" }
 local INTERMEDIAIRES = { ["default:wood"] = true, ["default:stick"] = true }
+-- Un groupe qu'aucune ligne ne prévoit (« group:charcoal » : le charbon de bois d'ethereal, dont une recette de torches
+-- se sert ; son serveur, 2026-12-31) : le premier objet du registre, par ordre alphabétique, qui en est. Sinon le nom reçu.
+local function matiere(nom)
+	if GROUPES[nom] or nom:sub(1, 6) ~= "group:" then return GROUPES[nom] or nom end
+	local groupes, choix = nom:sub(7):split(","), nil
+	for objet, def in pairs(core.registered_items) do
+		local bon = objet ~= "" and (def.groups or {}).not_in_creative_inventory ~= 1 and (not choix or objet < choix)
+		for _, g in ipairs(groupes) do bon = bon and core.get_item_group(objet, g:trim()) > 0 end
+		if bon then choix = objet end
+	end
+	return choix or nom
+end
 local PROFONDEUR = 3
 local CASES = 5 -- cases libres qu'il faut au plus : planches, bâtons, matière, objet, restes
 
@@ -85,7 +97,7 @@ function M.fabriquer(bot, objet, n, profondeur)
 		local manque = outils.manque(bot, objet)
 		if not manque then return false, S("rien ne permet de le fabriquer ici : @1", objet) end
 		for _, m in ipairs(manque) do
-			local quoi = GROUPES[m[1]] or m[1]
+			local quoi = matiere(m[1])
 			local fait = INTERMEDIAIRES[quoi] and profondeur < PROFONDEUR
 				and M.fabriquer(bot, quoi, inv.porte(bot, quoi) + m[2], profondeur + 1)
 			if not fait and not M.donner(bot, quoi, m[2]) then return false, S("il manque : @1", quoi) end

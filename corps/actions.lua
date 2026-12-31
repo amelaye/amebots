@@ -280,7 +280,7 @@ local function colonne(pos, nom, def)
 end
 
 -- Creuse en pos ; ce qui tombe va dans l'inventaire du bot. index (facultatif) : case tenue en main (le bon outil,
--- qui s'use comme pour un joueur). Renvoie true | false, raison.
+-- qui s'use comme pour un joueur). Renvoie true | false, raison, vrai si c'est son sac qui est plein.
 function M.creuser(bot, pos, index)
 	pos = vector.round(pos)
 	local loin = hors_de_portee(bot, pos)
@@ -290,7 +290,7 @@ function M.creuser(bot, pos, index)
 	end
 	local node = core.get_node(pos)
 	if not place_pour(bot, node) and not (inventaire.alleger(bot) and place_pour(bot, node)) then
-		return false, S("ton sac est plein")
+		return false, S("ton sac est plein"), true
 	end
 	local ok, entree_ou_raison = amebots.garde.verifier(bot, "creuser", pos)
 	if not ok then return false, entree_ou_raison end

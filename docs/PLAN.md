@@ -866,6 +866,10 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Premier lancement sur son serveur de test**, avec Mammouth. « Dommage, on ne voit pas les outils qu'ils ont en mains » : ils
   se voient (`corps/en_main.lua`), avec la prise de `visible_wielditem`, vérifié dans le moteur. Constaté aussi : elle a cherché les bots
   longtemps ; si le milieu du territoire est sous l'eau ou très haut, ils n'apparaissent pas et rien ne le dit. Pas réparé.
+- 2026-12-31 — **Coincés, ils savent par quoi** (administratrice : « pourquoi leurs ia ne les dépatouille pas ? ») : Galène poussait
+  contre un bambou, tous ses chemins partant de la case barrée ; un chemin part maintenant de la case libre voisine, et un trajet raté
+  nomme l'obstacle et l'endroit. Sac plein : la mine s'arrête et le dit. Torches : un groupe imprévu d'une recette (charbon de bois
+  d'ethereal) se cherche dans le registre. Refusé par elle : étaler les appels à Mammouth sur la journée.
 - 2026-12-30 — **Un à-coup n'est plus du lag** (administratrice : « ok ») : sur son serveur, la sauvegarde d'advtrains arrête tout 2 s ; le lag
   maximal du moteur (2,6 s, moitié oubliée en une minute) dépassait 0,5 s pendant 2 min 30 à chaque fois : plus aucune décision
   d'eux-mêmes. L'Esprit suit maintenant la même moyenne que le Corps (`charge.frein`) : un vrai lag les arrête toujours.

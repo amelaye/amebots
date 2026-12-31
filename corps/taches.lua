@@ -176,7 +176,9 @@ local function miner(bot, t, e, n)
 	-- (constaté le 2026-12-22 : le gravier retombait derrière Pioche et l'enfermait au bout de sa galerie)
 	local haut = core.get_node_or_nil({ x = e.pos.x, y = e.pos.y + 1, z = e.pos.z })
 	local dh = haut and core.registered_nodes[haut.name]
-	local ok, raison = amebots.actions.creuser(bot, e.pos, outil.index)
+	local ok, raison, plein = amebots.actions.creuser(bot, e.pos, outil.index)
+	-- inutile de sauter les blocs un à un : à lui de décider quoi faire de son sac (son serveur, 2026-12-31 : Pioche)
+	if plein then return "arret", S("ton sac est plein : dépose au coffre, ou jette ce qui ne sert à rien") end
 	if not ok then return "echec", raison end
 	quota(bot, 1, true)
 	if e.apres and not e.suivi then
@@ -275,6 +277,7 @@ local function approcher(bot, t, e)
 	t.en_route = true
 	local ok, raison = amebots.deplacement.aller(bot, ou, "noclip", function(arrive, pourquoi)
 		t.en_route = nil
+		t.barrage = not arrive and pourquoi or nil -- dit au modèle s'il n'arrive pas à approcher
 		if not arrive then t.refus, t.derniere = t.refus + 1, pourquoi end
 	end)
 	if not ok then
@@ -341,6 +344,7 @@ function M.pas(dtime)
 						local p = pieds(f.nom) or e.pos
 						ok, r = false, S("impossible d'approcher (à @1 blocs)",
 							("%.1f"):format(vector.distance({ x = p.x, y = p.y + 1.5, z = p.z }, e.pos)))
+						if t.barrage then r = S("@1 : @2", r, t.barrage) end
 					end
 					if suite == "patienter" then
 						t.approches = t.approches - 1

@@ -51,6 +51,17 @@ end
 local PARTIES = 17
 local PARTIE = tonumber(core.settings:get("amebots_itest_partie"))
 local SEUL = core.settings:get("amebots_itest_seul")
+-- Le bambou d'ethereal : une tige mince, mais qui arrête un corps.
+local TIGE = { type = "fixed", fixed = { -0.15, -0.5, -0.15, 0.15, 0.5, 0.15 } }
+core.register_node("amebots_itest:bambou", { description = "Bambou ITEST", drawtype = "plantlike", paramtype = "light",
+	tiles = { "default_wood.png" }, walkable = true, collision_box = TIGE, selection_box = TIGE, groups = { choppy = 3 } })
+-- Partie 17 (l'installation) : les torches se font au charbon de bois, un groupe que le mod ne connaît pas d'avance.
+if PARTIE == 17 then
+	core.register_craftitem("amebots_itest:charbon_de_bois", { description = "Charbon de bois ITEST",
+		groups = { charcoal = 1 } })
+	core.clear_craft({ output = "default:torch" })
+	core.register_craft({ output = "default:torch 4", recipe = { { "group:charcoal" }, { "default:stick" } } })
+end
 local steps, partie_courante = {}, nil
 local function partie(n)
 	assert(n == nil or (n >= 1 and n <= PARTIES and n % 1 == 0), "partie inconnue")
@@ -540,6 +551,26 @@ step("vol", function(next_step)
 				poser_corps(INGE, cible)
 				next_step()
 			end)
+		end)
+	end)
+end)
+
+-- Son serveur, 2026-12-31 : Galène appuyée contre un bambou coupé par le bas, son centre dans la case barrée ; tous ses
+-- chemins repartaient de là.
+step("collé contre un bambou", function(next_step)
+	local but = { x = 2, y = 9, z = 3 }
+	for y = 10, 13 do core.set_node({ x = 2, y = y, z = 0 }, { name = "amebots_itest:bambou" }) end
+	poser_corps(GALENE, { x = 2, y = 8.5, z = -0.46 })
+	core.after(1, function()
+		local depart, fin, pourquoi = pos_de(GALENE), nil, nil
+		check(math.floor(depart.z + 0.5) == 0, "son centre est dans la case du bambou (" .. core.pos_to_string(depart, 2) .. ")")
+		local parti, refus = amebots.deplacement.aller(GALENE, but, "marche", function(v, w) fin, pourquoi = v, w end)
+		if not parti then fin, pourquoi = false, refus end
+		wait_for(function() return fin ~= nil end, 20, function()
+			check(fin == true and vector.distance(pos_de(GALENE), but) < 1.5, ("Galène en fait le tour (%s, %s)"):format(
+				core.pos_to_string(pos_de(GALENE), 1), plain(tostring(pourquoi))))
+			for y = 10, 13 do core.set_node({ x = 2, y = y, z = 0 }, { name = "air" }) end
+			next_step()
 		end)
 	end)
 end)

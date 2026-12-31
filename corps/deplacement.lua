@@ -42,6 +42,24 @@ local function au_sol(p)
 	end
 end
 
+-- D'où part un chemin à pied : la case où il est debout. Les pieds dans une fine couche de neige, la case est pleine pour
+-- le moteur : celle du dessus (constaté le 2026-12-23, Treuil immobile sous son câble). Appuyé contre un obstacle mince,
+-- son centre est dans la case qui le bloque, et tous ses chemins en repartaient (son serveur, 2026-12-31 : Galène contre
+-- un bambou) : la case libre la plus proche, à côté.
+local function depart_a_pied(pos)
+	local de = amebots.presence.entite.noeud(pos)
+	if solide(de) and libre({ x = de.x, y = de.y + 1, z = de.z }) then de.y = de.y + 1 end
+	local ici = au_sol(de) -- en plein saut, ou en train de retomber d'une marche : aucun chemin ne part de l'air
+	if ici then return ici end
+	local mieux, d
+	for _, v in ipairs({ { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }) do
+		local q = { x = de.x + v[1], y = de.y, z = de.z + v[2] }
+		local dq = math.abs(pos.x - q.x) + math.abs(pos.z - q.z)
+		if (not d or dq < d) and libre(q) and solide({ x = q.x, y = q.y - 1, z = q.z }) then mieux, d = q, dq end
+	end
+	return mieux or de
+end
+
 -- en_visite : en voyage (corps/voyage.lua), les zones de l'administratrice sont ouvertes, celles des joueurs jamais.
 local function chez_un_humain(pos, en_visite)
 	local function admis(nom)
@@ -176,13 +194,8 @@ function M.eveiller(depart, cible, mode, suite)
 	core.emerge_area(a, b, function(_, _, reste) if reste == 0 then core.after(0, suite) end end)
 end
 
--- Les pieds dans une fine couche de neige : pour le moteur, la case est pleine, et aucun chemin n'en part (constaté le
--- 2026-12-23, Treuil immobile sous son câble). Il part alors de la case au-dessus.
 local function a_pied(depart, cible)
-	local de = amebots.presence.entite.noeud(depart)
-	if solide(de) and libre({ x = de.x, y = de.y + 1, z = de.z }) then de.y = de.y + 1 end
-	de = au_sol(de) or de -- en plein saut, ou en train de retomber d'une marche : aucun chemin ne part de l'air
-	local chemin = core.find_path(de, cible, 48, 1, 4, "A*_noprefetch")
+	local chemin = core.find_path(depart_a_pied(depart), cible, 48, 1, 4, "A*_noprefetch")
 	return chemin and sans_coins(chemin)
 end
 
@@ -221,7 +234,7 @@ end
 -- PRUDENT_MAX cases regardées.
 local PRUDENT_MAX = 800
 local function prudent(depart, cible)
-	local de = au_sol(vector.round(depart)) or vector.round(depart)
+	local de = depart_a_pied(depart)
 	local ouvertes, vues = { de }, { [de.x .. "," .. de.y .. "," .. de.z] = true }
 	local function reste(p) return math.abs(p.x - cible.x) + math.abs(p.z - cible.z) + math.abs(p.y - cible.y) end
 	de.n = 0
@@ -253,7 +266,7 @@ function M.explorer(depart, rayon, voir, toujours, suite)
 		pret = true
 		core.after(0, function()
 			core.load_area(a, b)
-			local de = au_sol(vector.round(depart)) or vector.round(depart)
+			local de = depart_a_pied(depart)
 			local cases, vues, i = { de }, { [de.x .. "," .. de.y .. "," .. de.z] = true }, 1
 			local function tranche()
 				if not toujours() then return suite(nil, {}) end
@@ -391,6 +404,20 @@ function M.a_tenir(bot, pos)
 	return { pos, d.chemin[d.i], loin }
 end
 
+-- Ce qui l'arrête, nommé : avec « bloqué en chemin » tout court, le modèle ne pouvait rien y faire (administratrice,
+-- 2026-12-31 : « pourquoi leur IA ne les dépatouille pas ? »).
+local function bloque_par(d)
+	local p = d.chemin[d.i] or d.cible
+	for y = 0, 1 do
+		local q = { x = p.x, y = p.y + y, z = p.z }
+		if solide(q) then
+			return S("bloqué en chemin : @1 te barre la route en @2", amebots.aides.nom_de(core.get_node(q).name),
+				core.pos_to_string(q))
+		end
+	end
+	return S("bloqué en chemin")
+end
+
 -- Coincé : nouveau chemin depuis là où il est (ESSAIS au total), sinon abandon.
 local function recalculer(bot, d, obj)
 	if d.essais >= ESSAIS then
@@ -398,7 +425,7 @@ local function recalculer(bot, d, obj)
 		core.log("action", ("[amebots] %s bloqué en %s, vers %s (%s, au-dessus %s, dessous %s)"):format(bot,
 			core.pos_to_string(p, 1), core.pos_to_string(q), core.get_node(q).name,
 			core.get_node({ x = q.x, y = q.y + 1, z = q.z }).name, core.get_node({ x = q.x, y = q.y - 1, z = q.z }).name))
-		return arreter(bot, false, S("bloqué en chemin"))
+		return arreter(bot, false, bloque_par(d))
 	end
 	if M.loin(obj:get_pos(), d.cible) and not d.eveil then -- encore loin : sa carte s'est peut-être rendormie
 		d.eveil, d.t = "attendre", 0
@@ -407,7 +434,7 @@ local function recalculer(bot, d, obj)
 	if d.eveil == "attendre" then return end
 	d.eveil = nil
 	local chemin = M.chemin(bot, obj:get_pos(), d.cible, d.mode, true, d.retour)
-	if not chemin then return arreter(bot, false, S("bloqué en chemin")) end
+	if not chemin then return arreter(bot, false, bloque_par(d)) end
 	d.chemin, d.i, d.progres, d.t, d.essais = chemin, 1, math.huge, 0, d.essais + 1
 end
 
