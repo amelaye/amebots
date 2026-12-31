@@ -178,7 +178,9 @@ local function miner(bot, t, e, n)
 	local dh = haut and core.registered_nodes[haut.name]
 	local ok, raison, plein = amebots.actions.creuser(bot, e.pos, outil.index)
 	-- inutile de sauter les blocs un à un : à lui de décider quoi faire de son sac (son serveur, 2026-12-31 : Pioche)
-	if plein then return "arret", S("ton sac est plein : dépose au coffre, ou jette ce qui ne sert à rien") end
+	if plein then
+		return "arret", S("ton sac est plein : coffre(deposer) sans objet remonte et range tout à l'entrepôt")
+	end
 	if not ok then return "echec", raison end
 	quota(bot, 1, true)
 	if e.apres and not e.suivi then

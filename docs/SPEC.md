@@ -616,7 +616,7 @@ Mod storage, liste bornée (100 entrées, purge des terminées après 24 h) :
 - Les humains ne peuvent pas créer de commande (phase 1).
 
 ### 7.2 Livraison
-Physique : le livreur va à l'**entrepôt des AmeBots** (coffre de la zone `base`, repère `entrepot`) ou à moins de
+Physique : le livreur va à l'**entrepôt des AmeBots** (coffres de la zone `base`, un rayon chacun ; repère `entrepot` : le premier) ou à moins de
 3 blocs du destinataire, et transfère les objets d'inventaire à inventaire. Jamais dans un coffre d'humain. Le Lua
 choisit : en main propre si le client est là et accessible, sinon l'entrepôt, où sa livraison lui est **réservée** (un
 blessé peut pourtant y prendre à manger). Une commande tenue rapproche les deux bots, un refus agace un peu (§7.8) ;

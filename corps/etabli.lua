@@ -11,7 +11,8 @@ local GROUPES = { ["group:wood"] = "default:wood", ["group:stick"] = "default:st
 	["group:coal"] = "default:coal_lump" }
 local INTERMEDIAIRES = { ["default:wood"] = true, ["default:stick"] = true }
 -- Un groupe qu'aucune ligne ne prévoit (« group:charcoal » : le charbon de bois d'ethereal, dont une recette de torches
--- se sert ; son serveur, 2026-12-31) : le premier objet du registre, par ordre alphabétique, qui en est. Sinon le nom reçu.
+-- se sert ; son serveur, 2026-12-31) : le premier objet du registre, par ordre alphabétique, qui en est. Sinon le nom
+-- reçu.
 local function matiere(nom)
 	if GROUPES[nom] or nom:sub(1, 6) ~= "group:" then return GROUPES[nom] or nom end
 	local groupes, choix = nom:sub(7):split(","), nil

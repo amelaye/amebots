@@ -42,10 +42,10 @@ local function au_sol(p)
 	end
 end
 
--- D'où part un chemin à pied : la case où il est debout. Les pieds dans une fine couche de neige, la case est pleine pour
--- le moteur : celle du dessus (constaté le 2026-12-23, Treuil immobile sous son câble). Appuyé contre un obstacle mince,
--- son centre est dans la case qui le bloque, et tous ses chemins en repartaient (son serveur, 2026-12-31 : Galène contre
--- un bambou) : la case libre la plus proche, à côté.
+-- D'où part un chemin à pied : la case où il est debout. Les pieds dans une fine couche de neige, la case est pleine
+-- pour le moteur : celle du dessus (constaté le 2026-12-23, Treuil immobile sous son câble). Appuyé contre un obstacle
+-- mince, son centre est dans la case qui le bloque, et tous ses chemins en repartaient (son serveur, 2026-12-31 :
+-- Galène contre un bambou) : la case libre la plus proche, à côté.
 local function depart_a_pied(pos)
 	local de = amebots.presence.entite.noeud(pos)
 	if solide(de) and libre({ x = de.x, y = de.y + 1, z = de.z }) then de.y = de.y + 1 end

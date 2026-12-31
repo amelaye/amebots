@@ -346,7 +346,7 @@ function M.invitation(bot)
 	local c = z and lire_chemin(bot)
 	if c and #c.chemin > 1 and p.y < c.entree.y - 3 then
 		return "Tu es au fond de ta mine : creuser_galerie, prospecter, extraire_filon, eclairer, descendre plus bas ; le "
-			.. "sac plein, remonter et déposer au coffre."
+			.. "sac plein, coffre(deposer) sans objet remonte et range tout."
 	end
 	return "Ta mine t'attend : descendre(profondeur) t'y emmène" .. (sa_mine(bot) and "." or ", et en ouvre une.")
 		.. " À toi de choisir jusqu'où, selon le minerai que tu cherches."

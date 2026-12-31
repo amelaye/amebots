@@ -209,6 +209,61 @@ step("journal du soir : au lit", function(next_step)
 	end)
 end)
 
+-- L'entrepôt par rayons (administratrice, 2026-12-31) : Pioche, le sac plein, range tout ; ce qui traînait dans le
+-- premier coffre rejoint son rayon ; rien ne se perd, et la roche ne se jette pas.
+local function entrepot(suite)
+	local inv, coffre = amebots.actions.inventaire, amebots.coffre
+	local defs = amebots.esprit.outils(amebots.fiches.par_nom[PIOCHE]).defs
+	local sac, premier = inv.get(PIOCHE), coffre.position()
+	local un = core.get_meta(premier):get_inventory()
+	for _, p in ipairs({ "default:cobble 60", "default:gravel 20", "default:coal_lump 5", "default:apple 4" }) do
+		un:add_item("main", p)
+	end
+	for _, p in ipairs({ "default:cobble 495", "default:dirt 50", "default:coal_lump 30", "default:iron_lump 20",
+		"default:tree 10", "default:apple 9" }) do
+		sac:add_item("main", p)
+	end
+	local function total(nom)
+		return (coffre.contenu()[nom] or 0) + inv.porte(PIOCHE, nom)
+	end
+	local avant = {}
+	for _, nom in ipairs({ "default:cobble", "default:gravel", "default:dirt", "default:coal_lump", "default:iron_lump",
+		"default:apple", "default:pick_stone" }) do avant[nom] = total(nom) end -- (le bois, lui, sert aux coffres)
+	check(not defs.jeter.executer(PIOCHE, { objet = "default:cobble" }).ok, "le pavé ne se jette pas")
+	local fin, dit
+	local r = defs.coffre.executer(PIOCHE, { operation = "deposer" }, function(ok, d) fin, dit = ok, d end)
+	check(r.ok, "Pioche va tout ranger (" .. tostring(r.resume) .. ")")
+	wait_for(function() return fin ~= nil end, 90, function()
+		check(fin == true, "tout est rangé (" .. tostring(dit) .. ")")
+		local rayons, melange = {}, {}
+		for _, c in ipairs(coffre.tous()) do
+			rayons[#rayons + 1] = c.rayon .. " " .. core.pos_to_string(c.pos)
+			for nom in pairs(coffre.contenu(c.pos)) do
+				if coffre.rayon_de(nom) ~= c.rayon then melange[#melange + 1] = nom .. " dans " .. c.rayon end
+			end
+			local noms, triees = {}, true
+			for _, p in ipairs(core.get_meta(c.pos):get_inventory():get_list("main")) do noms[#noms + 1] = p:get_name() end
+			for i = 2, #noms do triees = triees and (noms[i] == "" or noms[i - 1] ~= "" and noms[i - 1] <= noms[i]) end
+			check(triees, "coffre en ordre : " .. c.rayon)
+		end
+		check(#rayons == 4, "quatre rayons (" .. table.concat(rayons, ", ") .. ")")
+		check(#melange == 0, "chaque chose à sa place " .. table.concat(melange, ", "))
+		for nom, n in pairs(avant) do check(total(nom) == n, ("rien de perdu : %d × %s"):format(n, nom)) end
+		check(inv.porte(PIOCHE, "default:cobble") == 40 and inv.porte(PIOCHE, "default:pick_stone") >= 1,
+			("il garde ses outils et un peu de pavé (%d)"):format(inv.porte(PIOCHE, "default:cobble")))
+		check(not (amebots.e.bots[PIOCHE] or {}).quarantaine, "sans quarantaine")
+		local pris
+		local g = amebots.esprit.outils(amebots.fiches.par_nom[GALENE]).defs.coffre.executer(GALENE,
+			{ operation = "prendre", objet = "default:coal_lump", quantite = 10 }, function(ok, d) pris, dit = ok, d end)
+		if not g.ok then pris, dit = false, g.resume end
+		wait_for(function() return pris ~= nil end, 40, function()
+			check(pris == true and inv.porte(GALENE, "default:coal_lump") >= 10,
+				"Galène y prend dix charbons (" .. tostring(dit) .. ")")
+			suite()
+		end)
+	end)
+end
+
 -- Comme au premier démarrage du mod : rien à la base, rien dans les sacs, aucune zone, et personne n'intervient.
 step("installation : la base et de quoi vivre", function(next_step)
 	tape("itest_admin", "/amebots reprendre tous")
@@ -258,21 +313,23 @@ step("installation : la base et de quoi vivre", function(next_step)
 				.. table.concat(il_manque, ", "))
 			check(not (amebots.e.bots[b] or {}).quarantaine and not ins.attend(b), f.surnom .. " : libre de prendre son poste")
 		end
-		-- l'administratrice ferme la base : elle ne se rouvre pas dans son dos
-		zones.fermer(base.id)
-		amebots.cfg.installation = true
-		core.after(4, function()
-			amebots.cfg.installation = false
-			local encore = false
-			for _, z in pairs(zones.zones()) do encore = encore or z.type == "base" end
-			check(not encore, "fermée par l'administratrice, la base le reste")
-			amebots.oeil.photographier(amebots.oeil.lire_zone(vector.subtract(place, { x = 9, y = 1, z = 9 }),
-				vector.add(place, { x = 13, y = 4, z = 11 })), { azimut = 38, hauteur = 42, ciel = amebots.oeil.rendu.SOIR },
-				function(png)
-					local f = png and io.open(core.get_worldpath() .. "/soir_base.png", "wb")
-					if f then f:write(png); f:close() end
-					next_step()
-				end)
+		entrepot(function()
+			-- l'administratrice ferme la base : elle ne se rouvre pas dans son dos
+			zones.fermer(base.id)
+			amebots.cfg.installation = true
+			core.after(4, function()
+				amebots.cfg.installation = false
+				local encore = false
+				for _, z in pairs(zones.zones()) do encore = encore or z.type == "base" end
+				check(not encore, "fermée par l'administratrice, la base le reste")
+				amebots.oeil.photographier(amebots.oeil.lire_zone(vector.subtract(place, { x = 9, y = 1, z = 9 }),
+					vector.add(place, { x = 13, y = 4, z = 11 })), { azimut = 38, hauteur = 42, ciel = amebots.oeil.rendu.SOIR },
+					function(png)
+						local f = png and io.open(core.get_worldpath() .. "/soir_base.png", "wb")
+						if f then f:write(png); f:close() end
+						next_step()
+					end)
+			end)
 		end)
 	end)
 end)

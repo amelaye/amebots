@@ -866,6 +866,10 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Premier lancement sur son serveur de test**, avec Mammouth. « Dommage, on ne voit pas les outils qu'ils ont en mains » : ils
   se voient (`corps/en_main.lua`), avec la prise de `visible_wielditem`, vérifié dans le moteur. Constaté aussi : elle a cherché les bots
   longtemps ; si le milieu du territoire est sous l'eau ou très haut, ils n'apparaissent pas et rien ne le dit. Pas réparé.
+- 2026-12-31 — **L'entrepôt par rayons** (administratrice : « les mineurs jettent la roche au lieu de la remonter dans des coffres qui
+  doivent être ordonnés ») : le pavé donné pour leurs premiers outils faisait refuser tout leur pavé à l'entrepôt ; un seul coffre pour
+  tout ; une décision par sorte d'objet. Maintenant : un coffre par rayon, étiqueté et trié ; `coffre(deposer)` sans objet range tout ;
+  un mineur ne jette plus ni roche ni minerai tant qu'il y a de la place. Refusé par elle le même jour : AI Horde.
 - 2026-12-31 — **Coincés, ils savent par quoi** (administratrice : « pourquoi leurs ia ne les dépatouille pas ? ») : Galène poussait
   contre un bambou, tous ses chemins partant de la case barrée ; un chemin part maintenant de la case libre voisine, et un trajet raté
   nomme l'obstacle et l'endroit. Sac plein : la mine s'arrête et le dit. Torches : un groupe imprévu d'une recette (charbon de bois

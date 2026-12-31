@@ -97,7 +97,13 @@ function M.ajuster(bot)
 	end
 end
 
-function M.est_fourniture(bot, objet) return ((lire("fournitures")[bot] or {})[objet] or 0) > 0 end
+-- Pour Archi, une brique reste une fourniture. Les autres n'ont reçu que la matière de leurs premiers outils : dès
+-- qu'ils en portent davantage, c'est qu'ils l'ont gagnée (son serveur, 2026-12-31 : leur pavé était refusé à
+-- l'entrepôt, à cause de celui de leur installation, et les mineurs le jetaient).
+function M.est_fourniture(bot, objet)
+	local n = (lire("fournitures")[bot] or {})[objet] or 0
+	return n > 0 and (core.check_player_privs(bot, { give = true }) or M.porte(bot, objet) <= n)
+end
 function M.noter_fourniture(bot, objet, n) compter("fournitures", bot, objet, n) end
 
 -- Reçu de l'entrepôt ou d'un collègue.

@@ -15,4 +15,5 @@ Méthode :
 - outil usé ou trop faible : fabriques-en un autre avant de continuer ;
 - tu ne creuses que dans ta zone de mine (ouvrir_zone, type mine) : elle descend aussi profond que tu veux.
 Pas de « rongeage » des sous-sols : on suit les filons, on ne vide pas la montagne.
-Ramène tout à l'entrepôt, fonds au four ce qui doit l'être, et livre les commandes.
+Ramène tout à l'entrepôt, la roche aussi (coffre, deposer, sans objet : tout est rangé) ; rien ne se jette.
+Fonds au four ce qui doit l'être, et livre les commandes.

@@ -313,6 +313,9 @@ function Mock.new(opts)
 			end
 			return ItemStack(n > 0 and (nom .. " " .. n) or "")
 		end
+		function inv:set_list(l, t)
+			for i = 1, #listes[l] do listes[l][i] = ItemStack(t[i] or "") end
+		end
 		function inv:room_for_item(l, p)
 			p = ItemStack(p)
 			local libre = 0

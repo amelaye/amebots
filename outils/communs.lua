@@ -141,12 +141,6 @@ local function liste_en_clair(compte, max)
 	return table.concat(t, ", ") .. (#l > max and (", et %d autres"):format(#l - max) or "")
 end
 
--- Ce nœud laisse-t-il la place d'un corps, ou porte-t-il un corps ?
-local function porte(q)
-	local d = core.registered_nodes[core.get_node(q).name]
-	return d ~= nil and d.walkable == true
-end
-
 -- Une case libre près de la place du bot à la base, sur aucune place d'un autre ; ou nil, raison.
 function M.pres_de_sa_place(bot)
 	local place = amebots.presence.place_base(bot)
@@ -173,29 +167,45 @@ local function place_du_coffre(bot)
 	return pos, objet
 end
 
--- Trajet à l'entrepôt, puis dépôt ou retrait de n × id (outils `coffre` et `livrer`). fini(ok, raison, nombre).
+-- Trajet à l'entrepôt, puis dépôt ou retrait de n × id (outils `coffre` et `livrer`) ; déposer : id peut être une
+-- liste, { [id] = n }. fini(ok, raison, nombre, déposés { [id] = nombre }).
 function M.au_coffre(bot, sens, id, n, fini)
 	local coffre, pos = amebots.coffre, amebots.coffre.position()
-	local etapes = {}
+	local etapes, depots, premier = {}, type(id) == "table" and id or { [id] = n }, nil
 	if not pos then
 		if sens ~= "deposer" then return refus("il n'y a pas encore d'entrepôt") end
 		local objet
 		pos, objet = place_du_coffre(bot)
 		if not pos then return refus(objet) end
-		if objet == id then return refus("c'est le coffre à poser : dépose autre chose") end
-		etapes[1] = { op = "placer", pos = pos, nom = objet, param2 = 0 }
+		depots[objet] = nil
+		if not next(depots) then return refus("c'est le coffre à poser : dépose autre chose") end
+		etapes[1], premier = { op = "placer", pos = pos, nom = objet, param2 = 0 }, pos
 	end
-	local depuis = coffre.devant(pos, amebots.deplacement.libre, porte)
-	if not depuis then return refus("on ne peut pas s'approcher de l'entrepôt") end
-	etapes[#etapes + 1] = { op = "coffre", pos = pos, depuis = depuis, faire = coffre.etape, sens = sens, nom = id, n = n }
+	if sens == "deposer" then
+		local e, raison = coffre.depot(bot, depots, premier)
+		if not e then return refus(raison) end
+		etapes[#etapes + 1] = e
+	else -- un coffre après l'autre, jusqu'au compte
+		for _, c in ipairs(coffre.tous()) do
+			local la = math.min(n, coffre.contenu(c.pos)[id] or 0)
+			if la > 0 then
+				local depuis = coffre.poste(c.pos)
+				if not depuis then return refus(S("on ne peut pas s'approcher de l'entrepôt")) end
+				etapes[#etapes + 1] = { op = "coffre", pos = c.pos, depuis = depuis, faire = coffre.etape, sens = sens,
+					nom = id, n = la }
+				n = n - la
+			end
+		end
+	end
 	local lance = amebots.esprit.generation(bot)
 	amebots.esprit.mine.sortir(bot, function() -- du fond de sa mine, par l'escalier
 		if amebots.esprit.generation(bot) ~= lance then return fini(false, S("interrompu"), 0) end
-		amebots.taches.lancer(bot, "coffre", etapes, function(ok, raison, t)
+		local tache = amebots.taches.lancer(bot, "coffre", etapes, function(ok, raison, t)
 			local fait = t and t.deplaces or 0
-			if fait > 0 then return fini(true, nil, fait) end
+			if fait > 0 then return fini(true, nil, fait, t.faits) end
 			fini(false, texte(tostring(raison or (t and t.derniere) or "rien n'a bougé")) or ok, 0)
 		end)
+		tache.depots, tache.faits = depots, {}
 	end, pos)
 	return { ok = true, resume = "tu vas à l'entrepôt", duree = "tache" }
 end
@@ -210,16 +220,68 @@ function M.a_partager(bot, objet)
 	return id, err
 end
 
+-- Ce qu'il range quand il dépose tout : ce qu'il a gagné ; il garde ses outils, ses torches, de quoi manger, un peu de
+-- pavé contre la lave, et ce qu'un collègue lui a remis. Renvoie { [id] = nombre }.
+local GARDE = { ["default:torch"] = math.huge, ["default:cobble"] = 40 }
+local PORTIONS = 5
+local function tout_ranger(bot)
+	local inv, t, portions = amebots.actions.inventaire, {}, PORTIONS
+	local ids = {}
+	for id in pairs(inv.photo(bot)) do ids[#ids + 1] = id end
+	table.sort(ids)
+	for _, id in ipairs(ids) do
+		local n = inv.propres(bot, id) - (GARDE[id] or 0)
+		if core.registered_tools[id] or id:find("^digtron:") or inv.est_fourniture(bot, id) then n = 0 end
+		if n > 0 and amebots.sante.soin_de(id) then
+			local gardees = math.min(n, portions)
+			n, portions = n - gardees, portions - gardees
+		end
+		if n > 0 then t[id] = n end
+	end
+	return t
+end
+
+-- Ce qu'il y a, rayon par rayon.
+local function voir_rayons()
+	local coffre, par, l = amebots.coffre, {}, {}
+	for _, c in ipairs(coffre.tous()) do
+		local r = par[c.rayon] or { n = 0, contenu = {} }
+		r.n = r.n + 1
+		for id, k in pairs(coffre.contenu(c.pos)) do r.contenu[id] = (r.contenu[id] or 0) + k end
+		par[c.rayon] = r
+	end
+	for _, nom in ipairs(coffre.RAYONS) do
+		local r = par[nom]
+		if r then
+			l[#l + 1] = ("%s%s : %s"):format(coffre.NOMS[nom], r.n > 1 and (" (%d coffres)"):format(r.n) or "",
+				next(r.contenu) and liste_en_clair(r.contenu, 6) or "rien")
+		end
+	end
+	return "à l'entrepôt, " .. table.concat(l, " ; ")
+end
+
 function M.coffre(bot, args, fini)
 	local contenu = amebots.coffre.contenu()
 	if args.operation == "voir" then
 		if not amebots.coffre.position() then
 			return { ok = true, resume = "il n'y a pas encore d'entrepôt", duree = "instant" }
 		end
-		return { ok = true, duree = "instant", resume = "à l'entrepôt : " .. (next(contenu)
-			and liste_en_clair(contenu, 12) or "rien") }
+		return { ok = true, duree = "instant", resume = voir_rayons() }
 	end
-	if not args.objet then return refus("quel objet ?") end
+	local tout = args.objet == nil or args.objet:trim() == "" or amebots.normaliser(args.objet):trim():find("^tout") ~= nil
+	if tout and args.operation == "deposer" then
+		local depots = tout_ranger(bot)
+		if not next(depots) then return refus("rien à ranger : tu gardes tes outils, tes torches et de quoi manger") end
+		return M.au_coffre(bot, "deposer", depots, nil, function(ok, raison, _, faits)
+			if not ok then return fini(false, raison) end
+			local ids = {}
+			for id in pairs(faits) do ids[#ids + 1] = id end
+			table.sort(ids)
+			for _, id in ipairs(ids) do if faits[id] > 0 then amebots.collab.depot(bot, id, faits[id]) end end
+			fini(true, "rangé à l'entrepôt : " .. liste_en_clair(faits, 6))
+		end)
+	end
+	if tout then return refus("quel objet ?") end
 	local n = math.floor(args.quantite or 999)
 	if args.operation == "deposer" then
 		local id, err = M.a_partager(bot, args.objet)
@@ -358,6 +420,12 @@ M.defs = {
 			local liste = inv:get_list("main")
 			local id, err = M.dans_le_sac(liste, args.objet)
 			if not id then return { ok = false, resume = err, duree = "instant" } end
+			-- la roche se remonte (administratrice, 2026-12-31) ; elle ne se jette que si l'entrepôt n'en veut plus
+			if amebots.fiches.par_nom[bot].metier == "mineur" and table.indexof({ "roche", "minerais" },
+					amebots.coffre.rayon_de(id)) > 0 and amebots.coffre.accepte(bot, id) then
+				return { ok = false, resume = "la roche et les minerais ne se jettent pas : coffre(deposer) sans objet "
+					.. "remonte et range tout à l'entrepôt", duree = "instant" }
+			end
 			local reste, jete = args.quantite or math.huge, 0
 			for i, p in ipairs(liste) do
 				if reste <= 0 then break end
@@ -374,12 +442,13 @@ M.defs = {
 			return { ok = true, resume = ("tu as jeté %d × %s"):format(jete, nom), duree = "instant" }
 		end,
 	},
-	-- Entrepôt et garde-manger des AmeBots (corps/coffre.lua) : un seul coffre, à la base. Le premier qui y dépose
-	-- quelque chose pose le sien. Les fournitures d'Archi n'y entrent jamais (SPEC §10.6).
+	-- Entrepôt et garde-manger des AmeBots (corps/coffre.lua) : des coffres à la base, un rayon chacun. Le premier qui y
+	-- dépose quelque chose pose le sien. Les fournitures d'Archi n'y entrent jamais (SPEC §10.6).
 	coffre = {
 		args = { operation = { type = "enum", valeurs = { "voir", "deposer", "prendre" }, requis = true },
 			objet = { type = "string", max = 80 }, quantite = { type = "number", min = 1, max = 999 } },
-		ligne = "coffre(operation voir|deposer|prendre, objet, quantite) — l'entrepôt et garde-manger commun",
+		ligne = "coffre(operation voir|deposer|prendre, objet, quantite) — l'entrepôt et garde-manger commun ; "
+			.. "deposer sans objet : tout ranger",
 		executer = function(bot, args, fini) return M.coffre(bot, args, fini) end,
 	},
 	observer = {
