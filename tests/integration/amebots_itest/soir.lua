@@ -313,6 +313,15 @@ step("installation : la base et de quoi vivre", function(next_step)
 				.. table.concat(il_manque, ", "))
 			check(not (amebots.e.bots[b] or {}).quarantaine and not ins.attend(b), f.surnom .. " : libre de prendre son poste")
 		end
+		-- la première arrivée sur un serveur qui donne des objets de départ : le vrai mod, sa vraie liste
+		local avant = core.settings:get("give_initial_stuff")
+		core.settings:set_bool("give_initial_stuff", true)
+		amebots.stockage:set_string("installe:" .. GALENE, "")
+		inv.get(GALENE):set_list("main", {})
+		local recu = ins.depart(GALENE) or {}
+		check(#recu >= 3 and inv.porte(GALENE, "default:pick_steel") == 1 and ins.depart(GALENE) == nil,
+			"objets de départ, une seule fois : " .. table.concat(recu, ", "))
+		if avant then core.settings:set("give_initial_stuff", avant) else core.settings:remove("give_initial_stuff") end
 		entrepot(function()
 			-- l'administratrice ferme la base : elle ne se rouvre pas dans son dos
 			zones.fermer(base.id)

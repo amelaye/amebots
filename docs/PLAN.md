@@ -866,6 +866,12 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Premier lancement sur son serveur de test**, avec Mammouth. « Dommage, on ne voit pas les outils qu'ils ont en mains » : ils
   se voient (`corps/en_main.lua`), avec la prise de `visible_wielditem`, vérifié dans le moteur. Constaté aussi : elle a cherché les bots
   longtemps ; si le milieu du territoire est sous l'eau ou très haut, ils n'apparaissent pas et rien ne le dit. Pas réparé.
+- 2026-12-31 — **Comme tout nouveau venu** (administratrice : « oui ») : à sa première arrivée, un bot reçoit les objets de
+  départ que le serveur donne aux joueurs (`give_initial_stuff`), lus dans son réglage, au lieu de se tailler des outils en
+  pierre. SPEC §3.9.
+- 2026-12-31 — **L'entrepôt, jusqu'au bout** : ranger plusieurs sortes d'un coup dépassait le débit du bot ; le geste de trop
+  était refusé « trop vite » et le tri s'arrêtait en silence (deux essais moteur sur cinq). Il souffle et continue
+  (`garde.souffle`, sans rien dépenser).
 - 2026-12-31 — **Jamais en silence** (son serveur : six bots « s'installent » à chaque démarrage pour un lit qui n'arrive pas,
   sans un mot) : une installation arrêtée écrit sa raison ; le lit se fait avec trois laines de la même couleur et trois planches, essayées à l'établi du serveur, et au pire Archi le donne (administratrice). Et une
   commande que l'autre ne pourra jamais livrer se refuse tout de suite, d'après les recettes du serveur (Inge demandait du

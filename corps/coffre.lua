@@ -303,8 +303,18 @@ local function etape_vers(c, faire)
 		faire = faire }
 end
 
+-- Ce qu'il ne porte plus ne se dépose plus : ses troncs ont pu servir à faire les coffres, inutile d'en poser un pour
+-- eux.
+local function oublier_l_envole(bot, t)
+	for nom, n in pairs(table.copy(t.depots)) do
+		local porte_encore = math.min(n, amebots.actions.inventaire.porte(bot, nom))
+		t.depots[nom] = porte_encore > 0 and porte_encore or nil
+	end
+end
+
 -- La suite d'un dépôt : le coffre suivant ; tout déposé, ce qui traîne dans le premier coffre rejoint son rayon.
 local function suivre(bot, t)
+	oublier_l_envole(bot, t)
 	for _, nom in ipairs(par_rayon(t.depots)) do
 		local c = destination(bot, nom, t.sans_neuf)
 		if c then
@@ -348,18 +358,24 @@ local function poser_neuf(bot, e)
 	return true
 end
 
+-- Une étape de rangement fait plusieurs gestes : quand son débit est épuisé, il souffle un instant et reprend où il en
+-- est. Avant, le geste de trop était refusé « trop vite » et tout s'arrêtait là, avant le tri (moteur, 2026-12-31).
 -- Étape : devant un coffre, y mettre tout ce qui est de son rayon. t.depots : [nom] = ce qui reste à déposer ;
 -- t.faits : [nom] = déposé ; t.rangement : ce qu'il porte vient de l'entrepôt, ce n'est pas un dépôt.
 deposer = function(bot, t, e)
 	if not a_portee(bot, e.pos) then return "approcher" end
+	local souffle = amebots.garde.souffle
+	if not souffle(bot, e.neuf and 2 or 1) then return "patienter" end
 	if e.neuf and not poser_neuf(bot, e) then
 		t.sans_neuf = true
 		return suivre(bot, t)
 	end
 	e.neuf = nil
 	if not M.position() and est_coffre(e.pos) and amebots.annulation.pose_par(bot, e.pos) then M.adopter(e.pos) end
+	oublier_l_envole(bot, t)
 	for _, nom in ipairs(par_rayon(t.depots)) do
 		if e.rayon == nil or M.rayon_de(nom) == e.rayon then
+			if not souffle(bot) then return "patienter" end
 			local fait, raison = M.deplacer(bot, e.pos, "deposer", nom, t.depots[nom])
 			if not fait then return "arret", raison end
 			local reste = math.min(t.depots[nom] - fait, amebots.actions.inventaire.porte(bot, nom))
@@ -369,6 +385,7 @@ deposer = function(bot, t, e)
 			end
 		end
 	end
+	if not souffle(bot) then return "patienter" end
 	trier(bot, e.pos)
 	return suivre(bot, t)
 end
@@ -379,6 +396,7 @@ reprendre = function(bot, t, e)
 	local ailleurs = mal_ranges(bot, t)
 	t.rangement = true
 	for _, nom in ipairs(par_rayon(ailleurs)) do
+		if not amebots.garde.souffle(bot) then return "patienter" end
 		local fait, raison = M.deplacer(bot, e.pos, "prendre", nom, ailleurs[nom])
 		if not fait then return "arret", raison end
 		if fait > 0 then

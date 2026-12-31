@@ -1,8 +1,10 @@
 -- L'installation (docs/SPEC.md §3.9 ; administratrice, 2026-12-27 : « la base doit être ouverte dès l'installation du
 -- mod, la première chose qu'ils doivent se faire sont les éléments basiques d'un joueur, je n'ai pas à intervenir »).
 -- La base commune s'ouvre d'elle-même, une seule fois : si l'administratrice la ferme, elle reste fermée. Puis chaque
--- bot, avant sa prise de poste et sans appel au modèle, se fait ce qui lui manque : pioche, hache, pelle, torches,
--- l'entrepôt (un pour tous), son four, son lit. Mod storage : « installe:base », « installe:<bot> » (ce qu'il a eu).
+-- bot, avant sa prise de poste et sans appel au modèle : à sa toute première arrivée, les objets de départ que le
+-- serveur donne à un nouveau joueur (administratrice, 2026-12-31) ; puis il se fait ce qui lui manque : pioche, hache,
+-- pelle, torches, l'entrepôt (un pour tous), son four, son lit. Mod storage : « installe:base », « installe:<bot> » (ce
+-- qu'il a eu).
 local M = {}
 local S = core.get_translator("amebots")
 
@@ -94,6 +96,33 @@ local function noter(bot, cle)
 	amebots.aides.ecrire("installe:" .. bot, eu)
 end
 
+-- Sa toute première arrivée : ce que le serveur donne à un nouveau joueur (give_initial_stuff de minetest_game, réglage
+-- et liste de l'administratrice), une seule fois. Réglage éteint, mod absent, ou bot déjà installé : rien. Compté comme
+-- une fourniture : ni livrable, ni à donner. Renvoie ce qu'il a reçu, ou nil.
+function M.depart(bot)
+	local mod = rawget(_G, "give_initial_stuff")
+	if not core.settings:get_bool("give_initial_stuff") or not mod or not mod.get_list or next(lire(bot)) then
+		return nil
+	end
+	noter(bot, "depart")
+	local recu = {}
+	for _, x in ipairs(mod.get_list()) do
+		local pile = ItemStack(x)
+		local nom, n = pile:get_name(), pile:get_count()
+		nom = core.registered_aliases[nom] or nom
+		if n > 0 and core.registered_items[nom] and not amebots.garde.en_liste_noire(nom)
+				and amebots.etabli.donner(bot, nom, n) then
+			recu[#recu + 1] = ("%d × %s"):format(n, amebots.aides.nom_de(nom))
+		end
+	end
+	if #recu == 0 then return nil end
+	amebots.actions.inventaire.sauver(bot)
+	local dit = table.concat(recu, ", ")
+	core.log("action", ("[amebots] %s reçoit les objets de départ : %s"):format(bot, dit))
+	amebots.esprit.memoire.ajouter(bot, ("À mon arrivée, j'ai reçu comme tout nouveau venu : %s."):format(dit))
+	return recu
+end
+
 local function etape(bot, t, e)
 	local o = amebots.presence.entite.objet(bot)
 	if not o then return "echec", S("tu n'es pas là") end
@@ -140,6 +169,7 @@ local function installer(bot)
 	local place = amebots.presence.place_base(bot)
 	if not place then return end
 	core.load_area(vector.subtract(place, 12), vector.add(place, 12))
+	M.depart(bot)
 	local etapes = {}
 	for _, e in ipairs(M.manque(bot)) do
 		etapes[#etapes + 1] = { op = "s_installer", pos = place, element = e, faire = etape }

@@ -155,6 +155,9 @@ d'un joueur, je n'ai pas à intervenir. » (`corps/installation.lua`, `amebots_i
 - **La base** s'ouvre d'elle-même au premier démarrage : zone `base` de 32 × 32 autour des places des bots, tous invités, avec
   les contrôles d'ouverture ordinaires (humains, spawn, territoire). Une seule fois : si l'administratrice la ferme, elle
   reste fermée. Si un humain est trop près : une alerte, et les bots prennent leur poste sans base.
+- **Première arrivée** : si le serveur donne des objets de départ aux nouveaux joueurs (`give_initial_stuff = true`, liste
+  `initial_stuff`), chaque bot les reçoit aussi, une seule fois (administratrice, 2026-12-31) ; il ne se taille alors ni outils ni
+  torches. Fourniture : ni livrable, ni à donner. Un bot déjà installé ne les reçoit pas.
 - **Chacun s'équipe**, avant sa prise de poste et sans appel au modèle : pioche, hache et pelle en pierre, huit torches,
   son four, son lit ; le premier fait aussi le coffre de l'entrepôt, un seul pour tous. Ce qu'il a déjà ne se refait pas.
 - **À l'établi, avec les vraies recettes** (`corps/etabli.lua`) : troncs, planches, bâtons, outil. La matière qu'il n'a pas

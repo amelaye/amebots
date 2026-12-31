@@ -67,17 +67,26 @@ end
 
 local budgets = {} -- [bot] = { jetons, t } : seau de blocs par seconde
 
-local function budget_ok(bot)
+local function seau(bot)
 	local b = budgets[bot] or { jetons = amebots.cfg.blocs_par_seconde, t = core.get_us_time() }
 	budgets[bot] = b
 	local maintenant = core.get_us_time()
 	b.jetons = math.min(amebots.cfg.blocs_par_seconde,
 		b.jetons + (maintenant - b.t) / 1e6 * amebots.cfg.blocs_par_seconde)
 	b.t = maintenant
+	return b
+end
+
+local function budget_ok(bot)
+	local b = seau(bot)
 	if b.jetons < 1 then return false end
 	b.jetons = b.jetons - 1
 	return true
 end
+
+-- A-t-il encore de quoi faire n gestes sans être refusé « trop vite » ? Rien n'est dépensé : une étape qui en fait
+-- plusieurs d'affilée demande d'abord, et patiente (corps/coffre.lua).
+function M.souffle(bot, n) return seau(bot).jetons >= (n or 1) end
 
 local function inventaire_plein(pos)
 	for _, liste in pairs(core.get_meta(pos):get_inventory():get_lists()) do
