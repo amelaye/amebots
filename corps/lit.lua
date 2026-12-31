@@ -1,7 +1,10 @@
 -- Le lit de chaque bot (docs/SPEC.md §4.7 ; administratrice, 2026-12-27 : « ils doivent savoir le faire, comme poser
 -- un bloc, et crafter le lit »). Il le fabrique à l'établi avec la vraie recette, puis le pose près de sa place à la
--- base, par garde.lua et le vrai on_place de l'objet. Celui dont la fiche dit « lit: offert » (Inge) le reçoit tout
--- fait et le pose lui-même. Ce qui manque à la recette lui est donné (etabli.lua). Position gardée : « lit:<bot> ».
+-- base, par garde.lua et le vrai on_place de l'objet. La recette : « trois laines même couleur et trois planches »
+-- (administratrice, 2026-12-31) ; c'est l'établi du serveur qui dit quel lit sort de quelle couleur, et chacun la
+-- sienne s'il y en a plusieurs. Celui dont la fiche dit « lit: offert » (Inge) le reçoit tout fait et le pose lui-même.
+-- Ce qui manque à la recette lui est donné (etabli.lua). Si vraiment rien ne marche, Archi lui en donne un. Position
+-- gardée : « lit:<bot> ».
 local M = {}
 local S = core.get_translator("amebots")
 
@@ -13,8 +16,33 @@ local reserves = {} -- [bot] = position : choisie, pas encore posée
 
 function M.est_lit(nom) return core.get_item_group(nom, "bed") > 0 end
 
--- Le modèle de lit de ce serveur, ou nil : aucun.
-function M.modele()
+-- Les lits que l'établi donne pour trois laines d'une couleur et trois planches : { { lit, laine } … }, par couleur.
+local PLANCHE = "default:wood"
+local lits
+local function lits_a_faire()
+	if lits then return lits end
+	lits = {}
+	for nom, d in pairs(core.registered_nodes) do
+		if nom:find("^wool:") and ((d.groups or {}).wool or 0) > 0 then
+			local s = core.get_craft_result({ method = "normal", width = 3, items = { nom, nom, nom, PLANCHE, PLANCHE,
+				PLANCHE } })
+			local lit = s and s.item and s.item:get_name() or ""
+			lit = core.registered_aliases[lit] or lit
+			if core.get_item_group(lit, "bed") == 1 and core.registered_nodes[lit] and amebots.garde.posable(lit) then
+				lits[#lits + 1] = { lit = lit, laine = nom }
+			end
+		end
+	end
+	table.sort(lits, function(a, b) return a.laine < b.laine end)
+	return lits
+end
+
+-- Le lit de ce bot et la laine qu'il y faut ; sans recette, le lit de base du serveur (il sera donné) ; ou nil : aucun.
+function M.modele(bot)
+	local l, rang = lits_a_faire(), 1
+	for i, f in ipairs(amebots.fiches.liste) do if f.nom == bot then rang = i end end
+	local x = l[(rang - 1) % math.max(1, #l) + 1]
+	if x then return x.lit, x.laine end
 	for _, m in ipairs(MODELES) do if core.registered_nodes[m] and amebots.garde.posable(m) then return m end end
 end
 
@@ -90,13 +118,46 @@ local function chercher(bot)
 	return pied, sens, tete
 end
 
--- Le lit dans son sac : déjà là, offert, ou fabriqué. Renvoie vrai, ou faux et la raison.
-local function se_procurer(bot, objet)
+-- Trois laines, trois planches : ce qui manque lui est donné, puis l'établi. Renvoie vrai, ou faux et la raison.
+local function fabriquer(bot, objet, laine)
+	if not laine then return false, S("rien ne permet de le fabriquer ici : @1", objet) end
+	local etabli, inv = amebots.etabli, amebots.actions.inventaire
+	if inv.porte(bot, PLANCHE) < 3 and not etabli.fabriquer(bot, PLANCHE, 3)
+			and not etabli.donner(bot, PLANCHE, 3 - inv.porte(bot, PLANCHE)) then return false, S("ton sac est plein") end
+	if inv.porte(bot, laine) < 3 and not etabli.donner(bot, laine, 3 - inv.porte(bot, laine)) then
+		return false, S("ton sac est plein")
+	end
+	local grille = { laine, laine, laine, PLANCHE, PLANCHE, PLANCHE }
+	local nom, raison = amebots.esprit.savoir.a_la_grille(bot, 3, grille, objet)
+	return nom ~= nil, raison
+end
+
+-- Rien à faire à l'établi : Archi lui en donne un (administratrice : « au pire, Archi peut le donner si on demande »).
+local function demander_a_archi(bot, objet, raison)
+	local archi
+	for _, f in ipairs(amebots.fiches.liste) do
+		if f.nom ~= bot and core.check_player_privs(f.nom, { give = true }) then archi = archi or f end
+	end
+	core.log("warning", ("[amebots] %s ne peut pas se fabriquer son lit (%s) : %s"):format(bot,
+		core.get_translated_string("fr", tostring(raison)), archi and archi.surnom .. " lui en donne un" or "donné"))
+	if not amebots.etabli.donner(bot, objet, 1) then return false, S("ton sac est plein") end
+	if archi then
+		local memoire = amebots.esprit.memoire
+		memoire.ajouter(bot, ("Je n'arrivais pas à me faire un lit : %s m'en a donné un."):format(archi.surnom))
+		memoire.ajouter(archi.nom, ("J'ai donné un lit à %s."):format(amebots.fiches.par_nom[bot].surnom))
+	end
+	return true
+end
+
+-- Le lit dans son sac : déjà là, offert, fabriqué, ou donné par Archi. Renvoie vrai, ou faux et la raison.
+local function se_procurer(bot, objet, laine)
 	if amebots.actions.inventaire.case_de(bot, objet) then return true end
 	if amebots.fiches.par_nom[bot].lit == "offert" then
 		return amebots.etabli.donner(bot, objet, 1), S("ton sac est plein")
 	end
-	return amebots.etabli.fabriquer(bot, objet, 1)
+	local ok, raison = fabriquer(bot, objet, laine)
+	if ok then return true end
+	return demander_a_archi(bot, objet, raison)
 end
 
 -- Étape de tâche : à portée, il fabrique son lit et le pose.
@@ -106,7 +167,7 @@ local function etape(bot, t, e)
 	local p = o:get_pos()
 	if vector.distance({ x = p.x, y = p.y + 1.5, z = p.z }, e.pos) > PORTEE then return "approcher" end
 	amebots.etabli.faire_place(bot)
-	local ok, raison = se_procurer(bot, e.nom)
+	local ok, raison = se_procurer(bot, e.nom, e.laine)
 	if ok then ok, raison = amebots.actions.placer_groupe(bot, e.nom, e.sens, { e.pos, e.tete }, M.est_lit, true) end
 	amebots.etabli.remettre(bot)
 	if not ok then return "arret", raison end
@@ -118,13 +179,13 @@ end
 
 -- L'étape de tâche qui fait son lit, ou nil et la raison. fait(tâche) : appelé quand le lit est posé.
 function M.etape(bot, fait)
-	local objet = M.modele()
+	local objet, laine = M.modele(bot)
 	if not objet then return nil, S("aucun lit n'existe ici") end
 	if M.position(bot) then return nil, S("tu as déjà ton lit à la base") end
 	local pied, sens, tete = chercher(bot)
 	if not pied then return nil, sens end
 	reserves[bot] = pied
-	return { op = "lit", pos = pied, tete = tete, sens = sens, nom = objet, faire = etape, fait = fait }
+	return { op = "lit", pos = pied, tete = tete, sens = sens, nom = objet, laine = laine, faire = etape, fait = fait }
 end
 
 -- Lance la tâche. fini(ok, texte) une fois. Renvoie vrai, ou faux et la raison (rien n'est lancé).

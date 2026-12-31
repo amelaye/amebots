@@ -300,9 +300,9 @@ la page s'écrit à son retour. Un récit coupé par le redémarrage est redeman
 **La nuit** (`corps/sommeil.lua`, administratrice : « ils écrivent leur journal et vont au lit jusqu'au reboot » ; « que tous
 aient un lit avant d'écrire leur journal, donc ils vont se le faire tout seuls ») : à l'heure dite, le bot laisse son travail.
 1. **Son lit** (`corps/lit.lua`), s'il n'en a pas : il rentre à la base (à pied, par son escalier s'il est au fond de sa mine ; sans chemin, il dort où il est), le
-   fabrique à l'établi avec la vraie recette, et le pose près de sa place : garde-fous, journal d'annulation et sentinelle
+   fabrique à l'établi (« trois laines même couleur + trois planches » : l'établi du serveur dit quel lit en sort, et chacun sa couleur s'il y en a plusieurs), et le pose près de sa place : garde-fous, journal d'annulation et sentinelle
    comme pour tout bloc. Il emploie ce qu'il porte ; ce qui manque (laine, planches) lui est donné, compté comme une
-   fourniture (ni livrable, ni à donner). **Inge** (`lit: offert` dans sa fiche) reçoit le sien tout fait et le pose. D'ordinaire, il l'a
+   fourniture (ni livrable, ni à donner). **Inge** (`lit: offert` dans sa fiche) reçoit le sien tout fait et le pose. Si aucune recette ne passe sur ce serveur, Archi lui en donne un (« au pire, Archi peut le donner »), et le journal du serveur dit pourquoi. D'ordinaire, il l'a
    depuis son installation (§3.9). Dix minutes au plus, puis il écrit.
    C'est aussi un outil de tous, `faire_lit`, proposé tant que le bot n'a pas de lit : il peut s'y mettre de lui-même.
 2. **Sa page**, et son portrait.

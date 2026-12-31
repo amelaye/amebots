@@ -153,7 +153,14 @@ local function installer(bot)
 			core.get_translated_string("fr", tostring(raison))))
 	end
 	local t
-	t = amebots.taches.lancer(bot, "s'installer", etapes, function(_, _, tache) clore(bot, tache) end)
+	t = amebots.taches.lancer(bot, "s'installer", etapes, function(ok, pourquoi, tache)
+		-- jamais en silence (son serveur, 2026-12-31 : six lits manquaient depuis la nuit, et rien ne disait pourquoi)
+		if not ok then
+			core.log("warning", ("[amebots] installation de %s arrêtée : %s"):format(bot,
+				core.get_translated_string("fr", tostring(pourquoi))))
+		end
+		clore(bot, tache)
+	end)
 	t.faits, t.rates = {}, {}
 	courant[bot] = t
 	core.log("action", ("[amebots] %s s'installe (%d chose(s) à se faire)"):format(bot, #etapes))

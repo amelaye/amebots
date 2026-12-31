@@ -20,7 +20,7 @@ Les règles de techage :
 - la somme de ce qui consomme reste sous ce qui est produit ; chaque engrenage prend 1 ku ;
 - relie chaque consommateur directement à la source : le compilateur partage la ligne lui-même ;
 - le premier âge se passe de liaisons : une meule (26 planches, 73 terres, un allumeur) donne neuf charbons de bois en
-  vingt minutes ; un haut_fourneau (63 pavés, sept charbons de bois, un allumeur, un creuset) fond le fer et l'acier ;
+  vingt minutes ; un haut_fourneau (63 pavés, sept charbons de bois, un allumeur, un creuset) fond des métaux ; l'acier se fait au four ordinaire ;
 - machine_vapeur, centrale_charbon et champ_solaire tiennent beaucoup de place : 8 blocs entre eux et le reste ; le
   champ_solaire doit voir le ciel ;
 - les objets n'avancent que poussés : coffre → pousseur → broyeur → pousseur → coffre, tout en tube_ta ;

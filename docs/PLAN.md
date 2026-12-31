@@ -866,6 +866,11 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-30 — **Premier lancement sur son serveur de test**, avec Mammouth. « Dommage, on ne voit pas les outils qu'ils ont en mains » : ils
   se voient (`corps/en_main.lua`), avec la prise de `visible_wielditem`, vérifié dans le moteur. Constaté aussi : elle a cherché les bots
   longtemps ; si le milieu du territoire est sous l'eau ou très haut, ils n'apparaissent pas et rien ne le dit. Pas réparé.
+- 2026-12-31 — **Jamais en silence** (son serveur : six bots « s'installent » à chaque démarrage pour un lit qui n'arrive pas,
+  sans un mot) : une installation arrêtée écrit sa raison ; le lit se fait avec trois laines de la même couleur et trois planches, essayées à l'établi du serveur, et au pire Archi le donne (administratrice). Et une
+  commande que l'autre ne pourra jamais livrer se refuse tout de suite, d'après les recettes du serveur (Inge demandait du
+  fer de techage à Galène ; administratrice : « le fer techage ne se fabrique pas », `techage_modified_recipes_enabled = false`) ;
+  la compétence techage ne promet plus d'acier au haut fourneau : il se fait au four ordinaire. SPEC §4.7, OUTILS §4.
 - 2026-12-31 — **Une seule zone pour les sept** (administratrice : « pourquoi ouvrir des zones pour chaque bot ? Pourquoi ne pas
   faire la même zone pour chaque bot, t'as vu le nombre de zones que ça fait à chaque fois ? ») : le territoire est commun, un
   seul enregistrement `areas` au lieu de sept plus un par bot et par chantier ; `areas:canInteract` complété pour les

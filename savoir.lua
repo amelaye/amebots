@@ -644,6 +644,7 @@ function M.nouveau(src)
 		local e = index_origines()[n]
 		return e ~= nil and (#e.minerais > 0 or #e.decors > 0 or #e.de > 0)
 	end
+	S.naturel = naturel -- le monde le donne : on le mine, le creuse ou le cueille
 
 	-- Objets dont parle une question libre (« où trouver du fer ? ») : les mots du nom en jeu (français ou anglais) et
 	-- de l'identifiant ; un mot entier compte plus qu'un morceau de mot ; à égalité, l'objet qui sert dans le plus de

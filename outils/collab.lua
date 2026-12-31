@@ -33,6 +33,32 @@ local function tel_qu_il_sort(id)
 	return id
 end
 
+-- Une commande que l'autre ne pourra jamais livrer (Inge demandait à Galène du fer de techage : 2026-12-31).
+-- Tout se lit dans le registre du serveur, réglages et mods maison compris : l'objet ne se fait que dans une machine, et
+-- il n'en pose pas ; ou rien ne dit comment l'obtenir, et il n'élève pas de bêtes. Renvoie la raison ; nil : il le
+-- peut, ou il y en a déjà.
+local SANS_MACHINE = { normal = true, shapeless = true, cooking = true }
+local function a_l_outil(nom, outil) return table.indexof(amebots.fiches.par_nom[nom].outils, outil) > 0 end
+local function hors_de_sa_portee(autre, id)
+	if a_l_outil(autre.nom, "poser_machine") or core.check_player_privs(autre.nom, { give = true })
+			or amebots.actions.inventaire.porte(autre.nom, id) > 0 or (amebots.coffre.contenu()[id] or 0) > 0 then
+		return nil
+	end
+	local s, machine = amebots.savoir(), nil
+	if s.naturel(id) then return nil end
+	for _, r in ipairs(s.recettes(id)) do
+		if SANS_MACHINE[r.type] or r.type:find("digging", 1, true) then return nil end
+		machine = machine or r
+	end
+	if machine then
+		return ("%s ne peut pas te le livrer : %s ne se fait que dans une machine, il n'en a pas (chercher_recette)"):format(
+			autre.surnom, nom_de(id))
+	elseif not a_l_outil(autre.nom, "recolter_betes") then
+		return ("%s ne peut pas te le livrer : %s ne se fabrique pas ici, et ne se trouve pas non plus"):format(
+			autre.surnom, nom_de(id))
+	end
+end
+
 local function commander(bot, args)
 	local autre = amebots.trouver(args.a)
 	if not autre or autre.nom == bot then return refus("une commande se passe à un collègue") end
@@ -42,6 +68,8 @@ local function commander(bot, args)
 		local id, err = amebots.savoir().resoudre(args.objet)
 		if not id then return refus(err) end
 		c.objet, c.quantite = tel_qu_il_sort(id), math.floor(args.quantite or 1)
+		local non = hors_de_sa_portee(autre, c.objet)
+		if non then return refus(non) end
 	elseif args.type == "aide" then -- lui montrer un outil (objet), ou faire ce qu'il n'arrive pas à faire
 		c.travaux = propre(args.travaux or args.raison, 160)
 		if args.objet then

@@ -78,6 +78,11 @@ local function fabriquer_une(bot, recette, plan, voulu)
 	return nom, sortie.item:get_count()
 end
 
+-- La même, d'une grille donnée (corps/lit.lua) : { objet, … }, de `largeur` cases de large.
+function M.a_la_grille(bot, largeur, grille, voulu)
+	return fabriquer_une(bot, { type = "normal", largeur = largeur }, { grille = grille }, voulu)
+end
+
 -- Une fabrication à l'établi, avec ce qu'il porte. Renvoie vrai, ou faux et la raison (corps/etabli.lua).
 function M.a_l_etabli(bot, objet)
 	local s = M.savoir()
