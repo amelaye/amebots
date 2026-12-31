@@ -1129,7 +1129,8 @@ modèle qui insiste, situation imprévue). Elles sont indépendantes des garde-f
    - *léger* : budget, argument hors bornes, ingrédient manquant, zone de travail absente.
    3 refus graves en 30 min (`amebots_disjoncteur_graves`) ou 10 légers en 10 min (`amebots_disjoncteur_legers`)
    → **quarantaine** : tâche annulée, file vidée, retour à la base, aucun appel au modèle, alerte. Seule
-   l'administratrice lève une quarantaine (`/amebots reprendre <bot>`). Chaque refus grave est visible dans
+   l'administratrice lève une quarantaine (`/amebots reprendre <bot>`). Exception (sa décision, 2026-12-31) : celle
+   des refus légers tombe au redémarrage du serveur ; refus graves et sentinelle, jamais. Chaque refus grave est visible dans
    `/amebots incidents`.
 2. **Sentinelle** (`sentinelle.lua`, module séparé de `garde.lua`, relu à part). Elle écoute
    `core.register_on_placenode` et `core.register_on_dignode` (et vérifie, avec son propre code, qu'aucune zone

@@ -87,7 +87,8 @@ Outillage de dev : `docs/TOOLING.md`. Peaux : `docs/PEAUX.md`. Fiches des bots :
 6b. **Les soupapes de sécurité ne sont jamais affaiblies** (`docs/SPEC.md` §10.7) : disjoncteur (quarantaine), sentinelle
    indépendante de `garde.lua` (jeton par modification, contrôle après chaque étape et chaque cycle Digtron), bouton
    rouge (`/stop <bot>`, `/stop tous`, admin et confiance), signalement par les joueurs (alerte seulement), annulation
-   large, alertes. Elles ne passent jamais par le modèle ; une quarantaine n'est levée que par l'administratrice.
+   large, alertes. Elles ne passent jamais par le modèle ; une quarantaine n'est levée que par l'administratrice ; celle de
+   simples ratés (refus légers) tombe aussi au redémarrage du serveur (sa décision, 2026-12-31).
 7. **Comptes des bots** : privilèges accordés uniquement aux comptes `AmeBot-*`, déclarés dans leur fiche, appliqués à
    la création (ce qu'une fiche déclare de nouveau : donné une fois au démarrage) ; ensuite `/grant` et `/revoke` de
    l'administratrice font foi et sont vérifiés à chaque usage. Mot de

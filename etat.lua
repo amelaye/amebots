@@ -19,9 +19,26 @@ function M.actif(e, nom)
 	return b ~= nil and b.present and b.pause == nil and b.quarantaine == nil and e.urgence == nil
 end
 
--- Quarantaine (disjoncteur, sentinelle) : seule l'administratrice la lève, bot par bot (docs/SPEC.md §10.7).
-function M.mettre_en_quarantaine(e, nom, raison)
-	M.bot(e, nom).quarantaine = { raison = raison }
+-- Quarantaine (disjoncteur, sentinelle) : seule l'administratrice la lève, bot par bot (docs/SPEC.md §10.7). rate : de
+-- simples ratés (refus légers), sans rien de grave ; celle-là tombe au redémarrage.
+function M.mettre_en_quarantaine(e, nom, raison, rate)
+	M.bot(e, nom).quarantaine = { raison = raison, rate = rate or nil }
+end
+
+-- Au démarrage du serveur : les quarantaines pour de simples ratés sont levées (administratrice, 2026-12-31 : Sillon,
+-- bloqué toute une nuit pour un champ trop loin). Une faute grave ou une alerte de la sentinelle attend toujours sa
+-- décision. Les anciennes se reconnaissent à leur raison. Renvoie les noms, triés.
+function M.lever_les_ratees(e)
+	local t = {}
+	for nom, b in pairs(e.bots) do
+		local q = b.quarantaine
+		if q and (q.rate == true or tostring(q.raison or ""):find("^%d+ refus légers en ")) then
+			b.quarantaine = nil
+			t[#t + 1] = nom
+		end
+	end
+	table.sort(t)
+	return t
 end
 
 -- Pause d'un bot. Une pause de l'admin n'est jamais remplacée par celle d'un joueur de confiance.

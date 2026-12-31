@@ -49,7 +49,7 @@ Il se fait seul ses outils, son four, son lit et l'entrepôt : tu n'as rien à f
 ## Si ça coince
 - **Personne ne réfléchit** : vérifie la clé, les crédits chez Mammouth, et la ligne secure.http_mods.
 - **Mammouth injoignable** : avec bind_address = 127.0.0.1, le serveur ne peut pas sortir sur internet.
-- **Un bot en quarantaine** : /amebots incidents dit pourquoi, /amebots reprendre le relance.
+- **Un bot en quarantaine** : /amebots incidents dit pourquoi, /amebots reprendre le relance. Pour de simples ratés, le redémarrage du serveur suffit.
 ---
 ## Le secours, si tu veux
 Quand Mammouth ne répond plus, chaque bot peut passer à un petit modèle gratuit, dans Ollama, sur le serveur. Sans Ollama, il attend, c'est tout.

@@ -53,6 +53,7 @@ end
 -- Soupapes (jalon J2 : alertes et incidents), comptes, corps, commandes, boucle
 amebots.disjoncteur = dofile(mp .. "/disjoncteur.lua")
 amebots.disjoncteur.init(amebots.stockage)
+amebots.disjoncteur.au_demarrage() -- les quarantaines pour de simples ratés tombent
 amebots.disjoncteur.accueillir()
 amebots.comptes = dofile(mp .. "/comptes.lua")
 amebots.comptes.init(amebots.fiches)

@@ -1,6 +1,7 @@
 -- Disjoncteur, alertes et incidents (docs/SPEC.md §10.7, points 1 et 6) : jamais par le modèle.
 -- Chaque refus des garde-fous est compté : 3 graves en 30 min ou 10 légers en 10 min (réglables) → quarantaine :
--- bot gelé, bloc libéré, retour à la base, alerte. Seule l'administratrice la lève (/amebots reprendre <bot>).
+-- bot gelé, bloc libéré, retour à la base, alerte. Seule l'administratrice la lève (/amebots reprendre <bot>) ; celle
+-- des refus légers tombe aussi au redémarrage du serveur (sa décision, 2026-12-31).
 local M = { refus_recents = {} } -- [bot] = { graves = { t… }, legers = { t… } }
 
 local MAX_INCIDENTS = 200
@@ -81,10 +82,12 @@ function M.alerter(bot, quoi)
 	end
 end
 
-function M.quarantaine(bot, raison)
+-- rate : de simples ratés ; une faute grave survenue ensuite la remplace, et ne tombe pas au redémarrage.
+function M.quarantaine(bot, raison, rate)
 	local e = amebots.e
-	if (e.bots[bot] or {}).quarantaine then return end
-	amebots.etat.mettre_en_quarantaine(e, bot, raison)
+	local deja = (e.bots[bot] or {}).quarantaine
+	if deja and (rate or not deja.rate) then return end
+	amebots.etat.mettre_en_quarantaine(e, bot, raison, rate)
 	amebots.presence.quarantaine(bot)
 	amebots.sauver()
 	M.alerter(bot, "QUARANTAINE : " .. raison)
@@ -113,8 +116,16 @@ function M.refus(bot, gravite, raison)
 		r.legers = recents(r.legers, 600)
 		r.legers[#r.legers + 1] = os.time()
 		if #r.legers >= cfg.disjoncteur_legers then
-			M.quarantaine(bot, ("%d refus légers en 10 min (dernier : %s)"):format(#r.legers, raison))
+			M.quarantaine(bot, ("%d refus légers en 10 min (dernier : %s)"):format(#r.legers, raison), true)
 		end
+	end
+end
+
+-- Au démarrage (init.lua) : ceux que de simples ratés avaient arrêtés reprennent.
+function M.au_demarrage()
+	for _, bot in ipairs(amebots.etat.lever_les_ratees(amebots.e)) do
+		core.log("action", ("[amebots] %s : quarantaine levée au redémarrage (de simples ratés)"):format(bot))
+		M.incident(bot, "quarantaine levée au redémarrage (de simples ratés)")
 	end
 end
 
