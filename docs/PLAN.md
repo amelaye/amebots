@@ -869,6 +869,12 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
 - 2026-12-31 — **Comme tout nouveau venu** (administratrice : « oui ») : à sa première arrivée, un bot reçoit les objets de
   départ que le serveur donne aux joueurs (`give_initial_stuff`), lus dans son réglage, au lieu de se tailler des outils en
   pierre. SPEC §3.9.
+- 2026-12-31 — **Autonomes** (administratrice : « je crois que Ollama ne prend pas le relais », « ils doivent être AUTONOMES ») :
+  simulé avec les durées de son serveur, Ollama à 25 % et sept modèles rend 20 décisions en six heures pour les sept ; les
+  humains passaient, leur initiative non. Une décision porte maintenant jusqu'à sept actions de plus (« ensuite ») ; et sans
+  personne pour penser, un bot refait les décisions du modèle qui ont réussi (`esprit/habitudes.lua`) ; le modèle prime (« c'est le modèle et non pas le Lua qui PRIME ») : sa décision interrompt l'habitude, et le Lua n'ajoute rien de son cru. Écarté : étaler les
+  appels (déjà refusé), un outil qui choisirait à la place du modèle. Un seul modèle de secours (réglages `_petit` et `_grand`)
+  éviterait de recharger un modèle à chaque réponse : proposé, à elle de voir. SPEC §4.6.
 - 2026-12-31 — **L'entrepôt, jusqu'au bout** : ranger plusieurs sortes d'un coup dépassait le débit du bot ; le geste de trop
   était refusé « trop vite » et le tri s'arrêtait en silence (deux essais moteur sur cinq). Il souffle et continue
   (`garde.souffle`, sans rien dépenser).

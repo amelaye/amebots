@@ -17,6 +17,7 @@ end
 
 -- Remplace une entrée encore dans l'anneau (complétée après coup : décision, résultat).
 function M.completer(bot, entree)
+	if not entree.n then return end -- une habitude (esprit/habitudes.lua) : elle ne chasse pas les vraies décisions
 	amebots.aides.ecrire(cle(bot, entree.n % amebots.cfg.journal_entrees), entree)
 end
 

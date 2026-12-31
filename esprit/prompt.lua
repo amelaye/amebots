@@ -178,6 +178,13 @@ function M.valeurs(outils)
 	return #t > 0 and "# Valeurs permises\n" .. table.concat(t, "\n") or ""
 end
 
+-- Hors du serveur, ses appels sont comptés : il dit d'un coup ce qu'il fera après (esprit/decision.lua, « ensuite »).
+M.ENSUITE = 'Ajoute à cet objet "ensuite": [{"outil": …, "args": {…}}, …] : tes quatre à sept actions d\'après, dans '
+	.. "l'ordre, avec tes outils. Tu les feras l'une après l'autre sans qu'on te redemande, tant qu'elles réussissent. "
+	.. "C'est toi qui décides de ta prochaine demi-heure : un vrai travail suivi (miner, remonter, ranger ; récolter, "
+	.. "semer, cueillir ; bâtir, puis couper du bois), pas des consultations. "
+	.. "Vide seulement si tu dois voir le résultat avant de décider."
+
 -- Renvoie le message system, et les compétences choisies (à redonner au prochain appel).
 function M.systeme(fiche, outils, texte_variable, avant)
 	local lignes = {}

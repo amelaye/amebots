@@ -11,6 +11,10 @@ local JOUR = 86400
 -- Ce que chaque priorité laisse aux plus urgentes. Agir passe avant bavarder (administratrice, 2026-12-31 : à 70 % de
 -- ses appels, un bot n'agissait plus, et bavardait encore) ; les humains, toujours.
 local PART = { [0] = 0, [1] = 0, [2] = 0.4, [3] = 0.1, [4] = 0.1 }
+-- Le plafond du jour d'un bot, en trois parts qui ne se mangent pas (administratrice, 2026-12-31 : « des bots autonomes,
+-- qui prennent leurs décisions, qui bossent bien et qui bavardent entre eux ; quand un ordre passe, ils obéissent ») :
+-- agir de lui-même ; bavarder (ouverte au fil de la journée, pour qu'il en reste l'après-midi) ; les humains.
+local PAROLES, HUMAINS, AVANCE = 0.25, 0.2, 0.15
 local COUT = 4500        -- jetons d'un appel, au plus, avant de le connaître
 local COUT_MINUTE = 4000 -- le même, au plus juste : deux décisions tiennent dans une minute
 local REFLEXION = 700    -- jetons en plus de la réponse, pour un modèle qui réfléchit avant
@@ -34,8 +38,16 @@ function S.assez(r, priorite, appels_jour, jetons_jour)
 end
 
 -- Plafond du jour, par bot (amebots_<service>_appels_bot ; pur) : encore un appel de cette priorité ? 0 : sans plafond.
-function S.permis(faits, priorite, plafond)
-	return plafond == 0 or faits + 1 <= plafond * (1 - (PART[priorite] or 0.1))
+-- paroles : ceux qui n'étaient que des mots entre bots ; jour : la part de la journée déjà passée (0 à 1).
+function S.permis(faits, priorite, plafond, paroles, jour)
+	if plafond == 0 then return true end
+	paroles = paroles or 0
+	if priorite <= 1 then return faits + 1 <= plafond end
+	if priorite == 2 then
+		return faits + 1 <= plafond * (1 - HUMAINS)
+			and paroles + 1 <= math.max(1, plafond * PAROLES * math.min(1, (jour or 1) + AVANCE))
+	end
+	return faits - paroles + 1 <= math.max(1, plafond * (1 - HUMAINS - PAROLES))
 end
 
 -- Pseudos ------------------------------------------------------------------------------------------------------------
@@ -143,17 +155,29 @@ function S.nouveau(def)
 	end
 
 	local function cle_jour(bot) return def.cle .. "_jour:" .. bot end
+	-- Appels faits aujourd'hui, et ceux qui n'étaient que des mots.
 	local function du_jour(bot)
 		local c = amebots.aides.lire(cle_jour(bot))
-		return c and c.jour == os.date("%Y-%m-%d") and c.n or 0
+		if not c or c.jour ~= os.date("%Y-%m-%d") then return 0, 0 end
+		return c.n, c.paroles or 0
 	end
-	local function compter(bot)
-		amebots.aides.ecrire(cle_jour(bot), { jour = os.date("%Y-%m-%d"), n = du_jour(bot) + 1 })
+	local function compter(bot, parole)
+		local avant, paroles = du_jour(bot)
+		local n, max = avant + 1, reglage("appels_bot")
+		amebots.aides.ecrire(cle_jour(bot), { jour = os.date("%Y-%m-%d"), n = n, paroles = paroles + (parole and 1 or 0) })
+		-- dit une fois, le jour où sa part s'épuise : le reste attend les humains
+		if not parole and S.permis(n - 1, 3, max, paroles) and not S.permis(n, 3, max, paroles) then
+			core.log("action", ("[amebots] %s : %s a fini ses décisions du jour (%d appels sur %d, le reste est pour les "
+				.. "humains et pour bavarder) ; Ollama prend la suite"):format(def.nom, amebots.fiches.par_nom[bot].surnom, n,
+				max))
+		end
 	end
 
 	-- Le droit d'appeler : la réserve du modèle et le plafond du bot.
 	local function a_droit(bot, modele, priorite)
-		return S.permis(du_jour(bot), priorite, reglage("appels_bot")) and (not def.reserve
+		local faits, paroles = du_jour(bot)
+		local h = os.date("*t")
+		return S.permis(faits, priorite, reglage("appels_bot"), paroles, (h.hour * 60 + h.min) / 1440) and (not def.reserve
 			or S.assez(reserve(modele), priorite, reglage("appels_jour"), reglage("jetons_jour")))
 	end
 
@@ -218,13 +242,13 @@ function S.nouveau(def)
 	end
 
 	-- rappel(true, contenu, meta), ou rappel(false, raison, meta). meta : comme esprit/ollama.lua.
-	-- options : { num_predict }.
+	-- options : { num_predict, parole (des mots entre bots, pas du travail) }.
 	function M.appeler(bot, systeme, utilisateur, schema, rappel, options)
 		local modele, effort, modeles = M.modele(bot)
-		if not S.permis(du_jour(bot), 0, reglage("appels_bot")) then -- la réparation d'une réponse, au dernier appel
+		if not S.permis((du_jour(bot)), 0, reglage("appels_bot")) then -- la réparation d'une réponse, au dernier appel
 			return rappel(false, def.nom .. " : plafond du jour", { duree = 0, modele = modele })
 		end
-		compter(bot)
+		compter(bot, options and options.parole)
 		local debut, alias = maintenant(), alias_du_moment()
 		http.fetch({ url = reglage("url") .. "/chat/completions", method = "POST", timeout = reglage("delai"),
 			post_data = M.corps(modele, effort, S.masquer(systeme, alias), S.masquer(utilisateur, alias), schema,
@@ -273,7 +297,7 @@ function S.nouveau(def)
 				local max, r = reglage("appels_bot"), def.reserve and reserve(m)
 				t[#t + 1] = ("%s %s%d%s faits aujourd'hui%s"):format(f.surnom,
 					r and ("%d appels et %d k jetons, "):format(r.appels, r.jetons / 1000) or "",
-					du_jour(f.nom), max > 0 and " sur " .. max or "",
+					(du_jour(f.nom)), max > 0 and " sur " .. max or "",
 					pannes[m] and maintenant() < pannes[m].fin and " (en panne)" or "")
 			end
 		end

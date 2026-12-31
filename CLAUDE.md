@@ -178,6 +178,7 @@ amebots/                   -- le dépôt EST le mod
     generatif.lua          --   appels longs, un à la fois, après toute décision : conception, rêverie, bilan
     oeil.lua               --   la vue : photo, modèle qui regarde, recul après un ouvrage (SPEC §4.5)
     suites.lua             --   suites automatiques : la routine de la ville sans appel au modèle (SPEC §4.6)
+    habitudes.lua          --   sans personne pour penser : il refait ses décisions qui ont réussi (SPEC §4.6)
     etapes.lua             --   la prochaine étape concrète de chaque métier, quand il n'a rien à faire (SPEC §7.9)
     pause.lua              --   pauses entre deux ouvrages : repas au garde-manger, cancans (SPEC §4.6)
     vie.lua                --   vie propre : rêverie (projets), bilan (leçons) (SPEC §4.4)

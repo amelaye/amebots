@@ -29,6 +29,7 @@ local telesieges = dofile(mp .. "/outils/telesieges.lua")
 local rail = dofile(mp .. "/outils/rail.lua")
 local vie = dofile(mp .. "/esprit/vie.lua")
 local suites = dofile(mp .. "/esprit/suites.lua")
+local habitudes = dofile(mp .. "/esprit/habitudes.lua")
 local pause = dofile(mp .. "/esprit/pause.lua")
 conception.init(construction)
 local enceinte = dofile(mp .. "/outils/enceinte.lua").init(conception, construction)
@@ -47,7 +48,7 @@ amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), po
 local M = { enceinte = enceinte, aeroport = aeroport, terrassement = terrassement, ollama = ollama, services = services,
 	prompt = prompt, memoire = memoire, mine = mine,
 	decision = decision, generatif = generatif,
-	vie = vie, suites = suites, pause = pause,
+	vie = vie, suites = suites, habitudes = habitudes, pause = pause,
 	construction = construction, conception = conception, ville = ville, bois = bois, ateliers = ateliers,
 	telesieges = telesieges, rail = rail, equipements = equipements }
 vie.init(M)
@@ -228,11 +229,14 @@ end
 -- Hors du serveur, il laisse du temps entre deux décisions (amebots_<service>_intervalle), sauf si un humain lui
 -- parle ou attend la suite de son ordre : ce qui arrive entre-temps attend dans la file, et compte dans la suivante.
 -- Une causerie a sa propre horloge : elle retardait d'autant la prochaine action, et des bots qui se parlaient
--- restaient plantés là (son serveur, 2026-12-30).
+-- restaient plantés là (son serveur, 2026-12-30). Quand Ollama remplace le service, plus d'attente : il a déjà son
+-- repos, et il passe avant toute habitude (administratrice, 2026-12-31 : « Mammouth > Lua et Ollama > Lua »).
 local function horloge(meta) return meta and (meta.causerie or meta.parole_seule) and "bavarde" or "decide" end
 local function souffle(nom, priorite, meta)
 	local d = b(nom)[horloge(meta)]
-	return d ~= nil and rang(priorite, meta) > 1 and not (meta and meta.aparte)
+	local r = rang(priorite, meta)
+	if local_pret(nom) and not services.choisir(nom, r) and not services.bientot(nom, r) then return false end
+	return d ~= nil and r > 1 and not (meta and meta.aparte)
 		and maintenant() - d < services.intervalle(nom)
 end
 -- Il réfléchit déjà (une seule décision à la fois), ou il travaille : un projet qui naît, un chantier du voisin
@@ -241,7 +245,8 @@ end
 local function retenu(nom, priorite, meta)
 	-- un humain n'attend pas la réponse d'Ollama si un service peut lui répondre : l'autre sera ignorée (M.tour)
 	if priorite <= 1 and b(nom).reflechit == "ollama" and services.choisir(nom, priorite) then return false end
-	return b(nom).reflechit or b(nom).occupe and priorite >= 3 and not (meta and (meta.causerie or meta.aparte))
+	return b(nom).reflechit
+		or b(nom).occupe and not b(nom).par_habitude and priorite >= 3 and not (meta and (meta.causerie or meta.aparte))
 		or souffle(nom, priorite, meta)
 end
 -- Retenu, ou un service lui répondra dans un instant.
@@ -299,6 +304,7 @@ function M.vider(nom)
 	vie.oublier(nom)
 	local e = b(nom)
 	e.generation, e.occupe, e.pause, e.reflechit, e.a_l_arrivee = e.generation + 1, nil, nil, nil, nil
+	e.plan, e.par_habitude = nil, nil
 end
 
 -- Change à chaque arrêt, pause ou quarantaine : un long travail lancé avant ne doit pas aboutir après.
@@ -341,14 +347,74 @@ local function routine_permise(nom)
 	return amebots.cfg.suites > 0 and disponible(nom) and #amebots.consignes.pour(nom) == 0 and amebots.charge.calme()
 end
 
--- Exécute une suite comme une décision ordinaire : même outil, mêmes garde-fous, même journal.
-local function agir(nom, action, evenement)
+-- Exécute une suite comme une décision ordinaire : même outil, mêmes garde-fous, même journal. meta (facultatif) :
+-- { plan = vrai } pour une action qu'il avait lui-même prévue.
+local function agir(nom, action, evenement, meta)
 	if not M.outils(amebots.fiches.par_nom[nom]).defs[action.outil] then return false end
 	local d = { pensee = "suite automatique", dire = "", a = "", memoire = "", action = action }
 	local entree = amebots.journal.noter(nom, { t = os.time(), priorite = 3, evenements = { evenement }, suite = true,
 		decision = d })
-	M.executer(nom, d, entree, { suite = true })
+	M.executer(nom, d, entree, meta or { suite = true })
 	return true
+end
+
+-- Ce qu'il avait prévu ensuite (« ensuite » de sa décision, administratrice, 2026-12-31 : autonomes), l'une après
+-- l'autre, sans rappeler le modèle, tant que ça réussit. Un humain ou un collègue qui l'attend passe avant : il
+-- redécide alors, en sachant ce qu'il lui restait. Renvoie vrai si la suite part.
+local function poursuivre(nom, fait)
+	local e = b(nom)
+	local p = e.plan
+	if not p or not p[1] or f.attente[nom] and f.attente[nom].priorite <= 2 then return false end
+	local gen = e.generation
+	core.after(0, function() -- la tâche précédente a fini de se ranger
+		if b(nom).generation ~= gen or e.plan ~= p or e.occupe or e.reflechit then return end
+		local action = table.remove(p, 1)
+		core.log("action", ("[amebots] %s enchaîne : %s (%d ensuite)"):format(amebots.fiches.par_nom[nom].surnom,
+			action.outil, #p))
+		if not agir(nom, action, fait, { plan = true }) then M.declencher(nom, 3, fait) end
+	end)
+	return true
+end
+-- Ce qui restait de sa suite, coupée : un fait pour sa prochaine décision. "" : rien.
+local function il_restait(nom)
+	local p, t = b(nom).plan or {}, {}
+	for i, a in ipairs(p) do t[i] = a.outil end
+	b(nom).plan = nil
+	return #t > 0 and " ; tu avais prévu ensuite : " .. table.concat(t, ", ") or ""
+end
+
+-- Personne pour penser à sa place depuis un moment (appels du jour finis, Ollama qui se repose ou qui réfléchit) : il
+-- refait ce que le modèle avait décidé pour lui et qui a réussi (esprit/habitudes.lua). Le modèle prime : rien ne part
+-- s'il peut penser maintenant, et sa décision, dès qu'elle arrive, interrompt l'habitude.
+local OISIF = 45 -- secondes sans rien faire
+local function par_habitude(nom, t)
+	local e = b(nom)
+	if e.occupe or amebots.taches.en_cours[nom] or amebots.deplacement.en_cours[nom] then e.oisif = t return end
+	if e.pause or e.reflechit and e.reflechit ~= "ollama"
+			or t - (e.oisif or t) < OISIF or t < (e.attend or 0) then
+		e.oisif = e.oisif or t
+		return
+	end
+	local attente = f.attente[nom]
+	if attente and attente.priorite <= 1 or e.ordre and e.ordre.n > 0 and services.choisir(nom, 1) then return end
+	if services.choisir(nom, 3) or services.bientot(nom, 3) then return end -- il va penser
+	if amebots.voyage.visite(nom) or amebots.telesiege.assis(nom) or amebots.charge.frein() <= 0 then return end
+	local defs = M.outils(amebots.fiches.par_nom[nom]).defs
+	local h = habitudes.suivante(nom, defs)
+	e.oisif = h and t or t + 240 -- rien à refaire : on regarde de nouveau dans cinq minutes
+	if not h then return end
+	e.par_habitude = true
+	core.log("action", ("[amebots] %s, par habitude : %s"):format(amebots.fiches.par_nom[nom].surnom,
+		habitudes.cle(h.outil, h.args)))
+	M.executer(nom, { pensee = "habitude", dire = "", a = "", memoire = "", action = { outil = h.outil,
+		args = table.copy(h.args) } }, { evenements = {} }, { habitude = h })
+end
+
+function M.occupe_par_habitude(nom) return b(nom).par_habitude == true end
+
+local function habitude_finie(nom, h, ok)
+	habitudes.resultat(nom, h, ok)
+	b(nom).par_habitude, b(nom).oisif = nil, maintenant()
 end
 
 local function souffler(nom, fait)
@@ -655,6 +721,17 @@ function M.executer(nom, d, entree, meta)
 	end
 	local def = M.outils(amebots.fiches.par_nom[nom]).defs[outil]
 	local gen, debut = e.generation, maintenant()
+	if not (meta.suite or meta.plan or meta.habitude) then e.plan = d.ensuite end -- sa nouvelle suite, ou plus rien
+	-- attendre de lui-même, encore et encore : c'est dit à la décision suivante (M.envoyer)
+	if not (meta.suite or meta.plan or meta.habitude) then
+		e.attentes = outil == "attendre" and not meta.statut and (e.attentes or 0) + 1 or 0
+	end
+	if outil == "attendre" then -- à la demande de quelqu'un, il ne s'en va pas de lui-même avant un bon moment
+		e.attend = maintenant() + ((meta.statut == "ADMIN" or meta.statut == "CONFIANCE") and 1800
+			or d.action.args.secondes or 60)
+	elseif not meta.habitude then
+		e.attend = nil
+	end
 	if outil ~= "attendre" then e.pause = nil end -- il a mieux à faire que souffler
 	e.suite_ratee = nil
 	-- un ordre reçu n'est pas une boucle : le compte des tâches courtes repart (constaté au J7b, scénario `ferme` : après
@@ -703,11 +780,12 @@ function M.executer(nom, d, entree, meta)
 			.. (raison and (" (" .. texte(raison) .. ")") or "")
 		noter_recent(nom, fin)
 		noter_manque(nom, outil, ok, texte(tostring(raison or "")))
-		if ok and not SANS_EFFET[outil] then amebots.carnet.travail_fait(nom) end
-		if not SANS_EFFET[outil] then
+		-- une habitude n'est l'étape d'aucun projet, et ne donne pas de leçon : elle ne demande rien au modèle
+		if ok and not SANS_EFFET[outil] and not meta.habitude then amebots.carnet.travail_fait(nom) end
+		if not SANS_EFFET[outil] and not meta.habitude then
 			vie.fin_de_tache(nom, outil, ok, prompt.couper(texte(tostring(raison or "")), 300), maintenant() - debut)
-			amebots.soir.travail(nom, outil, ok, texte(tostring(raison or "")))
 		end
+		if not SANS_EFFET[outil] then amebots.soir.travail(nom, outil, ok, texte(tostring(raison or ""))) end
 		if not ok then
 			amebots.humeur.evenement(nom, "travail_rate", outil)
 		elseif maintenant() - debut >= TACHE_COURTE and not SANS_GLOIRE[outil] then
@@ -730,7 +808,11 @@ function M.executer(nom, d, entree, meta)
 			e.courtes = e.courtes + 1
 		end
 		e.courte = travail
+		if meta.habitude then return habitude_finie(nom, meta.habitude, ok) end
+		if ok and maintenant() - debut >= TACHE_COURTE then habitudes.noter(nom, outil, a) end
 		if not ok then e.suite_ratee = meta.suite end
+		if ok and poursuivre(nom, fin) then return end
+		fin = fin .. il_restait(nom)
 		if ok and enchainer(nom, { outil = outil, args = a }, fin, meta) then return end
 		if e.courtes >= COURTES_MAX then
 			e.courtes, e.prochaine = COURTES_MAX - 1, maintenant() + amebots.cfg.reflexion_inactif
@@ -746,6 +828,7 @@ function M.executer(nom, d, entree, meta)
 	entree.resultat = (r.ok and "" or "refus : ") .. texte(r.resume)
 	amebots.journal.completer(nom, entree)
 	noter_recent(nom, outil .. " → " .. entree.resultat)
+	if meta.habitude and (not r.ok or r.duree ~= "tache") then return habitude_finie(nom, meta.habitude, r.ok) end
 	-- la même action, la même réponse : elle n'est plus proposée tant qu'il n'a rien fait d'autre (vrai Ollama, J11 :
 	-- « prospecter » cinq fois de suite au même endroit)
 	local pareil = outil .. " → " .. entree.resultat
@@ -760,8 +843,9 @@ function M.executer(nom, d, entree, meta)
 		local meme = e.dernier_refus == entree.resultat
 		e.dernier_refus = entree.resultat
 		if not meme then
-			suite = "ton action a été refusée : " .. outil .. " : " .. texte(r.resume)
+			suite = "ton action a été refusée : " .. outil .. " : " .. texte(r.resume) .. il_restait(nom)
 		end
+		e.plan = nil
 	else
 		e.dernier_refus = nil
 		if r.duree == "tache" then
@@ -772,6 +856,10 @@ function M.executer(nom, d, entree, meta)
 			return
 		end
 		suite = "résultat de " .. outil .. " : " .. texte(r.resume)
+		if poursuivre(nom, suite) then
+			e.enchaines = 0
+			return
+		end
 		if enchainer(nom, d.action, suite, meta) then
 			e.enchaines = 0
 			return
@@ -812,6 +900,11 @@ local function lieux_connus(nom)
 	return t
 end
 
+-- Personne ne lui a dit d'attendre : il décide pour lui-même, que la Reine soit là ou non (administratrice, 2026-12-31 :
+-- « en mon absence, qu'ils prennent des décisions »).
+local ATTENTES = " Tu as déjà attendu %d fois sans qu'on te le demande. Personne ne te donnera d'ordre : c'est toi qui "
+	.. "décides. Choisis maintenant un travail de ton métier, et fais-le ; pas « attendre »."
+
 local function envoyer(a)
 	local nom, meta = a.bot, a.meta or {}
 	local fiche = amebots.fiches.par_nom[nom]
@@ -824,6 +917,10 @@ local function envoyer(a)
 	if meta.parole_seule then
 		evenements = { evenements[1] .. (meta.aparte and " (Seul « dire » compte, ton travail continue ; action : attendre.)"
 			or " (Tu es en pause : seul « dire » compte ; action : attendre.)") }
+	end
+	if (b(nom).attentes or 0) > 0 and a.priorite >= 3 and not meta.causerie and not meta.aparte then
+		evenements = table.copy(evenements)
+		evenements[1] = evenements[1] .. ATTENTES:format(b(nom).attentes)
 	end
 	local humeur = amebots.cfg.emotions and { phrase = amebots.humeur.phrase(nom, true), choix = amebots.humeur.CHOIX,
 		liens = amebots.relations.lignes(nom, meta.interlocuteur) }
@@ -843,6 +940,7 @@ local function envoyer(a)
 		sys = sys .. "\n\n" .. prompt.valeurs(outils)
 		usr = "# Lieux que tu peux nommer\n" .. table.concat(lieux_connus(nom), ", ")
 			.. '\nPartout ailleurs, un lieu s\'écrit avec ses coordonnées : {"x": …, "y": …, "z": …}\n\n' .. usr
+		if not (meta.causerie or meta.aparte or meta.parole_seule) then usr = usr .. "\n" .. prompt.ENSUITE end
 	end
 	local proposes, barre = outils.liste, not (meta.statut == "ADMIN" or meta.statut == "CONFIANCE") and b(nom).barre
 	if barre and barre ~= "attendre" then -- seulement la grammaire : le texte des outils ne change pas (cache d'Ollama)
@@ -868,7 +966,10 @@ local function envoyer(a)
 	b(nom)[horloge(meta)] = maintenant()
 
 	local function appeler(s, u, sc, rappel)
-		if service then return service.appeler(nom, s, u, sc, rappel) end
+		if service then -- de quoi écrire aussi la suite
+			return service.appeler(nom, s, u, sc, rappel, { num_predict = amebots.cfg.ollama_num_predict + 400,
+				parole = rang(a.priorite, meta) == 2 })
+		end
 		return ollama.appeler(modele, s, u, sc, rappel)
 	end
 
@@ -952,6 +1053,14 @@ local function envoyer(a)
 				amebots.journal.completer(nom, entree)
 			end)
 		end
+		-- le modèle prime (administratrice, 2026-12-31) : ce qu'il refaisait par habitude s'arrête là
+		b(nom).par_habitude = nil
+		-- au journal du serveur : qui a pensé, en combien de temps, et quoi (l'outil seulement, rien du texte) ; sans cela,
+		-- « ils restent statiques » ne disait pas pourquoi (son serveur, 2026-12-31)
+		local puis = {}
+		for i, x in ipairs(d.ensuite or {}) do puis[i] = x.outil end
+		core.log("action", ("[amebots] %s décide (%s, %d s) : %s%s"):format(fiche.surnom, service and service.nom or "Ollama",
+			info.duree or 0, d.action.outil, #puis > 0 and ", puis " .. table.concat(puis, ", ") or ""))
 		M.executer(nom, d, entree, meta)
 	end
 
@@ -1014,9 +1123,16 @@ function M.pas()
 		prochaine_verification = t + 300
 		ollama.verifier_modeles()
 	end
-	if not ollama.pret() and not services.allume() then return end
 	local cfg = amebots.cfg
 	local veille = en_veille()
+	if cfg.habitudes and not veille then -- même sans aucun modèle
+		for _, fiche in ipairs(amebots.fiches.liste) do
+			local nom = fiche.nom
+			if amebots.etat.actif(amebots.e, nom) and amebots.presence.entite.objet(nom) and not amebots.sommeil.dort(nom)
+					and not amebots.installation.attend(nom) then par_habitude(nom, t) else b(nom).oisif = t end
+		end
+	end
+	if not ollama.pret() and not services.allume() then return end
 	for _, fiche in ipairs(amebots.fiches.liste) do remettre_ordres(fiche.nom, t) end
 	if not veille then
 		for _, fiche in ipairs(amebots.fiches.liste) do

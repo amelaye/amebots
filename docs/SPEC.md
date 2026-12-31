@@ -286,6 +286,26 @@ réfléchissait une à cinq minutes pour le recopier. **Le mod s'occupe de la ro
   absent, d'après des faits (son travail, son humeur), jamais méchamment. Mêmes budgets de parole que les causeries (§6.7).
 - Sous le lag (§10.8), ni suite, ni trajet, ni bavardage.
 
+**Autonomes** (administratrice, 2026-12-31 : « il a fallu que je mette des commandes pour qu'ils agissent alors qu'ils doivent
+être AUTONOMES »). Mesuré avec les durées de son serveur : la part du jour finie, Ollama rend 6 décisions en deux heures pour les
+sept ; un ordre passait toujours, leur propre initiative attendait. Deux réponses, sans un appel de plus :
+- **Une décision, plusieurs actions** : hors du serveur, la réponse porte aussi « ensuite », quatre à sept actions d'après, sa prochaine demi-heure
+  (`esprit/decision.lua` : chacune validée comme la première, la première fausse coupe). Il les enchaîne sans rappeler le
+  modèle tant qu'elles réussissent. Une étape qui rate, un humain ou un collègue qui parle : il redécide, en sachant ce
+  qu'il avait prévu.
+- **Ses habitudes** (`esprit/habitudes.lua`, `amebots_habitudes`) : quand personne ne peut penser à sa place (part finie,
+  service en panne, Ollama lent ou absent) et qu'il n'a rien fait depuis 45 s, il refait **ce que le modèle avait décidé pour
+  lui et qui a réussi** : miner, récolter, semer, cueillir, couper du bois, ranger, explorer, nourrir ses bêtes. La plus
+  ancienne d'abord ; une qui rate attend une demi-heure. Au premier démarrage, elles viennent de son journal de décisions.
+- **Le modèle prime** (administratrice, le même jour : « c'est le modèle et non pas le Lua qui PRIME », « Mammouth > Lua et
+  Ollama > Lua ») : d'abord Mammouth (ou Groq pour Archi), puis Ollama, et seulement ensuite les habitudes. Rien ne part par
+  habitude s'il peut penser maintenant ; Ollama n'attend plus l'intervalle de Mammouth quand il le remplace ; sa décision, même celle d'Ollama, **interrompt** l'habitude dès qu'elle arrive ; le
+  Lua n'ajoute aucune idée à lui, sauf vider un sac plein, et le b.a.-ba (ranger, couper, cueillir, descendre, explorer)
+  de qui n'a encore jamais rien décidé. Jamais une création, un don, une commande, une parole. Une consigne en vigueur :
+  seulement ce que le modèle a décidé depuis, en la connaissant. « Attends » d'un humain : une demi-heure sans bouger.
+  Mêmes outils, garde-fous, quotas et frein de charge ; hors du journal de décisions (elles en chasseraient les vraies),
+  dans le journal du serveur (« Sillon, par habitude : … »).
+
 ### 4.7 Le journal du soir (demande de l'administratrice, 2026-12-27)
 Chaque jour **réel**, à `amebots_soir_heure` (1 h du matin, heure du serveur, choix de l'administratrice : il redémarre à
 2 h), chaque bot présent écrit une page (`soir.lua`), datée de la veille. L'heure du jeu et `/time` n'y changent rien :
@@ -419,7 +439,8 @@ Pioche, vrai Ollama) ; deux bots ont donc un modèle bien plus fort, **hors du s
   attente de moins de 90 s (limite de la minute) se fait sur place. Sans Ollama, le bot vit avec Groq seul.
 - **Réserve** (offre gratuite, par modèle : 100 appels et 200 000 jetons par jour, 8 000 jetons par minute) : elle se remplit
   en continu, comme chez Groq ; elle est gardée au redémarrage. L'administratrice et les joueurs de confiance passent
-  toujours ; agir seul en laisse 10 %, bavarder entre bots 40 % (2026-12-31 : agir passe avant bavarder). `/amebots status` dit ce qui reste.
+  toujours ; le plafond du jour d'un bot a trois parts qui ne se mangent pas (administratrice, 2026-12-31) : agir de lui-même 55 %, bavarder
+  25 % (ouverte au fil de la journée, pour qu'il en reste l'après-midi), les humains 20 %. `/amebots status` dit ce qui reste.
 - **Après un ordre**, quatre actions s'enchaînent sans attendre, puis il reprend son rythme (`VITE`, 2026-12-30 : un ordre coûtait quinze
   appels en huit minutes) ; l'ordre lui est redit jusqu'au bout.
 - **Deux limites à elle** (2026-12-28, « ça fait beaucoup de requêtes »), dans `settingtypes.txt`. `amebots_groq_intervalle` (10 min) :

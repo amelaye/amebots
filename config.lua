@@ -252,6 +252,7 @@ function M.lire(get)
 		actif_sans_joueur = booleen(get("amebots_actif_sans_joueur"), true),
 		max_messages_bots_minute = borne(tonumber(get("amebots_max_messages_bots_minute")) or 6, 1, 60),
 		causerie = causerie(get("amebots_causerie")),
+		habitudes = booleen(get("amebots_habitudes"), true),
 		suites = math.floor(borne(tonumber(get("amebots_suites")) or 1, 0, 10)),
 		pause = borne(tonumber(get("amebots_pause")) or 120, 0, 1800),
 		repas = borne(tonumber(get("amebots_repas")) or 2400, 0, 86400),

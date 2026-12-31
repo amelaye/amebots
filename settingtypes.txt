@@ -136,6 +136,7 @@ amebots_mammouth_intervalle (Minutes entre deux décisions chez Mammouth) int 5 
 
 # Appels par jour (de minuit à minuit) et par bot, tout compris ; atteint, il passe à Groq ou à son modèle d'Ollama. 80 :
 # moins de 20 $ par mois pour les sept, aux prix de décembre 2026. 0 : pas de plafond.
+# Trois parts : agir de lui-même 55 %, bavarder entre bots 25 % (au fil de la journée), répondre aux humains 20 %.
 amebots_mammouth_appels_bot (Appels à Mammouth par jour et par bot) int 80 0 100000
 
 # Modèle de Mammouth d'un bot, à la place de celui de sa fiche (ex. gpt-6-luna low) ; « aucun » : pas de Mammouth pour lui.
@@ -160,8 +161,8 @@ amebots_groq_url (Adresse de Groq) string https://api.groq.com/openai/v1
 amebots_groq_intervalle (Minutes entre deux décisions chez Groq) int 10 0 1440
 
 # Appels à Groq par jour (de minuit à minuit) et par bot, tout compris : décisions, rêverie, bilan, page du soir.
-# Seul, le bot s'arrête à 70 % : le reste est gardé pour ses collègues et surtout les humains. Atteint, il repasse à
-# son modèle d'Ollama. 0 : pas de plafond.
+# Les mêmes trois parts que chez Mammouth (55 % agir, 25 % bavarder, 20 % humains). Atteint, il repasse à son modèle
+# d'Ollama. 0 : pas de plafond.
 amebots_groq_appels_bot (Appels par jour et par bot) int 40 0 100000
 
 # Ce que l'offre permet par jour et par modèle (offre gratuite : 100 appels, 200 000 jetons ; un peu moins ici). La réserve
@@ -276,6 +277,10 @@ amebots_causerie (Secondes entre deux causeries) int 900 0 86400
 # l'équipement suivant) se fait sans demander au modèle. Nombre d'ouvrages enchaînés avant une vraie pause, où le bot
 # choisit : 1, plus de liberté ; 10, plus de régularité ; 0, aucune suite automatique, le modèle décide de tout.
 amebots_suites (Ouvrages enchaînés avant une pause) int 1 0 10
+
+# Sans ordre et sans personne pour réfléchir à sa place (appels du jour finis, Ollama lent ou absent), un bot refait de
+# lui-même ce qui lui a déjà réussi : miner, récolter, semer, couper du bois, ranger, explorer. Aucun appel au modèle.
+amebots_habitudes (Autonomes même sans modèle) bool true
 
 # Durée d'une pause (secondes) : le bot souffle, mange ou bavarde, puis décide de la suite (0 : il décide aussitôt).
 amebots_pause (Durée d'une pause) int 120 0 1800

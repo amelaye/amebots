@@ -52,7 +52,7 @@ Il se fait seul ses outils, son four, son lit et l'entrepôt : tu n'as rien à f
 - **Un bot en quarantaine** : /amebots incidents dit pourquoi, /amebots reprendre le relance. Pour de simples ratés, le redémarrage du serveur suffit.
 ---
 ## Le secours, si tu veux
-Quand Mammouth ne répond plus, chaque bot peut passer à un petit modèle gratuit, dans Ollama, sur le serveur. Sans Ollama, il attend, c'est tout.
+Quand Mammouth ne répond plus, chaque bot peut passer à un petit modèle gratuit, dans Ollama, sur le serveur. En attendant, il refait de lui-même ce qui lui a déjà réussi : miner, récolter, couper du bois, ranger.
 
     ollama pull ministral-3:8b
     ollama pull qwen2.5:7b

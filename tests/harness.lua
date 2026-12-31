@@ -90,6 +90,8 @@ function T.env(opts)
 	opts.settings.amebots_installation = opts.settings.amebots_installation or "false"
 	-- pas de repos d'Ollama non plus (SPEC §10.8), sauf dans les tests qui le demandent
 	opts.settings.amebots_ollama_part = opts.settings.amebots_ollama_part or "100"
+	-- habitudes (SPEC §4.6) : de même (.tests/test_habitudes.lua)
+	opts.settings.amebots_habitudes = opts.settings.amebots_habitudes or "false"
 	-- suites automatiques (SPEC §4.6) : de même, elles ont leurs tests (.tests/test_suites.lua)
 	opts.settings.amebots_suites = opts.settings.amebots_suites or "0"
 	local env = Mock.new({ settings = opts.settings, http = opts.http, mods = opts.mods })

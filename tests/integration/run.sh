@@ -116,6 +116,7 @@ mobs_spawn = false
 amebots_blocs_total = 350
 amebots_blocs_total_joueurs = 350
 amebots_suites = 0
+amebots_habitudes = false
 amebots_ollama_part = 100
 # conseillé en production : 32 (SPEC §3.6) ; le test de la ferme en garde 6 de plus
 max_forceloaded_blocks = 40

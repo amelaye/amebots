@@ -28,6 +28,7 @@ Chaque appel au modèle renvoie **une** décision, contrainte par le champ `form
 | `a` | nom ou surnom | facultatif ; destinataire de `dire` (préfixe « Surnom, » ajouté si absent) |
 | `action.outil` | énumération | **seulement les outils du bot** (l'enum du schéma est propre à chaque bot) |
 | `action.args` | objet | validé par l'outil (types, bornes, valeurs permises) |
+| `ensuite` | liste de { `outil`, `args` } | facultatif, demandé aux modèles hors du serveur : quatre à sept actions d'après, enchaînées sans rappeler le modèle tant qu'elles réussissent (SPEC §4.6) ; chacune validée comme `action`, la première fausse coupe la suite ; les consultations et `attendre` y sont sautées |
 | `emotion` | énumération | ce que le bot montre (bulle, SPEC §7.7) : `neutre`, `peur`, `colere`, `tristesse`, `joie`, `fierte`, `ennui` ; valeur inconnue ignorée, jamais un motif de refus |
 | `memoire` | texte ≤ 200 car. | facultatif ; devient un souvenir (importance 1, ou 2 si le texte contient un lieu ou un nom) |
 

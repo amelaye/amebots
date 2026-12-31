@@ -241,6 +241,29 @@ function M.valider_args(defs, args, tolerant)
 	return propres
 end
 
+-- Ses actions d'après (« ensuite »), qu'il fera sans qu'on le rappelle : ENSUITE_MAX au plus, chacune validée comme la
+-- première ; la première fausse coupe la suite. Ce qui n'est là que pour le renseigner, ou pour attendre, n'y a pas de
+-- sens : sauté. Un détail : jamais une raison de refuser la décision.
+M.ENSUITE_MAX = 7
+local HORS_SUITE = { attendre = true, suivre = true, inventaire = true, observer = true, regarder = true,
+	voir_commandes = true, parcourir_objets = true, chercher_recette = true, chercher_savoir = true, prospecter = true,
+	etudier_terrain = true, etudier_trace = true, inspecter_ferme = true, inspecter_chantier = true,
+	inspecter_machine = true, inspecter_ligne = true, inspecter_telesiege = true, noter_consigne = true,
+	demander_validation = true, donner = true, voyager = true, se_promener = true }
+local function ensuite(liste, outils)
+	if type(liste) ~= "table" then return nil end
+	local t = {}
+	for _, a in ipairs(liste) do
+		if #t >= M.ENSUITE_MAX or type(a) ~= "table" or type(a.outil) ~= "string" or not outils[a.outil] then break end
+		if not HORS_SUITE[a.outil] then
+			local args = M.valider_args(outils[a.outil].args or {}, a.args or {}, true)
+			if not args then break end
+			t[#t + 1] = { outil = a.outil, args = args }
+		end
+	end
+	return #t > 0 and t or nil
+end
+
 -- Valide le texte brut renvoyé par le modèle. outils = { [nom] = définition } (les outils DISPONIBLES du bot).
 -- decoder(texte) -> table ou erreur. Renvoie la décision propre, ou nil, erreur (pour la réparation).
 function M.valider(brut, outils, decoder)
@@ -262,6 +285,7 @@ function M.valider(brut, outils, decoder)
 	if type(d.emotion) == "string" then propre.emotion = M.nettoyer(d.emotion, M.LIMITES.emotion) end
 	if type(d.replique) == "string" then propre.replique = M.nettoyer(d.replique, M.LIMITES.replique) end
 	propre.bizarre = d.bizarre == true or nil -- un détail aussi
+	if d.action.outil ~= "attendre" then propre.ensuite = ensuite(d.ensuite, outils) end
 	return propre
 end
 
