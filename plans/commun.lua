@@ -38,10 +38,12 @@ end
 -- vers le centre : facedir 1 au sud-ouest, 0 au sud-est, 3 au nord-est, 2 au nord-ouest, lu dans les boîtes de
 -- moreblocks et de stairs) ; le dernier rang (une case ou une ligne) en dalles.
 -- rangs (facultatif) : au plus tant de rangs d'escaliers, puis un sommet plat en dalles (toit bas, en pavillon).
--- Renvoie le y du sommet.
+-- Largeur ou profondeur paire : les deux derniers pans se touchent, il n'y a pas de ligne de dalles. Cette boucle-là ne
+-- finissait jamais, et le serveur restait figé (son serveur, 2026-12-31). Renvoie le y du sommet.
 function M.toit_pyramide(c, x0, z0, x1, z1, y, rangs)
 	local n = 0
 	while true do
+		if x0 > x1 or z0 > z1 then return y - 1 end
 		if x0 == x1 or z0 == z1 or (rangs and n == rangs) then
 			for x = x0, x1 do
 				for z = z0, z1 do c.poser(x, y, z, "toit_dalle") end

@@ -177,8 +177,8 @@ function COMPILE.fenetres(c, f, etat)
 	local b0, b1 = etat.boite[1], etat.boite[2]
 	local cases, _, de_cote = face(b0, b1, f.mur)
 	local n = #cases
-	local pas = math.max(2, math.min(6, f.pas or 3))
-	local y0 = b0.y + math.max(1, math.min(8, f.rangee or 2))
+	local pas = math.floor(math.max(2, math.min(6, f.pas or 3))) -- « 2.5 » : une case qui n'existe pas
+	local y0 = b0.y + math.floor(math.max(1, math.min(8, f.rangee or 2)))
 	local milieu = math.floor((n + 1) / 2)
 	for k = 0, n do
 		for _, i in ipairs(k == 0 and { milieu } or { milieu - k * pas, milieu + k * pas }) do
