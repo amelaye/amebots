@@ -241,7 +241,8 @@ serveur), la sécurité, le code exécutable.
   `math.floor(v + 0.5)` ; les plans gardent le second. Les modules purs (`plans/`, compilateurs) ne dépendent pas d'`aides.lua`.
 - Déterminisme : trier avant de tronquer, jamais l'ordre de `pairs()`.
 - Journaux : `core.log("action"|"warning"|"error", "[amebots] …")` pour les événements ; prompts et réponses du
-  modèle **seulement** dans le journal de décisions (`journal.lua`), jamais dans `debug.txt`.
+  modèle **seulement** dans le journal de décisions (`journal.lua`), jamais dans `debug.txt`. Ce qu'un bot dit tout haut y
+  est, comme le chat des joueurs (`[amebots] CHAT: <Archi> …`, `dialogue.lua`).
 - Réglages : préfixe `amebots_`, tous documentés dans `settingtypes.txt`.
 - Messages fixes (commandes, refus, erreurs) : français, `local S = core.get_translator("amebots")`.
 - Les bots parlent **français**, et **anglais** à un humain qui leur écrit en anglais ; entre eux, toujours français.

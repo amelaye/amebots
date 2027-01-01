@@ -892,6 +892,8 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   l'emplacement de ce qu'ils bâtissent, sans que le modèle y pense. Dans la foulée : `amenager_champ` prend tout seul le
   pré le plus proche, `cueillir` va jusqu'où ça pousse, une mine s'ouvre là où le mineur est allé, un tracé jamais
   bâti cède la place au suivant, un minerai commandé devient ce qui en sort (Treuil attendait des blocs de minerai). SPEC §12.2.
+- 2027-01-01 — **Le chat des bots dans `debug.txt`** (administratrice : « il n'est pas loggé, c'est dommage ») : `[amebots] CHAT: <Archi> …` ;
+  `grep "CHAT:"` donne les joueurs et les bots. Seulement ce qui est dit tout haut, jamais les pensées.
 - 2027-01-01 — **Chacun dégage ce qui gêne** (administratrice : « s'il y a un buisson, ou d'autres blocs gênants, ils peuvent les enlever
   pour aplanir le terrain ») : seule Archi avait `terrasser` ; les sept l'ont, sans `give` avec leur propre terre, jamais chez un collègue.
   Un buisson ne fait plus refuser un champ ; les refus (arbre, pente, route barrée) disent que `terrasser` l'enlève. Vu dans le moteur.

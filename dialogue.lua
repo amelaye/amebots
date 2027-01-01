@@ -245,6 +245,13 @@ local function format(fiche, texte)
 	return "<" .. nom .. "> " .. texte
 end
 
+-- Dit tout haut, et écrit dans debug.txt : le moteur n'y met que le chat des joueurs (« CHAT: <nom> … »), et elle
+-- voulait lire aussi celui des bots (administratrice, 2027-01-01). « CHAT: » trouve les deux.
+local function publier(fiche, texte)
+	core.chat_send_all(format(fiche, texte))
+	core.log("action", ("[amebots] CHAT: <%s> %s"):format(amebots.aides.prenom(fiche), texte))
+end
+
 local function ajouter_ligne(auteur, statut, texte)
 	suivant = suivant + 1
 	table.insert(conversation, { id = suivant, t = maintenant(), auteur = auteur, statut = statut, texte = texte })
@@ -305,7 +312,7 @@ local function occupe(f, joueur, texte, t)
 	local liste = en and #f.occupe_en > 0 and f.occupe_en or f.occupe
 	if #liste == 0 then return end
 	choix_occupe[f.nom] = (choix_occupe[f.nom] or 0) % #liste + 1
-	core.chat_send_all(format(f, joueur .. ", " .. liste[choix_occupe[f.nom]]))
+	publier(f, joueur .. ", " .. liste[choix_occupe[f.nom]])
 end
 
 -- Joueur de confiance trop pressant (plus de 3 interpellations en une minute) : phrase fixe, puis silence 60 s.
@@ -517,7 +524,7 @@ function M.parler(nom, texte, a, ctx)
 	if dest and not M.mot(norm(s), norm(dest.affiche)) then
 		s = couper(dest.affiche .. ", " .. s, amebots.cfg.longueur_max_message)
 	end
-	core.chat_send_all(format(fiche, s))
+	publier(fiche, s)
 	paroles[#paroles + 1] = t
 	-- répondre à un humain ne lui prend pas la parole : sinon Sillon, qui venait de répondre à la Reine, ne pouvait
 	-- rien dire au blessé qu'il allait soigner (scénario `soins`)
