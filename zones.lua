@@ -28,7 +28,7 @@ M.TYPES = {
 	equipement = { cote = 128, hauteur = 96 },
 }
 -- Le type d'une zone découle des outils du bot (docs/OUTILS.md §10) ; la base commune est à tous.
-local OUTIL_DU_TYPE = { chantier = "terrasser", atelier = "poser_machine", mine = "creuser_galerie",
+local OUTIL_DU_TYPE = { chantier = "construire_plan", atelier = "poser_machine", mine = "creuser_galerie",
 	ferme = "amenager_champ", telesiege = "tracer_telesiege",
 	couloir = "tracer_ligne", route = "tracer_route", aeroport = "amenager_aeroport", ville = "concevoir_ville",
 	equipement = "equiper_ville" }

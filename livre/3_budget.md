@@ -1,7 +1,7 @@
 # Modèles et budget
 ## Qui les fait penser
 - **Mammouth** : les sept, chacun avec son modèle. C'est la seule chose payante.
-- **Groq** : secours gratuit d'Archi et de Pioche, si tu mets sa clé.
+- **Groq** : secours gratuit d'Archi et de Pioche, si tu mets sa clé. Il ne sert qu'une fois leurs appels Mammouth du jour tous faits.
 - **Ollama** : dernier secours de chacun, sur le serveur. Gratuit, lent, moins malin.
 
 ## Combien ça coûte

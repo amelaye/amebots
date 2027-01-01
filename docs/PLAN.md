@@ -892,6 +892,17 @@ le cas échéant, un scénario. Ordre choisi pour que **la sécurité existe ava
   l'emplacement de ce qu'ils bâtissent, sans que le modèle y pense. Dans la foulée : `amenager_champ` prend tout seul le
   pré le plus proche, `cueillir` va jusqu'où ça pousse, une mine s'ouvre là où le mineur est allé, un tracé jamais
   bâti cède la place au suivant, un minerai commandé devient ce qui en sort (Treuil attendait des blocs de minerai). SPEC §12.2.
+- 2027-01-01 — **Chacun dégage ce qui gêne** (administratrice : « s'il y a un buisson, ou d'autres blocs gênants, ils peuvent les enlever
+  pour aplanir le terrain ») : seule Archi avait `terrasser` ; les sept l'ont, sans `give` avec leur propre terre, jamais chez un collègue.
+  Un buisson ne fait plus refuser un champ ; les refus (arbre, pente, route barrée) disent que `terrasser` l'enlève. Vu dans le moteur.
+- 2027-01-01 — **Sillon voit ses bêtes** (administratrice : « il ne prend pas d'initiative : demander du fer pour des seaux, chercher de
+  l'eau, capturer les poules au lasso ; il n'a toujours pas fait d'enclos »). Ce n'était pas son modèle : son état ne disait ni les bêtes
+  autour de lui, ni ce qui lui manquait ; son étape s'arrêtait à « tu as un champ » ; l'enclos exigeait vingt clôtures toutes faites et la
+  place exacte ; aucun lasso. Maintenant : `elevage.etat`, l'étape (`etapes.lua` `eleveur`), `construire_enclos` fabrique et se place,
+  `capturer`. Essayé dans le moteur avec le vrai mobs_redo.
+- 2027-01-01 — **Groq seulement quand Mammouth est épuisé** (administratrice : « c'est uniquement lorsque son quota Mammouth est épuisé ») :
+  Archi partait chez Groq dès ses 55 décisions, sa part de bavardage finie ou une simple panne, avec des appels Mammouth encore
+  libres. Maintenant Mammouth sert jusqu'au dernier appel (`services.lua` `ouverts`, `distant.lua` `epuise`) ; une panne va à Ollama.
 - 2026-12-31 — **Une idée, un bâtiment** (administratrice : « Archi parle mais ne pose rien », « quelles sont les interdictions ? enlève
   les bloquantes ») : 42 vraies décisions du 28 et pas un bloc posé. Causes : chaque bambou pris pour une colline (`terrain.porte`) ;
   un dessin refusé pour un matériau hors liste ou une taille ; cinq décisions de suite par bâtiment ; jusqu'à une heure à attendre

@@ -6,7 +6,7 @@ genre: masculin
 metier: mineur
 privileges: interact, shout
 deplacement: marche, escalade
-outils: communs, donner, descendre, creuser_galerie, prospecter, extraire_filon, eclairer, securiser, remonter, assembler_digtron, forer_digtron, ranger_digtron
+outils: communs, donner, terrasser, descendre, creuser_galerie, prospecter, extraire_filon, eclairer, securiser, remonter, assembler_digtron, forer_digtron, ranger_digtron
 competences: commun/*, metier/mine, metier/geologie, metier/digtron
 modele: petit
 ollama: llama3.2:3b

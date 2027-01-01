@@ -6,7 +6,7 @@ genre: masculin
 metier: cheminot
 privileges: interact, shout, train_operator, train_admin, track_builder, railway_operator, interlocking, atlatc
 deplacement: marche, train
-outils: communs, donner, tracer_ligne, poser_voie, poser_element, retirer_element, mettre_en_service, programmer_atc, programmer_luaatc, inspecter_ligne
+outils: communs, donner, terrasser, tracer_ligne, poser_voie, poser_element, retirer_element, mettre_en_service, programmer_atc, programmer_luaatc, inspecter_ligne
 competences: commun/*, metier/advtrains
 modele: petit
 ollama: qwen2.5:3b

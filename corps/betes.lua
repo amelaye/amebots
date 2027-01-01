@@ -2,8 +2,9 @@
 -- mobs_redo, avec le faux joueur du bot qui tient la nourriture, le seau ou les ciseaux, après garde.verifier_bete.
 -- Jamais un coup, jamais la bête d'un autre : une bête sauvage est nourrie jusqu'à être apprivoisée ; ensuite il ne
 -- touche qu'aux siennes. Mener une bête : elle suit la trace du bot, pas à pas (mobs_redo ne fait suivre que les vrais
--- joueurs). Les bêtes n'existent que dans un bloc actif : une tâche garde son enclos chargé (tâche.tenir) et commence
--- par recenser ; le compte est gardé en mod storage pour les plafonds et inspecter_ferme.
+-- joueurs). La prendre au lasso : mobs_redo le refuse à un faux joueur ; la même règle est refaite ici (prendre). Les
+-- bêtes n'existent que dans un bloc actif : une tâche garde son enclos chargé (tâche.tenir) et commence par recenser ;
+-- le compte est gardé en mod storage pour les plafonds et inspecter_ferme.
 local ferme = dofile(amebots.modpath .. "/plans/ferme.lua")
 local M = { ferme = ferme }
 local S = core.get_translator("amebots")
@@ -211,6 +212,88 @@ local function ramasser(bot, t, e)
 	return "attendre"
 end
 
+-- Le lasso, sinon le filet, qui peut prendre cette espèce : son nom, sa case.
+function M.prise(bot)
+	for _, n in ipairs(ferme.PRISES) do
+		local i = inventaire().case_de(bot, n)
+		if i then return n, i end
+	end
+end
+
+-- Étape « prendre » : au lasso, comme mobs:capture_mob (bête à lui, chance selon l'espèce, usure) ; elle entre dans le
+-- sac avec son nom, sa santé et son maître, comme dans celui d'un joueur.
+local ENTRE_JETS, JETS_MAX = 0.8, 30
+local function prendre(bot, t, e)
+	local la = pres(bot, e)
+	if la == nil then return "echec", S("cette bête n'est plus là") end
+	if not la then return "approcher" end
+	t.approches = 0
+	if e.prochain and maintenant() < e.prochain then return "patienter" end
+	local outil, i = M.prise(bot)
+	if not outil then return "arret", S("il te faut un lasso ou un filet") end
+	if (e.jets or 0) >= JETS_MAX then return "echec", S("elle s'échappe à chaque fois") end
+	local ent, oeuf = e.ent, ItemStack(e.ent.name .. "_set")
+	if not core.registered_items[oeuf:get_name()] then return "echec", S("celle-là ne se porte pas") end
+	local ok, raison = amebots.garde.verifier_bete(bot, "prendre", decrire(ent))
+	if not ok then return "echec", raison end
+	local inv = inventaire().get(bot)
+	if not inv:room_for_item("main", oeuf) then return "arret", S("ton sac est plein") end
+	local p = amebots.presence.entite.objet(bot):get_pos()
+	inventaire().faux_joueur(bot, p, vector.direction(p, ent.object:get_pos()), i) -- on lui voit le lasso en main
+	e.jets, e.prochain = (e.jets or 0) + 1, maintenant() + ENTRE_JETS
+	if math.random(100) > ferme.CHANCES[outil][ferme.espece(ent.name)] then return "patienter" end
+	if ent.amebots_retenue then ent.order, ent.amebots_retenue = "", nil end
+	local etat = {}
+	for k, v in pairs(ent) do
+		local sorte = type(v)
+		if sorte ~= "function" and sorte ~= "userdata" and k ~= "object" and k ~= "temp" and k ~= "_cmi_components" then
+			etat[k] = v
+		end
+	end
+	oeuf:get_meta():set_string("", core.serialize(etat))
+	local pile = inv:get_stack("main", i)
+	pile:add_wear(ferme.USURE[outil])
+	inv:set_stack("main", i, pile)
+	inv:add_item("main", oeuf)
+	mobs:remove(ent, true)
+	inventaire().sauver(bot)
+	t.prises = (t.prises or 0) + 1
+	core.log("action", ("[amebots] %s prend %s en %s"):format(bot, ent.name, core.pos_to_string(e.pos)))
+	return "suivante"
+end
+
+-- Une bête de ferme dans son sac : sa case et le nom de la bête, ou nil.
+function M.portee(bot)
+	for i, pile in ipairs(inventaire().get(bot):get_list("main")) do
+		local nom = pile:get_name():match("^(.*)_set$")
+		if nom and ferme.espece(nom) then return i, nom end
+	end
+end
+
+-- Étape « relacher » : toutes celles de son sac, à e.pos, par le vrai on_place de leur objet.
+local function relacher(bot, t, e)
+	local i, nom = M.portee(bot)
+	local obj = amebots.presence.entite.objet(bot)
+	if not i then return "suivante" end
+	if not obj then return "echec", S("tu n'es pas là") end
+	local p = obj:get_pos()
+	if vector.distance(p, e.pos) > M.PORTEE then return "approcher" end
+	t.approches = 0
+	if e.prochain and maintenant() < e.prochain then return "patienter" end
+	e.prochain = maintenant() + ENTRE_JETS
+	local ok, raison = amebots.garde.verifier_bete(bot, "relacher", { pos = e.pos, owner = bot, tamed = true, nom = nom })
+	if not ok then return "arret", raison end
+	local inv = inventaire().get(bot)
+	local pile = inv:get_stack("main", i)
+	local reste = core.registered_items[pile:get_name()].on_place(pile, inventaire().faux_joueur(bot, p, nil, i),
+		{ type = "node", above = vector.new(e.pos), under = { x = e.pos.x, y = e.pos.y - 1, z = e.pos.z } })
+	if not reste or not reste:is_empty() then return "arret", S("elle ne peut pas sortir ici") end
+	inv:set_stack("main", i, reste)
+	inventaire().sauver(bot)
+	t.lachees = (t.lachees or 0) + 1
+	return "patienter"
+end
+
 -- La bête menée retrouve l'ordre qu'elle avait (« stand » si elle est retenue pour toute la tâche).
 local function lacher_menee(t)
 	local e = t and t.menee
@@ -305,7 +388,7 @@ function M.retenir(t, betes)
 end
 
 local FAIRE = { nourrir = nourrir, traire = prelever("traire"), tondre = prelever("tondre"), ramasser = ramasser,
-	mener = mener }
+	mener = mener, prendre = prendre, relacher = relacher }
 
 -- Une étape sur une bête (ou « ramasser ») ; elle vise la place de la bête, qui bouge.
 function M.etape(op, champs)

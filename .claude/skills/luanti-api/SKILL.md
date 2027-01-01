@@ -141,7 +141,7 @@ protéger l'appel (`if core.xxx then … end`) et noter dans `docs/PLAN.md`.
   `mobs:feed_tame` (`mobs/api.lua:4336`) n'utilise que `get_player_name`, `get_wielded_item`, `set_wielded_item`,
   `get_player_control` (fakelib les fournit) ; il met `owner` au nom du faux joueur **seulement si** `owner` est vide
   (`api.lua:4421`) — mais il nourrit aussi la bête d'autrui : vérifier `owner` **avant** l'appel.
-- Capture (main, filet, lasso) : **impossible** avec fakelib — `is_player` de mobs exige un userdata
+- Capture (main, filet, lasso) par `mobs:capture_mob` : **impossible** avec fakelib (refaite par `corps/betes.lua`, outil `capturer`) — `is_player` de mobs exige un userdata
   (`api.lua:269`), le faux joueur est une table. Les bêtes ne suivent que les vrais joueurs → `conduire` déplace
   la bête du bot pas à pas (à valider au J7b).
 - Reproduction : `horny` après assez de repas ; le petit naît avec `owner = self.owner` (`api.lua:1394`) ;

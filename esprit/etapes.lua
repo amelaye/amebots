@@ -7,8 +7,35 @@ local M = {}
 local OUVERT = " À toi de choisir. Ce qui manque se cherche (explorer, à pied) ou se fabrique : n'attends pas les bras "
 	.. "croisés."
 
-local ferme, ateliers
-function M.init(f, a) ferme, ateliers = f, a return M end -- outils/ferme.lua, outils/machines.lua
+local ferme, ateliers, elevage
+function M.init(f, a, e) ferme, ateliers, elevage = f, a, e return M end -- outils/ferme.lua, machines.lua, elevage.lua
+
+-- Ce qu'il n'a pas encore pour élever, et comment l'avoir (administratrice, 2027-01-01 : « il ne prend pas
+-- d'initiative : demander du fer pour des seaux, chercher de l'eau, capturer les poules au lasso »).
+local function eleveur(bot)
+	if not elevage or not elevage.disponible() then return "" end
+	local t = {}
+	if #ferme.fiches(bot, "enclos") == 0 then
+		t[1] = "Tu n'as toujours pas d'enclos : construire_enclos fait les clôtures et le portillon avec le bois de ton sac "
+			.. "(six à huit troncs de la même sorte : abattre) et trouve la place, près des bêtes que tu vois."
+	else
+		t[1] = "Ton enclos attend des bêtes : capturer (au lasso ou au filet), ou apprivoiser puis conduire."
+	end
+	if not elevage.a_un_seau(bot) then
+		local r = elevage.recette("bucket:bucket_empty")
+		t[#t + 1] = ("Il te manque un seau : sans lui, ni eau pour un champ, ni lait. %sL'acier se demande aux mineurs "
+			.. "(commander), puis fabriquer ; l'eau, tu la puises à la mare en faisant le champ."):format(r and "Il faut " .. r
+			.. ". " or "")
+	end
+	if not amebots.betes.prise(bot) then
+		local l, n = elevage.recette("mobs:lasso"), elevage.recette("mobs:net")
+		if l or n then
+			t[#t + 1] = "Pour attraper les bêtes : " .. (l and "un lasso (" .. l .. ")" or "") .. (l and n and " ou " or "")
+				.. (n and "un filet, assez pour les poules (" .. n .. ")" or "") .. "."
+		end
+	end
+	return " " .. table.concat(t, " ")
+end
 
 local function fermier(bot)
 	if not ferme.disponible() then return nil end
@@ -19,11 +46,10 @@ local function fermier(bot)
 	end
 	if #champs == 0 then
 		return "Tu as ta binette, pas encore de champ : amenager_champ trouve le pré le plus proche ; des graines, ça se "
-			.. "trouve (cueillir)."
+			.. "trouve (cueillir)." .. eleveur(bot)
 	end
 	return ("Tu as %d champ(s) : inspecter_ferme dit ce qui est mûr (recolter) ou libre (semer) ; il manque des "
-		.. "graines : cueillir. Des bêtes sauvages s'apprivoisent (apprivoiser), puis se clôturent "
-		.. "(construire_enclos)."):format(#champs)
+		.. "graines : cueillir."):format(#champs) .. eleveur(bot)
 end
 
 local function treuil(bot)

@@ -6,7 +6,7 @@ genre: masculin
 metier: fermier
 privileges: interact, shout
 deplacement: marche
-outils: communs, donner, cueillir, amenager_champ, semer, recolter, soigner, construire_enclos, apprivoiser, conduire, nourrir_betes, recolter_betes, inspecter_ferme
+outils: communs, donner, terrasser, cueillir, amenager_champ, semer, recolter, soigner, construire_enclos, apprivoiser, capturer, conduire, nourrir_betes, recolter_betes, inspecter_ferme
 competences: commun/*, metier/agriculture, metier/elevage
 modele: petit
 ollama: ministral-3:3b

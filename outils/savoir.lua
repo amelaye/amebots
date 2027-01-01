@@ -224,7 +224,9 @@ M.defs = {
 			if fait > 0 then
 				local phrase = ("tu as fabriqué %d × %s"):format(fait, s.nom(id))
 					.. (#etapes > 0 and (" (en passant par : %s)"):format(table.concat(etapes, ", ")) or "")
-				amebots.esprit.memoire.ajouter(bot, ("J'ai fabriqué %s (%s)."):format(s.nom(id), id))
+				if not args.discret then -- (une étape d'un ouvrage : pas un souvenir à chaque recette)
+					amebots.esprit.memoire.ajouter(bot, ("J'ai fabriqué %s (%s)."):format(s.nom(id), id))
+				end
 				return { ok = true, resume = phrase .. (fait < voulu and " (plus assez d'ingrédients)" or ""),
 					duree = "instant" }
 			end

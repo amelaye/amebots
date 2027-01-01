@@ -1157,6 +1157,40 @@ step("la terre (J7b)", function(next_step)
 end)
 
 partie(5)
+-- Chacun dégage ce qui gêne (administratrice, 2027-01-01) : un buisson, un arbre, une bosse ; jamais chez un collègue.
+step("dégager le terrain", function(next_step)
+	local Y, lancer = FERME.y, FERME.lancer
+	FERME.preparer(-2, FERME.z2, { "farming:hoe_steel" })
+	poser_corps(FERME.bot, { x = -34, y = Y + 1.5, z = -2 })
+	local function mettre(x, y, z, nom) core.set_node({ x = x, y = y, z = z }, { name = nom }) end
+	for dx = 0, 1 do for dy = 1, 2 do mettre(-35 + dx, Y + dy, 4, "default:bush_leaves") end end
+	mettre(-34, Y + 1, 3, "default:bush_stem")
+	for dy = 1, 4 do mettre(-32, Y + dy, 5, "default:tree") end
+	for dx = -1, 1 do for dz = -1, 1 do mettre(-32 + dx, Y + 5, 5 + dz, "default:leaves") end end
+	mettre(-36, Y + 1, 6, "default:dirt_with_grass") -- une bosse ; sa terre comblera un des deux trous
+	mettre(-36, Y, 2, "air")
+	mettre(-32, Y, 2, "air")
+	local ICI = { lieu = { x = -34, y = Y + 1, z = 6 }, largeur = 7, profondeur = 9, niveau = 0 }
+	local archi = amebots.zones.ouvrir(amebots.fiches.par_nom["AmeBot-Builder1"], "chantier", { x = -38, y = Y - 2, z = 0 },
+		{ x = -30, y = Y + 20, z = 10 }, {}, "itest")
+	lancer("terrasser", ICI, 60, function(ok, r)
+		check(ok == false and r:find("Archi", 1, true) ~= nil and noeud({ x = -35, y = Y + 1, z = 4 })
+			== "default:bush_leaves", "chez Archi, Sillon ne dégage rien (" .. r .. ")")
+		amebots.zones.fermer(archi.id)
+		lancer("terrasser", ICI, 120, function(ok2, r2)
+			local restes, trous = 0, 0
+			for x = -37, -31 do for z = 2, 8 do
+				for y = Y + 1, Y + 6 do if noeud({ x = x, y = y, z = z }) ~= "air" then restes = restes + 1 end end
+				if noeud({ x = x, y = Y, z = z }) == "air" then trous = trous + 1 end
+			end end
+			check(ok2 == true and restes == 0 and trous <= 1,
+				("buisson, arbre et bosse enlevés par Sillon : %d reste(s), %d trou(s) (%s)"):format(restes, trous, r2))
+			check(FERME.sain(), "Sillon toujours en service")
+			next_step()
+		end)
+	end)
+end)
+
 step("les bêtes (J7b)", function(next_step)
 	local Y, sac, sain, lancer = FERME.y, FERME.sac, FERME.sain, FERME.lancer
 	local suite = {}
@@ -1273,6 +1307,62 @@ step("les bêtes (J7b)", function(next_step)
 			and alice.object:get_pos() ~= nil, "la vache d'alice est là où elle était, intacte")
 		local r = amebots.esprit.outils(amebots.fiches.par_nom[FERME.bot]).defs.inspecter_ferme.executer(FERME.bot, {})
 		check(r.ok and r.resume:find("mouton", 1, true) ~= nil, "inspecter_ferme : " .. plain(r.resume))
+		avancer()
+	end)
+	-- Avec le vrai mobs_redo (administratrice, 2027-01-01) : un enclos fait avec des troncs, et des poules au lasso.
+	local poulailler
+	puis(function()
+		alice.object:remove()
+		for i = 1, 32 do inv:set_stack("main", i, "") end
+		for _, x in ipairs({ "default:tree 12", "mobs:lasso", "farming:seed_wheat 40" }) do inv:add_item("main", x) end
+		local la = { x = -42, y = Y + 1, z = 4 }
+		core.set_node({ x = -44, y = Y + 1, z = 2 }, { name = "default:tree" }) -- sur le tracé demandé
+		poser_corps(FERME.bot, { x = -40, y = Y + 1.5, z = -1 })
+		local t0 = core.get_us_time()
+		lancer("construire_enclos", { lieu = la, largeur = 5, profondeur = 5, espece = "poule" }, 120, function(ok, r)
+			for _, e in pairs(core.parse_json(amebots.stockage:get_string("ferme:" .. FERME.bot)).enclos) do
+				if e.espece == "poule" then poulailler = e end
+			end
+			local trous, e = 0, poulailler and poulailler.r
+			for x = e and e.x0 or 0, e and e.x1 or 0 do
+				for z = e and e.z0 or 0, e and e.z1 or 0 do
+					if e and (x == e.x0 or x == e.x1 or z == e.z0 or z == e.z1)
+							and core.get_item_group(noeud({ x = x, y = Y + 1, z = z }), "fence") == 0 then trous = trous + 1 end
+				end
+			end
+			check(ok == true and poulailler and trous == 0, ("poulailler fait avec des troncs, à côté de l'arbre qui gênait, "
+				.. "%d trou (%s)"):format(trous, r))
+			avancer()
+		end)
+		log("OK", ("enclos : place et bois choisis en %.0f ms"):format((core.get_us_time() - t0) / 1000))
+	end)
+	puis(function()
+		if not poulailler then return avancer() end
+		local ici = { x = -40, y = Y + 1, z = -1 }
+		poser_corps(FERME.bot, vector.offset(ici, 0, 0.5, 0))
+		local d_alice = core.add_entity(vector.offset(ici, 2, 0.5, 0), "mobs_animal:chicken"):get_luaentity()
+		d_alice.tamed, d_alice.owner, d_alice.order = true, "alice", "stand"
+		for i = 1, 2 do
+			core.add_entity(vector.offset(ici, -2, 0.5, -i), "mobs_animal:chicken"):get_luaentity().order = "stand"
+		end
+		check(amebots.esprit.etat_texte(FERME.bot):find("2 poules sauvage(s)", 1, true) ~= nil, "son état dit les poules")
+		lancer("capturer", { espece = "poule", enclos = poulailler.id }, 150, function(ok, r)
+			local dedans, e = 0, poulailler.r
+			for _, o in ipairs(core.get_objects_in_area({ x = e.x0, y = Y, z = e.z0 }, { x = e.x1, y = Y + 4, z = e.z1 })) do
+				local p = o:get_luaentity()
+				if p and p.name == "mobs_animal:chicken" and p.owner == FERME.bot and p.tamed then dedans = dedans + 1 end
+			end
+			check(ok == true and dedans == 2, ("deux poules sauvages au lasso, dans le poulailler : %d (%s)"):format(dedans, r))
+			local _, i = amebots.betes.prise(FERME.bot)
+			check(i and inv:get_stack("main", i):get_wear() > 0 and not amebots.betes.portee(FERME.bot),
+				"le lasso s'use ; plus de poule dans le sac")
+			check(d_alice.object:get_pos() ~= nil and d_alice.owner == "alice" and (d_alice.food or 0) == 0,
+				"la poule d'alice est toujours là, intacte")
+			d_alice.object:remove()
+			avancer()
+		end)
+	end)
+	puis(function()
 		check(sain(), "Sillon toujours en service : aucun refus grave avec les bêtes")
 		amebots.disjoncteur.refus_recents[FERME.bot] = nil
 		for _, p in ipairs(tenus) do core.forceload_free_block(p, true) end

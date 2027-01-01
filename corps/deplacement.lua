@@ -417,8 +417,12 @@ local function bloque_par(d, pos)
 	for y = 0, 1 do
 		local q = { x = p.x, y = p.y + y, z = p.z }
 		if solide(q) then
-			return S("bloqué en chemin : @1 te barre la route en @2", amebots.aides.nom_de(core.get_node(q).name),
-				core.pos_to_string(q))
+			local nom = core.get_node(q).name
+			if amebots.taches.naturel(nom) then -- du terrain s'enlève ; un ouvrage, non
+				return S("bloqué en chemin : @1 te barre la route en @2 (terrasser l'enlève)", amebots.aides.nom_de(nom),
+					core.pos_to_string(q))
+			end
+			return S("bloqué en chemin : @1 te barre la route en @2", amebots.aides.nom_de(nom), core.pos_to_string(q))
 		end
 	end
 	return S("bloqué en chemin")

@@ -41,7 +41,7 @@ local cheffe = dofile(mp .. "/outils/cheffe.lua").init(conception)
 local ville = dofile(mp .. "/outils/ville.lua").init(construction, conception, routes, { ferme = ferme, mine = mine })
 local lit = dofile(mp .. "/outils/lit.lua")
 local explorer = dofile(mp .. "/outils/explorer.lua").init(ferme)
-local etapes = dofile(mp .. "/esprit/etapes.lua").init(ferme, ateliers)
+local etapes = dofile(mp .. "/esprit/etapes.lua").init(ferme, ateliers, elevage)
 local equipements = dofile(mp .. "/outils/equipements.lua").init(ateliers, routes, telesieges)
 amebots.savoir = savoir.savoir -- objets, recettes, noms en jeu (savoir.lua), pour les autres outils
 
@@ -528,6 +528,7 @@ local function etat_texte(nom)
 		t[#t + 1] = amebots.ville.etat(nom)
 		if not v and amebots.charte then t[#t + 1] = amebots.charte.etat(nom, p) end -- le ton donné par Archi
 		if not v and a_l_outil(nom, "cueillir") and ferme.disponible() then ou[#ou + 1] = ferme.autour(nom, p) end
+		if not v and a_l_outil(nom, "capturer") and elevage.disponible() then ou[#ou + 1] = elevage.etat(nom, p) end
 	end
 	t[#t + 1] = ("Santé : %d/20."):format(amebots.sante.pv(nom))
 	for _, l in ipairs(ou) do t[#t + 1] = l end

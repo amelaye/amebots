@@ -39,12 +39,14 @@ end
 
 -- Plafond du jour, par bot (amebots_<service>_appels_bot ; pur) : encore un appel de cette priorité ? 0 : sans plafond.
 -- paroles : ceux qui n'étaient que des mots entre bots ; jour : la part de la journée déjà passée (0 à 1).
-function S.permis(faits, priorite, plafond, paroles, jour)
+-- suivi : un autre service prend la suite, et seulement une fois celui-ci fini. Il sert donc jusqu'au bout : rien n'est
+-- gardé pour les humains, à qui le suivant répondra ; bavarder garde sa part.
+function S.permis(faits, priorite, plafond, paroles, jour, suivi)
 	if plafond == 0 then return true end
 	paroles = paroles or 0
-	if priorite <= 1 then return faits + 1 <= plafond end
+	if priorite <= 1 or suivi and priorite > 2 then return faits + 1 <= plafond end
 	if priorite == 2 then
-		return faits + 1 <= plafond * (1 - HUMAINS)
+		return faits + 1 <= plafond * (suivi and 1 or 1 - HUMAINS)
 			and paroles + 1 <= math.max(1, plafond * PAROLES * math.min(1, (jour or 1) + AVANCE))
 	end
 	return faits - paroles + 1 <= math.max(1, plafond * (1 - HUMAINS - PAROLES))
@@ -115,14 +117,15 @@ end
 -- Un service ---------------------------------------------------------------------------------------------------------
 -- def : { cle = « groq » (réglages amebots_groq_*, champ groq: des fiches), nom, reserve (offre comptée par modèle),
 -- reponse_max (jetons d'une réponse, réflexion comprise ; un appel long n'y va pas), options (JSON ajouté à chaque
--- demande), rappels (services.lua) }.
+-- demande), rappels (services.lua), suite (fonction : le nom du service qui prend la suite de ce bot, ou nil) }.
 function S.nouveau(def)
 	local M = { cle = def.cle, nom = def.nom, rappels = def.rappels }
 	local http, cle
-	local pannes = {}  -- [modèle] = { fin, duree, courte }
+	local pannes = {}  -- [modèle] = { fin, duree, courte, credits }
 	local minutes = {} -- [modèle] = { { t, jetons } … } : la dernière minute
 
 	local function reglage(nom) return amebots.cfg[def.cle .. "_" .. nom] end
+	local function suite(bot) return def.suite and def.suite(bot) end
 
 	function M.init(http_api, la_cle)
 		http, cle = http_api, (la_cle or ""):trim()
@@ -165,8 +168,12 @@ function S.nouveau(def)
 		local avant, paroles = du_jour(bot)
 		local n, max = avant + 1, reglage("appels_bot")
 		amebots.aides.ecrire(cle_jour(bot), { jour = os.date("%Y-%m-%d"), n = n, paroles = paroles + (parole and 1 or 0) })
-		-- dit une fois, le jour où sa part s'épuise : le reste attend les humains
-		if not parole and S.permis(n - 1, 3, max, paroles) and not S.permis(n, 3, max, paroles) then
+		-- dit une fois, le jour où sa part s'épuise (le reste attend les humains), ou le plafond si un autre le suit
+		local apres = suite(bot)
+		if apres and n == max then
+			core.log("action", ("[amebots] %s : %s a fini ses %d appels du jour ; %s prend la suite"):format(def.nom,
+				amebots.fiches.par_nom[bot].surnom, max, apres))
+		elseif not apres and not parole and S.permis(n - 1, 3, max, paroles) and not S.permis(n, 3, max, paroles) then
 			core.log("action", ("[amebots] %s : %s a fini ses décisions du jour (%d appels sur %d, le reste est pour les "
 				.. "humains et pour bavarder) ; Ollama prend la suite"):format(def.nom, amebots.fiches.par_nom[bot].surnom, n,
 				max))
@@ -177,7 +184,8 @@ function S.nouveau(def)
 	local function a_droit(bot, modele, priorite)
 		local faits, paroles = du_jour(bot)
 		local h = os.date("*t")
-		return S.permis(faits, priorite, reglage("appels_bot"), paroles, (h.hour * 60 + h.min) / 1440) and (not def.reserve
+		local jour = (h.hour * 60 + h.min) / 1440
+		return S.permis(faits, priorite, reglage("appels_bot"), paroles, jour, suite(bot) ~= nil) and (not def.reserve
 			or S.assez(reserve(modele), priorite, reglage("appels_jour"), reglage("jetons_jour")))
 	end
 
@@ -192,6 +200,14 @@ function S.nouveau(def)
 		end
 		minutes[modele] = garde
 		return #garde > 0 and somme + COUT_MINUTE > reglage("jetons_minute")
+	end
+
+	-- Plus rien à en attendre pour ce bot : ses appels du jour sont faits, ou les crédits sont finis. Une panne n'est pas
+	-- la fin.
+	function M.epuise(bot)
+		local p = pannes[M.modele(bot) or ""]
+		return p ~= nil and p.credits and maintenant() < p.fin
+			or not S.permis((du_jour(bot)), 0, reglage("appels_bot"))
 	end
 
 	-- Il répondra à ce bot dans moins d'une minute et demie : mieux vaut l'attendre qu'aller chez Ollama.
@@ -236,7 +252,7 @@ function S.nouveau(def)
 		local dit = code == 429 and S.attente(dire)
 		if dit then duree = math.min(PANNE_MAX, math.max(5, dit + 1)) end
 		pannes[modele] = { fin = maintenant() + duree, duree = dit and PANNE_MIN / 2 or duree,
-			courte = dit and duree <= COURTE or nil }
+			courte = dit and duree <= COURTE or nil, credits = code == 402 or code == 422 }
 		core.log(dit and "action" or "warning", ("[amebots] %s : %s (code %s), %s %d s"):format(def.nom, modele,
 			tostring(code), pannes[modele].courte and "on attend" or "on s'en passe pendant", duree))
 	end

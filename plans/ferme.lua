@@ -146,6 +146,13 @@ function M.espece(nom)
 	for _, e in ipairs(M.ESPECES) do if nom:find(MOTIFS[e]) then return e end end
 end
 
+-- Attraper une bête : chances sur cent et usure, celles de mobs_redo (api.lua, capture_mob) et de mobs_animal. Le lasso
+-- d'abord ; le filet suffit aux petites.
+M.PRISES = { "mobs:lasso", "mobs:net" }
+M.CHANCES = { ["mobs:lasso"] = { vache = 60, mouton = 60, poule = 80, lapin = 80, phacochere = 50 },
+	["mobs:net"] = { vache = 5, mouton = 5, poule = 50, lapin = 50, phacochere = 5 } }
+M.USURE = { ["mobs:lasso"] = 650, ["mobs:net"] = 4000 }
+
 -- À qui est cette bête ? "sauvage", "a_lui", ou "autrui" (un humain, un autre bot, ou apprivoisée sans maître connu :
 -- dans le doute, on n'y touche pas).
 function M.maitre(bete, bot)

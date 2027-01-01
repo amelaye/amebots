@@ -136,7 +136,8 @@ amebots_mammouth_intervalle (Minutes entre deux décisions chez Mammouth) int 5 
 
 # Appels par jour (de minuit à minuit) et par bot, tout compris ; atteint, il passe à Groq ou à son modèle d'Ollama. 80 :
 # moins de 20 $ par mois pour les sept, aux prix de décembre 2026. 0 : pas de plafond.
-# Trois parts : agir de lui-même 55 %, bavarder entre bots 25 % (au fil de la journée), répondre aux humains 20 %.
+# Trois parts : agir de lui-même 55 %, bavarder entre bots 25 % (au fil de la journée), répondre aux humains 20 %. Un bot
+# qui a aussi Groq agit et répond jusqu'au dernier appel : Groq ne prend la suite qu'après, jamais avant.
 amebots_mammouth_appels_bot (Appels à Mammouth par jour et par bot) int 80 0 100000
 
 # Modèle de Mammouth d'un bot, à la place de celui de sa fiche (ex. gpt-6-luna low) ; « aucun » : pas de Mammouth pour lui.

@@ -114,6 +114,7 @@ function Mock.new(opts)
 	end
 	-- Comme le moteur : tout nombre écrit en décimal (8192 -> 8192.0), vérifié par tests/integration.
 	function core.write_json(v) return json.encode(v, true) end
+	function core.serialize(v) return "return " .. json.encode(v, true) end -- (lisible, c'est tout)
 	function core.parse_json(s)
 		local v, err = json.decode(s)
 		if err then core.log("error", "parse_json: " .. err) end
@@ -260,7 +261,11 @@ function Mock.new(opts)
 	function Pile:get_name() return self.nom end
 	function Pile:get_count() return self.n end
 	function Pile:to_string() return self:is_empty() and "" or (self.nom .. " " .. self.n) end
-	function Pile:get_wear() return 0 end
+	function Pile:get_wear() return self.usure or 0 end
+	function Pile:add_wear(k) self.usure = (self.usure or 0) + k end
+	function Pile:get_meta() -- une seule valeur, « » : ce que les œufs de mobs_redo y gardent
+		return { get_string = function() return self.meta or "" end, set_string = function(_, _, v) self.meta = v end }
+	end
 	function Pile:take_item(k)
 		k = math.min(k or 1, self.n)
 		local pris = ItemStack(self.nom .. " " .. k)
@@ -269,9 +274,11 @@ function Mock.new(opts)
 		return pris
 	end
 	ItemStack = function(s)
+		local de = type(s) == "table" and s or {}
 		if type(s) == "table" then s = s:to_string() end
 		local nom, n = tostring(s or ""):match("^(%S*)%s*(%d*)")
-		return setmetatable({ nom = nom or "", n = tonumber(n) or (nom ~= "" and 1 or 0) }, Pile)
+		return setmetatable({ nom = nom or "", n = tonumber(n) or (nom ~= "" and 1 or 0), usure = de.usure,
+			meta = de.meta }, Pile)
 	end
 	function core.create_detached_inventory()
 		local listes = {}

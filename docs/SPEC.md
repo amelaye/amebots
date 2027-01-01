@@ -461,6 +461,10 @@ api.mammouth.ai, champ `mammouth:` de chaque fiche, essayé **avant** Groq et Ol
 plus : limite du mois et recharge automatique éteinte réglées par elle chez Mammouth ; ici, 80 appels par jour et par bot
 (`amebots_mammouth_appels_bot`, environ 16 $ par mois pour les sept) et 5 min entre deux décisions seul. Crédits épuisés : HTTP 422,
 le service suivant prend la même demande. Tout y va, conceptions comprises ; pas les images.
+**Jusqu'au bout** (administratrice, 2027-01-01 : « je ne veux pas que Groq prenne le relais quand Mammouth n'est pas épuisé ») : Groq
+ne répond à un bot que lorsque ses appels Mammouth du jour sont **tous** faits, ou ses crédits finis (HTTP 402, 422). Ce bot
+agit donc jusqu'au dernier appel, sans part gardée pour les humains (Groq leur répond ensuite) ; bavarder reste à 25 %. Mammouth en
+panne ou trop lent n'est pas épuisé : Ollama dépanne, comme pour les bots sans Groq. Les bots sans Groq gardent leurs trois parts.
 | Bot | Modèle | | Bot | Modèle |
 |---|---|---|---|---|
 | Archi | `gpt-5.6-luna` | | Galène | `glm-5.3-flash` |
@@ -469,7 +473,7 @@ le service suivant prend la même demande. Tout y va, conceptions comprises ; pa
 | Treuil | `claude-haiku-5-5` | | | |
 
 #### Trois services, dans l'ordre (administratrice, 2026-12-29 : « et si on scalait tout ça ? »)
-Un bot essaie les services que sa fiche nomme et dont la clé est réglée : **Groq** (`groq:`), puis **AI Horde** (`horde:`), puis
+Un bot essaie les services que sa fiche nomme et dont la clé est réglée (après Mammouth, une fois épuisé) : **Groq** (`groq:`), puis **AI Horde** (`horde:`), puis
 **Ollama**. En panne, saturé ou épuisé : le suivant, avec la même demande. `esprit/services.lua` les décrit et choisit ;
 `esprit/distant.lua` est leur client commun (clé, pseudos, réserve, plafond, pannes). Un service de plus au même format
 (« /chat/completions ») : une ligne dans `services.lua`, ses réglages `amebots_<service>_*`.
@@ -962,7 +966,7 @@ Dans cet ordre, le premier refus gagne, la raison est renvoyée au bot et journa
 Opérations de la ferme (J7b), aux mêmes contrôles :
 - `labourer` et `puiser` : de la terre non labourée, une source d'eau ; jamais l'ouvrage d'un autre ;
 - `inventaire` : outre le four et le tunnelier du bot, l'entrepôt des AmeBots, qui est commun à tous, et ses machines (J9) ;
-- `garde.verifier_bete(bot, op, bete)` pour nourrir, traire, tondre et mener : bot actif, espèce de ferme, dans le
+- `garde.verifier_bete(bot, op, bete)` pour nourrir, traire, tondre, mener, prendre au lasso et relâcher : bot actif, espèce de ferme, dans le
   territoire, loin des humains, budget. Une bête sauvage peut seulement être nourrie ; celle d'un autre, ou une bête
   apprivoisée sans maître connu, est un refus **grave**. Aucune opération ne blesse. Ni journal ni jeton : aucun nœud
   ne change.
@@ -1066,7 +1070,9 @@ stationnaire au-dessus de la zone d'un humain.
   mobs_animal : vache, mouton, poule, lapin, phacochère. Il n'apprivoise que des bêtes **sauvages** (`owner` vide),
   dans le territoire, hors zone d'humain et marge ; ensuite il ne touche qu'aux **siennes** (`owner` = lui) : la bête
   d'un humain n'est jamais nourrie, conduite, traite ni tondue. Apprivoiser, traire, tondre passent par le vrai
-  `on_rightclick` du mob avec le faux joueur. **Toujours des enclos** (une bête ne saute pas une clôture) : de
+  `on_rightclick` du mob avec le faux joueur. **Au lasso** (`capturer`, administratrice, 2027-01-01) : ses bêtes seulement, une
+  sauvage étant d'abord apprivoisée ; chances et usure de mobs_redo, la bête passe par son sac puis sort dans l'enclos.
+  Il lit dans son état les bêtes qu'il voit et ce qui lui manque (enclos, seau, lasso). **Toujours des enclos** (une bête ne saute pas une clôture) : de
   préférence un pré clôturé autour de bêtes sauvages, apprivoisées ensuite dedans (`docs/OUTILS.md` §9) ; un enclos
   n'enferme jamais la bête d'un humain. Troupeau plafonné (`amebots_troupeau_espece_max` 8,
   `amebots_troupeau_max` 24, en plus du `mob_active_limit` du serveur) : au plafond, `nourrir_betes` ne fait plus

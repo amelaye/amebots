@@ -728,6 +728,24 @@ local function ailleurs(bot, lieu, larg, prof)
 	return (" ; la place libre la plus proche pour %d × %d : {x=%d, y=%d, z=%d}, à %d blocs"):format(larg, prof, p.x, p.y,
 		p.z, p.distance)
 end
+-- Qui n'a pas `give` comble avec ce qu'il a : la terre de son sac, et celle qu'il va creuser. Renvoie les étapes qu'il
+-- peut faire, et le nombre de trous laissés (les plus hauts).
+local function avec_sa_terre(bot, lire, etapes, remblai)
+	local terre, t, laisses = amebots.actions.inventaire.photo(bot)[remblai] or 0, {}, 0
+	for _, e in ipairs(etapes) do
+		if e.op == "creuser" then
+			local donne = core.get_node_drops(lire(e.pos.x, e.pos.y, e.pos.z) or "air", "")[1]
+			if donne and ItemStack(donne):get_name() == remblai then terre = terre + 1 end
+			t[#t + 1] = e
+		elseif terre > 0 then
+			terre, t[#t + 1] = terre - 1, e
+		else
+			laisses = laisses + 1
+		end
+	end
+	return t, laisses
+end
+
 
 M.defs = {
 	se_fournir = {
@@ -833,7 +851,7 @@ M.defs = {
 		args = { lieu = { type = "lieu", requis = true }, largeur = { type = "number", min = 3, max = 32, requis = true },
 			profondeur = { type = "number", min = 3, max = 32, requis = true },
 			niveau = { type = "number", min = -3, max = 3 } },
-		ligne = "terrasser(lieu, largeur, profondeur ≤ 32, niveau −3..3) — aplanir le sol de ton chantier",
+		ligne = "terrasser(lieu, largeur, profondeur ≤ 32, niveau −3..3) — enlever buissons, arbres, bosses qui gênent ; aplanir",
 		executer = function(bot, args, fini)
 			local lieu, raison = communs.lieu(bot, args.lieu)
 			if not lieu then return { ok = false, resume = texte(raison), duree = "instant" } end
@@ -861,7 +879,21 @@ M.defs = {
 				return { ok = false, resume = texte(S("trop de terre à remuer (@1 blocs, @2 au plus) : terrasse plus petit",
 					stats.creuses + stats.remblais, VOLUME_TERRASSEMENT)), duree = "instant" }
 			end
-			if amebots.zones.zone_de_travail(bot, { x = r.x0, y = cible, z = r.z0 }).id == 0 then -- sa place est notée
+			-- à tous depuis le 2027-01-01 (administratrice : « s'il y a un buisson, ou d'autres blocs gênants, ils peuvent les
+			-- enlever ») : sans `give`, on comble avec la terre du sac et du déblai ; jamais chez un collègue
+			for _, e in ipairs(etapes) do
+				local z = amebots.zones.chez_un_autre(bot, e.pos)
+				if z then
+					return { ok = false, duree = "instant", resume = ("c'est l'ouvrage d'un collègue (%s) : demande-lui, ou va à côté"):format(
+						amebots.fiches.par_nom[z.bot].surnom) }
+				end
+			end
+			local laisses = 0
+			if not core.check_player_privs(bot, { give = true }) then
+				etapes, laisses = avec_sa_terre(bot, lire, etapes, remblai)
+			end
+			if amebots.zones.types_du_bot(amebots.fiches.par_nom[bot]).chantier -- sa place est notée
+					and amebots.zones.zone_de_travail(bot, { x = r.x0, y = cible, z = r.z0 }).id == 0 then
 				local _, non = amebots.zones.reserver(bot, "chantier", r, cible - 8, cible + 39,
 					{ x = arrondi(lieu.x), y = cible + 1, z = arrondi(lieu.z) })
 				if non then return { ok = false, resume = texte(non), duree = "instant" } end
@@ -876,7 +908,8 @@ M.defs = {
 				bot, cible, stats.creuses, stats.remblais, core.pos_to_string({ x = lieu.x, y = cible, z = lieu.z }, 0)))
 			amebots.taches.lancer(bot, "terrasser", etapes, function(ok, pourquoi, t)
 				fini(ok, ok and ("terrain aplani en y = %d (%d blocs, %d sautés)"):format(cible, t.faites, t.sautees)
-					.. sautes(t) or pourquoi)
+					.. sautes(t) .. (laisses > 0 and (" ; %d trou(s) pas comblés, faute de terre"):format(laisses) or "")
+					or pourquoi)
 			end, function(b, objet, n) return M.fournir(b, objet, n) end)
 			return { ok = true, resume = ("terrassement commencé : %d bloc(s) à creuser, %d à remblayer (%s), sol final "
 				.. "en y = %d%s"):format(stats.creuses, stats.remblais, lisible(remblai), cible, arbres > 0

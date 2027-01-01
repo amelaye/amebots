@@ -271,12 +271,15 @@ local function relief(r, sol)
 	return y, min, max, manque
 end
 
+-- Un arbre : un tronc, ou des feuilles plus hautes qu'un buisson. Un buisson, lui, s'enlève en aplanissant
+-- (administratrice, 2027-01-01) : il faisait refuser le pré.
+local BUISSON = 2
 local function arbre_au_dessus(r, y)
 	for x = r.x0, r.x1 do
 		for z = r.z0, r.z1 do
 			for h = y - 1, y + terrain.HAUT do
 				local n = lire(x, h, z)
-				if n and (groupe(n, "tree") > 0 or groupe(n, "leaves") > 0) then return true end
+				if n and (groupe(n, "tree") > 0 or groupe(n, "leaves") > 0 and h > y + BUISSON) then return true end
 			end
 		end
 	end
@@ -288,9 +291,9 @@ local function preparer(r, sol)
 	local y, min, max, manque = relief(r, sol)
 	if not y or manque then return nil, "carte pas chargée, ou pas de sol, sur une partie du champ" end
 	if max - y > ferme.PENTE_CHAMP or y - min > ferme.PENTE_CHAMP then
-		return nil, ("terrain trop en pente (%d blocs d'écart) : choisis plus plat ou plus petit"):format(max - min)
+		return nil, ("terrain trop en pente (%d blocs d'écart) : terrasser l'aplanit, ou choisis plus petit"):format(max - min)
 	end
-	if arbre_au_dessus(r, y) then return nil, "un arbre pousse là : choisis un pré dégagé" end
+	if arbre_au_dessus(r, y) then return nil, "un arbre pousse là : terrasser l'enlève et aplanit" end
 	local etapes, quoi, ou = terrain.terrasser(lire, def_de, r, y, "default:dirt")
 	if not etapes then
 		return nil, quoi == "liquide" and "il y a de l'eau à cet endroit" or ("pas du terrain naturel (%s)"):format(
@@ -447,19 +450,21 @@ function M.a_lui_laisser(bot, autre)
 end
 
 -- Le sol d'une colonne s'il se laboure et que rien ne pousse au-dessus, ou faux. Chaque colonne n'est lue qu'une fois,
--- et les arbres d'un seul coup : la recherche arrêtait le serveur 0,2 s (moteur, 2026-12-29).
+-- et les arbres d'un seul coup : la recherche arrêtait le serveur 0,2 s (moteur, 2026-12-29). Un buisson ne compte pas.
 local function colonnes(sol, r, y)
 	local lues, arbre = {}, {}
-	for _, p in ipairs(core.find_nodes_in_area({ x = r.x0, y = y - 8, z = r.z0 }, { x = r.x1, y = y + 8 + terrain.HAUT,
-		z = r.z1 }, { "group:tree", "group:leaves" })) do
-		local k = p.x * 65536 + p.z
-		arbre[k] = math.max(arbre[k] or p.y, p.y)
+	for g, plus in pairs({ ["group:tree"] = BUISSON, ["group:leaves"] = 0 }) do -- un tronc compte même bas
+		for _, p in ipairs(core.find_nodes_in_area({ x = r.x0, y = y - 8, z = r.z0 }, { x = r.x1,
+			y = y + 8 + terrain.HAUT, z = r.z1 }, { g })) do
+			local k = p.x * 65536 + p.z
+			arbre[k] = math.max(arbre[k] or p.y + plus, p.y + plus)
+		end
 	end
 	return function(x, z)
 		local k = x * 65536 + z
 		if lues[k] == nil then
 			local s = sol(x, z)
-			local d = s and (arbre[k] or s) <= s and def_de(lire(x, s, z) or "")
+			local d = s and (arbre[k] or s) <= s + BUISSON and def_de(lire(x, s, z) or "")
 			lues[k] = d and d.soil and (d.groups or {}).soil == 1 and s or false
 		end
 		return lues[k]
@@ -694,7 +699,8 @@ M.defs = {
 			chercher_un_pre(bot, c, larg, prof, toujours, function(place, ou, l, p)
 				if not toujours() then return fini(false, texte(S("interrompu"))) end
 				if not place then
-					return fini(false, ("%s ; et aucun pré à %d blocs autour : va voir plus loin"):format(motif, PLACE))
+					return fini(false, ("%s ; et aucun pré à %d blocs autour : dégage la place (terrasser), puis redemande, ou va "
+						.. "voir plus loin"):format(motif, PLACE))
 				end
 				core.log("action", ("[amebots] %s : champ de %d × %d en %s (%s)"):format(bot, l, p, core.pos_to_string(ou),
 					motif))

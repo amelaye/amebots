@@ -287,9 +287,11 @@ function M.verifier(bot, op, pos, objet, noeud)
 end
 
 -- Une bête (corps/betes.lua, docs/SPEC.md §10.6, §12c) : bete = { pos, owner, tamed, protected, nom }. La nourrir est
--- permis si elle est sauvage ou à lui ; la traire, la tondre, la mener : à lui seulement. Celle d'un humain : refus
--- grave. Aucune opération ne la blesse. Pas de journal ni de jeton : aucun nœud ne change.
+-- permis si elle est sauvage ou à lui ; la traire, la tondre, la mener, la prendre au lasso, la relâcher : à lui
+-- seulement. Celle d'un humain : refus grave. Aucune opération ne la blesse. Pas de journal ni de jeton : aucun nœud
+-- ne change.
 local ferme = dofile(amebots.modpath .. "/plans/ferme.lua")
+local AVEC_UNE_BETE = { nourrir = true, traire = true, tondre = true, mener = true, prendre = true, relacher = true }
 function M.verifier_bete(bot, op, bete)
 	local function refuser(raison, gravite)
 		amebots.disjoncteur.refus(bot, gravite, raison)
@@ -297,7 +299,7 @@ function M.verifier_bete(bot, op, bete)
 		return false, raison, gravite
 	end
 	if not amebots.etat.actif(amebots.e, bot) then return refuser(S("tu es en pause"), "leger") end
-	if op ~= "nourrir" and op ~= "traire" and op ~= "tondre" and op ~= "mener" then
+	if not AVEC_UNE_BETE[op] then
 		return refuser(S("opération inconnue"), "grave")
 	end
 	if not ferme.espece(bete.nom or "") then return refuser(S("ce n'est pas une bête de ferme"), "grave") end
